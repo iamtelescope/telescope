@@ -1,0 +1,58 @@
+syntax = "proto3";
+
+package browser_smoke;
+
+import "create_network/task.proto";
+import "create_telescope_connection/task.proto";
+import "create_telescope_source/task.proto";
+import "seed_logs/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/browser_smoke;browsersmokepb";
+
+// browser_smoke drives a real browser through the shipped UI: the prerendered
+// login page, then the embedded SPA, then the explorer showing the seeded rows.
+//
+// This is the only task that exercises the built frontend at all. Every other
+// check talks to /ui/v1 directly, so a broken bundle, a broken login template or
+// an SPA that fails to boot passes all of them.
+//
+// Playwright runs in its own container on the e2e network -- nothing has to be
+// installed on the host, and the browser version is pinned by the image tag.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  // Overrides the browser test image.
+  string image = 3;
+
+  // Mounts the suite's browser/specs over the image's own, so a spec edit takes
+  // effect without rebuilding. For local iteration only -- in CI the image is
+  // meant to carry exactly the specs it was built with.
+  bool mount_specs = 8;
+
+  // Milliseconds to pause between browser actions, so the recorded video plays
+  // at a pace a person can read. 0 (the default) runs at full speed.
+  int32 slow_mo_ms = 9;
+
+  // Which spec files to run, as a Playwright path filter (e.g. "smoke pages").
+  // Empty runs them all -- which is wrong for any workflow that does not set
+  // up what every spec expects, so each workflow states its own.
+  repeated string specs = 11;
+
+  telescope_container.Output telescope = 4;
+  create_telescope_source.Output source = 5;
+  seed_logs.Output seed = 6;
+
+  // The browser joins this network and reaches Telescope by container name --
+  // the host-side mapped port is not visible from inside another container.
+  create_network.Output network = 7;
+
+  // So the sweep can open a real connection page rather than skipping it.
+  create_telescope_connection.Output connection = 10;
+
+}
+
+message Output {
+  int32 specs_passed = 1;
+}

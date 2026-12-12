@@ -1,0 +1,5 @@
+dist
+node_modules
+
+# Vendored FlyQL glue, kept as shipped rather than reformatted.
+src/explorer/flyqlRegistries.js

@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package graceful_shutdown;
+
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/graceful_shutdown;gracefulshutdownpb";
+
+// graceful_shutdown stops the Telescope container the way an orchestrator
+// does, with SIGTERM, and watches it go: /readyz turns 503 and gRPC health
+// NOT_SERVING at once, while /healthz and an ordinary page are still served;
+// the container exits no sooner than the shutdown delay, with code 0, and its
+// log says it drained and stopped cleanly. It ends the container, so it runs
+// in a workflow of its own.
+message Input {
+  telescope_container.Output telescope = 1;
+  // delay_seconds is the http.shutdown_delay the container was started with.
+  int32 delay_seconds = 2;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

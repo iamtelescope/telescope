@@ -1,0 +1,9 @@
+.filter {
+    padding: 0 var(--g-spacing-4) var(--g-spacing-2);
+    max-width: 320px;
+}
+
+.filterIcon {
+    color: var(--g-color-text-hint);
+    margin-inline: var(--g-spacing-2);
+}

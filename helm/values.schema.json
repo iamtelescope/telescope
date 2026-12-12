@@ -1,6 +1,31 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
+  "definitions": {
+    "sqlSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pool": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_open_conns": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_idle_conns": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "idle_timeout": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "nameOverride": {
       "type": "string"
@@ -19,15 +44,47 @@
         },
         "pullPolicy": {
           "type": "string",
-          "enum": ["Always", "Never", "IfNotPresent"]
+          "enum": [
+            "Always",
+            "Never",
+            "IfNotPresent"
+          ]
         }
       },
-      "required": ["repository", "pullPolicy"]
+      "required": [
+        "repository",
+        "pullPolicy"
+      ],
+      "additionalProperties": false
     },
     "replicas": {
       "type": "integer",
       "minimum": 1,
       "maximum": 50
+    },
+    "strategy": {
+      "type": "object"
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "opsFrom": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "resources": {
       "type": "object",
@@ -36,10 +93,16 @@
           "type": "object",
           "properties": {
             "cpu": {
-              "type": "string"
+              "type": [
+                "string",
+                "number"
+              ]
             },
             "memory": {
-              "type": "string"
+              "type": [
+                "string",
+                "number"
+              ]
             }
           }
         },
@@ -47,31 +110,71 @@
           "type": "object",
           "properties": {
             "cpu": {
-              "type": "string"
+              "type": [
+                "string",
+                "number"
+              ]
             },
             "memory": {
-              "type": "string"
+              "type": [
+                "string",
+                "number"
+              ]
             }
           }
         }
       }
+    },
+    "podSecurityContext": {
+      "type": "object"
+    },
+    "securityContext": {
+      "type": "object"
+    },
+    "inCluster": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
     },
     "listenPort": {
       "type": "integer",
       "minimum": 1,
       "maximum": 65535
     },
-    "servicePort": {
-      "type": "integer",
-      "minimum": 1,
-      "maximum": 65535
+    "grpc": {
+      "type": "object",
+      "properties": {
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "tls": {
+          "type": "object",
+          "properties": {
+            "secretName": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     },
     "service": {
       "type": "object",
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["ClusterIP", "NodePort", "LoadBalancer"]
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
         },
         "port": {
           "type": "integer",
@@ -79,66 +182,76 @@
           "maximum": 65535
         }
       },
-      "required": ["type", "port"]
+      "required": [
+        "type",
+        "port"
+      ],
+      "additionalProperties": false
     },
     "config": {
       "type": "object",
+      "additionalProperties": false,
       "properties": {
-        "gunicorn": {
+        "http": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "bind": {
+            "public_base_url": {
               "type": "string"
             },
-            "workers": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 50
+            "trusted_proxies": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            "timeout": {
-              "type": "integer",
-              "minimum": 1
+            "shutdown_delay": {
+              "type": "string"
             },
-            "max_requests": {
-              "type": "integer",
-              "minimum": 1
+            "frame_ancestors": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             },
-            "max_requests_jitter": {
+            "csrf_trusted_origins": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "cookie_secure": {
+              "description": "Removed. The chart template fails with a message pointing at public_base_url."
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_saved_views_per_user": {
               "type": "integer",
               "minimum": 0
             }
           },
-          "required": ["bind"]
-        },
-        "django": {
-          "type": "object",
-          "properties": {
-            "DEBUG": {
-              "type": "boolean"
-            },
-            "ALLOWED_HOSTS": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "CSRF_TRUSTED_ORIGINS": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            }
-          },
-          "required": ["DEBUG", "ALLOWED_HOSTS", "CSRF_TRUSTED_ORIGINS"]
+          "required": [
+            "max_saved_views_per_user"
+          ]
         },
         "auth": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "providers": {
               "type": "object",
+              "additionalProperties": false,
               "properties": {
                 "github": {
                   "type": "object",
+                  "additionalProperties": false,
                   "properties": {
                     "enabled": {
                       "type": "boolean"
@@ -151,18 +264,362 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "default_group": {
+                      "type": "string"
                     }
                   },
-                  "required": ["enabled"]
+                  "required": [
+                    "enabled"
+                  ]
+                },
+                "oidc": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "slug": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "issuer_url": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "client_id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scope": {
+                        "type": "string"
+                      },
+                      "pkce_enabled": {
+                        "type": "boolean"
+                      },
+                      "redirect_uri": {
+                        "type": "string"
+                      },
+                      "default_group": {
+                        "type": "string"
+                      },
+                      "username_claim": {
+                        "type": "string"
+                      },
+                      "allow_insecure_issuer": {
+                        "type": "boolean"
+                      },
+                      "required_claims": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "groups_claim": {
+                        "type": "string"
+                      },
+                      "group_mapping": {
+                        "type": "object",
+                        "additionalProperties": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                        }
+                      },
+                      "icon": {
+                        "type": "string"
+                      },
+                      "button_text": {
+                        "type": "string",
+                        "maxLength": 60
+                      }
+                    },
+                    "required": [
+                      "slug",
+                      "issuer_url",
+                      "client_id"
+                    ]
+                  }
                 }
               },
-              "required": ["github"]
+              "required": [
+                "github"
+              ]
+            },
+            "force_auth_provider": {
+              "type": "string",
+              "pattern": "^(|github|oidc:[a-z][a-z0-9-]{0,62})$"
+            },
+            "allowed_local_users": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "local_login_path": {
+              "type": "string"
             }
           },
-          "required": ["providers"]
+          "required": [
+            "providers"
+          ]
+        },
+        "encryption": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "local"
+              ]
+            }
+          }
+        },
+        "frontend": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "github_url": {
+              "type": "string"
+            },
+            "docs_url": {
+              "type": "string"
+            },
+            "show_docs_url": {
+              "type": "boolean"
+            },
+            "show_github_url": {
+              "type": "boolean"
+            },
+            "base_url": {
+              "type": "string"
+            }
+          }
+        },
+        "datasources": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kubernetes": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "workers": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "poller": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "in-process",
+                            "external",
+                            "disabled"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                "kubeconfig": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "allowed_paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "clickhouse": {
+              "$ref": "#/definitions/sqlSource"
+            },
+            "starrocks": {
+              "$ref": "#/definitions/sqlSource"
+            }
+          }
+        },
+        "audit": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "log": {
+              "type": "boolean"
+            },
+            "cleaner": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "in-process",
+                    "external",
+                    "disabled"
+                  ]
+                }
+              }
+            },
+            "deleted_retention_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "activity_retention_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "maintenance_retention_days": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "mcp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "allowed_origins": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "logs": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "default_rows": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "max_rows": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "default_bytes": {
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 1048576
+                },
+                "max_bytes": {
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 1048576
+                }
+              }
+            },
+            "oauth": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "access_token_ttl": {
+                  "type": "string"
+                },
+                "refresh_token_ttl": {
+                  "type": "string"
+                },
+                "manage_max_ttl": {
+                  "type": "string"
+                },
+                "client_documents": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "timeout": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "type": "integer"
+                    },
+                    "cache_ttl": {
+                      "type": "string"
+                    },
+                    "cache_entries": {
+                      "type": "integer"
+                    },
+                    "max_concurrent": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "privacy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "client_ip": {
+              "type": "string",
+              "enum": [
+                "full",
+                "masked",
+                "none"
+              ]
+            },
+            "user_agent": {
+              "type": "boolean"
+            }
+          }
+        },
+        "log": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "debug",
+                "info",
+                "warn",
+                "error"
+              ]
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "json",
+                "text"
+              ]
+            }
+          }
         }
       },
-      "required": ["gunicorn", "django", "auth"]
+      "required": [
+        "http",
+        "limits",
+        "auth",
+        "frontend"
+      ]
     },
     "secretName": {
       "type": "string"
@@ -170,47 +627,75 @@
     "database": {
       "type": "object",
       "properties": {
-        "type": {
-          "type": "string",
-          "enum": ["sqlite", "postgresql"]
+        "host": {
+          "type": "string"
         },
-        "sqlite": {
-          "type": "object",
-          "properties": {
-            "file": {
-              "type": "string"
-            }
-          },
-          "required": ["file"]
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
         },
-        "postgresql": {
+        "name": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        },
+        "sslmode": {
+          "type": "string"
+        },
+        "pool": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
-            "host": {
-              "type": "string"
-            },
-            "port": {
+            "max_conns": {
               "type": "integer",
-              "minimum": 1,
-              "maximum": 65535
-            },
-            "name": {
-              "type": "string"
-            },
-            "user": {
-              "type": "string"
-            },
-            "options": {
-              "type": "object"
+              "minimum": 0
             }
-          },
-          "required": ["host", "port", "name", "user"]
-        },
-        "raw": {
-          "type": "object"
+          }
         }
       },
-      "required": ["type"]
+      "required": [
+        "host",
+        "port",
+        "name",
+        "user",
+        "sslmode"
+      ],
+      "additionalProperties": false
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minAvailable": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+%$"
+            }
+          ]
+        },
+        "maxUnavailable": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9]+%$"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "initContainers": {
       "type": "object",
@@ -233,7 +718,8 @@
                 "pullPolicy": {
                   "type": "string"
                 }
-              }
+              },
+              "additionalProperties": false
             },
             "command": {
               "type": "array",
@@ -245,9 +731,55 @@
               "type": "object"
             }
           },
-          "required": ["enabled", "command", "resources"]
+          "required": [
+            "enabled",
+            "command",
+            "resources"
+          ],
+          "additionalProperties": false
         }
-      }
+      },
+      "additionalProperties": false
+    },
+    "global": {
+      "type": "object",
+      "description": "Set by a parent chart; not read by this chart."
+    },
+    "ops": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "serviceMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "interval": {
+              "type": "string"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "terminationGracePeriodSeconds": {
+      "type": "integer",
+      "minimum": 0
     }
   },
   "required": [
@@ -256,5 +788,6 @@
     "service",
     "config",
     "database"
-  ]
+  ],
+  "additionalProperties": false
 }

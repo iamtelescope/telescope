@@ -1,0 +1,68 @@
+/*
+ * The loading skeleton, sized to the metrics of DataTable (`@gravity-ui/table`
+ * at size `s`) so the rows do not shift when the real table replaces it: its
+ * cell padding (7px / 6px / 8px), its header font, and its rules -- one under
+ * the header, then one above each row but the first.
+ */
+.table {
+    width: 100%;
+    border-spacing: 0;
+    border-collapse: separate;
+    table-layout: fixed;
+}
+
+/* Paired with a shrink-to-fit column: the browser has to measure content to
+   size one, which fixed layout never does. */
+.autoLayout {
+    table-layout: auto;
+}
+
+.head,
+.cell {
+    padding: 7px var(--g-spacing-2) 6px;
+    text-align: start;
+}
+
+.head {
+    border-block-end: 1px solid var(--telescope-color-line-table);
+    font-family: var(--g-text-subheader-font-family);
+    font-size: var(--g-text-subheader-1-font-size);
+    line-height: var(--g-text-subheader-1-line-height);
+    font-weight: var(--g-text-subheader-font-weight);
+    color: var(--g-color-text-primary);
+}
+
+.head:first-child,
+.cell:first-child {
+    padding-inline-start: var(--g-spacing-3);
+}
+
+.head:last-child,
+.cell:last-child {
+    padding-inline-end: var(--g-spacing-3);
+}
+
+.table tbody tr + tr .cell {
+    border-block-start: 1px solid var(--telescope-color-line-table);
+}
+
+/* 18px is the line-height of a cell, so a skeleton row is the height of a
+   row of plain text. */
+.bar {
+    display: block;
+    height: 18px;
+    border-radius: var(--g-border-radius-s);
+}
+
+/* Fallback when no columns are given: bars with the card's own inset. */
+.bars {
+    padding: var(--g-spacing-3);
+}
+
+/* The empty state's one cell, spanning every column: generous padding for
+   the illustration rather than a table row's usual tight inset, and no
+   bottom rule -- it is always the only row. */
+.emptyCell {
+    padding: var(--g-spacing-5) var(--g-spacing-3);
+    text-align: center;
+}

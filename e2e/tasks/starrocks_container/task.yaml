@@ -1,0 +1,3 @@
+name: starrocks_container
+description: Start the StarRocks container (one frontend, one backend) on the shared network.
+revertable: true

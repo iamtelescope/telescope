@@ -1,0 +1,3 @@
+name: create_demo_sources
+description: Create Docker, Kubernetes and StarRocks connections and sources via the API.
+revertable: false

@@ -1,0 +1,12 @@
+# Task descriptor — decoupled from the source. Read by the e2e runner to build
+# the registry; the proto next to it defines the contract (params + deps).
+name: create_network
+description: Create the shared Docker network.
+revertable: true
+
+# How to run defaults to the `task` binary built into this folder:
+#   exec:   ["<folder>/task"]
+#   revert: ["<folder>/task", "--revert"]   # only if revertable
+# Override exec/revert to run the task some other way, e.g. in a container:
+# exec:   ["docker", "run", "--rm", "-i", "telescope-e2e/create_network"]
+# revert: ["docker", "run", "--rm", "-i", "telescope-e2e/create_network", "--revert"]

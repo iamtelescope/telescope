@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package kind_k8s_source;
+
+import "helm_telescope/task.proto";
+import "kind_cluster/task.proto";
+import "kind_log_producer/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_k8s_source;kindk8ssourcepb";
+
+// kind_k8s_source points Telescope at the cluster it runs in, the way an
+// operator would for least privilege: a ServiceAccount allowed to get, list
+// and watch pods, their logs and namespaces, and nothing else; a token for it;
+// a kubeconfig on https://kubernetes.default.svc, the address a pod reaches
+// the API server at. Through the gRPC API it creates a Kubernetes connection
+// with that kubeconfig and a source narrowed to the log producer's pods, then
+// waits until a query returns the producer's lines -- which needs the poller
+// to have listed the cluster.
+message Input {
+  kind_cluster.Output cluster = 1;
+  helm_telescope.Output install = 2;
+  telescope_container.Output telescope = 3;
+  prepare_telescope.Output auth = 4;
+  kind_log_producer.Output producer = 5;
+}
+
+message Output {
+  string connection = 1;
+  string source = 2;
+  // The kubeconfig context the connection's single context is named.
+  string context = 3;
+  // The first line the source returned, proof it reads the producer.
+  string first_line = 4;
+}

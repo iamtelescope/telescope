@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package kind_log_producer;
+
+import "kind_cluster/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_log_producer;kindlogproducerpb";
+
+// kind_log_producer starts the workload whose logs the scenario reads: one
+// busybox pod in a namespace of its own that prints "<marker> <n>" every
+// second, n counting up from 0, and returns once it is Ready.
+message Input {
+  kind_cluster.Output cluster = 1;
+  string namespace = 2;
+  string image = 3;
+}
+
+message Output {
+  string namespace = 1;
+  string pod = 2;
+  // A label selector that matches the pod and nothing else.
+  string label_selector = 3;
+  string marker = 4;
+}

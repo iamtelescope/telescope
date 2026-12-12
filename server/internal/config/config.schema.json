@@ -1,0 +1,674 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Telescope server configuration",
+  "description": "The YAML file named by TELESCOPE_CONFIG_FILE. The server checks the file against this schema before it starts. A value can come from the environment with the `!env NAME` tag. A key with no value is the same as no key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["http", "database", "encryption"],
+  "properties": {
+    "http": {
+      "description": "The address users and the UI reach.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["addr"],
+      "properties": {
+        "addr": {
+          "description": "Address and port to listen on, for example `:9898`.",
+          "type": "string",
+          "minLength": 1
+        },
+        "public_base_url": {
+          "description": "The base URL users reach the server at, for example `https://app.example.com`. It builds the OAuth redirect addresses, and an `https://` URL marks the cookies `Secure`. It can carry a path to serve Telescope under a subpath.",
+          "type": "string",
+          "default": ""
+        },
+        "trusted_proxies": {
+          "description": "IP addresses or CIDRs of the reverse proxies that may set `X-Forwarded-For`. Empty: the header is ignored and the address of the peer is used.",
+          "type": "array",
+          "items": { "description": "An IP address or a CIDR.", "type": "string", "minLength": 1 },
+          "default": []
+        },
+        "shutdown_delay": {
+          "description": "How long the server keeps serving after SIGTERM while `/readyz` already answers 503, for example `10s`. `0s`: close at once.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "0s"
+        },
+        "frame_ancestors": {
+          "description": "Origins that may show Telescope in a frame: `'self'` or `scheme://host[:port]`. Empty: no framing.",
+          "type": "array",
+          "items": { "description": "`'self'` or an origin.", "type": "string", "minLength": 1 },
+          "default": []
+        },
+        "csrf_trusted_origins": {
+          "description": "Other origins whose pages may send requests that change things: `scheme://host[:port]`. The origin of the server itself needs no entry.",
+          "type": "array",
+          "items": { "description": "An origin.", "type": "string", "minLength": 1 },
+          "default": []
+        }
+      }
+    },
+    "grpc": {
+      "description": "The public API, on a port of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "addr": {
+          "description": "Address and port to listen on. An empty string turns the gRPC API off. Must differ from `http.addr`.",
+          "type": "string",
+          "default": ":9900"
+        },
+        "tls": {
+          "description": "TLS served by the gRPC port itself. Leave empty when a proxy terminates TLS.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cert_file": {
+              "description": "Path of the PEM certificate. Set together with `key_file`.",
+              "type": "string",
+              "default": ""
+            },
+            "key_file": {
+              "description": "Path of the PEM private key of `cert_file`.",
+              "type": "string",
+              "default": ""
+            }
+          }
+        }
+      }
+    },
+    "ops": {
+      "description": "A second address for operating the server, apart from the one users reach.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "addr": {
+          "description": "Address and port of the ops server, for example `:9901`. It serves Prometheus metrics at `/metrics`, with no authentication. Empty: no ops server. Must differ from `http.addr` and `grpc.addr`.",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "database": {
+      "description": "The PostgreSQL database of Telescope. The password comes from TELESCOPE_DB_PASSWORD.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "port", "user", "name", "sslmode"],
+      "properties": {
+        "host": { "description": "Host name.", "type": "string", "minLength": 1 },
+        "port": { "description": "Port.", "type": "integer", "minimum": 1, "maximum": 65535 },
+        "user": { "description": "User name.", "type": "string", "minLength": 1 },
+        "name": { "description": "Database name.", "type": "string", "minLength": 1 },
+        "sslmode": {
+          "description": "The sslmode of the connection: `disable`, `require`, `verify-full` and the others of PostgreSQL. There is no default, so the choice is always written.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pool": {
+          "description": "The pool of connections to PostgreSQL. Each replica has its own.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_conns": {
+              "description": "The most connections one server process opens. `0`: the number of CPUs the server sees, at least 4.",
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        }
+      }
+    },
+    "encryption": {
+      "description": "The key that encrypts stored connection secrets. There is no unencrypted mode.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider"],
+      "properties": {
+        "provider": {
+          "description": "Key provider. `local`: the server holds the key in memory.",
+          "type": "string",
+          "enum": ["local"]
+        },
+        "local": {
+          "description": "Settings of the `local` provider.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "description": "Base64-encoded 32-byte key. Generate it with `telescope secrets generate-key` and give it as `!env TELESCOPE_ENCRYPTION_KEY`.",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "auth": {
+      "description": "Sign-in. A local user name and password always work; external providers are added here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "force_auth_provider": {
+          "description": "Send the login page straight to one provider: `github` or `oidc:<slug>`. Empty: the page shows every way to sign in.",
+          "type": "string",
+          "default": ""
+        },
+        "local_login_path": {
+          "description": "URL segment that serves the local login form while a provider is forced: `emergency-abc123` serves `/login/emergency-abc123`.",
+          "type": "string",
+          "default": ""
+        },
+        "allowed_local_users": {
+          "description": "User names that may still sign in with a local password while a provider is forced. Required then.",
+          "type": "array",
+          "items": { "description": "A user name.", "type": "string" },
+          "default": []
+        },
+        "providers": {
+          "description": "The external sign-in providers.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "github": {
+              "description": "Sign-in with a GitHub OAuth App. The callback URL to register is `<public_base_url>/login/github/callback`.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "description": "Turn the GitHub sign-in on.",
+                  "type": "boolean",
+                  "default": false
+                },
+                "client_id": {
+                  "description": "Client ID of the OAuth App. Required when enabled.",
+                  "type": "string",
+                  "default": ""
+                },
+                "secret": {
+                  "description": "Client secret of the OAuth App. Required when enabled. Use `!env`.",
+                  "type": "string",
+                  "default": ""
+                },
+                "organizations": {
+                  "description": "When set, only active members of one of these organizations sign in.",
+                  "type": "array",
+                  "items": { "description": "The login of an organization.", "type": "string" },
+                  "default": []
+                },
+                "default_group": {
+                  "description": "Slug of a group that every GitHub user joins at each sign-in. The server creates the group when it starts.",
+                  "type": "string",
+                  "default": ""
+                }
+              }
+            },
+            "oidc": {
+              "description": "OpenID Connect providers. Each entry is one button on the login page.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "description": "One OpenID Connect provider. The callback URL to register is `<public_base_url>/login/oidc/<slug>/callback`.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["slug", "issuer_url", "client_id", "client_secret"],
+                "properties": {
+                  "slug": {
+                    "description": "The address of the provider: lowercase letters, digits and hyphens, unique in the list. It is in the routes and in the key of each user, so do not change it later.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "description": "The name in \"Sign in with …\". Default: the slug.",
+                    "type": "string"
+                  },
+                  "issuer_url": {
+                    "description": "The issuer, exactly as the discovery document of the provider names it. Must be `https://`.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "client_id": {
+                    "description": "The ID of the client registered at the provider.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "client_secret": {
+                    "description": "The secret of that client. Use `!env`.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "scope": {
+                    "description": "Space-separated scopes. Must include `openid`. Default: `openid profile email`.",
+                    "type": "string"
+                  },
+                  "pkce_enabled": {
+                    "description": "Use PKCE. Default: `true`.",
+                    "type": "boolean"
+                  },
+                  "redirect_uri": {
+                    "description": "Replaces the callback URL that the server builds from `http.public_base_url`.",
+                    "type": "string"
+                  },
+                  "default_group": {
+                    "description": "Slug of a group that every user of this provider joins at each sign-in. The server creates the group when it starts.",
+                    "type": "string"
+                  },
+                  "icon": {
+                    "description": "The picture on the button: a built-in name (`auth0`, `authelia`, `authentik`, `github`, `gitlab`, `keycloak`, `okta`) or an image as `data:<type>;base64,<data>`.",
+                    "type": "string"
+                  },
+                  "button_text": {
+                    "description": "The whole text of the button, at most 60 characters. Default: \"Sign in with\" and the name.",
+                    "type": "string"
+                  },
+                  "username_claim": {
+                    "description": "The claim that gives the user name. Default: `preferred_username`, then a verified `email`, then `oidc-<sub>`.",
+                    "type": "string"
+                  },
+                  "allow_insecure_issuer": {
+                    "description": "Allow an `http://` issuer. It sends the client secret and every ID token in the clear: for a local provider during development only.",
+                    "type": "boolean"
+                  },
+                  "required_claims": {
+                    "description": "A map from a claim name to its allowed values. A user signs in only if each claim equals one of its values or, for a list claim, holds one.",
+                    "type": "object",
+                    "additionalProperties": {
+                      "description": "The allowed values of the claim.",
+                      "type": "array",
+                      "items": { "description": "An allowed value.", "type": "string" }
+                    }
+                  },
+                  "groups_claim": {
+                    "description": "The claim of the ID token with the groups of the user at the provider. Set together with `group_mapping`.",
+                    "type": "string"
+                  },
+                  "group_mapping": {
+                    "description": "A map from a group of the provider to the slug of a Telescope group. At each sign-in the user joins the mapped groups the claim gives and leaves the mapped groups it does not give.",
+                    "type": "object",
+                    "additionalProperties": { "description": "The slug of a Telescope group.", "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "frontend": {
+      "description": "What the UI shows around the product itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "github_url": {
+          "description": "URL of the GitHub item in the sidebar.",
+          "type": "string",
+          "default": "https://github.com/iamtelescope/telescope"
+        },
+        "show_github_url": {
+          "description": "Show the GitHub item in the sidebar.",
+          "type": "boolean",
+          "default": false
+        },
+        "docs_url": {
+          "description": "URL of the Docs item in the sidebar.",
+          "type": "string",
+          "default": "https://docs.iamtelescope.net"
+        },
+        "show_docs_url": {
+          "description": "Show the Docs item in the sidebar.",
+          "type": "boolean",
+          "default": true
+        },
+        "base_url": {
+          "description": "URL subpath, for example `/telescope`. Put the path on `http.public_base_url` instead.",
+          "type": "string",
+          "deprecated": true,
+          "default": ""
+        }
+      }
+    },
+    "limits": {
+      "description": "Limits on what one user stores.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_saved_views_per_user": {
+          "description": "The most saved views one user has. `0`: no limit.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        }
+      }
+    },
+    "datasources": {
+      "description": "Settings of the kinds of data source.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kubernetes": {
+          "description": "Kubernetes data sources.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "workers": {
+              "description": "The background workers of Kubernetes sources.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "poller": {
+                  "description": "The worker that collects the metadata of the clusters.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "mode": {
+                      "description": "Where the poller runs: `in-process` (`telescope serve` runs it), `external` (a separate `telescope worker run kubernetes-poller` runs it) or `disabled` (nobody runs it).",
+                      "type": "string",
+                      "enum": ["in-process", "external", "disabled"],
+                      "default": "in-process"
+                    }
+                  }
+                }
+              }
+            },
+            "kubeconfig": {
+              "description": "The kubeconfig mode of Kubernetes connections. A kubeconfig is full trust: it can run commands as the server process.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "description": "Whether a Kubernetes connection may use a kubeconfig, pasted or read from a file.",
+                  "type": "boolean",
+                  "default": true
+                },
+                "allowed_paths": {
+                  "description": "Masks of the kubeconfig files a connection may read. An empty list allows no file: pasted content only.",
+                  "type": "array",
+                  "items": {
+                    "description": "An absolute path or one that starts with `~/`; `*`, `?` and `[...]` match within one path segment.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "default": ["~/.kube/config"]
+                }
+              }
+            }
+          }
+        },
+        "clickhouse": {
+          "description": "ClickHouse data sources.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pool": {
+              "description": "The pool of connections the server keeps for each ClickHouse connection in use. The limits are for one pool, not for the whole server.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_open_conns": {
+                  "description": "The most connections one pool opens. A query over this number waits for a free connection. `0`: the default.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 100
+                },
+                "max_idle_conns": {
+                  "description": "How many free connections one pool keeps open between queries. Not more than `max_open_conns`. `0`: the default.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2
+                },
+                "idle_timeout": {
+                  "description": "A pool that no query used for this time is closed. At least `1s`. `0s`: the default.",
+                  "type": "string",
+                  "format": "duration",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+                  "default": "1m"
+                }
+              }
+            }
+          }
+        },
+        "starrocks": {
+          "description": "StarRocks data sources.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pool": {
+              "description": "The pool of connections the server keeps for each StarRocks connection in use. The limits are for one pool, not for the whole server.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "max_open_conns": {
+                  "description": "The most connections one pool opens. A query over this number waits for a free connection. `0`: the default.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 100
+                },
+                "max_idle_conns": {
+                  "description": "How many free connections one pool keeps open between queries. Not more than `max_open_conns`. `0`: the default.",
+                  "type": "integer",
+                  "minimum": 0,
+                  "default": 2
+                },
+                "idle_timeout": {
+                  "description": "A pool that no query used for this time is closed. At least `1s`. `0s`: the default.",
+                  "type": "string",
+                  "format": "duration",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+                  "default": "1m"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "audit": {
+      "description": "The audit log: every change of the settings of Telescope, every sign-in and every refused attempt.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "log": {
+          "description": "Also write each record as a JSON line to the server log, for a log shipper.",
+          "type": "boolean",
+          "default": false
+        },
+        "cleaner": {
+          "description": "The worker that removes old records.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "description": "Where the audit cleaner runs: `in-process`, `external` (`telescope worker run audit-cleaner`) or `disabled` (nothing is ever removed).",
+              "type": "string",
+              "enum": ["in-process", "external", "disabled"],
+              "default": "in-process"
+            }
+          }
+        },
+        "deleted_retention_days": {
+          "description": "Days the history of a deleted connection, source, user, service account or group is kept. `0`: forever.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 90
+        },
+        "activity_retention_days": {
+          "description": "Days the sign-ins, sign-outs, failed sign-ins and refusals are kept. `0`: forever.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 90
+        },
+        "maintenance_retention_days": {
+          "description": "Days the records of the runs of the audit cleaner are kept. `0`: forever.",
+          "type": "integer",
+          "minimum": 0,
+          "default": 365
+        }
+      }
+    },
+    "mcp": {
+      "description": "The MCP endpoint at `/mcp`, on the main HTTP port, for AI agents and their tools.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "description": "Serve the MCP endpoint. With `false`, `/mcp` answers 404 to everyone.",
+          "type": "boolean",
+          "default": true
+        },
+        "allowed_origins": {
+          "description": "Browser origins that may call `/mcp`, each as `scheme://host[:port]`. A client that is not a web page needs no entry.",
+          "type": "array",
+          "items": { "description": "An origin, with no path and no wildcard.", "type": "string", "minLength": 1 },
+          "default": []
+        },
+        "logs": {
+          "description": "Limits on what a log query through MCP returns. A connection or a source can lower the two maximums for itself.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default_rows": {
+              "description": "Rows a log query returns when the client asks for no number. Not more than `max_rows`.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 50
+            },
+            "max_rows": {
+              "description": "The most rows a log query returns.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 500
+            },
+            "default_bytes": {
+              "description": "Size of an answer, in bytes, when the client asks for no size. Not more than `max_bytes`.",
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 1048576,
+              "default": 32768
+            },
+            "max_bytes": {
+              "description": "The largest answer of a log query, in bytes.",
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 1048576,
+              "default": 131072
+            }
+          }
+        },
+        "oauth": {
+          "description": "The OAuth 2.1 authorization server for MCP clients. It is on when `http.public_base_url` is `https://`, or `http://` on a loopback host.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "access_token_ttl": {
+              "description": "How long an access token lives. `5m` to `24h`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "1h"
+            },
+            "refresh_token_ttl": {
+              "description": "How long a connection stays alive when the client does not use it. At least `1h`, and longer than `access_token_ttl`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "720h"
+            },
+            "manage_max_ttl": {
+              "description": "The longest time a user can give a client the manage set of permissions for. `1h` to `8760h`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "720h"
+            },
+            "client_documents": {
+              "description": "Client metadata documents: a client names itself with the `https://` address of a JSON document, and the server fetches it.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "description": "Fetch client documents. With `false` only the built-in client connects.",
+                  "type": "boolean",
+                  "default": true
+                },
+                "timeout": {
+                  "description": "The longest time one fetch takes. `1s` to `30s`.",
+                  "type": "string",
+                  "format": "duration",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+                  "default": "5s"
+                },
+                "max_bytes": {
+                  "description": "The largest document the server accepts, in bytes.",
+                  "type": "integer",
+                  "minimum": 1024,
+                  "maximum": 1048576,
+                  "default": 65536
+                },
+                "cache_ttl": {
+                  "description": "How long an accepted document is kept in memory before it is fetched again. `1m` to `24h`.",
+                  "type": "string",
+                  "format": "duration",
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+                  "default": "15m"
+                },
+                "cache_entries": {
+                  "description": "How many documents are kept in memory.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000,
+                  "default": 1000
+                },
+                "max_concurrent": {
+                  "description": "How many documents are fetched at one time. A request above the limit is refused.",
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64,
+                  "default": 4
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "privacy": {
+      "description": "What the server keeps about a client.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "client_ip": {
+          "description": "What the audit log and the server log keep of the address of a client: `full`, `masked` (IPv4 to its /24, IPv6 to its /48) or `none`.",
+          "type": "string",
+          "enum": ["full", "masked", "none"],
+          "default": "full"
+        },
+        "user_agent": {
+          "description": "Whether the audit log keeps the User-Agent of the client.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "log": {
+      "description": "The log of the server itself, written to standard output.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "description": "The least severe level written.",
+          "type": "string",
+          "enum": ["debug", "info", "warn", "error"],
+          "default": "info"
+        },
+        "format": {
+          "description": "`json`: one object per line, for a log collector. `text`: `key=value` pairs, for reading by eye.",
+          "type": "string",
+          "enum": ["json", "text"],
+          "default": "json"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,3 @@
+name: clickhouse_container
+description: Start the ClickHouse container on the shared network.
+revertable: true

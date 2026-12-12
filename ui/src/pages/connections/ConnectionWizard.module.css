@@ -1,0 +1,56 @@
+.card {
+    padding: var(--g-spacing-6);
+}
+
+/* Stepper and the Back/Next row are one fixed header: everything that moves
+   lives below them. */
+.steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-4);
+}
+
+/*
+ * Stepper renders a <ul>, and neither Gravity nor this app resets the UA list
+ * styles -- so it arrives indented ~40px and floating an em below its slot,
+ * out of line with every field under it. Reset here rather than globally: a
+ * blanket ul rule would reach lists this app does not own.
+ */
+.steps :global(.g-stepper) {
+    padding-inline-start: 0;
+    margin-block: 0;
+}
+
+/* Without results the form keeps its comfortable reading width. */
+.layout {
+    max-width: 780px;
+}
+
+/*
+ * With results, the two are laid out side by side so a context filter and the
+ * contexts it matched are visible at once. The form keeps its fixed reading
+ * width and the aside takes ALL the remaining space -- no max-width, since the
+ * table is what the extra room is for. Below the breakpoint the aside becomes a
+ * full-width block underneath; narrow columns would make it unreadable.
+ *
+ * min-width:0 on both tracks is what stops the table forcing the grid wider
+ * than the viewport.
+ */
+.layoutWithAside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-5);
+    align-items: start;
+    max-width: 780px;
+}
+
+@media (min-width: 1240px) {
+    .layoutWithAside {
+        grid-template-columns: 780px minmax(0, 1fr);
+        max-width: none;
+    }
+}
+
+.aside {
+    min-width: 0;
+}

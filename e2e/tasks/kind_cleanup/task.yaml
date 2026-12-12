@@ -1,0 +1,3 @@
+name: kind_cleanup
+description: Delete the kind cluster, the Postgres container and the network after a successful kind run.
+revertable: false

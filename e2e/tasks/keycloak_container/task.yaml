@@ -1,0 +1,3 @@
+name: keycloak_container
+description: Start Keycloak on the shared network with the realm of the suite.
+revertable: true

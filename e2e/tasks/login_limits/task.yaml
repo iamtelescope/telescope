@@ -1,0 +1,3 @@
+name: login_limits
+description: Hammer POST /login until the throttle fires, and check it is per-account, resets on success, and does not lock anyone out.
+revertable: false

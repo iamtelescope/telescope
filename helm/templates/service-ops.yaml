@@ -1,0 +1,20 @@
+{{- if .Values.ops.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "telescope.fullname" . }}-ops
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telescope.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ops
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.ops.port }}
+      targetPort: ops
+      protocol: TCP
+      name: ops
+  selector:
+    app.kubernetes.io/name: {{ include "telescope.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

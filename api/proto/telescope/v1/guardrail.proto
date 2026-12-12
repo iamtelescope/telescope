@@ -1,0 +1,518 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Guardrails: limits on queries to a data source, set on a connection and on
+// a source. A read from a source has to pass the limits of both: the stricter one
+// wins. Every read counts - logs, histograms, autocomplete, JSON keys, scope
+// lists - except what a source serves from Telescope's own cache. A read
+// over a limit is refused at once with RESOURCE_EXHAUSTED, carrying a
+// `google.rpc.QuotaFailure` that names the limit and, for a rate, a
+// `google.rpc.RetryInfo`. A per-user limit counts a person or a service
+// account across all of its tokens and sessions.
+//
+// System guardrails are limits on calls to Telescope itself, not to a data
+// source: so many calls to the API and so many calls to MCP per period, for
+// each person or service account. A call to any method of this API counts as
+// one call to the API, and so does every request the web UI makes: both
+// spend the same allowance. Calls to MCP have their own. Neither limit is
+// set by default. A call over a limit is refused with RESOURCE_EXHAUSTED,
+// a `google.rpc.QuotaFailure` whose subject is `system/api` or `system/mcp`,
+// and a `google.rpc.RetryInfo`.
+service GuardrailService {
+  // The guardrails of a connection or a source. Needs `read` on it.
+  rpc GetGuardrails(GetGuardrailsRequest) returns (Guardrails);
+  // Changes the guardrails of a connection or a source. Needs
+  // `manage_guardrails` on it.
+  // Unlike the other Update calls, an empty `update_mask` replaces every
+  // limit: a limit not set in the request is removed.
+  rpc UpdateGuardrails(UpdateGuardrailsRequest) returns (Guardrails);
+  // The counters in use right now across every connection and source,
+  // fullest first, a page at a time: a diagnostic view for administrators.
+  // Needs the global `view_guardrail_usage` permission.
+  rpc ListGuardrailUsage(ListGuardrailUsageRequest) returns (ListGuardrailUsageResponse);
+  // The limits that apply to the caller on one source and how much of each
+  // is used: what a script can check before it starts. Needs `use` on the
+  // source.
+  rpc GetQuota(GetQuotaRequest) returns (Quota);
+  // Overrides on one connection or source, or of one person or service
+  // account, a page at a time. On a connection or source: needs
+  // `manage_guardrails` on it or the global `view_guardrail_usage`. Of a
+  // subject: only the overrides on connections and sources where the caller
+  // has `manage_guardrails`, or all of them with `view_guardrail_usage`.
+  rpc ListGuardrailOverrides(ListGuardrailOverridesRequest) returns (ListGuardrailOverridesResponse);
+  // One override. Needs `manage_guardrails` on the connection or source, or
+  // the global `view_guardrail_usage`.
+  rpc GetGuardrailOverride(GetGuardrailOverrideRequest) returns (GuardrailOverride);
+  // Gives a person or service account its own per-user limits on a
+  // connection or source. Needs `manage_guardrails` on it. One override per
+  // subject and resource: a second one is INVALID_ARGUMENT on `subject`.
+  rpc CreateGuardrailOverride(CreateGuardrailOverrideRequest) returns (GuardrailOverride);
+  // Changes an override. Needs `manage_guardrails` on the connection or
+  // source. As with UpdateGuardrails, an empty `update_mask` replaces every
+  // field.
+  rpc UpdateGuardrailOverride(UpdateGuardrailOverrideRequest) returns (GuardrailOverride);
+  // Removes an override: the subject is back on the resource's own limits.
+  // Needs `manage_guardrails` on the connection or source.
+  rpc DeleteGuardrailOverride(DeleteGuardrailOverrideRequest) returns (google.protobuf.Empty);
+  // The system guardrails. Needs the global `manage_system_guardrails` or
+  // `view_guardrail_usage` permission.
+  rpc GetSystemGuardrails(GetSystemGuardrailsRequest) returns (SystemGuardrails);
+  // Changes the system guardrails. Needs the global
+  // `manage_system_guardrails` permission. As with UpdateGuardrails, an empty
+  // `update_mask` replaces every limit: a limit not set in the request is
+  // removed. A low API limit also stops the web UI for everyone it applies
+  // to, the caller included.
+  rpc UpdateSystemGuardrails(UpdateSystemGuardrailsRequest) returns (SystemGuardrails);
+  // The overrides of the system guardrails, a page at a time. Needs the
+  // global `manage_system_guardrails` or `view_guardrail_usage` permission.
+  rpc ListSystemGuardrailOverrides(ListSystemGuardrailOverridesRequest) returns (ListSystemGuardrailOverridesResponse);
+  // One person's or service account's override of the system guardrails.
+  // Needs the global `manage_system_guardrails` or `view_guardrail_usage`
+  // permission.
+  rpc GetSystemGuardrailOverride(GetSystemGuardrailOverrideRequest) returns (SystemGuardrailOverride);
+  // Gives a person or service account its own system limits. Needs the
+  // global `manage_system_guardrails` permission. One override per subject:
+  // a second one is INVALID_ARGUMENT on `subject`.
+  rpc CreateSystemGuardrailOverride(CreateSystemGuardrailOverrideRequest) returns (SystemGuardrailOverride);
+  // Changes a system override. Needs the global `manage_system_guardrails`
+  // permission. An empty `update_mask` replaces every field.
+  rpc UpdateSystemGuardrailOverride(UpdateSystemGuardrailOverrideRequest) returns (SystemGuardrailOverride);
+  // Removes a system override: the subject is back on the limits for
+  // everyone. Needs the global `manage_system_guardrails` permission.
+  rpc DeleteSystemGuardrailOverride(DeleteSystemGuardrailOverrideRequest) returns (google.protobuf.Empty);
+  // The system limits that apply to the caller and how much of each is
+  // used. Any caller may ask, about itself only. The call counts as one call
+  // to the API.
+  rpc GetSystemQuota(GetSystemQuotaRequest) returns (SystemQuota);
+}
+
+// The guardrails of one connection or source: its limits. A limit that is not set does not
+// apply. A new source starts with `max_concurrent_per_user` = 10 and a
+// timeout of 60s; a new connection with a timeout of 60s.
+message Guardrails {
+  // The connection or the source.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most queries running at once, from everyone together. 1 to 10000.
+  optional int32 max_concurrent = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Most queries running at once from one person or service account. 1 to
+  // 10000.
+  optional int32 max_concurrent_per_user = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Most queries per period, from everyone together.
+  RateLimit rate = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Most queries per period from one person or service account.
+  RateLimit rate_per_user = 5 [(google.api.field_behavior) = OPTIONAL];
+  // How long one query may run, 1s to 300s. Always set. The data source is
+  // told too, so it stops the query on its side. A shorter deadline on the
+  // call wins.
+  google.protobuf.Duration timeout = 6 [(google.api.field_behavior) = REQUIRED];
+  // Longest time window a query may cover, 1m to 365d. A longer one is
+  // INVALID_ARGUMENT on the window's start.
+  google.protobuf.Duration max_time_range = 7 [(google.api.field_behavior) = OPTIONAL];
+  // When the limits were last changed.
+  google.protobuf.Timestamp update_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Most rows one log query through MCP may return: 1 up to the server's
+  // own maximum (`mcp.logs.max_rows` in its config, 500 by default). Not
+  // set: the server's maximum. It can lower that maximum, never raise it.
+  optional int32 mcp_logs_max_rows = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Largest answer, in bytes, one log query through MCP may return: 1024 up
+  // to the server's own maximum (`mcp.logs.max_bytes`, 131072 by default).
+  // Not set: the server's maximum.
+  optional int32 mcp_logs_max_bytes = 10 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// So many queries per period. The whole allowance can be spent at once;
+// after that it comes back one query at a time, evenly over the period.
+message RateLimit {
+  // Queries per period, 1 to 1000000.
+  int32 requests = 1 [(google.api.field_behavior) = REQUIRED];
+  // The period, 1s to 24h, in whole milliseconds.
+  google.protobuf.Duration period = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for GetGuardrails.
+message GetGuardrailsRequest {
+  // The connection or the source.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateGuardrails.
+message UpdateGuardrailsRequest {
+  // The guardrails, addressed by `resource`.
+  Guardrails guardrails = 1 [(google.api.field_behavior) = REQUIRED];
+  // Limits to change: `max_concurrent`, `max_concurrent_per_user`, `rate`,
+  // `rate_per_user`, `timeout`, `max_time_range`, `mcp_logs_max_rows`,
+  // `mcp_logs_max_bytes`. A limit in the mask but
+  // not set in `guardrails` is removed. Empty: replace every limit.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for ListGuardrailUsage.
+message ListGuardrailUsageRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3, 4;
+  reserved "resource", "subject";
+  // A FlyQL expression over the fields of GuardrailUsage, by their names
+  // here, nested ones with a dot: `resource.kind = "RESOURCE_KIND_SOURCE"
+  // and subject.name = "alice"`. `token_slugs` and `period` cannot be
+  // filtered on. At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message or a list, optionally
+  // followed by ` desc`. Default: fullest first.
+  string order_by = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGuardrailUsage.
+message ListGuardrailUsageResponse {
+  // The page.
+  repeated GuardrailUsage counters = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of counters across all pages.
+  int32 total_size = 3;
+}
+
+// One counter in use: a limit, and who is using it.
+message GuardrailUsage {
+  // The connection or the source the limit is set on.
+  Resource resource = 1;
+  // Which limit.
+  GuardrailCounter counter = 2;
+  // Whose counter, for a per-user limit; not set for a limit on everyone.
+  Subject subject = 3;
+  // Tokens the running queries came with; empty for queries from a UI
+  // session. Concurrency counters only.
+  repeated string token_slugs = 4;
+  // Queries running now, or spent from the rate allowance.
+  int32 used = 5;
+  // The limit.
+  int32 limit = 6;
+  // The period of a rate limit.
+  google.protobuf.Duration period = 7;
+  // When the oldest of the running queries started. Concurrency counters
+  // only.
+  google.protobuf.Timestamp oldest_start_time = 8;
+  // When the whole rate allowance is back. Rate counters only.
+  google.protobuf.Timestamp reset_time = 9;
+  // The limit comes from the subject's override, not from the resource.
+  bool has_override = 10;
+}
+
+// Request for GetQuota.
+message GetQuotaRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The limits that apply to the caller on one source.
+message Quota {
+  // How long a query may run: the stricter of the connection's and the
+  // source's.
+  google.protobuf.Duration timeout = 1;
+  // The connection or the source `timeout` is set on.
+  Resource timeout_resource = 2;
+  // Longest window a query may cover; not set when there is no limit.
+  google.protobuf.Duration max_time_range = 3;
+  // The connection or the source `max_time_range` is set on.
+  Resource max_time_range_resource = 4;
+  // Every limit set on the connection and on the source, connection first,
+  // with the caller's own use of the per-user ones and everyone's use of
+  // the others. A query passes only when every counter has room. A limit on
+  // everyone that the caller's override lets it pass is left out.
+  repeated QuotaCounter counters = 5;
+  // The connection and the source on which the caller has an override:
+  // its per-user limits, timeout and window there are its own.
+  repeated Resource personal_resources = 6;
+  // Most rows one log query through MCP may return to the caller: the
+  // lowest of the connection's, the source's and the server's own maximum.
+  int32 mcp_logs_max_rows = 7;
+  // The connection or the source `mcp_logs_max_rows` is set on; not set
+  // when it is the server's own maximum.
+  Resource mcp_logs_max_rows_resource = 8;
+  // Largest answer, in bytes, one log query through MCP may return to the
+  // caller.
+  int32 mcp_logs_max_bytes = 9;
+  // The connection or the source `mcp_logs_max_bytes` is set on; not set
+  // when it is the server's own maximum.
+  Resource mcp_logs_max_bytes_resource = 10;
+}
+
+// One limit and how much of it is used.
+message QuotaCounter {
+  // The connection or the source the limit is set on.
+  Resource resource = 1;
+  // Which limit.
+  GuardrailCounter counter = 2;
+  // Queries running now, or spent from the rate allowance.
+  int32 used = 3;
+  // The limit.
+  int32 limit = 4;
+  // The period of a rate limit.
+  google.protobuf.Duration period = 5;
+  // How long until the whole rate allowance is back. Rate counters only.
+  google.protobuf.Duration reset_delay = 6;
+}
+
+// One person's or service account's own per-user limits on a connection or
+// a source. Each value, when set, replaces the resource's own for this
+// subject; `0` means no limit. Not set: as on the resource. An override on
+// a source never lifts a limit of its connection.
+message GuardrailOverride {
+  // The connection or the source.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // The person or service account. Kind SUBJECT_KIND_USER or
+  // SUBJECT_KIND_SERVICE_ACCOUNT.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+  // Most queries running at once from this subject. 0 (no limit) or 1 to
+  // 10000.
+  optional int32 max_concurrent_per_user = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Most queries per period from this subject. `requests` = 0 with no
+  // `period`: no limit.
+  RateLimit rate_per_user = 4 [(google.api.field_behavior) = OPTIONAL];
+  // How long one query of this subject may run, 1s to 300s. A timeout always
+  // applies, so there is no "no limit" here.
+  google.protobuf.Duration timeout = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Longest window a query of this subject may cover: 0 (no limit) or 1m to
+  // 365d.
+  google.protobuf.Duration max_time_range = 6 [(google.api.field_behavior) = OPTIONAL];
+  // The resource's limits on everyone count this subject's queries but never
+  // refuse them: a way in for an administrator when the source is overloaded.
+  // On this resource only.
+  bool bypass_shared = 7 [(google.api.field_behavior) = OPTIONAL];
+  // When the override was made.
+  google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When it was last changed.
+  google.protobuf.Timestamp update_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Most rows one log query of this subject through MCP may return, in
+  // place of the resource's own value: 1 up to the server's maximum. There
+  // is no "no limit" here.
+  optional int32 mcp_logs_max_rows = 10 [(google.api.field_behavior) = OPTIONAL];
+  // Largest answer, in bytes, one log query of this subject through MCP may
+  // return: 1024 up to the server's maximum. There is no "no limit" here.
+  optional int32 mcp_logs_max_bytes = 11 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for ListGuardrailOverrides. Exactly one of `resource` and `subject`.
+message ListGuardrailOverridesRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The overrides on this connection or source.
+  Resource resource = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The overrides of this person or service account.
+  Subject subject = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of GuardrailOverride, by their names
+  // here, nested ones with a dot: `bypass_shared = true or
+  // rate_per_user.requests > 100`. `timeout`, `max_time_range` and
+  // `rate_per_user.period` cannot be filtered on. At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message or a list, optionally
+  // followed by ` desc`. Default: by resource, then subject.
+  string order_by = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGuardrailOverrides.
+message ListGuardrailOverridesResponse {
+  // The page.
+  repeated GuardrailOverride guardrail_overrides = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of overrides across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetGuardrailOverride.
+message GetGuardrailOverrideRequest {
+  // The connection or the source.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // The person or service account.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateGuardrailOverride.
+message CreateGuardrailOverrideRequest {
+  // The override, addressed by `resource` and `subject`.
+  GuardrailOverride guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateGuardrailOverride.
+message UpdateGuardrailOverrideRequest {
+  // The override, addressed by `resource` and `subject`.
+  GuardrailOverride guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change: `max_concurrent_per_user`, `rate_per_user`,
+  // `timeout`, `max_time_range`, `bypass_shared`, `mcp_logs_max_rows`,
+  // `mcp_logs_max_bytes`. A field in the mask but not
+  // set goes back to the resource's value. Empty: replace every field.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteGuardrailOverride.
+message DeleteGuardrailOverrideRequest {
+  // The connection or the source.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // The person or service account.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The system guardrails: limits on calls to Telescope itself. A limit that
+// is not set does not apply; neither is set on a new installation.
+message SystemGuardrails {
+  // Most calls to the API per period from one person or service account:
+  // calls to this gRPC API and requests of the web UI together.
+  RateLimit api_rate_per_user = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Most calls to MCP per period from one person or service account.
+  RateLimit mcp_rate_per_user = 2 [(google.api.field_behavior) = OPTIONAL];
+  // When the limits were last changed.
+  google.protobuf.Timestamp update_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for GetSystemGuardrails.
+message GetSystemGuardrailsRequest {}
+
+// Request for UpdateSystemGuardrails.
+message UpdateSystemGuardrailsRequest {
+  // The limits.
+  SystemGuardrails system_guardrails = 1 [(google.api.field_behavior) = REQUIRED];
+  // Limits to change: `api_rate_per_user`, `mcp_rate_per_user`. A limit in
+  // the mask but not set in `system_guardrails` is removed. Empty: replace
+  // every limit.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// One person's or service account's own system limits. Each value, when
+// set, replaces the limit for everyone; `requests` = 0 with no `period`
+// means no limit. Not set: as for everyone.
+message SystemGuardrailOverride {
+  // The person or service account. Kind SUBJECT_KIND_USER or
+  // SUBJECT_KIND_SERVICE_ACCOUNT.
+  Subject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most calls to the API per period from this subject.
+  RateLimit api_rate_per_user = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Most calls to MCP per period from this subject.
+  RateLimit mcp_rate_per_user = 3 [(google.api.field_behavior) = OPTIONAL];
+  // When the override was made.
+  google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When it was last changed.
+  google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListSystemGuardrailOverrides.
+message ListSystemGuardrailOverridesRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of SystemGuardrailOverride, by their
+  // names here, nested ones with a dot: `subject.name = "alice" or
+  // api_rate_per_user.requests > 1000`. The periods cannot be filtered on.
+  // At most 2048 characters.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message or a list, optionally
+  // followed by ` desc`. Default: by subject.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListSystemGuardrailOverrides.
+message ListSystemGuardrailOverridesResponse {
+  // The page.
+  repeated SystemGuardrailOverride system_guardrail_overrides = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of overrides across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetSystemGuardrailOverride.
+message GetSystemGuardrailOverrideRequest {
+  // The person or service account.
+  Subject subject = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateSystemGuardrailOverride.
+message CreateSystemGuardrailOverrideRequest {
+  // The override, addressed by `subject`.
+  SystemGuardrailOverride system_guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateSystemGuardrailOverride.
+message UpdateSystemGuardrailOverrideRequest {
+  // The override, addressed by `subject`.
+  SystemGuardrailOverride system_guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change: `api_rate_per_user`, `mcp_rate_per_user`. A field in
+  // the mask but not set goes back to the limit for everyone. Empty: replace
+  // every field.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteSystemGuardrailOverride.
+message DeleteSystemGuardrailOverrideRequest {
+  // The person or service account.
+  Subject subject = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for GetSystemQuota.
+message GetSystemQuotaRequest {}
+
+// The system limits that apply to the caller.
+message SystemQuota {
+  // One counter for each limit that is set for the caller; empty when none
+  // is.
+  repeated SystemQuotaCounter counters = 1;
+}
+
+// One system limit and how much of it the caller has used.
+message SystemQuotaCounter {
+  // What the limit counts.
+  SystemOperation operation = 1;
+  // Calls spent from the allowance.
+  int32 used = 2;
+  // The limit.
+  int32 limit = 3;
+  // The period of the limit.
+  google.protobuf.Duration period = 4;
+  // How long until the whole allowance is back.
+  google.protobuf.Duration reset_delay = 5;
+  // The limit comes from the caller's override, not from the limits for
+  // everyone.
+  bool personal = 6;
+}
+
+// What a system limit counts.
+enum SystemOperation {
+  // Not set.
+  SYSTEM_OPERATION_UNSPECIFIED = 0;
+  // Calls to the API: this gRPC API and the web UI.
+  SYSTEM_OPERATION_API = 1;
+  // Calls to MCP.
+  SYSTEM_OPERATION_MCP = 2;
+}
+
+// Which limit a counter belongs to.
+enum GuardrailCounter {
+  // Not set.
+  GUARDRAIL_COUNTER_UNSPECIFIED = 0;
+  // `max_concurrent`.
+  GUARDRAIL_COUNTER_CONCURRENT = 1;
+  // `max_concurrent_per_user`.
+  GUARDRAIL_COUNTER_CONCURRENT_PER_USER = 2;
+  // `rate`.
+  GUARDRAIL_COUNTER_RATE = 3;
+  // `rate_per_user`.
+  GUARDRAIL_COUNTER_RATE_PER_USER = 4;
+}

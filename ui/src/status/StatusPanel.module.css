@@ -1,0 +1,74 @@
+/*
+ * The same division as the overview of a source: lists of facts in two columns
+ * once two of them fit side by side, charts and tables at the full width. A
+ * list pulled across a wide screen puts a label too far from its value, so a
+ * column that stands alone keeps a reading width.
+ */
+.panel {
+    width: 100%;
+}
+
+.blocks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+    align-items: start;
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    min-width: 0;
+    max-width: 1000px;
+}
+
+.column:empty {
+    display: none;
+}
+
+.charts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+}
+
+.chartCell {
+    min-width: 0;
+}
+
+@media (min-width: 1100px) {
+    .blocks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .column {
+        max-width: none;
+    }
+
+    .charts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Stands in for one tile of the first row while the page loads. */
+.tileSkeleton {
+    width: 180px;
+    height: 68px;
+    border-radius: var(--g-border-radius-l);
+}
+
+/* Two charts in a row when there is room, like the two columns above them. */
+.chart {
+    width: 100%;
+    height: 240px;
+}
+
+/* One fact: its name, and the value under it. */
+.tile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-1);
+    min-width: 140px;
+    padding: var(--g-spacing-3) var(--g-spacing-4);
+}

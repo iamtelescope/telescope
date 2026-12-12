@@ -1,0 +1,41 @@
+/* Filter sits at the top left, above the card. */
+.search {
+    width: 320px;
+    max-width: 100%;
+}
+
+/*
+ * The island the table sits in, with NO padding of its own: the table runs edge
+ * to edge so each row's bottom border meets the card's left and right borders
+ * instead of stopping short of them. Text is still inset, by the padding of
+ * each cell. Row density, rules and hover are DataTable's own.
+ *
+ * The card clips its contents to its rounded corners; the horizontal scroll
+ * is `.scroll`'s, below, so the pagination footer stays put while a wide
+ * table scrolls.
+ */
+.card {
+    overflow: hidden;
+    /* Anchors the TopProgress that rides the top edge while loading. */
+    position: relative;
+    /* Same frame weight as the detail pages' Sections -- see index.css. */
+    --g-card-border-color: var(--telescope-color-line-card);
+}
+
+/*
+ * Horizontal scroll belongs to the table area, not the page's -- a table wider
+ * than the viewport scrolls inside its own frame instead of pushing the layout
+ * out.
+ */
+.scroll {
+    overflow-x: auto;
+}
+
+/* Leading affordance only -- it must not read as a control. Gravity gives
+   startContent just 1px of padding at size m, so both the gap to the border and
+   the gap to the placeholder text are set here. */
+.searchIcon {
+    color: var(--g-color-text-hint);
+    margin-inline-start: var(--g-spacing-2);
+    margin-inline-end: var(--g-spacing-2);
+}

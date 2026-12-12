@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package telescope_container;
+
+import "create_network/task.proto";
+import "postgres_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/telescope_container;telescopecontainerpb";
+
+// telescope_container starts a Telescope container on the shared network,
+// publishes its HTTP, gRPC and ops ports on the host, and waits until
+// /healthz answers before returning — a completed node means a
+// READY Telescope, so dependents need no separate await gate. The network and
+// postgres contract fields auto-wire from their providing nodes; the postgres
+// output supplies the database config Telescope is started with.
+message Input {
+  string image = 1;
+  string container_name = 2;
+  string host = 3;
+  int32 port = 4;
+
+  create_network.Output network = 5;
+  postgres_container.Output postgres = 7;
+
+  // ready_timeout bounds the readiness wait, in seconds (default 30).
+  int32 ready_timeout = 6;
+  // grpc_port is the host port for the public gRPC API (default 19900).
+  int32 grpc_port = 8;
+  // ops_port is the host port for the ops server, /metrics (default 19901).
+  int32 ops_port = 9;
+  // shutdown_delay goes into http.shutdown_delay when set (e.g. "5s").
+  string shutdown_delay = 10;
+  // keycloak adds the OIDC provider of the keycloak_container task to the
+  // config, under the slug `keycloak`: the client of
+  // fixtures/keycloak-realm.json, sign-in only for the group telescope-users,
+  // and the group telescope-admins mapped to `admins`. The server reads the
+  // provider at the first sign-in, not at start, so no order is needed.
+  bool keycloak = 11;
+}
+
+message Output {
+  string container_name = 1;
+  string host = 2;
+  int32 port = 3;
+  int32 grpc_port = 4;
+  int32 ops_port = 5;
+  // config_path is the config file on the host, mounted into the container.
+  // A task that changes the config writes it and restarts the container.
+  string config_path = 6;
+}

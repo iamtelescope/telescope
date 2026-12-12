@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package create_telescope_source;
+
+import "clickhouse_container/task.proto";
+import "create_telescope_connection/task.proto";
+import "prepare_clickhouse_source/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/create_telescope_source;createtelescopesourcepb";
+
+// create_telescope_source fetches the table schema from ClickHouse (as the
+// read user, via the host-visible clickhouse contract field) and creates a
+// source in Telescope through the gRPC SourceService, bound to the connection
+// contract field's slug. default_chosen_columns is a comma-separated list.
+message Input {
+  string source_name = 1;
+  string source_slug = 2;
+  string database = 3;
+  string table = 4;
+  string time_column = 5;
+  string date_column = 6;
+  string severity_column = 7;
+  string default_chosen_columns = 8;
+  string source_description = 9;
+
+  telescope_container.Output telescope = 10;
+  prepare_telescope.Output auth = 11;
+  clickhouse_container.Output clickhouse = 12;
+  prepare_clickhouse_source.Output source = 13;
+  create_telescope_connection.Output connection = 14;
+}
+
+message Output {
+  string slug = 1;
+}

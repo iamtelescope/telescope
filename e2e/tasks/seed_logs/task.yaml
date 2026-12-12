@@ -1,0 +1,3 @@
+name: seed_logs
+description: Insert a fixed set of log rows so query results can be checked against known values.
+revertable: false

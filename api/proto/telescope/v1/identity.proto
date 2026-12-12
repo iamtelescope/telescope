@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Who is calling and what is running. Every method needs an API token,
+// sent as `authorization: Bearer tlsc_...` metadata.
+service IdentityService {
+  // The owner of the token the call was made with.
+  rpc WhoAmi(WhoAmiRequest) returns (WhoAmiResponse);
+  // The server's version.
+  //
+  // (-- api-linter: core::0131::response-message-name=disabled
+  //     aip.dev/not-precedent: the version is a property of the server,
+  //     not a resource, so there is no Version message to return. --)
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+}
+
+// Request for WhoAmi.
+message WhoAmiRequest {}
+
+// Response of WhoAmi.
+message WhoAmiResponse {
+  // SUBJECT_KIND_USER or SUBJECT_KIND_SERVICE_ACCOUNT.
+  SubjectKind kind = 1;
+  // A person's username or a service account's slug.
+  string name = 2;
+  // Global permissions in effect for this call: the owner's, narrowed to
+  // the token's scope when the token is scoped.
+  repeated string permissions = 3;
+}
+
+// Request for GetVersion.
+message GetVersionRequest {}
+
+// Response of GetVersion.
+message GetVersionResponse {
+  // Release version, or "dev" for an unversioned build.
+  string version = 1;
+  // Commit the binary was built from.
+  string commit = 2;
+}

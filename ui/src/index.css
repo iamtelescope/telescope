@@ -1,0 +1,419 @@
+/*
+ * Telescope brand overrides. Everything the app styles is expressed as a
+ * Gravity token so light/dark follows ThemeProvider automatically -- this is
+ * the one place those tokens are customized. Domain-specific colors (log
+ * severity, syntax highlighting) belong here too when their slices land, as
+ * plain custom properties layered on top of the Gravity scale.
+ */
+/* BRAND-TOKENS-START — everything to the matching END marker is also inlined
+   into the prerendered login template (ui/src/login/render.tsx), so the
+   sign-in page and the app share one definition of the brand palette. Keep this
+   section to token declarations only: it is emitted standalone, with none of the
+   app-shell or FlyQL rules below it. */
+.g-root {
+    --g-font-family-sans: 'Open Sans Variable', 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+        sans-serif;
+
+    /* Brand ramp: a spring teal at hue ~167, anchored on 500 (#00cea4). The
+       steps either side are the same hue walked up and down in lightness, so
+       every brand surface, line and text colour in the product is one of these
+       eight values -- nothing mixes an off-hue green in on its own. */
+    --telescope-brand-200: #6fe3c4;
+    --telescope-brand-300: #35d6af;
+    --telescope-brand-500: #00cea4;
+    --telescope-brand-600: #00b792;
+    --telescope-brand-700: #009c7c;
+    --telescope-brand-800: #007f65;
+    --telescope-brand-900: #00674f;
+    --telescope-brand-950: #004537;
+
+    /* Surface ramp: greys carrying a trace of the brand hue, so the dark theme
+       reads as the same family as the accent rather than neutral charcoal with
+       a green sticker on it. 900 is the page, 700 the raised chrome (aside,
+       floats), 600 the line weight between them. */
+    --telescope-surface-600: #4a5352;
+    --telescope-surface-700: #363f3f;
+    --telescope-surface-800: #2b3333;
+    --telescope-surface-900: #242b2b;
+
+    /* Expanded width of the aside, narrower than Gravity's 236px default.
+       Defined globally because the settings panel is portalled to <body> and
+       has to line up with it. Change here to retune. */
+    --telescope-aside-width: 200px;
+
+    /* Gravity ships a yellow accent by default; repoint it at the Telescope
+       teal. This drives selected items, links, focus rings and brand surfaces.
+
+       The filled surface sits well BELOW the ramp's anchor. 500 is the brand at
+       full saturation, which is right for a hairline or a tint but glares as a
+       solid fill -- a button is the largest unbroken block of it anywhere in
+       the app, and at that size the eye reads the same colour as much brighter.
+       800 keeps the hue and drops the value far enough to carry white at
+       4.97:1. Dark cannot go this deep; see its own block below. */
+    --g-color-base-brand: var(--telescope-brand-800);
+    --g-color-base-brand-hover: var(--telescope-brand-900);
+    --g-color-line-brand: var(--telescope-brand-500);
+    /* Text ON a brand fill. Near-black by default, which is what the dark
+       theme's deeper fill takes; light overrides it to white below. */
+    --g-color-text-brand-contrast: #04211b;
+}
+
+/* Brand tokens have to be split per theme: one ramp cannot serve both. The
+   light theme needs the dark end of the ramp for text on white (500 is only
+   1.99:1 there), and the dark theme needs the light end plus a selection tint
+   that is visible on a dark surface. */
+.g-root_theme_light,
+.g-root_theme_light-hc {
+    --g-color-base-selection: rgba(0, 206, 164, 0.16);
+    --g-color-base-selection-hover: rgba(0, 206, 164, 0.26);
+    /* White on the teal fill, the way DoubleCloud drew its own action buttons.
+       4.97:1 over brand-800, so it clears AA -- which it would not have done
+       over any lighter step of this ramp. */
+    --g-color-text-brand-contrast: #ffffff;
+    --g-color-text-brand: var(--telescope-brand-800);
+    --g-color-text-brand-heavy: var(--telescope-brand-900);
+    --g-color-text-link: var(--telescope-brand-800);
+    /* A step DOWN the ramp, unlike the navy palette this replaced, which went
+       lighter on hover. Every teal above 800 falls under 4.5:1 on white --
+       #009c7c is 3.47:1 -- so brightening the link would trade AA for the
+       feedback. Darkening keeps both. */
+    --g-color-text-link-hover: var(--telescope-brand-950);
+}
+
+.g-root_theme_dark,
+.g-root_theme_dark-hc {
+    /* Gravity's dark page is rgb(34, 29, 34), a faintly purple charcoal. Moved
+       onto the surface ramp so the whole theme sits in the brand's hue.
+
+       Everything raised above the page -- floats, popups, generic fills, the
+       card and table lines below -- resolves out of --g-color-private-white-*,
+       and the -solid half of that scale is NOT computed: Gravity ships it as
+       literal rgb() values pre-blended over its own background. Left alone they
+       would drag the purple back in on every raised surface, so the scale is
+       restated here, each step the same white alpha composited over #242b2b.
+       Retune the background and this block has to be regenerated with it. */
+    --g-color-base-background: var(--telescope-surface-900);
+
+    --g-color-private-white-20-solid: rgb(40, 47, 47);
+    --g-color-private-white-50-solid: rgb(47, 54, 54);
+    --g-color-private-white-70-solid: rgb(51, 58, 58);
+    --g-color-private-white-100-solid: rgb(58, 64, 64);
+    --g-color-private-white-150-solid: rgb(69, 75, 75);
+    --g-color-private-white-200-solid: rgb(80, 85, 85);
+    --g-color-private-white-250-solid: rgb(91, 96, 96);
+    --g-color-private-white-300-solid: rgb(102, 107, 107);
+    --g-color-private-white-350-solid: rgb(113, 117, 117);
+    --g-color-private-white-400-solid: rgb(124, 128, 128);
+    --g-color-private-white-450-solid: rgb(135, 138, 138);
+    --g-color-private-white-500-solid: rgb(146, 149, 149);
+    --g-color-private-white-550-solid: rgb(156, 160, 160);
+    --g-color-private-white-600-solid: rgb(167, 170, 170);
+    --g-color-private-white-650-solid: rgb(178, 181, 181);
+    --g-color-private-white-700-solid: rgb(189, 191, 191);
+    --g-color-private-white-750-solid: rgb(200, 202, 202);
+    --g-color-private-white-800-solid: rgb(211, 213, 213);
+    --g-color-private-white-850-solid: rgb(222, 223, 223);
+    --g-color-private-white-900-solid: rgb(233, 234, 234);
+    --g-color-private-white-950-solid: rgb(244, 244, 244);
+
+    --g-color-base-selection: rgba(111, 227, 196, 0.16);
+    --g-color-base-selection-hover: rgba(111, 227, 196, 0.26);
+    --g-color-text-brand: var(--telescope-brand-200);
+    --g-color-text-brand-heavy: var(--telescope-brand-300);
+    --g-color-text-link: var(--telescope-brand-200);
+    /* Brighter than the resting colour, which is the whole point of a hover on
+       a dark surface: lightening raises contrast here rather than spending it. */
+    --g-color-text-link-hover: #b6f2e0;
+    /* A full-strength 500 hairline glows against the near-black page; 300 holds
+       the edge at the weight DoubleCloud's selected cards drew it. */
+    --g-color-line-brand: var(--telescope-brand-300);
+    /* Lighter than the light theme's fill, which looks backwards but is not:
+       a fill has to separate from the surface behind it, and 800 against a
+       near-black page is 2.9:1 -- the button would sink into the background it
+       sits on. 700 holds 4.15:1 there and still takes the near-black label at
+       4.88:1. Hover goes UP the ramp rather than down, the way the links here
+       do: on a dark surface, brightening is the move that reads as feedback. */
+    --g-color-base-brand: var(--telescope-brand-700);
+    --g-color-base-brand-hover: var(--telescope-brand-600);
+}
+/* BRAND-TOKENS-END */
+
+/* Row lines: the generic line token is white at 15% on the dark theme against
+   black at 10% on the light one, so a row-per-line table reads far brighter
+   there than it does in light. The table lines get their own token, dropped to
+   a barely-there 5% in dark and left as the generic line elsewhere. Used by the
+   explorer's log grid and by the Gravity tables on the list pages.
+
+   Row hover: a step INTO the surface in both themes, never out of it. Gravity's
+   own is white at 10% in dark, which pops the hovered row forward instead of
+   settling it, and a 13-point grey in light, which reads as a band rather than
+   a hint. Both are mixed against the background here so the gesture is the same
+   in either theme; the ratios differ because an equal step reads far weaker
+   against a near-black surface than against white.
+
+   Retune here, not in the modules. */
+.g-root {
+    --telescope-color-line-table: var(--g-color-line-generic);
+    --telescope-color-table-row-hover: color-mix(in srgb, var(--g-color-base-background) 97%, #000);
+
+    /* Card frames sit a step above the generic line: pages are now a grid of
+       cards separated by a single 8px gutter, and at that spacing the default
+       border is too faint to read as an edge. */
+    --telescope-color-line-card: var(--g-color-line-generic-accent);
+    --telescope-color-line-card-hover: var(--g-color-line-generic-accent-hover);
+
+    /* DefinitionList's dotted leaders. Gravity draws them a full two steps above
+       the generic line (black 30% / white 30%), so a definition list out-shouted
+       the table it sits beside -- but tying them to the table line went too far
+       the other way, because a dotted border paints roughly a third of the
+       pixels a solid one does and fades at the same value. One step up from the
+       table line in both themes, still well under Gravity's own. */
+    --telescope-color-line-dots: var(--g-color-private-black-150);
+
+    --telescope-color-log-row-hover: #f5f8f7;
+    --telescope-color-log-cell-hover: #dde6e3;
+
+    /* Aside chrome. The panel used to be brand-filled and identical in both
+       themes; it now follows the theme like the rest of the app -- a pale mint
+       wash in light, the raised surface in dark. Everything inside it resolves
+       from Gravity's own text and hover tokens, which flip with the theme on
+       their own, so only the surfaces and the accent tint are declared here.
+
+       Consumed by AppShell.module.css; the tokens live here because the
+       settings panel is portalled out of that subtree. */
+    --telescope-aside-bg: #f3fcf9;
+    /* Flat in light: the mint is pale enough that a second stop reads as a
+       smudge rather than a ramp. */
+    --telescope-aside-bg-far: #f3fcf9;
+    --telescope-aside-line-vertical: #d7ece4;
+    --telescope-aside-line-horizontal: rgba(0, 0, 0, 0.08);
+    /* The current item's fill. A solid grey-green rather than a wash of the
+       accent, which is how DoubleCloud drew it in light: on a panel this pale
+       a teal tint reads as a second brand surface competing with the buttons,
+       where a neutral just seats the row. Opaque, not alpha -- it sits on the
+       mint panel and nothing shows through. The dark theme keeps the accent
+       tint; see the dark block below for why. */
+    --telescope-aside-item-current: #e5ebea;
+    --telescope-aside-item-current-hover: #dae0df;
+}
+
+.g-root_theme_dark,
+.g-root_theme_dark-hc {
+    --telescope-color-line-table: var(--g-color-private-white-50);
+    --telescope-color-table-row-hover: color-mix(in srgb, var(--g-color-base-background) 80%, #000);
+
+    /* Dialled down twice from white 25%, which read as a glow against a
+       near-black page; cutting the frame darker than the background instead
+       just looked like a black gap. This holds an edge without drawing the eye. */
+    --telescope-color-line-card: var(--g-color-private-white-150);
+    --telescope-color-line-card-hover: var(--g-color-private-white-250);
+
+    /* Further above the table line than light needs: down here that line is 5%
+       white, and the leader -- which is what ties a term to its value -- simply
+       vanishes at that value once it is broken into dots. */
+    --telescope-color-line-dots: var(--g-color-private-white-150);
+
+    --telescope-color-log-row-hover: var(--g-color-private-white-50);
+    --telescope-color-log-cell-hover: color-mix(in srgb, var(--g-color-base-background) 55%, #000);
+
+    /* One step ABOVE the page, which is the relationship DoubleCloud's chrome
+       had: the aside is raised, not a darker well cut into the background. */
+    --telescope-aside-bg: var(--telescope-surface-700);
+    --telescope-aside-bg-far: var(--telescope-surface-800);
+    --telescope-aside-line-vertical: var(--telescope-surface-900);
+    --telescope-aside-line-horizontal: rgba(255, 255, 255, 0.14);
+    /* Accent-tinted here, unlike light: the neutral that seats a row against a
+       pale panel disappears against a dark one, where the same step reads as
+       noise rather than selection.
+
+       Composited rather than left translucent, which the light values are too.
+       These tokens are read against TWO different surfaces -- the aside sits on
+       surface-700, the settings drawer on the page -- so a plain rgba() came
+       out as two different greens and the drawer's selected row did not match
+       the aside item it opened from. Mixing against surface-700 here pins the
+       resolved colour, so it lands the same wherever it is used. */
+    --telescope-aside-item-current: color-mix(in srgb, var(--telescope-brand-500) 22%, var(--telescope-surface-700));
+    --telescope-aside-item-current-hover: color-mix(
+        in srgb,
+        var(--telescope-brand-500) 30%,
+        var(--telescope-surface-700)
+    );
+}
+
+/* Padding must never widen a box. Without this, any `width: 100%` element that
+   also has horizontal padding overflows its parent and produces a spurious
+   horizontal scrollbar. */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+/* Gravity's <Text as="h2"> renders a real heading element, which carries UA
+   margins (~12px top AND bottom). Those stack on top of the Flex gaps and page
+   padding the layout already defines, so spacing silently comes out ~25px
+   larger than intended. Spacing is owned by the layout, not by the tag. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+figure {
+    margin: 0;
+}
+
+/* Toasts ship flush to the viewport bottom (inset-block-end: 0). Inset them so
+   they do not sit against the edge. */
+.g-toaster {
+    inset-block-end: var(--g-spacing-4);
+    inset-inline-end: var(--g-spacing-4);
+}
+
+/*
+ * FlyQL's syntax palette, retuned for this app.
+ *
+ * The library ships one light set on :root and one dark set on .flyql-dark,
+ * both drawn against a neutral editor (#ffffff / #1e1e1e). Two things went
+ * wrong here. The dark set is warm where this theme is not -- brown-red strings
+ * on a green-grey card -- and the light set was reaching places it should not:
+ * FlyqlHighlight renders bare token spans with no .flyql-dark on them, so a
+ * read-only expression in the dark theme was drawing #8b0000 dark red on the
+ * card, which is what made this obvious.
+ *
+ * Declared on .g-root, which uikit's ThemeProvider puts on <body> (it is not
+ * `scoped`), so every FlyQL surface inherits it -- including the panel it
+ * portals out to <body>. The roots that set the variables ON THEMSELVES are
+ * pointed back at this with `inherit`: here for the panel, and in
+ * FlyqlFilterField.module.css for the editor and columns boxes.
+ *
+ * Every value clears 4.5:1 against the surface it sits on. Retune here.
+ */
+.g-root {
+    --flyql-key-color: #0451a5;
+    --flyql-operator-color: #5a6b68;
+    --flyql-value-color: #9a4a12;
+    --flyql-number-color: #0f7a52;
+    --flyql-error-color: #c62828;
+    --flyql-transformer-color: #0f7f66;
+    --flyql-renderer-color: #8e24aa;
+    --flyql-parameter-color: #7b3fbf;
+    --flyql-wildcard-color: #a75a1e;
+    --flyql-warning-color: #a06a00;
+    --flyql-path-separator-color: #2f7a55;
+    --flyql-diag-highlight: rgba(198, 40, 40, 0.15);
+}
+
+.g-root_theme_dark,
+.g-root_theme_dark-hc {
+    /* Strings, wildcards and errors all moved off the red end. FlyQL's own dark
+       set puts #ce9178 next to #e06c75 next to #f48771 -- three warm reds that
+       were fighting each other before the background was ever green. Strings
+       and wildcards are now amber (one family, since a wildcard IS part of a
+       value), and red is left to mean an error. */
+    --flyql-key-color: #7fb0ff;
+    --flyql-operator-color: #9fb3af;
+    --flyql-value-color: #e6b088;
+    --flyql-number-color: #b5cea8;
+    --flyql-error-color: #ff8f7d;
+    /* Teal, not the key's blue, which FlyQL reuses for both: a transformer is a
+       verb in a pipeline, not another column name. */
+    --flyql-transformer-color: #5fd3ae;
+    --flyql-renderer-color: #dcaee8;
+    --flyql-parameter-color: #c3a6f0;
+    --flyql-wildcard-color: #f2c39a;
+    --flyql-warning-color: #e3bc4a;
+    --flyql-path-separator-color: #a3d9a5;
+    --flyql-diag-highlight: rgba(255, 140, 120, 0.3);
+}
+
+/* FlyQL's suggestion panel is portalled to <body>, so it cannot inherit the
+   variables the editor's own wrapper sets. Its chrome is remapped onto Gravity
+   tokens here; syntax-highlighting colours stay FlyQL's own. The :root prefix
+   out-specifies `.flyql-panel.flyql-dark`, which sets the same variables on
+   this element. */
+:root .flyql-panel,
+:root .flyql-panel.flyql-dark {
+    /* Above Gravity's Drawer (990) and Modal (1000), because the panel belongs
+       on top of whatever the editor it serves is sitting in. It is only ever on
+       screen while that editor has focus, so it cannot linger over something
+       opened later. Added in flyql-react 1.4.0; before that the 100 was a
+       literal and the panel rendered behind the scope drawer. */
+    --flyql-panel-z-index: 1001;
+
+    --flyql-dropdown-bg: var(--g-color-base-float);
+    --flyql-dropdown-border: var(--g-color-line-generic);
+    --flyql-dropdown-item-hover: var(--g-color-base-simple-hover);
+    --flyql-dropdown-item-active: var(--g-color-base-selection);
+    --flyql-text: var(--g-color-text-primary);
+    --flyql-font-family: var(--g-font-family-sans);
+    --flyql-code-font-family: var(--g-font-family-monospace);
+
+    /* .flyql-dark sets the syntax colours on this very element, which beats
+       anything inherited. `inherit` hands them back to the theme palette above
+       -- the parent's value of the same property, which is the one .g-root set. */
+    --flyql-key-color: inherit;
+    --flyql-operator-color: inherit;
+    --flyql-value-color: inherit;
+    --flyql-number-color: inherit;
+    --flyql-error-color: inherit;
+    --flyql-transformer-color: inherit;
+    --flyql-renderer-color: inherit;
+    --flyql-parameter-color: inherit;
+    --flyql-wildcard-color: inherit;
+    --flyql-warning-color: inherit;
+    --flyql-path-separator-color: inherit;
+    --flyql-diag-highlight: inherit;
+}
+
+/*
+ * The aside's settings panel is portalled to <body> with a JS-computed inline
+ * `left` of Gravity's default 236px, so it opens short of the narrowed aside
+ * and leaves a gap. Re-anchor it, but only while the aside is expanded — when
+ * compact, Gravity's own 56px offset is already correct. The state comes from
+ * data-aside-compact, set on the root element by AppShell.
+ *
+ * Note the PLURAL: `__panels` is the positioned drawer container, `__panel`
+ * (singular) is the sheet inside it, which is already flush at inset 0.
+ * Targeting the singular offsets the sheet within the container and doubles
+ * the very gap this is meant to close.
+ */
+:root[data-aside-compact='false'] [class*='gn-aside-header__panels'] {
+    left: var(--telescope-aside-width) !important;
+}
+
+/* Same reason as the explorer's drawer: the sheet animates in from outside
+   this container, which carries an inline `overflow: auto`, so a horizontal
+   scrollbar flashes for the length of the transition. */
+[class*='gn-aside-header__panels'] {
+    overflow: hidden !important;
+}
+
+/*
+ * A definition list term is a label, not prose: "Default chosen columns" broken
+ * across three lines reads as three labels stacked, not one.
+ *
+ * `responsive` sizes the term column to min-content, and min-content is the
+ * longest WORD unless the term refuses to wrap -- so multi-word labels always
+ * break. DefinitionList exposes `nameMaxWidth` but nothing for wrapping, so the
+ * term container is reached for directly.
+ */
+.g-root .g-definition-list__term-container {
+    white-space: nowrap;
+}
+
+html,
+body,
+#app {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    background: var(--g-color-base-background);
+    color: var(--g-color-text-primary);
+
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}

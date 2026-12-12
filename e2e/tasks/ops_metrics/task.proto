@@ -1,0 +1,23 @@
+syntax = "proto3";
+
+package ops_metrics;
+
+import "create_telescope_source/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/ops_metrics;opsmetricspb";
+
+// ops_metrics checks the shipped binary's metrics: the main port serves none,
+// the ops port serves /metrics and nothing else, and after one HTTP request
+// and one refused gRPC call the scrape counts both, by route template and by
+// gRPC method and code, next to the build and the Postgres pool. After
+// query_source has read the seeded source, the scrape counts those reads by
+// source slug, and the sign-ins the suite made.
+message Input {
+  telescope_container.Output telescope = 1;
+  create_telescope_source.Output source = 2;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

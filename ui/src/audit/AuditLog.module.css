@@ -1,0 +1,51 @@
+/* The height of the FlyQL editor it stands in for, as in the explorer. */
+.editorSkeleton {
+    height: 44px;
+    border-radius: var(--g-border-radius-m);
+}
+
+.row {
+    cursor: pointer;
+}
+
+/* The same frame as the explorer's row drawer: two thirds of the viewport. */
+.drawerRoot {
+    overflow: hidden !important;
+}
+
+.drawer {
+    width: 66.667vw !important;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.details {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow-y: auto;
+}
+
+.header {
+    padding: var(--g-spacing-4);
+}
+
+.close {
+    margin-inline-start: auto;
+}
+
+.section {
+    padding: 0 var(--g-spacing-4) var(--g-spacing-4);
+}
+
+.sectionTitle {
+    margin-bottom: var(--g-spacing-2);
+}
+
+.value {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: var(--g-font-family-monospace);
+}

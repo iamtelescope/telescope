@@ -1,0 +1,74 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+}
+
+/* The limits and the overrides side by side once there is room for both. */
+.columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+    align-items: start;
+}
+
+@media (min-width: 1280px) {
+    .columns {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+.groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-5);
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+}
+
+.skeletonRow {
+    height: 20px;
+    border-radius: var(--g-border-radius-s);
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--g-spacing-5);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-3);
+    flex-wrap: wrap;
+}
+
+.number {
+    width: 120px;
+}
+
+.unit {
+    width: 120px;
+}
+
+.hint {
+    margin-top: var(--g-spacing-1);
+}
+
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--g-spacing-2);
+}
+
+.usageHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: var(--g-spacing-3);
+}

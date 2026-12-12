@@ -1,0 +1,96 @@
+# Telescope installed with its own Helm chart into a real Kubernetes cluster
+# (kind), reading the logs of that same cluster, then rolled out under load.
+#
+# Postgres stays outside the cluster, like a managed database: the container
+# the rest of the suite uses joins the kind network. Traffic from the suite
+# goes through NodePorts mapped to the host, so it crosses a Service and
+# kube-proxy the way production traffic does.
+#
+# Slow (a cluster is created and deleted) and it needs kind, kubectl and helm:
+# it runs on its own, with `make test-e2e-kind`, not in `make test-e2e`.
+name: kind
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres, outside the cluster
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  - name: cluster
+    task: ../tasks/kind_cluster
+    description: kind telescope-e2e, NodePorts 30898 and 30900 on the host
+    raw_input:
+      cluster_name: telescope-e2e
+      http_port: 30898
+      grpc_port: 30900
+
+  - name: images
+    task: ../tasks/kind_images
+    description: telescope-server:dev loaded, busybox pulled on the node
+    raw_input:
+      local_only: [telescope-server:dev]
+      images: [busybox:1.36]
+
+  - name: install
+    task: ../tasks/helm_telescope
+    after: [images]
+    description: helm install ./helm, NodePort
+    raw_input:
+      release: telescope
+      namespace: telescope
+      image: telescope-server:dev
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: signup admin + token (the chart ran the migrations)
+    input:
+      telescope: install.telescope
+    raw_input:
+      skip_migrate: true
+
+  - name: producer
+    task: ../tasks/kind_log_producer
+    after: [images]
+    description: a pod printing numbered lines
+    raw_input:
+      namespace: e2e-apps
+      image: busybox:1.36
+
+  - name: k8s_source
+    task: ../tasks/kind_k8s_source
+    description: read-only ServiceAccount, in-cluster kubeconfig, connection + source
+    input:
+      telescope: install.telescope
+
+  - name: query_logs
+    task: ../tasks/kind_query_logs
+    description: the producer's lines, in order and live
+    input:
+      telescope: install.telescope
+
+  - name: ops_check
+    task: ../tasks/kind_ops_check
+    after: [query_logs]
+    description: ops Service, metrics of the reads and the poller
+    raw_input:
+      local_port: 19911
+
+  # Last of the checks: it replaces the Telescope pod.
+  - name: rollout
+    task: ../tasks/kind_rollout
+    after: [ops_check]
+    description: helm upgrade under load, no call fails
+    input:
+      telescope: install.telescope
+
+  - name: cleanup
+    task: ../tasks/kind_cleanup
+    after: [rollout]
+    description: delete the cluster, postgres and the network

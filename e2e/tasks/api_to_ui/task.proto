@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package api_to_ui;
+
+import "create_network/task.proto";
+import "create_telescope_source/task.proto";
+import "prepare_telescope/task.proto";
+import "seed_logs/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/api_to_ui;apitouipb";
+
+// api_to_ui makes things through the public gRPC API and checks them in a real
+// browser: what the API wrote must be what the UI reads.
+//
+// A saved view is created on the source with columns in FlyQL syntax (one of
+// them a transformer with a comma inside), a query for one severity of the
+// seeded rows, their time window and an empty graph grouping; the explorer
+// opens it and must send exactly those to the server. The same view is read
+// through QueryService with the Go client: the explorer must show the same
+// rows (by time), the same transformed values - the server's Go transformer
+// against the browser's - and the same histogram total. A user is created with an invite; the code from the
+// API response must buy a password at the login form. The user is put in a
+// group that gets viewer on the source, and must see the source; the group
+// page must list them. A service account with viewer on the source must show
+// its description and that role on its page. Then the group's role is
+// revoked through the API, and a second browser run checks that the user no
+// longer sees the source.
+//
+// Everything is deleted at the end, pass or fail, except the user, which is
+// deactivated.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  // Overrides the browser test image.
+  string image = 3;
+  // Mounts the suite's browser/specs over the image's own. Local iteration only.
+  bool mount_specs = 4;
+  int32 slow_mo_ms = 5;
+
+  create_network.Output network = 6;
+  telescope_container.Output telescope = 7;
+  prepare_telescope.Output auth = 8;
+  create_telescope_source.Output source = 9;
+  // The window of seeded rows the saved view looks at, and its severity.
+  seed_logs.Output seed = 10;
+}
+
+message Output {
+  int32 specs_passed = 1;
+}

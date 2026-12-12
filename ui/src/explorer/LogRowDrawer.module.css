@@ -1,0 +1,57 @@
+.root {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow-y: auto;
+    border-top: 4px solid transparent;
+}
+
+.header {
+    padding: var(--g-spacing-4);
+}
+
+/* Takes the slack so the button sits at the far edge whatever precedes it. */
+.close {
+    margin-inline-start: auto;
+}
+
+.severity {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px var(--g-spacing-2);
+    border-radius: var(--g-border-radius-s);
+    font-size: var(--g-text-body-1-font-size);
+    font-weight: var(--g-text-body-2-font-weight);
+    white-space: nowrap;
+}
+
+.tabs {
+    padding-inline: var(--g-spacing-4);
+}
+
+/*
+ * Same size as the log grid -- opening a row should not change type size --
+ * and the same rules, which DataTable draws on the shared table-line token.
+ * The library sets the font on the cell, so the rule names the cell.
+ */
+.table td {
+    font-size: 11.375px;
+}
+
+/* Values are arbitrary log payloads: wrap hard rather than scroll sideways. */
+.value {
+    margin: 0;
+    font-family: var(--g-font-family-monospace);
+    font-size: 11.375px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.json {
+    margin: 0;
+    padding: var(--g-spacing-4);
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-1-font-size);
+    white-space: pre-wrap;
+    word-break: break-all;
+}

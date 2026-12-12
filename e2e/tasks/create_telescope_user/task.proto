@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package create_telescope_user;
+
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/create_telescope_user;createtelescopeuserpb";
+
+// create_telescope_user adds a second local user, via `telescope user create`
+// in the container.
+//
+// Not over HTTP, because there is no endpoint: /signup closes permanently once
+// the first account exists (signupAllowed is CountUsers() == 0), so the CLI is
+// the only supported way to make any later local account.
+//
+// Depends on prepare_telescope so it runs after the admin exists -- the point
+// of this user is to be the SECOND one, without the global admin role that the
+// first gets automatically.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  // Mirrors the CLI's own --first-name/--last-name rather than one display
+  // name: splitting a full name on whitespace guesses, and the server stores
+  // the two parts separately anyway.
+  string first_name = 3;
+  string last_name = 7;
+
+  bool admin = 4;
+
+  telescope_container.Output telescope = 5;
+  prepare_telescope.Output auth = 6;
+}
+
+message Output {
+  string username = 1;
+  string password = 2;
+}

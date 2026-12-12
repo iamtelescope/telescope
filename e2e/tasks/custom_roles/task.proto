@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package custom_roles;
+
+import "create_telescope_source/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/custom_roles;customrolespb";
+
+// custom_roles makes a custom source role in the UI API, grants it to a service
+// account, and uses it through the gRPC API with that account's token: the
+// account reaches the source, may hand out the role it holds but not a wider
+// one, loses what the role loses the moment it is changed, and loses the source
+// when the role is deleted. A built-in role cannot be deleted.
+//
+// The role and the accounts carry run-unique names and are deleted at the end.
+message Input {
+  // Session credentials -- the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  create_telescope_source.Output source = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

@@ -1,0 +1,3 @@
+name: create_telescope_user
+description: Create a second local user with `telescope user create`, for testing login and access as someone other than the admin.
+revertable: false

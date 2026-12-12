@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package cleanup;
+
+import "clickhouse_container/task.proto";
+import "create_network/task.proto";
+import "postgres_container/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/cleanup;cleanuppb";
+
+// cleanup tears the environment down after a successful run: the Telescope
+// container, the ClickHouse container, the Postgres container, then the
+// network. It is the success-path counterpart of the container tasks' Revert
+// hooks (which handle the failure path) — either way the run ends with
+// nothing left running. Ordered after the last test task via an After edge in
+// the workflow.
+message Input {
+  create_network.Output network = 1;
+  clickhouse_container.Output clickhouse = 2;
+  telescope_container.Output telescope = 3;
+  postgres_container.Output postgres = 4;
+
+  // Containers by name that only some workflows start, such as Keycloak.
+  // By name and not by contract: a contract field would make every workflow
+  // that cleans up start them. Removed before the network.
+  repeated string extra_containers = 5;
+}
+
+message Output {}

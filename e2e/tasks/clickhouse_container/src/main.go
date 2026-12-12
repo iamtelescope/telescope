@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/iamtelescope/axon/sdk"
+
+	"github.com/iamtelescope/telescope-e2e/internal/ch"
+	"github.com/iamtelescope/telescope-e2e/internal/dock"
+	clickhousecontainerpb "github.com/iamtelescope/telescope-e2e/tasks/clickhouse_container"
+)
+
+type clickHouseContainer struct{}
+
+func (clickHouseContainer) Execute(ctx context.Context, in *clickhousecontainerpb.Input) (*clickhousecontainerpb.Output, error) {
+	image := in.GetImage()
+	if image == "" {
+		image = "clickhouse/clickhouse-server:latest"
+	}
+	containerName := in.GetContainerName()
+	if containerName == "" {
+		containerName = "telescope-e2e-clickhouse"
+	}
+	host := in.GetHost()
+	if host == "" {
+		host = "localhost"
+	}
+	httpPort := in.GetHttpPort()
+	if httpPort == 0 {
+		httpPort = 18123
+	}
+	nativePort := in.GetNativePort()
+	if nativePort == 0 {
+		nativePort = 19000
+	}
+
+	network := in.GetNetwork().GetNetworkName()
+	if network == "" {
+		return nil, fmt.Errorf("network dependency missing")
+	}
+
+	log := sdk.Logger()
+
+	if dock.ContainerExists(ctx, containerName) {
+		log.Info("removing existing container", "container", containerName)
+		if err := dock.ContainerRemove(ctx, containerName); err != nil {
+			return nil, err
+		}
+	}
+
+	log.Info("starting clickhouse container",
+		"container", containerName, "image", image, "network", network,
+		"httpPort", httpPort, "nativePort", nativePort)
+	if _, err := dock.Run(ctx, dock.RunOpts{
+		Image:   image,
+		Name:    containerName,
+		Network: network,
+		Ports: map[string]string{
+			fmt.Sprintf("%d", httpPort):   "8123",
+			fmt.Sprintf("%d", nativePort): "9000",
+		},
+		Env: map[string]string{
+			"CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT": "1",
+			"CLICKHOUSE_PASSWORD":                  "",
+		},
+	}); err != nil {
+		return nil, err
+	}
+	log.Info("clickhouse container started", "container", containerName, "host", host, "httpPort", httpPort)
+
+	if err := awaitReady(ctx, host, int(httpPort), in.GetReadyTimeout()); err != nil {
+		return nil, err
+	}
+
+	return &clickhousecontainerpb.Output{
+		ContainerName: containerName,
+		Host:          host,
+		HttpPort:      httpPort,
+	}, nil
+}
+
+func awaitReady(ctx context.Context, host string, httpPort int, timeoutSec int32) error {
+	if timeoutSec == 0 {
+		timeoutSec = 30
+	}
+	log := sdk.Logger()
+	log.Info("waiting for clickhouse", "host", host, "port", httpPort, "timeoutSec", timeoutSec)
+
+	deadline := time.Now().Add(time.Duration(timeoutSec) * time.Second)
+	var lastErr error
+	for attempt := 1; ; attempt++ {
+		if _, lastErr = ch.Exec(ctx, host, httpPort, "default", "", "SELECT 1"); lastErr == nil {
+			log.Info("clickhouse is ready", "attempts", attempt)
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("clickhouse not ready after %ds: %w", timeoutSec, lastErr)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (clickHouseContainer) Revert(ctx context.Context, in *clickhousecontainerpb.Input, out *clickhousecontainerpb.Output) error {
+	name := out.GetContainerName()
+	if name == "" {
+		name = in.GetContainerName()
+	}
+	if name == "" || !dock.ContainerExists(ctx, name) {
+		return nil
+	}
+	return dock.ContainerRemove(ctx, name)
+}
+
+func main() {
+	sdk.RunProto[*clickhousecontainerpb.Input, *clickhousecontainerpb.Output](clickHouseContainer{})
+}

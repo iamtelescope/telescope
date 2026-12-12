@@ -1,0 +1,53 @@
+/*
+ * Both rules land through the table's own `className` and `rowClassName`.
+ * The library table takes the width of its columns unless told otherwise, and
+ * it draws a hover only for rows with a click handler; most rows here have a
+ * link in a cell instead. The hover is a tracking aid at this row density.
+ */
+.table {
+    width: 100%;
+}
+
+.row:hover {
+    background-color: var(--telescope-color-table-row-hover);
+}
+
+/*
+ * The rules between rows, on the shared table-line token: the library draws
+ * them from Gravity's generic line, which is far brighter in dark, and has no
+ * variable for it. Two classes, to outweigh the library's one.
+ */
+.table .cell {
+    border-block-start-color: var(--telescope-color-line-table);
+}
+
+.table .headCell {
+    border-block-end-color: var(--telescope-color-line-table);
+}
+
+/*
+ * The first and the last cell stand a step further from the edge, so the text
+ * of a table that runs edge to edge in a card lines up with the pagination
+ * footer and the card's own inset.
+ */
+.table .cell:first-child,
+.table .headCell:first-child {
+    padding-inline-start: var(--g-spacing-3);
+}
+
+.table .cell:last-child,
+.table .headCell:last-child {
+    padding-inline-end: var(--g-spacing-3);
+}
+
+/*
+ * One line per cell, as these lists always were: a long value is cut with an
+ * ellipsis and does not push the row to two lines. A cell that holds a list of
+ * labels still wraps them, because a flex container wraps its items anyway.
+ */
+.table .cell,
+.table .headCell {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}

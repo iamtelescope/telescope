@@ -1,0 +1,3 @@
+name: api_to_ui
+description: Create a saved view, a user, a group with a role and a service account through the gRPC API, then check them in a real browser.
+revertable: false

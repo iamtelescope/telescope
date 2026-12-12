@@ -1,0 +1,5 @@
+.option {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--g-spacing-2);
+}

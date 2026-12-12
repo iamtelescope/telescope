@@ -1,0 +1,3 @@
+name: prepare_starrocks_source
+description: Make the tables and rows in StarRocks, then the connection and the sources in Telescope.
+revertable: false

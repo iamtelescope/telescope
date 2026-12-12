@@ -1,0 +1,182 @@
+.loader {
+    height: 100%;
+    width: 100%;
+}
+
+.errorIcon {
+    color: var(--g-color-text-danger);
+}
+
+.timeSeries {
+    width: 100%;
+    height: 100%;
+}
+
+/*
+ * yagr ships a fixed palette of its own, which does not match Gravity's
+ * surfaces. These variables are its supported theming hook, and it resolves
+ * them through getComputedStyle, so the grid and the axes on the canvas take
+ * them too. Each one points at the token that `@gravity-ui/charts` uses for
+ * the same part, so the two engines read as one: grid, axis text, and the
+ * three states of a legend item.
+ *
+ * They must be set ON the yagr root, not on a container: yagr declares them
+ * under `.yagr_theme_dark`, which is that same element, and a value set on an
+ * element beats one inherited from its parent. `.timeSeries .yagr` outweighs
+ * `.yagr_theme_dark`.
+ *
+ * --yagr-background must stay OPAQUE: yagr fills the canvas with it on every
+ * drawClear, so a transparent value would leave the previous frame under the
+ * new one. The card is transparent, so the colour to match is the page
+ * background behind it.
+ */
+.timeSeries :global(.yagr) {
+    --yagr-background: var(--g-color-base-background);
+    --yagr-grid: var(--g-color-line-generic);
+    --yagr-axis-stroke: var(--g-color-text-secondary);
+    --yagr-title-color: var(--g-color-text-secondary);
+    --yagr-legend-item: var(--g-color-text-secondary);
+    --yagr-legend-item-hover: var(--g-color-text-complementary);
+    --yagr-legend-item-hidden: var(--g-color-text-hint);
+    --yagr-font-family: var(--g-font-family-sans);
+}
+
+/*
+ * The legend, to the marks and spacing of the legend of `@gravity-ui/charts`:
+ * 12px text, an 8px mark 5px before the name, 20px between items; a line
+ * series has a short line for its mark. yagr has no option for any of these,
+ * so its own classes are named here -- exact, and only under `.timeSeries`.
+ */
+.timeSeries :global(.yagr-legend__items) {
+    justify-content: center;
+    padding-left: 0;
+}
+
+/*
+ * yagr puts a "Hide all" item before more than three series. The legend of
+ * `@gravity-ui/charts` has none, and the mode of yagr that drops it also
+ * changes what a click on a series does, so the item is only hidden.
+ */
+.timeSeries :global(.yagr-legend__all-series) {
+    display: none;
+}
+
+.timeSeries :global(.yagr-legend__item) {
+    margin-right: 20px;
+    font-size: 12px;
+}
+
+.timeSeries :global(.yagr-legend__icon) {
+    margin-right: 5px;
+}
+
+.timeSeries :global(.yagr-legend__icon_column),
+.timeSeries :global(.yagr-legend__icon_area),
+.timeSeries :global(.yagr-legend__icon_dots) {
+    top: 0;
+    width: 8px;
+    height: 8px;
+}
+
+.timeSeries :global(.yagr-legend__icon_line) {
+    top: -3px;
+    width: 16px;
+    height: 2px;
+}
+
+/*
+ * The tooltip, to the metrics of the tooltip of `@gravity-ui/charts`; its
+ * markup comes from timeSeriesTooltip.ts. yagr hard-codes a white background
+ * and ships no dark variant.
+ *
+ * The tooltip mounts on document.body, which carries `.g-root`, so the tokens
+ * resolve there. Qualified with :global(.yagr-tooltip) to outrank yagr's own
+ * rule whichever stylesheet the bundler emits first.
+ */
+:global(.yagr-tooltip).tooltip {
+    padding: 8px 0;
+    border-radius: 4px;
+    background-color: var(--g-color-base-float);
+    box-shadow: 0 2px 12px var(--g-color-sfx-shadow);
+    color: var(--g-color-text-primary);
+    font-family: var(--g-font-family-sans);
+    font-size: var(--g-text-body-1-font-size);
+    line-height: var(--g-text-body-1-line-height);
+    white-space: nowrap;
+}
+
+.tooltipHeader {
+    padding: 2px 14px 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.tooltipRows {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.tooltipRow td {
+    padding: 2px 4px;
+}
+
+.tooltipRow td:first-child {
+    width: 16px;
+    padding-inline-start: 14px;
+}
+
+.tooltipRow td:last-child {
+    padding-inline-end: 14px;
+}
+
+.tooltipRowStriped {
+    background-color: var(--g-color-base-generic);
+}
+
+.tooltipRowActive {
+    background-color: var(--g-color-base-selection-hover);
+    font-weight: 600;
+}
+
+.tooltipValue {
+    text-align: end;
+}
+
+.tooltipSwatch {
+    display: inline-block;
+    width: 16px;
+    height: 8px;
+    border-radius: 2px;
+}
+
+.tooltipSwatchLine {
+    height: 2px;
+    border-radius: 0;
+    vertical-align: middle;
+}
+
+.tooltipDivider {
+    height: 1px;
+    margin-block: 5px;
+    background-color: var(--g-color-line-generic);
+}
+
+.tooltipTotals {
+    display: flex;
+    justify-content: space-between;
+    column-gap: 8px;
+    padding: 2px 14px;
+    color: var(--g-color-text-complementary);
+}
+
+/*
+ * The row of the series under the pointer, in the tooltip of
+ * `@gravity-ui/charts`. The library paints it with the blue info colour and
+ * gives no option or class of ours for it, so the token it reads is pointed
+ * at the selection colour of the app, on its popup only. `.tooltipRowActive`
+ * above is the same row in the yagr tooltip.
+ */
+:global(.gcharts-tooltip) {
+    --g-color-base-info-medium: var(--g-color-base-selection-hover);
+    --g-color-infographics-tooltip-bg: var(--g-color-base-float);
+}

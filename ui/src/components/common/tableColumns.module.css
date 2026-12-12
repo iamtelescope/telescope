@@ -1,0 +1,22 @@
+/*
+ * Column modifiers shared by the list tables. Imported by the page that builds
+ * the columns, since Gravity puts a column's `className` on every cell in it and
+ * the skeleton does the same -- so one class covers the loaded table and the
+ * loading one.
+ *
+ * `shrink` marks a column that should take only the width its content needs.
+ * Under `table-layout: auto` a column's declared width behaves as a floor rather
+ * than a setting, so the pair works like this: the width is the minimum, nowrap
+ * makes the column grow rather than wrap when a value exceeds it, and every
+ * column WITHOUT a width divides the slack between them.
+ *
+ * A width is not optional here. The skeleton's cells hold a bar with no
+ * intrinsic width, so a shrink column with no floor collapses to the width of
+ * the word in its header. Set the floor from the longest real value.
+ *
+ * Pair each shrink column with `meta: { shrink: true }`, which is what tells
+ * TableSkeleton to switch that table to `table-layout: auto`.
+ */
+.shrink {
+    white-space: nowrap;
+}

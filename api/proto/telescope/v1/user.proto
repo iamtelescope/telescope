@@ -1,0 +1,133 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// People who sign in to Telescope. Service accounts are not users here.
+// Each method needs one global permission, named on the method. Users are
+// never deleted, only deactivated.
+service UserService {
+  // Users, a page at a time. Needs `global_read_user`.
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse);
+  // One user. NOT_FOUND when no person has that username. Needs
+  // `global_read_user`.
+  rpc GetUser(GetUserRequest) returns (User);
+  // Creates a local user with a one-time invite code, returned in
+  // `invite.code`. The person sets a password with the code. Needs
+  // `global_create_user`.
+  rpc CreateUser(CreateUserRequest) returns (User);
+  // Activates or deactivates a user. A deactivated user cannot sign in and
+  // their tokens stop working. FAILED_PRECONDITION with reason
+  // CANNOT_ACT_ON_SELF for the caller's own account. Needs
+  // `global_edit_user`.
+  rpc SetUserActive(SetUserActiveRequest) returns (User);
+  // Replaces the invite code of a local user with a new one, returned in
+  // `invite.code`. Whoever holds the code signs in as that user.
+  // FAILED_PRECONDITION with reason NOT_LOCAL_USER for a user of GitHub or
+  // of an OIDC provider. Needs `global_reset_user`.
+  rpc RegenerateInvite(RegenerateInviteRequest) returns (User);
+}
+
+// A person who signs in to Telescope.
+message User {
+  // Username. Unique among people and service accounts. Never changes.
+  string username = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+  // System identifier (UUID).
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // First name.
+  string first_name = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Last name.
+  string last_name = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Whether the user can sign in. Changed with SetUserActive.
+  bool active = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // How the user signs in: `local`, `github`, or `oidc:<slug>` for an OIDC
+  // provider of the server config.
+  string provider = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The pending invite of a local user who has not set a password yet.
+  // Unset otherwise.
+  UserInvite invite = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the user last signed in. Unset when never.
+  google.protobuf.Timestamp last_login_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the user was created.
+  google.protobuf.Timestamp create_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the user was last changed.
+  google.protobuf.Timestamp update_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// An invite that lets a person set their first password.
+message UserInvite {
+  // The one-time code. Only the responses of CreateUser and RegenerateInvite
+  // carry it; it is empty everywhere else, and the server cannot show it
+  // again.
+  string code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the code stops working.
+  google.protobuf.Timestamp expire_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Whether the code no longer works. Issue a new one with RegenerateInvite.
+  bool expired = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListUsers.
+message ListUsersRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "query";
+  // A FlyQL expression over the fields of User, by their names here:
+  // `provider = "github" and active = false`. `invite` cannot be filtered on.
+  // At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default:
+  // `username`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListUsers.
+message ListUsersResponse {
+  // The page.
+  repeated User users = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of users across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetUser.
+message GetUserRequest {
+  // Username of the user.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateUser.
+message CreateUserRequest {
+  // The user: `username`, `first_name`, `last_name`. Output-only fields are
+  // ignored.
+  User user = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for SetUserActive.
+message SetUserActiveRequest {
+  // Username of the user.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  // true to activate, false to deactivate.
+  bool active = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for RegenerateInvite.
+message RegenerateInviteRequest {
+  // Username of the user.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+}

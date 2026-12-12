@@ -1,0 +1,108 @@
+package datasources
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"sync"
+	"time"
+)
+
+const InspectTimeout = 3 * time.Second
+
+type PoolStatus struct {
+	Open        bool       `json:"open"`
+	InUse       int        `json:"in_use"`
+	Idle        int        `json:"idle"`
+	MaxOpen     int        `json:"max_open"`
+	Queries     int        `json:"queries"`
+	LastUsedAt  *time.Time `json:"last_used_at"`
+	LastError   string     `json:"last_error"`
+	LastErrorAt *time.Time `json:"last_error_at"`
+}
+
+type PoolReporter interface {
+	PoolStatus(connData json.RawMessage) (PoolStatus, error)
+}
+
+type StatusItem struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Note  string `json:"note,omitempty"`
+	Warn  bool   `json:"warn,omitempty"`
+}
+
+type StatusSeries struct {
+	Name string     `json:"name"`
+	Data []*float64 `json:"data"`
+}
+
+type StatusChart struct {
+	Key        string         `json:"key"`
+	Title      string         `json:"title"`
+	Timestamps []int64        `json:"timestamps"`
+	Series     []StatusSeries `json:"series"`
+	Stacked    bool           `json:"stacked,omitempty"`
+}
+
+type StatusBlock struct {
+	Key    string        `json:"key"`
+	Title  string        `json:"title"`
+	Items  []StatusItem  `json:"items"`
+	Charts []StatusChart `json:"charts,omitempty"`
+	Error  string        `json:"error,omitempty"`
+}
+
+type ConnectionLoad struct {
+	RunningQueries int `json:"running_queries"`
+	MaxConcurrent  int `json:"max_concurrent"`
+}
+
+type InspectTarget struct {
+	Source *SourceContext
+}
+
+type Inspector interface {
+	Inspect(ctx context.Context, connData json.RawMessage, target InspectTarget) ([]StatusBlock, error)
+}
+
+type Status struct {
+	Kind           string          `json:"kind"`
+	Replica        string          `json:"replica"`
+	Pool           *PoolStatus     `json:"pool"`
+	RunningQueries int             `json:"running_queries"`
+	MaxConcurrent  *int            `json:"max_concurrent"`
+	Connection     *ConnectionLoad `json:"connection,omitempty"`
+	Blocks         []StatusBlock   `json:"blocks"`
+}
+
+var replicaName = sync.OnceValue(func() string {
+	name, err := os.Hostname()
+	if err != nil {
+		return ""
+	}
+	return name
+})
+
+func CollectStatus(ctx context.Context, kind string, connData json.RawMessage, target InspectTarget) (Status, error) {
+	out := Status{Kind: kind, Replica: replicaName(), Blocks: []StatusBlock{}}
+	ds, err := Get(kind)
+	if err != nil {
+		return Status{}, err
+	}
+	if r, ok := ds.(PoolReporter); ok {
+		pool, err := r.PoolStatus(connData)
+		if err != nil {
+			return Status{}, err
+		}
+		out.Pool = &pool
+	}
+	if i, ok := ds.(Inspector); ok {
+		blocks, err := i.Inspect(ctx, connData, target)
+		if err != nil {
+			return Status{}, err
+		}
+		out.Blocks = blocks
+	}
+	return out, nil
+}

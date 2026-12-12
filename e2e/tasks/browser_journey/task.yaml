@@ -1,0 +1,3 @@
+name: browser_journey
+description: Sign up, build a connection and a source through the wizards, then read the seeded logs.
+revertable: false

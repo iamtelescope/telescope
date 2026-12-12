@@ -1,0 +1,3 @@
+name: query_source
+description: Read the seeded rows back through Telescope and assert counts, filters, and the histogram total.
+revertable: false

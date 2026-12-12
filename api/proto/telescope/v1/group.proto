@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Groups of people and service accounts. A role granted to a group is held
+// by every member. Groups do not nest. Each method needs one global
+// permission, named on the method. The roles of a group are read and changed
+// through AccessService.
+service GroupService {
+  // Groups, a page at a time. Needs `global_read_group`.
+  rpc ListGroups(ListGroupsRequest) returns (ListGroupsResponse);
+  // One group. NOT_FOUND when it does not exist. Needs `global_read_group`.
+  rpc GetGroup(GetGroupRequest) returns (Group);
+  // Creates a group with no members. ALREADY_EXISTS when the slug is taken.
+  // Needs `global_create_group`.
+  rpc CreateGroup(CreateGroupRequest) returns (Group);
+  // Changes the fields named in `update_mask`; only `name` can change.
+  // Needs `global_edit_group`, also when the mask names nothing to change.
+  rpc UpdateGroup(UpdateGroupRequest) returns (Group);
+  // Deletes a group. Its members lose the roles they held through it.
+  // Needs `global_delete_group`.
+  rpc DeleteGroup(DeleteGroupRequest) returns (google.protobuf.Empty);
+  // Members of a group, a page at a time. Needs `global_read_group`.
+  rpc ListGroupMembers(ListGroupMembersRequest) returns (ListGroupMembersResponse);
+  // Adds members. All or nothing: when one member is not valid, none is
+  // added. A member already in the group stays as it was. Needs
+  // `global_manage_members_group`.
+  rpc AddGroupMembers(AddGroupMembersRequest) returns (AddGroupMembersResponse);
+  // Removes members. All or nothing. A subject that is not a member is
+  // ignored. Needs `global_manage_members_group`.
+  rpc RemoveGroupMembers(RemoveGroupMembersRequest) returns (RemoveGroupMembersResponse);
+}
+
+// A group of people and service accounts.
+message Group {
+  // Identifier: lowercase letters, digits and hyphens, starting with a
+  // letter, up to 63 characters. Built from `name` when empty on create.
+  // Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // System identifier (UUID).
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Name for people, up to 64 characters. Not unique.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Number of members.
+  int32 member_count = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the group was created.
+  google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the group was last changed.
+  google.protobuf.Timestamp update_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A member of a group.
+message GroupMember {
+  // The member: a user or a service account.
+  Subject subject = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the member was added.
+  google.protobuf.Timestamp create_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListGroups.
+message ListGroupsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "query";
+  // A FlyQL expression over the fields of Group, by their names here:
+  // `member_count = 0 or name ~ "^ops"`. At most 2048 characters.
+  string filter = 6 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default:
+  // `name`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Only groups this user or service account is a member of. A member that
+  // does not exist gives an empty list.
+  Subject member = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGroups.
+message ListGroupsResponse {
+  // The page.
+  repeated Group groups = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of groups across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetGroup.
+message GetGroupRequest {
+  // Slug of the group.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateGroup.
+message CreateGroupRequest {
+  // The group. Output-only fields are ignored.
+  Group group = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateGroup.
+message UpdateGroupRequest {
+  // The group, addressed by its `slug`.
+  Group group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change: only `name`. Empty: every field set in `group`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteGroup.
+message DeleteGroupRequest {
+  // Slug of the group.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for ListGroupMembers.
+message ListGroupMembersRequest {
+  // Slug of the group.
+  string group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+  reserved 4;
+  reserved "query";
+  // A FlyQL expression over the fields of GroupMember, by their names here:
+  // `subject.kind = "SUBJECT_KIND_SERVICE_ACCOUNT"`. At most 2048
+  // characters.
+  string filter = 6 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default: the
+  // member's name.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGroupMembers.
+message ListGroupMembersResponse {
+  // The page.
+  repeated GroupMember group_members = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of members across all pages.
+  int32 total_size = 3;
+}
+
+// Request for AddGroupMembers.
+message AddGroupMembersRequest {
+  // Slug of the group.
+  string group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Users and service accounts to add.
+  repeated Subject members = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response of AddGroupMembers.
+message AddGroupMembersResponse {}
+
+// Request for RemoveGroupMembers.
+message RemoveGroupMembersRequest {
+  // Slug of the group.
+  string group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Users and service accounts to remove.
+  repeated Subject members = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response of RemoveGroupMembers.
+message RemoveGroupMembersResponse {}

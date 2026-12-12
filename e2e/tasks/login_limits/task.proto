@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package login_limits;
+
+import "create_telescope_user/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/login_limits;loginlimitspb";
+
+// login_limits drives POST /login against a running server until the
+// throttle fires, and checks the three properties that make it a throttle
+// rather than a lockout:
+//
+//   1. repeated failures for one account eventually return 429 + Retry-After
+//   2. the counter is per-account: a success resets it, so the allowance
+//      before 429 is the full one and not whatever was left over
+//   3. throttling one account does not deny another -- the admin still signs
+//      in while the victim account is blocked
+//
+// It runs against the shipped binary over real HTTP, which is the part the
+// Go tests cannot cover: the limiter's state lives in Postgres, so this also
+// proves the table, the migration and the wiring are actually in the image.
+//
+// The victim is the second user rather than the admin on purpose. Throttling
+// is per-username and lasts a 15-minute window, so hammering the admin would
+// deny every later task in the workflow that signs in as one.
+message Input {
+  // How many rejections to allow before giving up on seeing a 429. Must
+  // exceed the server's per-user allowance. Default 15.
+  int32 max_attempts = 1;
+
+  // The server's per-user allowance within one window, asserted exactly so a
+  // silently weakened limit fails the run instead of passing it. Default 10.
+  int32 expect_allowance = 2;
+
+  // The admin the workflow already created -- used only to prove that
+  // throttling the victim did not deny anyone else. Defaults to the
+  // prepare_telescope defaults.
+  string admin_username = 6;
+  string admin_password = 7;
+
+  telescope_container.Output telescope = 3;
+  prepare_telescope.Output auth = 4;
+  create_telescope_user.Output user = 5;
+}
+
+message Output {
+  // Which attempt first came back 429.
+  int32 blocked_at_attempt = 1;
+  bool admin_login_unaffected = 2;
+}

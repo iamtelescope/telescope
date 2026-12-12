@@ -1,0 +1,3 @@
+name: kind_log_producer
+description: Run a pod in the kind cluster that writes numbered lines to stdout, for Telescope to read back.
+revertable: false

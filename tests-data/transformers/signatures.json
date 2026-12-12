@@ -1,0 +1,67 @@
+{
+    "version": "1.0",
+    "description": "Column transformers Telescope supports: the browser registry (ui/src/explorer/flyqlRegistries.js) and the server registry (server/internal/domain/datasources/transformers) must both match this list",
+    "test_suite": "transformer_signatures",
+    "transformers": [
+        {
+            "name": "chars",
+            "input_type": "string",
+            "output_type": "string",
+            "args": [
+                { "type": "int", "required": true },
+                { "type": "int", "required": false }
+            ]
+        },
+        {
+            "name": "lines",
+            "input_type": "string",
+            "output_type": "string",
+            "args": [
+                { "type": "int", "required": true },
+                { "type": "int", "required": false }
+            ]
+        },
+        { "name": "firstline", "input_type": "string", "output_type": "string", "args": [] },
+        { "name": "lastline", "input_type": "string", "output_type": "string", "args": [] },
+        { "name": "oneline", "input_type": "string", "output_type": "string", "args": [] },
+        { "name": "lower", "input_type": "string", "output_type": "string", "args": [] },
+        { "name": "upper", "input_type": "string", "output_type": "string", "args": [] },
+        { "name": "len", "input_type": "string", "output_type": "int", "args": [] },
+        {
+            "name": "slice",
+            "input_type": "string",
+            "output_type": "string",
+            "args": [
+                { "type": "int", "required": true },
+                { "type": "int", "required": false }
+            ]
+        },
+        {
+            "name": "split",
+            "input_type": "string",
+            "output_type": "array",
+            "args": [{ "type": "string", "required": false }]
+        },
+        {
+            "name": "join",
+            "input_type": "array",
+            "output_type": "string",
+            "args": [{ "type": "string", "required": false }]
+        },
+        { "name": "json", "input_type": "any", "output_type": "unknown", "args": [] },
+        { "name": "str", "input_type": "any", "output_type": "string", "args": [] },
+        { "name": "type", "input_type": "any", "output_type": "string", "args": [] },
+        {
+            "name": "fmt",
+            "input_type": "string",
+            "output_type": "string",
+            "args": [{ "type": "string", "required": false }]
+        },
+        {
+            "name": "format",
+            "input_type": "string",
+            "output_type": "string",
+            "args": [{ "type": "string", "required": false }]
+        }
+    ]
+}

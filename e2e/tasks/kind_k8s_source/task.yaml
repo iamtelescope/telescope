@@ -1,0 +1,3 @@
+name: kind_k8s_source
+description: Give Telescope read access to its own cluster and create a Kubernetes connection and source on the log producer.
+revertable: false

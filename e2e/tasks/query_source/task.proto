@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package query_source;
+
+import "clickhouse_container/task.proto";
+import "create_telescope_source/task.proto";
+import "prepare_telescope/task.proto";
+import "seed_logs/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/query_source;querysourcepb";
+
+// query_source reads the seeded rows back THROUGH Telescope and checks they are
+// the rows that went in -- the step that makes the pipeline prove itself rather
+// than just answer.
+//
+// It covers what the integration suite structurally cannot: FlyQL compiled to
+// real ClickHouse SQL, against a real table, through the shipped binary.
+//
+// Then the same expectations through the gRPC API with the Go client
+// (api/client): QueryService.QueryLogs read page by page with a small page
+// size must return exactly the rows /ui/v1 returned - none lost, none twice -
+// the filters must give the same counts, and QueryHistogram must count the
+// same rows, split by severity as the fixture says.
+//
+// Last, the limit timeout on real ClickHouse: a copy of the source with a 1s
+// timeout and a raw query that sleeps 2.5s must end in about a second with
+// DEADLINE_EXCEEDED naming the limit - whichever of Telescope's deadline and
+// ClickHouse's max_execution_time stops it first.
+//
+// And the client that goes away: a slow read whose HTTP request is dropped
+// must stop in ClickHouse too. The task asks ClickHouse itself
+// (system.processes) whether the query still runs. A query that runs on after
+// its caller left holds no slot in Telescope, so the limit on queries at one
+// time would not limit what the database does.
+//
+// And rows far larger than a log line (100 rows of 400 KB in a table of their
+// own): /ui/v1 must cut the answer at its budget of bytes and say so, and
+// QueryLogs must still return every row one time over its pages.
+//
+// And two sources of one connection in two databases: each reads its own
+// table with its own database as the current one. The two share one pool of
+// connections, so the database comes with each query, not with the pool.
+//
+// Last, the Status of the source and of its connection while a slow query
+// runs: Telescope counts the query and has an open pool, and ClickHouse gives
+// its version, the limits of the account, the table and its running queries.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  create_telescope_source.Output source = 4;
+  seed_logs.Output seed = 5;
+  // The admin's API token, for the same checks through the gRPC API.
+  prepare_telescope.Output auth = 6;
+  // ClickHouse itself, to ask it what still runs.
+  clickhouse_container.Output clickhouse = 7;
+}
+
+message Output {
+  int32 checks_passed = 1;
+  int32 rows_matched = 2;
+}

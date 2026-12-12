@@ -1,0 +1,56 @@
+# Local log-generation stack: ClickHouse plus a Vector agent writing a
+# continuous stream of synthetic OTel logs into it. Lets the explorer be
+# developed against moving data rather than fixtures.
+#
+# Separate from docker-compose-dev.yml (Telescope's own Postgres) because this
+# is optional and heavier — start it only when working on the log viewer.
+#
+# Usage:
+#   make dev-logs-up       # start, wait for the first rows
+#   make dev-logs-status   # row count and a sample
+#   make dev-logs-down     # stop, keep data
+#   make dev-logs-reset    # stop and delete the volume
+#
+# Connect Telescope to it with: host localhost, port 8124, user telescope,
+# password telescope, database logs, table otel_logs.
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    container_name: telescope-dev-clickhouse
+    restart: unless-stopped
+    # Offset from ClickHouse's stock 8123/9000 on purpose: those are commonly
+    # already taken by another local ClickHouse. Override with
+    # DEV_CH_HTTP_PORT / DEV_CH_NATIVE_PORT if you would rather have them.
+    ports:
+      - "${DEV_CH_HTTP_PORT:-8124}:8123"
+      - "${DEV_CH_NATIVE_PORT:-9001}:9000"
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: 1
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - telescope-dev-chdata:/var/lib/clickhouse
+      # Replayed only when the data volume is empty.
+      - ./logs/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  vector:
+    image: timberio/vector:0.44.0-alpine
+    container_name: telescope-dev-vector
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    volumes:
+      - ./logs/vector/vector.yaml:/etc/vector/vector.yaml:ro
+    command: ["--config", "/etc/vector/vector.yaml"]
+
+volumes:
+  telescope-dev-chdata:

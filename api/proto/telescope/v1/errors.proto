@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Machine-readable reasons for a failed call. The value name is what the
+// server puts in `google.rpc.ErrorInfo.reason`, with domain `telescope`.
+// A reason is sent only where it says more than the status code alone.
+enum ErrorReason {
+  // Not set. Never sent.
+  ERROR_REASON_UNSPECIFIED = 0;
+  // DeleteConnection: sources still use the connection. ErrorInfo.metadata
+  // carries `source_count`.
+  CONNECTION_IN_USE = 1;
+  // The stored secrets of the connection cannot be decrypted, for example
+  // after the encryption key changed. Send the secrets again to repair it.
+  SECRETS_UNAVAILABLE = 2;
+  // TestConnection: the data source did not answer or refused the
+  // connection. The status message carries the data source's error.
+  CONNECTION_TEST_FAILED = 3;
+  // The change would let a service account act through itself: a chain of
+  // roles and group memberships leads back to the account. The status
+  // message names the accounts.
+  ROLE_CYCLE = 4;
+  // The caller tried to deactivate their own account or issue themselves an
+  // invite code.
+  CANNOT_ACT_ON_SELF = 5;
+  // RegenerateInvite: the user signs in through GitHub or an OIDC provider,
+  // so there is no local password to set with an invite code.
+  NOT_LOCAL_USER = 6;
+  // CreateServiceAccountToken: the service account is inactive. Activate it
+  // with UpdateServiceAccount first.
+  ACCOUNT_DISABLED = 7;
+  // QueryLogs, QueryHistogram, ListConnectionDatabases, ListConnectionTables,
+  // GetConnectionTable: the call reached the data source and the data
+  // source failed it, for example a query over its memory limit, a raw
+  // query it cannot run or a table that does not exist. Sent with UNAVAILABLE; the status message carries
+  // the data source's error. Sending the same call again runs the same query
+  // again, so retry it only if the cause is passing.
+  DATA_SOURCE_ERROR = 8;
+  // Sent with PERMISSION_DENIED: the change would give or take away more
+  // than the caller holds. GrantRole and RevokeRole need every permission
+  // of the role where it is bound, globally for a global role; then
+  // ErrorInfo.metadata carries `role` and `missing_permissions`, a
+  // comma-separated list, and the status message names them too.
+  // AddGroupMembers, RemoveGroupMembers, DeleteGroup, SetUserActive and
+  // RegenerateInvite need that for every role the group or the user holds,
+  // the user's groups included; the message names what is missing where
+  // the caller may grant roles and says only that more is missing
+  // elsewhere.
+  EXCEEDS_CALLER_ACCESS = 9;
+  // Sent with FAILED_PRECONDITION: UpdateRole or DeleteRole on a built-in
+  // role, which only a new Telescope version changes.
+  BUILTIN_ROLE = 10;
+}

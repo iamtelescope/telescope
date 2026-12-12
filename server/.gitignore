@@ -1,0 +1,10 @@
+bin/
+*.test
+coverage.out
+
+# UI bundle: only placeholder.html and .gitkeep are tracked. Everything else
+# under dist/ -- index.html included -- comes from `make ui` and is gitignored,
+# so a real build can never be committed here by accident.
+internal/web/ui/dist/*
+!internal/web/ui/dist/.gitkeep
+!internal/web/ui/dist/placeholder.html

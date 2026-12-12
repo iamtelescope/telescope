@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package kind_images;
+
+import "kind_cluster/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_images;kindimagespb";
+
+// kind_images makes images available inside the kind cluster before any pod
+// needs them. Images built on the host (`local_only`: Telescope's own, which is
+// never pulled, so a missing build fails here) are loaded onto the node with
+// `kind load docker-image`. Public images are pulled by the node itself:
+// loading them from the host breaks on Docker Desktop, whose image store keeps
+// a multi-platform index with the layers of one platform only.
+message Input {
+  kind_cluster.Output cluster = 1;
+  repeated string images = 2;
+  // Images that must already be on the host: built, not pulled.
+  repeated string local_only = 3;
+}
+
+message Output {
+  repeated string images = 1;
+}

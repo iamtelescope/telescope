@@ -1,0 +1,14 @@
+/*
+ * The editor's stylesheet colours the tokens but says nothing about the type
+ * they sit in -- that comes from whatever the editor's own box supplies. Read
+ * only, there is no box, so the code face is set here.
+ *
+ * `break-word` because a long column list has no reason to push a definition
+ * list wider than the card holding it.
+ */
+.code {
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-inline-2-font-size);
+    line-height: var(--g-text-code-inline-2-line-height);
+    overflow-wrap: break-word;
+}

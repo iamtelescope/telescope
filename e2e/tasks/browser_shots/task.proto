@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package browser_shots;
+
+import "browser_smoke/task.proto";
+import "create_network/task.proto";
+import "create_telescope_source/task.proto";
+import "telescope_container/task.proto";
+import "ui_smoke/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/browser_shots;browsershotspb";
+
+// browser_shots photographs the running UI for the documentation site.
+//
+// It depends on the two checking tasks, and that dependency is the design
+// rather than mere ordering: axon will not run it unless they passed, so an
+// image can only be produced by a build that also worked. Documentation going
+// stale silently -- which is the state it is in today -- stops being possible.
+//
+// It photographs the source the suite created, over the golden dump's FULL
+// window. The specs assert over a thirty-row slice of that dump because a
+// browser can only count what fits on screen; a screenshot wants the six hours.
+message Input {
+  create_network.Output network = 1;
+  telescope_container.Output telescope = 2;
+  create_telescope_source.Output source = 3;
+
+  // Not read for their values -- taken as inputs so this task cannot run before
+  // the checks have passed.
+  browser_smoke.Output smoke = 4;
+  ui_smoke.Output api = 5;
+
+  string username = 6;
+  string password = 7;
+
+  // Where the images land, relative to the suite root. Inside the repository by
+  // default: writing into a sibling checkout from a task would be a surprise.
+  string out_dir = 8;
+
+  string image = 9;
+  bool mount_specs = 10;
+}
+
+message Output {
+  // Absolute, so the run's output says where to look rather than where to look
+  // relative to something.
+  string out_dir = 1;
+  int32 shots = 2;
+}

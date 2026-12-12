@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package kind_cleanup;
+
+import "create_network/task.proto";
+import "kind_cluster/task.proto";
+import "postgres_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_cleanup;kindcleanuppb";
+
+// kind_cleanup is the kind scenario's teardown on success: the cluster goes
+// with everything in it, then the Postgres container and the network. The
+// tasks' Revert hooks do the same on failure.
+message Input {
+  kind_cluster.Output cluster = 1;
+  postgres_container.Output postgres = 2;
+  create_network.Output network = 3;
+}
+
+message Output {}

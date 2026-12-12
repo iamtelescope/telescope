@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package browser_journey;
+
+import "clickhouse_container/task.proto";
+import "create_network/task.proto";
+import "create_telescope_user/task.proto";
+import "prepare_clickhouse_source/task.proto";
+import "seed_logs/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/browser_journey;browserjourneypb";
+
+// browser_journey drives the product the way a person does: sign up, fill in
+// the connection wizard, fill in the source wizard, read the logs.
+//
+// Separate from browser_smoke because it depends on LESS. It creates the
+// connection and the source itself, so it must NOT require them as contract
+// fields -- axon fails any workflow that cannot supply every field, and the
+// journey's workflow deliberately has no create_connection or create_source
+// node.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  string image = 3;
+  bool mount_specs = 4;
+  int32 slow_mo_ms = 5;
+  repeated string specs = 6;
+
+  telescope_container.Output telescope = 7;
+  create_network.Output network = 8;
+  seed_logs.Output seed = 9;
+
+  // The target the wizard is filled in with.
+  clickhouse_container.Output clickhouse = 10;
+  prepare_clickhouse_source.Output ch_source = 11;
+
+  // The account the access checks sign in as.
+  create_telescope_user.Output second_user = 12;
+}
+
+message Output {
+  int32 specs_passed = 1;
+}

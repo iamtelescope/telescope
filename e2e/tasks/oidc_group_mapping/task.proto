@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package oidc_group_mapping;
+
+import "keycloak_container/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/oidc_group_mapping;oidcgroupmappingpb";
+
+// oidc_group_mapping changes group_mapping in the server config between
+// sign-ins of one Keycloak user and looks at what each sign-in does with the
+// groups the provider gave before: a line taken out of the mapping, a line
+// that now names another group, and no mapping at all. A group the admin gave
+// by hand stays through all of it, and each removal is in the audit log.
+//
+// It writes the config file of the Telescope container and restarts the
+// container three times, so it runs in a workflow of its own. The sign-in is
+// plain HTTP from the host: the two container names are dialled at their
+// published ports, so the addresses are those of the config and the realm.
+message Input {
+  // Session credentials -- the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  keycloak_container.Output keycloak = 4;
+  // Not read: the admin must exist before the task signs in as one.
+  prepare_telescope.Output prepared = 5;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

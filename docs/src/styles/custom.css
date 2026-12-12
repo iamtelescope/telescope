@@ -1,0 +1,333 @@
+/*
+ * Telescope's palette, applied to Starlight.
+ *
+ * The ramp is the app's own -- ui/src/index.css, under the BRAND-TOKENS
+ * markers -- so the documentation and the product it documents are the same
+ * colour. It replaces a blue (#385DAB) that predates the Gravity UI rebuild and
+ * matched nothing any more.
+ *
+ * Which end of the ramp is used flips with the theme, for the reason the app
+ * gives: full-saturation teal is 1.99:1 on white, so light mode needs the dark
+ * end for anything carrying text, while dark mode needs the light end. This is
+ * why the two blocks below are not the same numbers with the roles swapped.
+ */
+
+:root {
+    /* Surfaces: greys carrying a trace of the brand hue, so the whole page sits
+       in the same family as the product. Same ramp as the app's dark theme. */
+    --telescope-surface-600: #4a5352;
+    --telescope-surface-700: #363f3f;
+    --telescope-surface-800: #2b3333;
+    --telescope-surface-900: #242b2b;
+
+    /* The documentation's own dark surfaces. The page is #141919, darker than
+       the app's #242b2b: a page of text reads better on a deeper ground than a
+       page of tables does. The steps above it keep the hue of the app's ramp. */
+    --docs-page: #141919;
+    --docs-chrome: #1a2020;
+    --docs-raised: #1e2525;
+    --docs-line: #2e3737;
+
+    --telescope-brand-200: #6fe3c4;
+    --telescope-brand-300: #35d6af;
+    --telescope-brand-500: #00cea4;
+    --telescope-brand-600: #00b792;
+    --telescope-brand-700: #009c7c;
+    --telescope-brand-800: #007f65;
+    --telescope-brand-900: #00674f;
+    --telescope-brand-950: #004537;
+}
+
+/*
+ * Dark.
+ *
+ * Guarded rather than declared on a bare `:root`, and the guard is load-bearing:
+ * Starlight declares its own tokens inside `@layer starlight.base`, and an
+ * UNLAYERED rule beats a layered one whatever the specificity. A bare `:root`
+ * here therefore overrides Starlight's own `[data-theme='light']` block too,
+ * which is exactly how the light theme came out wearing the dark greys.
+ *
+ * accent-high carries text on the page background -- this is what colours a
+ * link -- so it is the light end for contrast. accent is for filled surfaces,
+ * which need to separate from a dark page rather than glow on it. accent-low
+ * is a background, never a foreground.
+ *
+ * brand-300 rather than brand-200: brand-200 traced from --g-color-text-link
+ * in ui/src/index.css, but that token turns out to be unused anywhere in the
+ * app or in Gravity's own component CSS -- grepped both, no hits. Confirmed
+ * against the running app instead: brand-300 is the one that actually reads
+ * as its link colour.
+ */
+:root:not([data-theme='light']) {
+    --sl-color-accent-low: var(--telescope-brand-950);
+    --sl-color-accent: var(--telescope-brand-700);
+    --sl-color-accent-high: var(--telescope-brand-300);
+
+    /*
+     * Starlight builds every dark surface out of this scale, so replacing it
+     * moves the page, the sidebar, the header and the code blocks together.
+     * Its own scale is a neutral blue-grey (#17181c and up), which sat visibly
+     * cold next to the app.
+     *
+     * black is the page, gray-6 the panels raised off it (code blocks, cards),
+     * gray-5 the lines between them. The lighter steps are text, taken from
+     * the app's own white scale, which carries the same green tint.
+     */
+    --sl-color-black: var(--docs-page);
+    --sl-color-gray-6: var(--docs-raised);
+    --sl-color-gray-5: var(--docs-line);
+    --sl-color-gray-4: var(--telescope-surface-600);
+    --sl-color-gray-3: rgb(135, 138, 138);
+    --sl-color-gray-2: rgb(189, 191, 191);
+    --sl-color-gray-1: rgb(233, 234, 234);
+
+    /*
+     * The header and sidebar are chrome: one small step off the page, so they
+     * frame the text without a bright band around it. The app's own aside
+     * colour (#363f3f) was tried on the sidebar and was too bright next to a
+     * #141919 page. Set directly on the two Starlight tokens that paint these
+     * regions, so the cards and code blocks (gray-6) do not move with them.
+     */
+    --sl-color-bg-nav: var(--docs-chrome);
+    --sl-color-bg-sidebar: var(--docs-chrome);
+}
+
+/*
+ * Light. Only the accents: Starlight's own light greys are a neutral scale that
+ * reads fine on white, and the app has no light surface ramp to match them to.
+ *
+ * Which end of the brand does which job inverts. accent-high is text on white, so it
+ * takes the deepest step that still reads as the brand; accent fills a surface
+ * that white text sits on, and 800 is the lightest step carrying white at AA
+ * (4.97:1) -- the app picked it for its own buttons for exactly that reason.
+ */
+:root[data-theme='light'] {
+    --sl-color-accent-low: #d7f5ec;
+    --sl-color-accent: var(--telescope-brand-800);
+    --sl-color-accent-high: var(--telescope-brand-950);
+
+    /* Same reasoning as the dark block above: the header/sidebar chrome takes
+       the app's raised aside surface, which is a flat wash in light rather
+       than a step off the page background. */
+    --sl-color-bg-nav: #f3fcf9;
+    --sl-color-bg-sidebar: #f3fcf9;
+}
+
+/*
+ * The site title is the wordmark, not a link colour -- and its colour is
+ * exactly the app's own: AppShell.module.css sets the wordmark to
+ * var(--g-color-text-primary), which resolves (through Gravity's token
+ * chain) to rgba(0,0,0,.85) in light and solid white in dark. Not flat black:
+ * that 15% softening is deliberate over there, so it is deliberate here too.
+ */
+:root[data-theme='light'] .site-title,
+:root[data-theme='light'] .site-title a {
+    color: rgba(0, 0, 0, 0.85);
+}
+
+:root:not([data-theme='light']) .site-title,
+:root:not([data-theme='light']) .site-title a {
+    color: #ffffff;
+}
+
+/*
+ * The wordmark's face, not the body's: ui/src/app/AppShell.module.css uses
+ * Chakra Petch (loaded above) with the same weight, tracking and case for
+ * exactly the same reason -- an all-caps squared display face reads worse at
+ * Open Sans's normal tracking, which is why the app tightens it up here too.
+ * Font-weight 600 was already Starlight's own default for .site-title.
+ *
+ * font-size and the logo's own width/height below are the app's actual
+ * numbers -- AppShell.tsx passes iconSize: 29, textSize: 19 to Gravity's
+ * Logo, which renders the wordmark at that literal pixel size rather than
+ * one of Gravity's type-scale steps. Starlight's own logo height and
+ * --sl-text-h4 title size were never going to land on the same numbers by
+ * coincidence.
+ */
+.site-title span {
+    font-family: 'Chakra Petch', var(--__sl-font);
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.site-title img {
+    width: 29px;
+    height: 29px;
+}
+
+/*
+ * Tried matching the app's sidebar logo, which sits flush at x=0 with no
+ * horizontal padding of its own. Literally flush reads fine in a vertical
+ * icon rail but not in a full-width horizontal header -- the logo ends up
+ * touching the browser's edge, which is worse than not matching at all. Back
+ * to Starlight's own --sl-nav-pad-x on both sides.
+ */
+
+/*
+ * Starlight spaces the logo and title with --sl-nav-gap (== --sl-content-pad-x,
+ * 1rem/1.5rem) -- shared with the rest of the header row, so overriding the
+ * token would also push the search box and sidebar toggle apart. Scoped to
+ * .site-title instead.
+ *
+ * Matching it to --sl-nav-pad-x (the header's own left edge inset) was tried
+ * and was too wide once the icon was also full-size -- tightened here instead.
+ * Going all the way to the app's own flush 0px (tried on the left edge too)
+ * read as broken in a horizontal header rather than a vertical rail, so this
+ * lands between the two rather than at either extreme.
+ */
+.site-title {
+    gap: 0.4rem;
+}
+
+/* Same story for the header's own left edge padding: --sl-nav-pad-x's default
+   1rem/1.5rem was more than the icon needs, flush 0 touched the browser's
+   edge. Split the difference. */
+.header {
+    padding-inline-start: 0.5rem;
+}
+
+/*
+ * The right side (search, socials, theme select) wanted a bit more room than
+ * --sl-nav-pad-x's default. Desktop only: on narrow viewports PageFrame.astro
+ * reserves EXTRA end-padding for the mobile menu button
+ * (--sl-nav-gap + --sl-nav-pad-x + --sl-menu-button-size) -- a bare
+ * `padding-inline-end` override would replace that unconditionally and the
+ * hamburger button would sit under the search icon. 50rem matches the
+ * breakpoint where Starlight's own end-padding drops back to plain
+ * --sl-nav-pad-x.
+ */
+@media (min-width: 50rem) {
+    .header {
+        padding-inline-end: calc(var(--sl-nav-pad-x) + 0.5rem);
+    }
+}
+
+/*
+ * The sidebar's current-page link, out of the box, is a solid brand-coloured
+ * fill with inverted text (SidebarSublist.astro: background-color:
+ * var(--sl-color-text-accent), same token this file points at the link
+ * colour). That reads far bolder than the app's own current-item treatment --
+ * a quiet neutral wash in light, a faint brand tint in dark -- so it can't be
+ * fixed by retuning --sl-color-text-accent without also changing link colour,
+ * which already matches the app correctly.
+ *
+ * Scoped to #starlight__sidebar (the sidebar's own scroll container, set by
+ * SidebarPersister.astro) rather than the bare [aria-current='page']
+ * attribute Starlight uses: the table of contents on the right uses the same
+ * attribute for "on this page" tracking, and that one was never wrong.
+ *
+ * Values are --telescope-aside-item-current(-hover) from ui/src/index.css.
+ * Text goes to the same text-primary used for the wordmark above, not
+ * Starlight's inverted colour -- the app never inverts text for this state.
+ */
+:root[data-theme='light'] #starlight__sidebar [aria-current='page'] {
+    background-color: #e5ebea;
+    color: rgba(0, 0, 0, 0.85);
+}
+
+:root[data-theme='light'] #starlight__sidebar [aria-current='page']:hover,
+:root[data-theme='light'] #starlight__sidebar [aria-current='page']:focus {
+    background-color: #dae0df;
+    color: rgba(0, 0, 0, 0.85);
+}
+
+:root:not([data-theme='light']) #starlight__sidebar [aria-current='page'] {
+    background-color: color-mix(in srgb, var(--telescope-brand-500) 22%, var(--docs-chrome));
+    color: #ffffff;
+}
+
+:root:not([data-theme='light']) #starlight__sidebar [aria-current='page']:hover,
+:root:not([data-theme='light']) #starlight__sidebar [aria-current='page']:focus {
+    background-color: color-mix(in srgb, var(--telescope-brand-500) 30%, var(--docs-chrome));
+    color: #ffffff;
+}
+
+/*
+ * Screenshots taken in matched light/dark pairs (e2e/browser/specs/shots.spec.ts,
+ * make update-docs-screenshots) show only the one matching the page's current
+ * theme. Same default-dark guard as the brand tokens above -- data-theme is
+ * always resolved by the time this runs, see ThemeProvider.astro.
+ */
+:root:not([data-theme='light']) .shot-light {
+    display: none;
+}
+
+:root[data-theme='light'] .shot-dark {
+    display: none;
+}
+
+/*
+ * A hairline border around every doc screenshot, so a light-mode capture
+ * doesn't bleed into the page background. --sl-color-gray-5 is the same token
+ * Starlight's own markdown.css already borders tables and blockquotes with, so
+ * this reads as one system rather than a one-off.
+ *
+ * .shot-no-border opts out for a shot that already carries its own frame --
+ * the time range popup is a rounded, shadowed card, and squaring a straight
+ * border around that reads as a frame around a frame.
+ */
+.sl-markdown-content img:not(.shot-no-border) {
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 8px;
+}
+
+/*
+ * Config keys must not wrap mid-key.
+ *
+ * The reference tables put a dotted path in the first column
+ * (`database.postgres.sslmode`), and a browser is happy to break one after any
+ * of its dots -- which turns a three-line-tall row into the page's dominant
+ * feature and makes the key itself hard to read back. Scoped to table cells so
+ * a long inline path in running prose can still wrap rather than push the page
+ * sideways.
+ *
+ * Only the code spans, not the whole cell: a cell holding two keys, or a key
+ * plus prose, should still break BETWEEN them.
+ */
+.sl-markdown-content table :is(td, th) code {
+    white-space: nowrap;
+}
+
+/*
+ * The heading of the first page: the app's own mark, one drawing per theme,
+ * and the name in the face of the site title. index.mdx hides the plain
+ * Starlight heading of that page, so this one is its <h1>.
+ */
+.sl-markdown-content h1.home-title {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-block: 0 2rem;
+    font-family: 'Chakra Petch', var(--__sl-font);
+    font-size: 2.25rem;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--sl-color-white);
+}
+
+.sl-markdown-content h1.home-title img {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    margin: 0;
+}
+
+:root:not([data-theme='light']) .home-mark-light {
+    display: none;
+}
+
+:root[data-theme='light'] .home-mark-dark {
+    display: none;
+}
+
+/*
+ * A wider sidebar: the labels of the architecture section are long
+ * ("Creating a ClickHouse connection" three levels deep) and wrapped at
+ * Starlight's own 18.75rem.
+ */
+:root {
+    --sl-sidebar-width: 22rem;
+}

@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package ui_smoke;
+
+import "create_telescope_connection/task.proto";
+import "create_telescope_source/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/ui_smoke;uismokepb";
+
+// ui_smoke logs in with a session (the same form login the browser does) and
+// sweeps the /ui/v1 read surface: every GET endpoint plus the ClickHouse
+// query POSTs (data / graph-data / autocomplete) against the created source.
+// Every response must be HTTP 200 with a `result: true` envelope.
+message Input {
+  // Session credentials — the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  create_telescope_connection.Output connection = 4;
+  create_telescope_source.Output source = 5;
+}
+
+message Output {
+  int32 endpoints_checked = 1;
+}

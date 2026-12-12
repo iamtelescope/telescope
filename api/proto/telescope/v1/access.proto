@@ -1,0 +1,102 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Who may do what: roles held by subjects (people, groups, service accounts)
+// on resources (the server as a whole, a source, a connection, a service
+// account). Grant and revoke describe the wanted state: granting a role that
+// is already held, or revoking one that is not, succeeds and changes
+// nothing.
+service AccessService {
+  // Role bindings on one resource, a page at a time. Needs `grant` on the
+  // resource; for RESOURCE_KIND_GLOBAL, the global `grant_global_role`
+  // permission.
+  //
+  // Without `resource` but with `subject`: the roles of that subject on
+  // every resource where the caller has `grant`, and its global roles when
+  // the caller has `grant_global_role`.
+  rpc ListRoleBindings(ListRoleBindingsRequest) returns (ListRoleBindingsResponse);
+  // Gives a subject a role on a resource and returns the binding as stored.
+  // When the subject already holds the role, the existing binding comes
+  // back with its original `create_time`. Needs `grant` on the resource; for
+  // RESOURCE_KIND_GLOBAL, the global `grant_global_role` permission.
+  rpc GrantRole(GrantRoleRequest) returns (RoleBinding);
+  // Takes a role away from a subject. OK when the subject did not hold it.
+  // Needs the same permission as GrantRole.
+  rpc RevokeRole(RevokeRoleRequest) returns (google.protobuf.Empty);
+}
+
+// A role held by a subject on a resource.
+message RoleBinding {
+  // The resource the role is on.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // Who holds the role.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role. It must exist for the kind of resource, see
+  // RoleService.
+  string role = 3 [(google.api.field_behavior) = REQUIRED];
+  // When the role was granted.
+  google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListRoleBindings.
+message ListRoleBindingsRequest {
+  // The resource to list bindings of. May be left out when `subject` is
+  // set: then the subject's bindings on every resource the caller may
+  // grant on.
+  Resource resource = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+  reserved 4, 6;
+  reserved "query", "subject_kind";
+  // A FlyQL expression over the fields of RoleBinding, by their names here,
+  // nested ones with a dot: `subject.kind = "SUBJECT_KIND_GROUP" and
+  // role = "tlsc-owner"`. At most 2048 characters.
+  string filter = 8 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default: the
+  // subject's name; without `resource`, the resource's kind and name.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Only bindings of this subject. A subject that does not exist gives an
+  // empty list.
+  Subject subject = 7 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListRoleBindings.
+message ListRoleBindingsResponse {
+  // The page.
+  repeated RoleBinding role_bindings = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of bindings across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GrantRole.
+message GrantRoleRequest {
+  // The resource to grant the role on.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // Who gets the role.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role; built-in roles start with tlsc-.
+  string role = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for RevokeRole.
+message RevokeRoleRequest {
+  // The resource to revoke the role on.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // Who loses the role.
+  Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role; built-in roles start with tlsc-.
+  string role = 3 [(google.api.field_behavior) = REQUIRED];
+}

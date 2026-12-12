@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package postgres_container;
+
+import "create_network/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/postgres_container;postgrescontainerpb";
+
+// postgres_container starts the Postgres container on the shared network and
+// waits until pg_isready succeeds before returning — a completed node means a
+// READY Postgres, so dependents need no separate await gate. The network
+// contract field auto-wires from the create_network node. The Output carries
+// the credentials so dependents (telescope_container) can build their DB
+// config from the contract alone.
+message Input {
+  string image = 1;
+  string container_name = 2;
+  string host = 3;
+  int32 port = 4;
+  string user = 5;
+  string password = 6;
+  string database = 7;
+
+  create_network.Output network = 8;
+
+  // ready_timeout bounds the readiness wait, in seconds (default 30).
+  int32 ready_timeout = 9;
+}
+
+message Output {
+  string container_name = 1;
+  string host = 2;
+  int32 port = 3;
+  string user = 4;
+  string password = 5;
+  string database = 6;
+}

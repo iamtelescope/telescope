@@ -1,0 +1,83 @@
+/*
+ * No padding on the card itself: the heading and the body carry their own, so
+ * a `flush` body can reach the frame while the heading above it stays inset.
+ * overflow-x keeps a wide table scrolling inside the card rather than pushing
+ * the page out, and clips the body to the card's rounded corners.
+ */
+.card {
+    overflow-x: auto;
+    --g-card-border-color: var(--telescope-color-line-card);
+    /*
+     * The hover below fades in and back out instead of snapping. Custom
+     * properties do not interpolate, but the concrete border-color they resolve
+     * to does, so transitioning that is what makes it work. Declared here, not
+     * on :hover, or only the fade IN would be animated.
+     */
+    transition: border-color 0.15s ease;
+}
+
+/*
+ * A page is a stack of these now, so the border lifts under the cursor to say
+ * which one you are in. Deliberately slight -- the card is not interactive, and
+ * anything stronger would read as "click me". Gravity exposes the border as a
+ * public custom property, so this needs no override against its internals.
+ */
+.card:hover {
+    --g-card-border-color: var(--telescope-color-line-card-hover);
+}
+
+/*
+ * Optical, not measured. A 15px/20px heading carries ~8px of slack above its
+ * cap -- 2.5px half-leading plus the gap from ascent to cap height -- so an
+ * even 16px box renders as ~24px above the text against ~16px beside it. The
+ * top is trimmed by that slack so the two gaps LOOK equal.
+ *
+ * Bottom stays tighter than the sides: the heading and its content belong
+ * together, and an even box around the text reads as a gap.
+ */
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--g-spacing-3);
+    padding: var(--g-spacing-2) var(--g-spacing-4) var(--g-spacing-3);
+}
+
+.actions {
+    display: flex;
+    flex: none;
+    gap: var(--g-spacing-2);
+}
+
+/* No top padding -- the heading's bottom inset is the gap. */
+.body {
+    padding: 0 var(--g-spacing-4) var(--g-spacing-4);
+}
+
+.bodyFlush {
+    padding: 0;
+}
+
+.note {
+    padding: 0 var(--g-spacing-4) var(--g-spacing-3);
+    color: var(--g-color-text-secondary);
+}
+
+/* Keeps its inset even when the body below is flush. */
+.controls {
+    padding: 0 var(--g-spacing-4) var(--g-spacing-3);
+}
+
+/* DefinitionList's dotted leaders, on the shared token rather than Gravity's
+   own -- see index.css. Gravity has no variable for it: exact class, scoped to
+   the card, no [class*=] substring. */
+.card :global(.g-definition-list__dots) {
+    border-block-end-color: var(--telescope-color-line-dots);
+}
+
+/* A stand-in for one DefinitionList row: its line-height, so the card lands at
+   about the height it will keep. */
+.skeletonRow {
+    height: 20px;
+    border-radius: var(--g-border-radius-s);
+}

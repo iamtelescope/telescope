@@ -1,0 +1,36 @@
+.panel {
+    display: flex;
+    align-items: stretch;
+    padding: var(--g-spacing-3);
+    gap: var(--g-spacing-3);
+}
+
+.fields {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-3);
+    /* Enough for the widest thing typed here -- `yyyy-MM-dd HH:mm:ss.SSS`, 23
+       characters -- and nothing beyond it. */
+    width: 200px;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-1);
+}
+
+/* The Apply button sits at the bottom of the column, under the timezone. */
+.fields > button {
+    margin-block-start: auto;
+}
+
+/* Rules on both sides, separating the calendar from the columns around it. */
+.calendar {
+    border-inline: 1px solid var(--g-color-line-generic);
+    padding-inline: var(--g-spacing-3);
+}
+
+.presets {
+    min-width: 180px;
+}

@@ -12,6 +12,10 @@ spec:
       targetPort: {{ .Values.listenPort }}
       protocol: TCP
       name: http
+    - port: {{ .Values.grpc.port }}
+      targetPort: {{ .Values.grpc.port }}
+      protocol: TCP
+      name: grpc
   selector:
     app.kubernetes.io/name: {{ include "telescope.name" . }}
     app.kubernetes.io/instance: {{ .Release.Name }}

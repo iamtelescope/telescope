@@ -1,0 +1,108 @@
+# Telescope, running in one command.
+#
+#   docker compose up
+#
+# Then open http://localhost:9898/signup and create the first user.
+#
+# Everything is in this one file on purpose -- there is no second download and
+# nothing to edit before it starts. The config below is inlined through compose
+# `configs`, which mounts it into the container as a file, because Telescope
+# reads its settings from YAML rather than from the environment.
+#
+# This is a quickstart, NOT a production deployment. See the notes at the bottom.
+
+name: telescope
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: telescope
+      POSTGRES_PASSWORD: telescope
+      POSTGRES_DB: telescope
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # The server is started only once this answers, so the first boot cannot
+    # race the database still initialising.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telescope -d telescope"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Schema first, as its own run-once service. Migrations are deliberately not
+  # applied by `serve`: an upgrade that migrates on boot would have several
+  # replicas racing to do it.
+  migrate:
+    image: ghcr.io/iamtelescope/telescope:latest
+    command: ["migrate", "up"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: &telescope-env
+      TELESCOPE_CONFIG_FILE: /etc/telescope/config.yaml
+      TELESCOPE_DB_PASSWORD: telescope
+      # Encrypts stored connection credentials. Fixed here so this file needs no
+      # editing; generate your own with `telescope secrets generate-key` before
+      # putting anything real behind it.
+      TELESCOPE_ENCRYPTION_KEY: uxuESRfQdoY4UIjuVJScbBXgtcGc54Kba2fgDvrBBww=
+    configs:
+      - source: telescope-config
+        target: /etc/telescope/config.yaml
+
+  telescope:
+    image: ghcr.io/iamtelescope/telescope:latest
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment: *telescope-env
+    configs:
+      - source: telescope-config
+        target: /etc/telescope/config.yaml
+    ports:
+      - "9898:9898"
+    # Reading logs from a local Kubernetes cluster: uncomment, and add the
+    # kubeconfig as a Kubernetes connection in the UI. Docker sources need the
+    # socket instead -- /var/run/docker.sock:/var/run/docker.sock:ro
+    # volumes:
+    #   - ~/.kube/config:/opt/telescope/.kube/config:ro
+
+configs:
+  telescope-config:
+    content: |
+      http:
+        addr: ":9898"
+        # Plain HTTP on localhost. Behind HTTPS, set public_base_url to the
+        # https:// address users open: that puts the Secure flag on the
+        # session cookie.
+
+      database:
+        host: postgres
+        port: 5432
+        user: telescope
+        name: telescope
+        sslmode: disable
+
+      encryption:
+        provider: local
+        local:
+          key: !env TELESCOPE_ENCRYPTION_KEY
+
+      auth:
+        providers:
+          github:
+            enabled: false
+
+volumes:
+  pgdata:
+
+# Before this is anything but a demo:
+#
+#   - Generate your own encryption key. The one above is published in the
+#     documentation, so every credential stored under it is readable by anyone
+#     who has read the docs. Losing a real key makes those credentials
+#     unrecoverable, so back it up like a database password.
+#   - Give Postgres a real password, and do not keep it in this file.
+#   - Terminate TLS in front of Telescope and set `public_base_url` to its
+#     https:// address, so the session cookie carries the Secure flag.
+#   - Pin the image to a version tag instead of `latest`.

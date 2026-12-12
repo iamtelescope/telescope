@@ -1,0 +1,3 @@
+name: ui_smoke
+description: Session-login and sweep the /ui/v1 endpoints (GETs + ClickHouse query POSTs).
+revertable: false

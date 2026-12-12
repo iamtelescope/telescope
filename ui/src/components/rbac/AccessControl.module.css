@@ -1,0 +1,34 @@
+/*
+ * Users then groups, side by side once there is room. Two independent lists
+ * read better in parallel than stacked: they answer the same question about
+ * different subjects, and stacked the second one falls below the fold.
+ *
+ * Same gutter as the page inset, and the same breakpoint as the group page's
+ * grid, so detail pages share one rhythm.
+ */
+.grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+    align-items: start;
+    width: 100%;
+}
+
+@media (min-width: 1440px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+/* The bindings filter, above the table inside the flush card -- inset to the
+   table's own edge padding (--g-spacing-3) so it lines up with the first
+   column. */
+.filter {
+    padding: var(--g-spacing-2) var(--g-spacing-3) 0;
+    max-width: 320px;
+}
+
+.filterIcon {
+    color: var(--g-color-text-hint);
+    margin-inline: var(--g-spacing-2);
+}

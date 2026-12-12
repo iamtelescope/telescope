@@ -1,68 +1,112 @@
 # [Telescope](https://iamtelescope.net/) - web-based log viewer UI
+
 _A handy tool that manages to make close what once was far_
 
-## Introduction
-
-**Telescope** is a web application designed to provide an intuitive interface for exploring log data. It supports multiple types of sources, including [**ClickHouse**](https://github.com/ClickHouse/ClickHouse), [**StarRocks**](https://github.com/StarRocks/starrocks), [**Docker**](https://www.docker.com/), and [**Kubernetes**](https://kubernetes.io/). Users can configure connections to their ClickHouse or StarRocks databases, access container logs via the Docker API, or retrieve pod logs from Kubernetes clusters. Telescope provides a unified querying experience across different source types, allowing users to filter, search, and analyze logs efficiently. While ClickHouse and StarRocks serve as the primary backends for structured log storage, Docker and Kubernetes support offers convenient options for local development, ephemeral environments, or cloud-native deployments. Future versions may further extend source support.
-
+**Telescope** is a web application for exploring logs. It reads them where
+they already are - in [ClickHouse](https://github.com/ClickHouse/ClickHouse),
+[StarRocks](https://github.com/StarRocks/starrocks),
+[Docker](https://www.docker.com/) and [Kubernetes](https://kubernetes.io/) -
+and gives one interface and one query language for all of them.
 
 ![Source data](screenshots/main.png?raw=true "Source data")
 
-:framed_picture: **[More Screenshots](screenshots/README.md)**
-
-:blue_book: **[Read the Documentation](https://docs.iamtelescope.net/)**
-
+:blue_book: **[Documentation](https://docs.iamtelescope.net/)** ·
+:rocket: **[Live demo](https://demo.iamtelescope.net)** ·
+:framed_picture: **[Screenshots](screenshots/README.md)** ·
 :speech_balloon: **[Telegram](https://t.me/+CGnCz48GF8xmY2Yy)**
 
-:whale:	**[Run locally using Docker](https://docs.iamtelescope.net/#quickstart)**
+## Quickstart
 
-## 🚀 Live installation
-An live instance is available at [https://demo.iamtelescope.net](https://demo.iamtelescope.net).
-You can log in via GitHub to explore the core features of the system from an end-user perspective.
-> [!NOTE]
-> The live version is intended for demonstration purposes and does not showcase administrative features of the system.
+With [Docker](https://www.docker.com/get-started) installed:
 
-## Key Features
+```sh
+curl -O https://raw.githubusercontent.com/iamtelescope/telescope/main/deploy/quickstart/docker-compose.yaml
+docker compose up
+```
 
-### 🔗 Source Management
-- Create and manage **multiple connections** to different data sources, including ClickHouse, StarRocks, Docker, and Kubernetes.
-- Define which fields from a source should be used, and configure which ones are **suggested**, hidden, or support **autocompletion**.
-- Configure which users and groups have access to a source and define their **permissions**.
+Then open [http://localhost:9898/signup](http://localhost:9898/signup) and
+create the first account; it becomes the administrator. The file starts
+PostgreSQL, applies the migrations and runs Telescope, with a fixed encryption
+key and database password, so it is a trial and not a production deployment.
 
-### 📊 Data Explorer
+For production, see [Setup](https://docs.iamtelescope.net/setup/) and the
+[Helm chart](https://docs.iamtelescope.net/setup/kubernetes/):
 
-- Gain insights into your logs with dynamic visualizations and interactive graphs.
-- Customize your view by selecting relevant columns, adjusting data presentation, and applying filters to focus on what matters most.
-- Use a time and date selector with support for relative time ranges to refine your log queries effortlessly.
-- Configure **graph grouping**, including support for nested fields like **JSON strings, Maps or Arrays**.
-- Execute advanced queries with **RAW SQL filtering** using `WHERE` clause with ClickHouse or StarRocks SQL expressions for precise data filtering.
-- Enjoy a clean, minimalist design that keeps the focus on your log data, ensuring a seamless and distraction-free analysis experience.
+```sh
+helm install telescope oci://ghcr.io/iamtelescope/charts/telescope --version <version>
+```
 
-### 🔒 Role-Based Access Control (RBAC) and Authentication Support
-- Authenticate with GitHub, with the ability to enforce **organization membership** requirements for access control.
-- Define and manage **user and group permissions** to control access to specific sources based on their roles.
+## Three ways to work with it
+
+- **The web interface**, for people: explore logs, set up connections and
+  sources, give access.
+- **The [gRPC API](https://docs.iamtelescope.net/api/)**, for automation:
+  every entity and the log queries, with an API token. There is a
+  [Go client](https://docs.iamtelescope.net/api/go-client/).
+- **[MCP](https://docs.iamtelescope.net/setup/mcp-clients/)**, for AI agents:
+  the same actions as tools, with an API key or OAuth.
+
+## Features
+
+### Explore
+
+- [Data explorer](https://docs.iamtelescope.net/ui/explorer/): a table of log
+  records, a histogram over time with grouping, relative and absolute time
+  ranges, a detailed view of one record.
+- [FlyQL](https://docs.iamtelescope.net/concepts/querying/), one query
+  language for every kind of source, with completion of column names and
+  values. Nested data - JSON strings, maps, arrays - is addressed the same
+  way.
+- [Raw SQL](https://docs.iamtelescope.net/ui/explorer/raw_query/) in a `WHERE`
+  clause for ClickHouse and StarRocks, as a separate permission.
+- [Saved views](https://docs.iamtelescope.net/ui/explorer/saved_views/) and
+  [severity rules](https://docs.iamtelescope.net/concepts/severity-rules/).
+
+### Connect
+
+- [Connections](https://docs.iamtelescope.net/concepts/connection/) hold how
+  to reach a system; [sources](https://docs.iamtelescope.net/concepts/source/)
+  say which table, containers or pods to read and how to show their columns.
+  Many sources share one connection.
+- Stored credentials are encrypted. A user of a source never sees them.
+
+### Control
+
+- Sign-in with a local password, [GitHub](https://docs.iamtelescope.net/concepts/auth/)
+  or any [OpenID Connect](https://docs.iamtelescope.net/howto/oidc/) provider,
+  with the groups of the provider mapped to Telescope groups.
+- [Roles](https://docs.iamtelescope.net/concepts/roles/) bound globally, to a
+  connection or to a source; built-in roles and your own. There is no
+  superuser: admin rights are a role binding like any other.
+- [Service accounts](https://docs.iamtelescope.net/concepts/service-accounts/)
+  and API tokens with their own permissions and expiry.
+- [Guardrails](https://docs.iamtelescope.net/concepts/guardrails/): limits on
+  concurrency, rate, time range and duration of queries, per connection and
+  per source.
+- [Audit log](https://docs.iamtelescope.net/concepts/audit-log/) of every
+  change, sign-in and refusal.
+
+### Operate
+
+- One static binary with the UI inside; PostgreSQL is the only dependency.
+- A [config file](https://docs.iamtelescope.net/setup/config/) with a JSON
+  Schema, checked before the server starts.
+- Prometheus [metrics](https://docs.iamtelescope.net/setup/monitoring/),
+  health endpoints, structured logs.
+- A [Helm chart](https://docs.iamtelescope.net/setup/kubernetes/) with
+  production defaults.
+
+## Development
+
+`make dev-db-up`, `make migrate-up`, `make run-server` and `make run-ui` give a
+local server with the UI on [http://localhost:5174](http://localhost:5174). See
+[Development setup](https://docs.iamtelescope.net/setup/development/).
 
 ## Contributing
 
-Patches are welcome! Please take a look at [Contributing guidelines](CONTRIBUTING.md).
+Patches are welcome. Please read the [contributing guidelines](CONTRIBUTING.md)
+first.
 
-## βeta notion
+## License
 
-> [!WARNING]
-> Telescope is currently in its $${\color{red}βeta}$$ stage, which means:
->
-> - Some features may be incomplete or missing.
-> - Certain components might not work as expected or could behave inconsistently.
-> - Bugs or issues may occur during usage.
-> - From a development and operational perspective, the system may not yet offer full convenience or polish.
-
-## Beyond βeta
-Features planned for future implementation ([Telescope 1.0.0 milestone](https://github.com/iamtelescope/telescope/milestone/1))
-
-- [Display records in context](https://github.com/iamtelescope/telescope/issues/35).
-- [Snapshot storage for long-term retention of log records, preventing data loss due to rotation](https://github.com/iamtelescope/telescope/issues/32).
-- [Live log trailing](https://github.com/iamtelescope/telescope/issues/31).
-- ~~Server-side modifiers (e.g., utilizing ClickHouse functions).~~ (I’ve decided that this feature is not required for stable release)
-- [Helm chart](https://github.com/iamtelescope/telescope/issues/30).
-- ~~SAML and other authentication methods support.~~ (I’ve decided that this feature is not required for stable release)
-- [Audit log for any changes inside system](https://github.com/iamtelescope/telescope/issues/34).
+[MIT](LICENSE)

@@ -1,0 +1,8 @@
+{
+    "_comment": "Derived from the dump itself, never from a second query: the two would drift the moment the dump is retaken. The explorer takes absolute millis, so a screenshot run pins this window rather than asking for a relative range the server would resolve against real time.",
+    "from": "2026-09-04 13:44:15.127975031",
+    "to": "2026-09-04 19:44:12.450802070",
+    "from_ms": 1788529455127,
+    "to_ms": 1788551052450,
+    "rows": 22379
+}

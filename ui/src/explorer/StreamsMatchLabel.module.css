@@ -1,0 +1,18 @@
+/*
+ * Dark theme: a lighter red for the danger label's text and glyph.
+ *
+ * Gravity's dark `--g-color-text-danger-heavy` is red-600, which lands at
+ * 3.61:1 on the label's own red-tinted fill -- below AA, and it shows: this
+ * label carries the one message that says a query will be refused, so it has
+ * to be readable at a glance. red-800 is 6.46:1 on the same fill.
+ *
+ * The token is redefined on this element only, not the theme, so nothing else
+ * that reports danger changes weight.
+ *
+ * Only the danger case: the warning variant already sits at 6.63:1 on its own
+ * fill and needs nothing.
+ */
+:global(.g-root_theme_dark) .label,
+:global(.g-root_theme_dark-hc) .label {
+    --g-color-text-danger-heavy: var(--g-color-private-red-800-solid);
+}

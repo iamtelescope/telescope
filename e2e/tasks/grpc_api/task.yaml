@@ -1,0 +1,3 @@
+name: grpc_api
+description: Call every RPC of the public gRPC API with grpcurl over reflection, with the refusals.
+revertable: false

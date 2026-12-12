@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package prepare_telescope;
+
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/prepare_telescope;preparetelescopepb";
+
+// prepare_telescope readies a Telescope container for API use and mints an API
+// token: docker exec `telescope migrate up`, then pure HTTP — first-user
+// /signup (the server makes it the admin atomically) and token mint via
+// /ui/v1/auth/api-tokens.
+message Input {
+  string username = 1;
+  string password = 2;
+  string token_name = 3;
+
+  // Runs the migration and stops there, leaving the database with no user.
+  //
+  // For the UI journey, where the browser performs the first-user signup
+  // itself: /signup only exists until an admin exists, so a task that signs up
+  // first would leave the browser nothing to do but a disabled page.
+  bool skip_signup = 5;
+
+  // Leaves the migration out: in the kind scenario the Helm chart's init
+  // container has run it, and there is no docker container to exec into.
+  bool skip_migrate = 6;
+
+  telescope_container.Output telescope = 4;
+}
+
+message Output {
+  string api_token = 1;
+}

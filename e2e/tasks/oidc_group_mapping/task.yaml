@@ -1,0 +1,3 @@
+name: oidc_group_mapping
+description: Change group_mapping in the server config between sign-ins of a Keycloak user and check the groups the provider gave before are taken away.
+revertable: false

@@ -1,0 +1,3 @@
+name: kind_images
+description: Load images from the host's docker into the kind cluster, pulling the ones the host does not have.
+revertable: false

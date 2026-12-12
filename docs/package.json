@@ -1,0 +1,25 @@
+{
+    "name": "docs-astro",
+    "type": "module",
+    "version": "0.0.1",
+    "scripts": {
+        "dev": "astro dev",
+        "start": "astro dev",
+        "build": "astro build",
+        "preview": "astro preview",
+        "astro": "astro",
+        "format": "prettier --write .",
+        "format:check": "prettier --check ."
+    },
+    "dependencies": {
+        "@astrojs/sitemap": "^3.7.4",
+        "@astrojs/starlight": "^0.42.2",
+        "astro": "^7.3.3",
+        "sharp": "^0.35.4",
+        "starlight-image-zoom": "^0.16.0"
+    },
+    "devDependencies": {
+        "prettier": "^3.9.7",
+        "prettier-plugin-astro": "^1.0.1"
+    }
+}

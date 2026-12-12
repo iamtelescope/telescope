@@ -1,0 +1,22 @@
+version: v2
+modules:
+  - path: proto
+deps:
+  - buf.build/googleapis/googleapis
+lint:
+  use:
+    - STANDARD
+  except:
+    # Standard methods follow AIP-131/133/134/135: Get, Create and Update
+    # return the resource itself and Delete returns google.protobuf.Empty, so
+    # one message answers several RPCs and is not named <Method>Response.
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    - RPC_RESPONSE_STANDARD_NAME
+  ignore_only:
+    # ErrorReason values are sent as google.rpc.ErrorInfo.reason, so the value
+    # name is the wire constant (CONNECTION_IN_USE), as in google.api.ErrorReason.
+    ENUM_VALUE_PREFIX:
+      - proto/telescope/v1/errors.proto
+breaking:
+  use:
+    - FILE

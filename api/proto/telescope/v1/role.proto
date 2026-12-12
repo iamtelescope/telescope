@@ -1,0 +1,178 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Roles: named sets of permissions on one kind of resource. Built-in roles
+// come with Telescope, start with `tlsc-` and cannot be changed; custom roles
+// are made here.
+//
+// Who sees roles: `global_read_role` every role; `grant_global_role` the
+// global ones; `grant` on any resource of a kind the roles of that kind.
+//
+// Creating, changing and deleting a custom role needs the operation's own
+// permission (`global_create_role`, `global_edit_role`, `global_delete_role`)
+// and, globally, `grant` on the role's kind and every permission the change
+// touches: all of the role's on create and delete, the added and the removed
+// ones on change; `view_audit_log` stands for `view_history`. PERMISSION_DENIED
+// with reason EXCEEDS_CALLER_ACCESS names what is missing.
+service RoleService {
+  // Roles, a page at a time, ordered by kind and then slug.
+  rpc ListRoles(ListRolesRequest) returns (ListRolesResponse);
+  // One role, addressed by kind and slug. NOT_FOUND when no role of that kind
+  // has that slug.
+  rpc GetRole(GetRoleRequest) returns (Role);
+  // Creates a custom role. INVALID_ARGUMENT names the field when the role is
+  // not valid: it gives no permission, a permission outside its kind's
+  // catalog, `read` missing on a resource role, `raw_query` without `use`.
+  // RESOURCE_EXHAUSTED when the kind has the most custom roles the server
+  // allows.
+  rpc CreateRole(CreateRoleRequest) returns (Role);
+  // Changes the fields named in `update_mask`: `name`, `description`,
+  // `permissions`. The permissions are sent whole and replace the role's.
+  // Every holder of the role gets the change at once. FAILED_PRECONDITION
+  // with reason BUILTIN_ROLE for a built-in role.
+  rpc UpdateRole(UpdateRoleRequest) returns (Role);
+  // Deletes a custom role and every binding of it. FAILED_PRECONDITION with
+  // reason BUILTIN_ROLE for a built-in role.
+  rpc DeleteRole(DeleteRoleRequest) returns (google.protobuf.Empty);
+  // The permissions a role can give, for every kind of resource. Open to
+  // every signed-in caller.
+  rpc ListPermissions(ListPermissionsRequest) returns (ListPermissionsResponse);
+}
+
+// A role: a named set of permissions on one kind of resource.
+message Role {
+  // The kind of resource the role is defined on.
+  ResourceKind kind = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_behavior) = IMMUTABLE
+  ];
+  // The address of the role, unique within its kind, never changes: lowercase
+  // letters, digits and hyphens, starting with a letter, up to 63 characters.
+  // Built from `name` when empty on create. Role bindings name the role by
+  // it. The same slug may exist for several kinds, for example `tlsc-owner`.
+  // Built-in roles, and only they, start with `tlsc-`.
+  string slug = 2 [(google.api.field_behavior) = IMMUTABLE];
+  // The permissions the role gives, from ListPermissions for its kind. A
+  // permission this server does not know can show up after a version
+  // change; it gives nothing.
+  repeated string permissions = 3 [(google.api.field_behavior) = REQUIRED];
+  // Name for people, unique within its kind, up to 64 characters.
+  string name = 4 [(google.api.field_behavior) = REQUIRED];
+  // What the role is for, up to 512 characters.
+  string description = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A built-in role: defined by Telescope itself, cannot be changed.
+  bool builtin = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Number of bindings of the role, on every resource of its kind.
+  int32 binding_count = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the role was created. Empty for a built-in role.
+  google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the role was last changed. Empty for a built-in role.
+  google.protobuf.Timestamp update_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A permission a role can give.
+message Permission {
+  // The kind of resource it applies to.
+  ResourceKind kind = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Name of the permission.
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What it allows, in a line.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Each operation it allows, one per item; for a global permission that
+  // stands for an object permission on every object, that object permission.
+  repeated string operations = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListRoles.
+message ListRolesRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "kind";
+  // A FlyQL expression over the fields of Role, by their names here:
+  // `kind = "RESOURCE_KIND_SOURCE" and permissions has "edit"`. At most
+  // 2048 characters.
+  string filter = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a list, optionally followed by
+  // ` desc`. Default: as the server lists them.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListRoles.
+message ListRolesResponse {
+  // The page.
+  repeated Role roles = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of roles across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetRole.
+message GetRoleRequest {
+  // The kind of resource the role is defined on.
+  ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role.
+  string slug = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateRole.
+message CreateRoleRequest {
+  // The role. Output-only fields are ignored.
+  Role role = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateRole.
+message UpdateRoleRequest {
+  // The role, addressed by its `kind` and `slug`.
+  Role role = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change: `name`, `description`, `permissions`. Empty: every
+  // field set in `role`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteRole.
+message DeleteRoleRequest {
+  // The kind of resource the role is defined on.
+  ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role.
+  string slug = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for ListPermissions.
+message ListPermissionsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of Permission, by their names here:
+  // `kind = "RESOURCE_KIND_SOURCE" and name ~ "^manage"`. At most 2048
+  // characters.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a list, optionally followed by
+  // ` desc`. Default: as the server lists them.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListPermissions.
+message ListPermissionsResponse {
+  // The page, ordered by kind and then as in the catalog.
+  repeated Permission permissions = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of permissions across all pages.
+  int32 total_size = 3;
+}

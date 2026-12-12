@@ -1,0 +1,6 @@
+dist
+node_modules
+.astro
+public
+src/assets
+package-lock.json

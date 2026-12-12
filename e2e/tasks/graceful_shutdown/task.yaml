@@ -1,0 +1,3 @@
+name: graceful_shutdown
+description: Send the Telescope container SIGTERM and check it stops looking ready, keeps serving for the shutdown delay, then exits cleanly.
+revertable: false

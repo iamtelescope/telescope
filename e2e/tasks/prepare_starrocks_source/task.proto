@@ -1,0 +1,47 @@
+syntax = "proto3";
+
+package prepare_starrocks_source;
+
+import "prepare_telescope/task.proto";
+import "starrocks_container/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/prepare_starrocks_source;preparestarrockssourcepb";
+
+// prepare_starrocks_source gives query_starrocks something to read.
+//
+// In StarRocks: a database, a user that may only read it, and three tables.
+// `app` holds a small set of log rows whose counts are known. `app_fat` holds
+// rows far larger than a log line, for the budget of bytes of a read.
+// `app_unix` holds the rows of `app` with the time as a BIGINT of seconds.
+//
+// In Telescope, through the gRPC API: one StarRocks connection with that
+// user, and one source for each table.
+//
+// The rows have fixed times, so the window that holds them is a constant and
+// the task says it in its output.
+message Input {
+  starrocks_container.Output starrocks = 1;
+  telescope_container.Output telescope = 2;
+  prepare_telescope.Output auth = 3;
+}
+
+message Output {
+  // The source over `app`, and the window that holds all of its rows.
+  string slug = 1;
+  int64 from_ms = 2;
+  int64 to_ms = 3;
+  int32 total = 4;
+  // How many rows have level = 'ERROR'.
+  int32 error_count = 5;
+  // How many rows have service = 'api'.
+  int32 api_count = 6;
+
+  // The source over `app_fat`, in the same window.
+  string fat_slug = 7;
+  int32 fat_rows = 8;
+
+  // The source over `app_unix`: the rows of `app` in a table whose time
+  // column is a BIGINT with a number of seconds. Same window, same counts.
+  string unix_slug = 9;
+}

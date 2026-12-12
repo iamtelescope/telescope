@@ -1,0 +1,60 @@
+{
+    "realm": "telescope",
+    "enabled": true,
+    "sslRequired": "none",
+    "registrationAllowed": false,
+    "groups": [{ "name": "telescope-users" }, { "name": "telescope-admins" }],
+    "users": [
+        {
+            "username": "kc-alice",
+            "enabled": true,
+            "emailVerified": true,
+            "email": "kc-alice@example.com",
+            "firstName": "Alice",
+            "lastName": "Keycloak",
+            "credentials": [{ "type": "password", "value": "kc-alice-password", "temporary": false }],
+            "realmRoles": ["default-roles-telescope"],
+            "groups": ["/telescope-users", "/telescope-admins"]
+        },
+        {
+            "username": "kc-bob",
+            "enabled": true,
+            "emailVerified": true,
+            "email": "kc-bob@example.com",
+            "firstName": "Bob",
+            "lastName": "Keycloak",
+            "credentials": [{ "type": "password", "value": "kc-bob-password", "temporary": false }],
+            "realmRoles": ["default-roles-telescope"],
+            "groups": []
+        }
+    ],
+    "clients": [
+        {
+            "clientId": "telescope",
+            "name": "Telescope",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "telescope-e2e-client-secret",
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+            "redirectUris": ["http://telescope-e2e-telescope:9898/login/oidc/keycloak/callback"],
+            "protocolMappers": [
+                {
+                    "name": "groups",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-group-membership-mapper",
+                    "config": {
+                        "claim.name": "groups",
+                        "full.path": "false",
+                        "id.token.claim": "true",
+                        "access.token.claim": "true",
+                        "userinfo.token.claim": "true"
+                    }
+                }
+            ]
+        }
+    ]
+}

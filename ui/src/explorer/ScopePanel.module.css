@@ -1,0 +1,228 @@
+/*
+ * Same treatment as the saved views drawer: Gravity puts an inline
+ * `overflow: auto` on the root, which gives the page a horizontal scrollbar for
+ * the length of the slide-in animation.
+ */
+.drawerRoot {
+    overflow: hidden !important;
+}
+
+/*
+ * `contentClassName` lands on the drawer's positioned ITEM, not on the element
+ * the children go into -- Drawer passes it down as DrawerItem's `className`.
+ * So this sizes the sheet, and the layout lives on an element of our own
+ * inside it.
+ */
+.drawer {
+    width: 66.667vw !important;
+    max-width: 100vw;
+}
+
+/*
+ * `min-height: 0` down the chain is what keeps scrolling inside the panel:
+ * without it a flex child refuses to shrink below its content, the footer is
+ * pushed past the bottom of the sheet and the lists never scroll.
+ */
+.panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    background: var(--g-color-base-background);
+}
+
+.header {
+    flex: none;
+    padding: var(--g-spacing-4);
+    border-bottom: 1px solid var(--g-color-line-generic);
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-3);
+}
+
+/*
+ * The four pickers, side by side and equal, over the result they produce.
+ *
+ * Capped at half the panel so the resolved streams below always have room --
+ * and `min-height: 0` so the cap actually bites: a flex child defaults to
+ * refusing to shrink below its content, which would push the lists past the
+ * panel and scroll the page instead of them.
+ */
+.columns {
+    flex: 1 1 50%;
+    max-height: 50%;
+    min-height: 0;
+    display: flex;
+}
+
+.column {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-inline-end: 1px solid var(--g-color-line-generic);
+}
+
+.column:last-child {
+    border-inline-end: none;
+}
+
+.columnHead {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    padding: var(--g-spacing-2) var(--g-spacing-3);
+    border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+/*
+ * `overscroll-behavior: contain` stops scroll chaining: without it, reaching the
+ * end of a column hands the wheel to the page behind the drawer.
+ */
+.list {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--g-spacing-1) 0;
+}
+
+/* A kind heading is structure, not a value, so it carries no checkbox. */
+.groupHead {
+    padding: var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-1);
+    color: var(--g-color-text-secondary);
+    font-weight: var(--g-text-accent-font-weight);
+    font-size: var(--g-text-caption-2-font-size);
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-2);
+    padding: 0 var(--g-spacing-3);
+    min-height: 28px;
+    cursor: pointer;
+}
+
+.row:hover {
+    background: var(--g-color-base-simple-hover);
+}
+
+/* The branch the columns to the right are showing. */
+.row.focused {
+    background: var(--g-color-base-selection);
+}
+
+.name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.count {
+    flex: none;
+    color: var(--g-color-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/*
+ * What is selected, spelled out between the pickers and what they resolve to.
+ *
+ * Shown as the stored tokens rather than prose: `*` is the thing that matters
+ * -- it means "and whatever appears here later" -- and any friendlier wording
+ * would have to hide that.
+ */
+.paths {
+    flex: none;
+    max-height: 20%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--g-spacing-1);
+    padding: var(--g-spacing-2) var(--g-spacing-3);
+    border-top: 1px solid var(--g-color-line-generic);
+}
+
+/* The resolved streams, under the pickers that produce them. */
+.result {
+    flex: 1 1 50%;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-top: 1px solid var(--g-color-line-generic);
+}
+
+.footer {
+    flex: none;
+    padding: var(--g-spacing-3) var(--g-spacing-4);
+    border-top: 1px solid var(--g-color-line-generic);
+    display: flex;
+    gap: var(--g-spacing-2);
+    align-items: center;
+}
+
+.spacer {
+    flex: 1;
+}
+
+/*
+ * Held at the height of a size-s control whether or not a column has one, so
+ * the filter inputs below still line up across all four columns.
+ */
+.headRow {
+    min-height: 24px;
+}
+
+/* Pushed to the far end of the title's line, and allowed to shrink. */
+.headExtra {
+    margin-inline-start: auto;
+    flex: 0 1 150px;
+    min-width: 0;
+}
+
+/*
+ * The rows carry their own inline padding, so an empty column needs its own --
+ * without it the message sits flush against the column's edge.
+ */
+.empty {
+    padding: var(--g-spacing-4) var(--g-spacing-3);
+    text-align: center;
+}
+
+/* Outside `.result`, so it stays put while the rows scroll under it. */
+.pager {
+    flex: none;
+    padding: var(--g-spacing-2) var(--g-spacing-3);
+    border-top: 1px solid var(--g-color-line-generic);
+    display: flex;
+    justify-content: center;
+}
+
+/*
+ * Labels and annotations open here instead of widening their column: a pod can
+ * carry dozens of them, and an annotation value is frequently a JSON blob.
+ */
+.mapPopup {
+    max-width: 520px;
+    max-height: 260px;
+    overflow: auto;
+    padding: var(--g-spacing-3);
+}
+
+/* Annotation values are frequently long and unbroken (JSON, URLs, hashes). */
+.mapValue {
+    overflow-wrap: anywhere;
+}
+
+/* Sits between the pickers and the table it narrows. */
+.filter {
+    flex: none;
+    padding: var(--g-spacing-2) var(--g-spacing-3);
+    border-top: 1px solid var(--g-color-line-generic);
+    min-width: 0;
+}

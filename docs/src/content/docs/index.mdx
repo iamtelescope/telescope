@@ -1,0 +1,84 @@
+---
+title: Documentation
+description: Telescope is a web application that provides an intuitive interface for exploring log data.
+---
+
+import markLight from '../../assets/site-mark-light.svg'
+import markDark from '../../assets/site-mark-dark.svg'
+
+<style>{`h1#_top { display: none; }`}</style>
+
+<h1 class="home-title">
+  <img
+    class="home-mark-light shot-no-border"
+    src={markLight.src}
+    alt=""
+    width="52"
+    height="52"
+    data-zoom-off
+  />
+  <img
+    class="home-mark-dark shot-no-border"
+    src={markDark.src}
+    alt=""
+    width="52"
+    height="52"
+    data-zoom-off
+  />
+  <span>Telescope documentation</span>
+</h1>
+
+Welcome to **Telescope** project documentation. What changed and when is in the
+[changelog](/changelog); to find out which version you are running, see
+[Releases](/concepts/releases#which-version-am-i-running).
+
+Telescope is a web application that provides an intuitive interface for exploring log data. It supports multiple data sources, including **[ClickHouse](https://github.com/ClickHouse/ClickHouse)**, **[StarRocks](https://github.com/StarRocks/starrocks)**, **[Docker](https://www.docker.com/)**, and **[Kubernetes](https://kubernetes.io/)**. Users can configure connections, filter and search logs, and build visualizations through a unified and user-friendly interface.
+
+Telescope uses FlyQL as a query abstraction layer, offering a consistent and secure querying experience across different source types. While ClickHouse remains the primary backend for structured log storage, support for additional sources is continuously evolving.
+
+## Three ways to work with Telescope
+
+- **The web interface** - for people: explore logs, set up connections and
+  sources, give access. See [Data explorer](/ui/explorer).
+- **The API** - for automation, over gRPC: every entity and the log queries, with an
+  API token. See [Public API](/api) and the [Go client](/api/go-client).
+- **MCP** - for AI agents: the same actions as tools. See
+  [Connecting an MCP client](/setup/mcp-clients).
+
+## Quickstart
+
+### Prerequisites
+
+- Install [Docker](https://www.docker.com/get-started) on your machine.
+
+### Run it
+
+Save this as `docker-compose.yaml` and start it:
+
+```sh
+curl -O https://raw.githubusercontent.com/iamtelescope/telescope/main/deploy/quickstart/docker-compose.yaml
+docker compose up
+```
+
+That is the whole setup. The file brings up PostgreSQL, applies the database
+migrations and starts Telescope; the configuration is inside it, so there is
+nothing to download separately and nothing to edit before it runs.
+
+:::caution[Not a production deployment]
+The quickstart ships a fixed encryption key and a fixed database password so it
+needs no editing. The key encrypts the credentials of every connection you
+create, and this one is published on this page — generate your own with
+`telescope secrets generate-key` before storing anything real. The comments at
+the bottom of the compose file list what else to change.
+:::
+
+:::note[Reading logs from Kubernetes or Docker]
+A Kubernetes source needs a kubeconfig: either paste its contents into the
+connection form in the UI, or uncomment the `~/.kube/config` mount in the
+compose file. A Docker source needs the daemon socket mounted instead —
+`/var/run/docker.sock:/var/run/docker.sock:ro`.
+:::
+
+Telescope is then on [http://localhost:9898](http://localhost:9898). Open
+[/signup](http://localhost:9898/signup) to create the first account — it becomes
+the administrator, and signup closes behind it.

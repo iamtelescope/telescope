@@ -1,0 +1,23 @@
+.card {
+    max-width: 900px;
+    padding: var(--g-spacing-6);
+}
+
+/* Stepper and the Back/Next row are one fixed header: everything that moves
+   lives below them. */
+.steps {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-4);
+}
+
+/*
+ * Stepper renders a <ul>, and neither Gravity nor this app resets the UA list
+ * styles -- so it arrives indented ~40px and floating an em below its slot,
+ * out of line with every field under it. Reset here rather than globally: a
+ * blanket ul rule would reach lists this app does not own.
+ */
+.steps :global(.g-stepper) {
+    padding-inline-start: 0;
+    margin-block: 0;
+}

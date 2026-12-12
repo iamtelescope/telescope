@@ -1,0 +1,32 @@
+.column {
+    padding: var(--g-spacing-3) var(--g-spacing-4);
+}
+
+.body {
+    padding-top: var(--g-spacing-4);
+}
+
+/* Two columns while there is room, one when there is not. */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--g-spacing-4);
+    align-items: start;
+}
+
+/*
+ * The summary row: the disclosure's own trigger takes the width, and the remove
+ * control sits at the far end of it -- reachable whether the column is expanded
+ * or not.
+ *
+ * They are siblings rather than nested because the trigger IS a <button>, and a
+ * button inside a button is invalid markup that swallows the inner click.
+ */
+.summaryRow {
+    width: 100%;
+}
+
+.summaryTrigger {
+    flex: 1;
+    min-width: 0;
+}

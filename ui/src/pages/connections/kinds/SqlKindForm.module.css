@@ -1,0 +1,20 @@
+/*
+ * Two fields that read as one value. The second track is narrower because it
+ * always holds the shorter half -- a port is five digits, a password is masked
+ * dots -- while the host and the user name are what the width is for.
+ *
+ * Collapses to one column when the form is narrow (the wizard's aside layout
+ * puts it in an 780px column, but the page can be narrower than that).
+ */
+.pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-5);
+    align-items: start;
+}
+
+@media (min-width: 640px) {
+    .pair {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+}

@@ -1,0 +1,3 @@
+name: helm_telescope
+description: Install Telescope into the kind cluster with the repository's Helm chart, against the Postgres container outside it.
+revertable: false

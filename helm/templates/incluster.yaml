@@ -1,0 +1,40 @@
+{{- if .Values.inCluster.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "telescope.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "telescope.labels" . | nindent 4 }}
+---
+# Cluster-scoped, so the name carries the namespace: two releases of the
+# same name in two namespaces get two roles.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace (include "telescope.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "telescope.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "namespaces"]
+    verbs: ["list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-%s" .Release.Namespace (include "telescope.fullname" .) | trunc 63 | trimSuffix "-" }}
+  labels:
+    {{- include "telescope.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-%s" .Release.Namespace (include "telescope.fullname" .) | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "telescope.fullname" . }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}

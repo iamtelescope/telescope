@@ -1,0 +1,106 @@
+.page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+
+/*
+ * The action bar carries the breadcrumb and the page's actions, so it stays put
+ * while the results scroll under it. Direct child only -- the substring also
+ * matches gn-action-bar-section, and sticking the sections would break the row.
+ * An opaque background is required or scrolled content shows through.
+ */
+.page > :global([class*='gn-action-bar']) {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    background: var(--g-color-base-background);
+}
+
+/*
+ * ActionBar's primary section ships 20px of horizontal padding. The left is
+ * overridden to a step wider than the content inset below it: matching it
+ * exactly put the crumb icon hard against the viewport edge, which read as
+ * cramped even though it lined up with the table cards.
+ *
+ * The right holds buttons, and frames them the way the bar already does above
+ * and below: the bar is 40px and a button 28px, so 6px all round.
+ */
+.page :global([class*='gn-action-bar-section_type_primary']) {
+    padding-left: var(--g-spacing-3);
+    padding-right: calc(var(--g-spacing-1) + var(--g-spacing-half));
+}
+
+/* Breadcrumbs decides whether to collapse from its OWN measured width, not its
+   parent's. Left to size itself it shrinks to its collapsed content and then
+   stays collapsed, so it has to be stretched across the group explicitly. */
+.crumbsItem {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.crumbs {
+    font-size: var(--g-text-body-1-font-size);
+    width: 100%;
+}
+
+/* endContent butts against the last crumb; this is the "space around" that
+   keeps `Connections ⟳` from reading as one word. */
+.crumbsLoader {
+    margin-inline: var(--g-spacing-2);
+}
+
+/*
+ * The icon reads as a mark FOR the crumb, so the gap has to separate it from
+ * the text without letting it drift into its own item: 8px read as separate,
+ * 4px read as crowded. The scale jumps straight between the two, so this is the
+ * 6px step it does not have.
+ */
+.crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--g-spacing-1) + var(--g-spacing-half));
+}
+
+/*
+ * Flush under the action bar, and inset to match it rather than the content
+ * below: the tabs belong to the bar they hang off, so they line up with the
+ * breadcrumb above them. Gravity's tabs carry no padding of their own, so this
+ * is the whole of their inset.
+ */
+.tabs {
+    padding-inline: var(--g-spacing-3);
+}
+
+/*
+ * A tight, uniform 8px inset. Log output and wide tables are what this app
+ * mostly shows, and every pixel of gutter is width taken from them -- content
+ * sits close to the aside on one side and the viewport edge on the other.
+ */
+.content {
+    padding: var(--g-spacing-2);
+    width: 100%;
+}
+
+/* The page's own actions and whatever PageActions portals in, side by side. */
+.actions {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-2);
+}
+
+/* Out of the row until something is portalled in, or the gap before it would
+   push the actions in from the right edge. */
+.actionsSlot:empty {
+    display: none;
+}
+
+/*
+ * The portal target for PageActions. Empty on most pages, so it must not
+ * occupy anything: no padding, no gap of its own until something lands in it.
+ */
+.actionsSlot {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-2);
+}

@@ -1,0 +1,46 @@
+/*
+ * The drawer opens out of the aside and sits flush against it, so its selected
+ * row has to be the aside's selected row. Both the settings menu and the theme
+ * selector's checked segment draw from --g-color-base-selection, which is the
+ * app-wide accent tint -- against the neutral fill a few pixels to the left it
+ * read as a second, different kind of selection.
+ *
+ * Repointed at the aside tokens, which are per-theme, so this follows light and
+ * dark on its own. Scoped to the panel: every other selection in the app keeps
+ * the accent tint. Move these two lines to .g-root in index.css to make the
+ * whole app's selection neutral.
+ */
+.panel {
+    --g-color-base-selection: var(--telescope-aside-item-current);
+    --g-color-base-selection-hover: var(--telescope-aside-item-current-hover);
+
+    height: 100%;
+    background: var(--g-color-base-background);
+    border-right: 1px solid var(--g-color-line-generic);
+    overflow: hidden;
+}
+
+/*
+ * Settings hardcodes width: 834px. Inside a drawer that is narrower than that
+ * the right edge -- token table, definition values, action buttons -- is simply
+ * clipped. Let it take the drawer's width instead of dictating its own.
+ */
+.panel [class*='gn-settings___'] {
+    width: 100%;
+    min-width: 0;
+}
+
+/* Settings exposes no prop to hide its filter box. With two pages there is
+   nothing to search for. */
+.panel [class*='gn-settings__search'] {
+    display: none;
+}
+
+/*
+ * Settings pads its page content 20px on every side. This is a drawer, not a
+ * page -- it is already narrow, and the token table wants that width more than
+ * the gutter does. Brought down to the same inset the pages use.
+ */
+.panel [class*='gn-settings__content'] {
+    padding: var(--g-spacing-3);
+}

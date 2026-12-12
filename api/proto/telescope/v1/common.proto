@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Who holds a role or belongs to a group.
+message Subject {
+  // The kind of subject.
+  SubjectKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Username of a person, slug of a group or slug of a service account.
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// What a role is held on.
+message Resource {
+  // The kind of resource.
+  ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the source, connection or service account. Empty for
+  // RESOURCE_KIND_GLOBAL.
+  string name = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The kind of a subject: who holds a role, belongs to a group or calls the API.
+enum SubjectKind {
+  // Not set. Never valid in a request.
+  SUBJECT_KIND_UNSPECIFIED = 0;
+  // A person, named by username.
+  SUBJECT_KIND_USER = 1;
+  // A group, named by slug.
+  SUBJECT_KIND_GROUP = 2;
+  // A service account, named by slug.
+  SUBJECT_KIND_SERVICE_ACCOUNT = 3;
+}
+
+// The kind of data source behind a connection, and so behind every source
+// that reads through it.
+enum ConnectionKind {
+  // Not set. Never valid.
+  CONNECTION_KIND_UNSPECIFIED = 0;
+  // A ClickHouse server.
+  CONNECTION_KIND_CLICKHOUSE = 1;
+  // A StarRocks cluster.
+  CONNECTION_KIND_STARROCKS = 2;
+  // A Docker daemon.
+  CONNECTION_KIND_DOCKER = 3;
+  // Kubernetes: one cluster by its credentials, or the clusters of a
+  // kubeconfig.
+  CONNECTION_KIND_KUBERNETES = 4;
+}
+
+// The kind of a resource: what roles are held on and defined for.
+enum ResourceKind {
+  // Not set. Never valid in a request that needs a kind.
+  RESOURCE_KIND_UNSPECIFIED = 0;
+  // The server as a whole: global roles. Has no name.
+  RESOURCE_KIND_GLOBAL = 1;
+  // A source, named by slug.
+  RESOURCE_KIND_SOURCE = 2;
+  // A connection, named by slug.
+  RESOURCE_KIND_CONNECTION = 3;
+  // A service account, named by slug.
+  RESOURCE_KIND_SERVICE_ACCOUNT = 4;
+}

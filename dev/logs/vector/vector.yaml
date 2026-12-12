@@ -1,0 +1,103 @@
+# Generates a continuous stream of synthetic OTel-shaped logs into the dev
+# ClickHouse, so the explorer can be developed against moving data instead of
+# fixtures.
+#
+# demo_logs is used only as a clock; every field is synthesised in VRL so the
+# severity mix, service names and attribute shapes stay under our control.
+
+sources:
+  ticker:
+    type: demo_logs
+    format: shuffle
+    lines: ['tick']
+    # ~8 events/sec — enough for the histogram to look alive without
+    # filling the disk.
+    interval: 0.125
+
+transforms:
+  otel:
+    type: remap
+    inputs: [ticker]
+    source: |
+      # Weighted so INFO dominates and FATAL is rare, like real traffic.
+      levels = ["TRACE", "DEBUG", "INFO", "INFO", "INFO", "INFO", "WARN", "WARN", "ERROR", "FATAL"]
+      numbers = [1, 5, 9, 9, 9, 9, 13, 13, 17, 21]
+      services = ["checkout", "payments", "search", "auth", "cart", "shipping"]
+      routes = ["/api/v1/orders", "/api/v1/cart", "/healthz", "/api/v1/search", "/api/v1/login"]
+      methods = ["GET", "POST", "PUT", "DELETE"]
+      codes = [200, 200, 200, 201, 204, 400, 401, 404, 500, 503]
+
+      li = random_int(0, 10)
+      si = random_int(0, 6)
+      ri = random_int(0, 5)
+      mi = random_int(0, 4)
+      ci = random_int(0, 10)
+
+      # get() returns an untyped value, so each one is coerced before use --
+      # otherwise every string concatenation below is a fallible expression.
+      level = string!(get!(levels, [li]))
+      service = string!(get!(services, [si]))
+      route = string!(get!(routes, [ri]))
+      method = string!(get!(methods, [mi]))
+      code = int!(get!(codes, [ci]))
+      took_ms = random_int(1, 2500)
+
+      .Timestamp = now()
+      .SeverityText = level
+      .SeverityNumber = int!(get!(numbers, [li]))
+      .ServiceName = service
+      .TraceId = encode_base16(random_bytes(16))
+      .SpanId = encode_base16(random_bytes(8))
+      .TraceFlags = 1
+
+      # A few messages are deliberately long, and some are JSON, so the
+      # table's wrapping and the row drawer's flattening both get exercised.
+      shape = random_int(0, 10)
+      if shape == 0 {
+        .Body = "{\"event\":\"payment_settled\",\"amount\":" + to_string(random_int(100, 90000)) + ",\"currency\":\"EUR\",\"customer\":{\"id\":\"cus_" + to_string(random_int(1000, 9999)) + "\",\"tier\":\"gold\"}}"
+      } else if shape == 1 {
+        .Body = "upstream connect error or disconnect/reset before headers; reset reason: connection termination while processing " + method + " " + route + " after " + to_string(took_ms) + "ms with " + to_string(random_int(2, 9)) + " retries against pool " + service
+      } else {
+        .Body = method + " " + route + " " + to_string(code) + " in " + to_string(took_ms) + "ms"
+      }
+
+      .ScopeName = "telescope.dev"
+      .ScopeVersion = "1.0.0"
+      .ResourceAttributes = {
+        "service.name": service,
+        "deployment.environment": "dev",
+        "host.name": "node-" + to_string(random_int(1, 5))
+      }
+      .LogAttributes = {
+        "http.method": method,
+        "http.route": route,
+        "http.status_code": to_string(code),
+        "duration_ms": to_string(took_ms)
+      }
+
+      # demo_logs' own fields are not part of the table.
+      del(.message)
+      del(.timestamp)
+      del(.source_type)
+      del(.service)
+      del(.host)
+
+sinks:
+  clickhouse:
+    type: clickhouse
+    inputs: [otel]
+    endpoint: http://clickhouse:8123
+    database: logs
+    table: otel_logs
+    # Vector emits RFC3339 timestamps; best_effort is what lets ClickHouse
+    # parse them into DateTime64(9).
+    date_time_best_effort: true
+    skip_unknown_fields: true
+    auth:
+      strategy: basic
+      user: default
+      password: ''
+    batch:
+      timeout_secs: 1
+    healthcheck:
+      enabled: true
