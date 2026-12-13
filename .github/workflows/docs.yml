@@ -28,8 +28,8 @@ permissions:
   contents: read
 
 env:
-  PUBLIC_IMAGE: ghcr.io/iamtelescope/telescope-docs
-  PRIVATE_IMAGE: ghcr.io/iamtelescope/telescope-docs-private
+  PUBLIC_IMAGE: ghcr.io/iamtelescope/docs/telescope
+  PRIVATE_IMAGE: ghcr.io/iamtelescope/docs/telescope-private
 
 jobs:
   image:
