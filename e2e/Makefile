@@ -168,7 +168,8 @@ clean:
 # Regenerates the documentation screenshots (a full suite run -- see
 # workflows/full.yaml, the shots task only runs after the smoke checks pass)
 # and copies them into docs/public/_assets: the explorer ones into explorer/,
-# the other pages into ui/.
+# the other pages into ui/. The whole explorer also goes to ../screenshots, as
+# the picture of the README; screenshots/README.md shows the docs pictures.
 #
 # A name is in a list because a docs page shows it. Look at the diff before a
 # commit: the pictures change with the interface.
@@ -188,7 +189,10 @@ update-docs-screenshots: run
 			echo "updated $(DOCS_ASSETS_DIR)/$${pair%/*}/$$f"; \
 		done; \
 	done
-	@echo "Review the diff (git diff --stat $(DOCS_ASSETS_DIR)) before committing."
+	@cp shots/explorer_light.png ../screenshots/main.png
+	@cp shots/explorer_dark.png ../screenshots/main_dark.png
+	@echo "updated ../screenshots/main.png and main_dark.png (the picture of the README)"
+	@echo "Review the diff (git diff --stat $(DOCS_ASSETS_DIR) ../screenshots) before committing."
 
 # The same idea for the marketing site, which lives in its own repository and
 # uses its own names and framings -- see the "Website shots" section of
