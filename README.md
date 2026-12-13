@@ -1,12 +1,20 @@
-# [Telescope](https://iamtelescope.net/) - web-based log viewer UI
+# [Telescope](https://iamtelescope.net/) - open-source log explorer with access control, guardrails and audit
 
-_A handy tool that manages to make close what once was far_
+> [!NOTE]
+> **Telescope 1.0 is being prepared.** `main` holds the new version: the
+> server rewritten in Go and the interface in React. It is published as a
+> release candidate, and the `latest` image and
+> [the documentation site](https://docs.iamtelescope.net/) still describe
+> 0.0.27 until 1.0.0 is out. The previous version, with its Python server, is
+> at the tag [`v0.0.27`](https://github.com/iamtelescope/telescope/tree/v0.0.27).
 
-**Telescope** is a web application for exploring logs. It reads them where
-they already are - in [ClickHouse](https://github.com/ClickHouse/ClickHouse),
+**Telescope** is an open-source explorer for logs in
+[ClickHouse](https://github.com/ClickHouse/ClickHouse),
 [StarRocks](https://github.com/StarRocks/starrocks),
-[Docker](https://www.docker.com/) and [Kubernetes](https://kubernetes.io/) -
-and gives one interface and one query language for all of them.
+[Kubernetes](https://kubernetes.io/) and [Docker](https://www.docker.com/). It
+reads them where they already are. People, scripts and AI agents get one way
+in, with roles, query guardrails and an audit log. Self-hosted and
+MIT-licensed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/main_dark.png">
