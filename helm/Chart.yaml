@@ -1,6 +1,6 @@
 apiVersion: v2
 name: telescope
-description: A Helm chart for Telescope - web-based log viewer UI
+description: Telescope - an open-source log explorer with access control, guardrails and audit
 type: application
 # Placeholders. A release packages the chart with the version of its tag as
 # both values (.github/workflows/release.yml); nothing is edited here for it.

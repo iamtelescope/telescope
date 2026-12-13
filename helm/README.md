@@ -1,6 +1,7 @@
 # Telescope Helm chart
 
-A Helm chart for Telescope - web-based log viewer UI
+A Helm chart for [Telescope](https://iamtelescope.net/), an open-source log
+explorer with access control, guardrails and audit.
 
 ## Configuration
 
