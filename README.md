@@ -8,7 +8,10 @@ they already are - in [ClickHouse](https://github.com/ClickHouse/ClickHouse),
 [Docker](https://www.docker.com/) and [Kubernetes](https://kubernetes.io/) -
 and gives one interface and one query language for all of them.
 
-![Source data](screenshots/main.png?raw=true "Source data")
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="screenshots/main_dark.png">
+  <img src="screenshots/main.png" alt="The data explorer of Telescope: a query, a histogram and log records">
+</picture>
 
 :blue_book: **[Documentation](https://docs.iamtelescope.net/)** ·
 :rocket: **[Live demo](https://demo.iamtelescope.net)** ·

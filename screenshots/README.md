@@ -1,43 +1,96 @@
-# Telescope screnshots
+# Telescope screenshots
 
-## Login
-![Login](login_view.png)
+Each picture follows the theme of your browser: light or dark. They are taken
+by the end-to-end suite from the interface that ships; see
+[`e2e/README.md`](../e2e/README.md#screenshots).
 
-## Data Explorer
-![main.png](main.png)
+## Data explorer
 
-## Data Explorer (dark theme)
-![main_dark.png](main_dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="main_dark.png">
+  <img src="main.png" alt="The data explorer: query, histogram and log records">
+</picture>
 
-# Row detailed view
-![detailed_view.png](detailed_view.png)
+## One log record
 
-## Datepicker
-![datepicker.png](datepicker.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/explorer/detailed_dark.png">
+  <img src="../docs/public/_assets/explorer/detailed_light.png" alt="The detailed view of one log record">
+</picture>
 
-## Source data errors
-![source_data_error.png](source_data_error.png)
+## Time range
 
-## Sources list
-![sources_list.png](sources_list.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/explorer/timerange_dark.png">
+  <img src="../docs/public/_assets/explorer/timerange_light.png" alt="The time range picker">
+</picture>
 
-## Source view
-![source_view.png](source_view.png)
+## Histogram
 
-## Source edit
-![source_edit.png](source_edit.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/explorer/visualization_dark.png">
+  <img src="../docs/public/_assets/explorer/visualization_light.png" alt="The histogram, grouped by a column">
+</picture>
 
-## Source Acess Control
-![source_access_control.png](source_access_control.png)
+## Saved views
 
-## RBAC view
-![rbac_view.png](rbac_view.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/explorer/saved_views_dark.png">
+  <img src="../docs/public/_assets/explorer/saved_views_light.png" alt="The saved views of a source">
+</picture>
 
-## Groups
-![groups.png](groups.png)
+## Connection
 
-## Group view
-![group_view.png](group_view.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/connection_dark.png">
+  <img src="../docs/public/_assets/ui/connection_light.png" alt="The page of a ClickHouse connection">
+</picture>
 
-## Users
-![users.png](users.png)
+## Source
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/source_dark.png">
+  <img src="../docs/public/_assets/ui/source_light.png" alt="The page of a ClickHouse source">
+</picture>
+
+## Kubernetes scope
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/kubernetes_scope_dark.png">
+  <img src="../docs/public/_assets/ui/kubernetes_scope_light.png" alt="The scope panel of a Kubernetes source">
+</picture>
+
+## Guardrails
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/guardrails_dark.png">
+  <img src="../docs/public/_assets/ui/guardrails_light.png" alt="The guardrails of a source">
+</picture>
+
+## Roles and permissions
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/access_control_dark.png">
+  <img src="../docs/public/_assets/ui/access_control_light.png" alt="The permissions of a built-in role">
+</picture>
+
+## Audit log
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/audit_log_dark.png">
+  <img src="../docs/public/_assets/ui/audit_log_light.png" alt="The audit log">
+</picture>
+
+## Service account
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/service_account_dark.png">
+  <img src="../docs/public/_assets/ui/service_account_light.png" alt="The API tokens of a service account">
+</picture>
+
+## MCP consent
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/public/_assets/ui/mcp_consent_dark.png">
+  <img src="../docs/public/_assets/ui/mcp_consent_light.png" alt="The consent screen of an MCP connection">
+</picture>
