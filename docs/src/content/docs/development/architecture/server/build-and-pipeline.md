@@ -209,8 +209,8 @@ things, each only if the one before passed:
    `migrations/` next to it, and a file of SHA-256 checksums.
 5. For a stable version only, publishes the documentation site: it calls
    [`.github/workflows/docs.yml`](https://github.com/iamtelescope/telescope/blob/main/.github/workflows/docs.yml),
-   which builds `docs/` into two images. `ghcr.io/iamtelescope/telescope-docs`
-   has no analytics at all. `telescope-docs-private` is the same pages with the
+   which builds `docs/` into two images. `ghcr.io/iamtelescope/docs/telescope`
+   has no analytics at all. `docs/telescope-private` is the same pages with the
    Google Analytics tag, and is the image the site runs; the measurement id
    comes from the repository variable `DOCS_GA_MEASUREMENT_ID`.
 6. Makes the tags `vX.Y.Z` and `api/vX.Y.Z` (the second is what

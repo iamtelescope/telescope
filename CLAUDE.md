@@ -97,8 +97,8 @@ what catches a renamed page or a broken sidebar slug. The site describes the
 latest stable release, so it is published only then:
 `.github/workflows/docs.yml` is called by `release.yml` for a stable version,
 and can be run by hand to correct a page between releases. It builds
-`docs/Dockerfile` twice - `ghcr.io/iamtelescope/telescope-docs`, the open image
-with no analytics at all, and `telescope-docs-private`, the same pages with the
+`docs/Dockerfile` twice - `ghcr.io/iamtelescope/docs/telescope`, the open image
+with no analytics at all, and `docs/telescope-private`, the same pages with the
 Google Analytics tag (the repository variable `DOCS_GA_MEASUREMENT_ID`), which is the
 image the site runs.
 
