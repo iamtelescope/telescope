@@ -73,6 +73,13 @@ jobs:
           cache-from: type=gha,scope=docs
           cache-to: type=gha,mode=max,scope=docs
 
+      # The image with the analytics tag goes only to a package that is
+      # private. Asked before the push, so that it never lands in a package
+      # anyone can read, and after it, for the first push of all, which is
+      # what makes the package.
+      - name: the private package is private
+        run: .github/scripts/package-is-private.sh "$PRIVATE_IMAGE"
+
       # The same layers up to the build step, so only the build itself runs
       # twice.
       - name: private image, with the analytics tag
@@ -89,3 +96,6 @@ jobs:
             org.opencontainers.image.source=https://github.com/iamtelescope/telescope
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=docs
+
+      - name: the private package is still private
+        run: .github/scripts/package-is-private.sh "$PRIVATE_IMAGE"
