@@ -2,7 +2,9 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.13
+
+Version: **1.0.0**
 
 Telescope 1.0. The server is rewritten in Go, a single static binary with the
 interface inside, and the interface in React and TypeScript on

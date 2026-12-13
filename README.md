@@ -1,13 +1,5 @@
 # [Telescope](https://iamtelescope.net/) - open-source log explorer with access control, guardrails and audit
 
-> [!NOTE]
-> **Telescope 1.0 is being prepared.** `main` holds the new version: the
-> server rewritten in Go and the interface in React. It is published as a
-> release candidate, and the `latest` image and
-> [the documentation site](https://docs.iamtelescope.net/) still describe
-> 0.0.27 until 1.0.0 is out. The previous version, with its Python server, is
-> at the tag [`v0.0.27`](https://github.com/iamtelescope/telescope/tree/v0.0.27).
-
 **Telescope** is an open-source explorer for logs in
 [ClickHouse](https://github.com/ClickHouse/ClickHouse),
 [StarRocks](https://github.com/StarRocks/starrocks),
