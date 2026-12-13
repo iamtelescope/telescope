@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package kind_ops_check;
+
+import "helm_telescope/task.proto";
+import "kind_cluster/task.proto";
+import "kind_k8s_source/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_ops_check;kindopscheckpb";
+
+// kind_ops_check looks at what the chart deployed: the main Service, a
+// NodePort here, does not carry the ops port; the ops Service is ClusterIP.
+// Through a port-forward to the ops Service, the way Prometheus inside the
+// cluster would reach it, /metrics counts the reads of the Kubernetes source
+// and shows its context ready in the poller.
+message Input {
+  kind_cluster.Output cluster = 1;
+  helm_telescope.Output install = 2;
+  kind_k8s_source.Output source = 3;
+  int32 local_port = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

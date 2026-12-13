@@ -1,0 +1,82 @@
+http:
+  addr: ":9899"
+
+# Encryption of secret values at rest. REQUIRED — the server refuses to
+# start without a valid key. The make targets create a gitignored dev key
+# at dev/encryption-key on first use; run `make generate-encryption-key`
+# to create it explicitly. Production supplies the key from a secret store.
+encryption:
+  provider: local
+  local:
+    key: !env TELESCOPE_ENCRYPTION_KEY
+
+grpc:
+  # The public gRPC API. Its own port; an empty addr turns it off.
+  addr: ":9900"
+  # TLS for exposing the port directly. Leave both empty when a proxy or
+  # ingress terminates TLS in front of it.
+  tls:
+    cert_file: ""
+    key_file: ""
+
+database:
+
+  # The password is supplied at runtime via TELESCOPE_DB_PASSWORD; it is
+  # never stored in this file.
+  host: localhost
+  port: 5432
+  user: telescope
+  name: telescope
+  sslmode: disable
+
+# Auth providers. Local username + password is always enabled and not
+# configured here. External IDPs are opt-in per provider.
+#
+# NOTE: This file is the "GitHub-provider enabled" dev profile, intended
+# for manual end-to-end testing of the OAuth flow against a real GitHub
+# OAuth App. The committed values are PLACEHOLDERS — register your own
+# OAuth App at https://github.com/settings/developers and replace them
+# locally (do NOT commit real credentials). Consider adding this file's
+# resolved-secrets variant to .gitignore for your branch.
+auth:
+  # force_auth_provider, when non-empty, causes the /login page to
+  # auto-submit the matching provider's sign-in button on page load.
+  # Useful for deployments where local-password is a fallback only.
+  # Must reference an enabled provider ("github" or "oidc:<slug>"). Leave blank
+  # for the standard "user picks" UX.
+  #
+  # It hides the local form; it does not close POST /login. Setting it
+  # therefore also requires allowed_local_users, which lists the
+  # usernames still permitted to sign in with a password:
+  #   allowed_local_users: ["telescope"]
+  force_auth_provider: ""
+
+  providers:
+    github:
+      # enabled gates BOTH the /login/github routes AND the login-page
+      # button. This profile enables the provider so a manual smoke test
+      # can exercise the OAuth round-trip; the default dev profile
+      # (dev/server-config.yaml) leaves it off.
+      enabled: true
+
+      # client_id and secret are the OAuth App credentials. Required
+      # when enabled: true. The values below are obvious placeholders —
+      # replace with your own OAuth App's credentials before booting.
+      # Register at https://github.com/settings/developers with the
+      # callback URL http://localhost:9899/login/github/callback.
+      client_id: "REPLACE_WITH_YOUR_OAUTH_APP_CLIENT_ID"
+      secret: "REPLACE_WITH_YOUR_OAUTH_APP_SECRET"
+
+      # organizations is an optional GitHub-org allowlist. When set,
+      # login succeeds only if the user is an active member of at least
+      # one listed org. Empty (the default) means any GitHub user with
+      # a valid OAuth token may log in.
+      # organizations:
+      #   - acme-corp
+
+      # default_group is the slug of a group every user of this provider is
+      # added to on each successful login. The group is created (named after
+      # the slug) if it does not exist; membership is idempotent, so repeat
+      # logins are a no-op.
+      # Empty (the default) assigns no group -- bind roles in RBAC by hand.
+      default_group: ""

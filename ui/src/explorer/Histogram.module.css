@@ -1,0 +1,22 @@
+/*
+ * Gravity's segmented-control option wraps its content in an inline-flex span.
+ * With text that span fills the option's 24px line box and centres; with only a
+ * 16px icon it collapses to 16px and then BASELINE-aligns, leaving the icon 1px
+ * from the top and 7px from the bottom.
+ *
+ * Giving the icon a wrapper of the option's own height makes that span fill the
+ * line box again, so its `align-items: center` centres the icon properly —
+ * measured 4px/4px. Height is stated rather than inherited because the span it
+ * has to fill is itself auto-height; 24px is the `size="s"` control height set
+ * on the group below.
+ */
+.chartTypeIcon {
+    display: flex;
+    align-items: center;
+    height: 24px;
+}
+
+.chart {
+    height: 200px;
+    width: 100%;
+}

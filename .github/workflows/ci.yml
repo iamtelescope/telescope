@@ -1,0 +1,208 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # The release workflow runs these same jobs on the commit it releases.
+  workflow_call:
+
+# A second push to the same branch cancels the first: the old answer is about
+# code nobody is looking at any more.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# These jobs only read the tree. Without this line the token takes the default
+# of the repository, which may be read and write.
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+
+    # The integration suite talks to a real PostgreSQL -- it is the only
+    # supported backend, and the store layer is most of what could break.
+    # Credentials and the port match server/Makefile's test-db defaults. The
+    # port is not 5432 on purpose: the suite refuses that one, because on a
+    # developer's machine it is the dev database.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: telescope_test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: telescope_test
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U telescope_test -d telescope_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: gofmt
+        working-directory: server
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "gofmt would rewrite:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: vet
+        working-directory: server
+        run: go vet ./...
+
+      - name: build
+        working-directory: server
+        run: go build ./...
+
+      # CGO_ENABLED=1 for this step only: the race detector wants a C
+      # toolchain on linux, while the shipped binary is pure Go (see
+      # server/Makefile). Runners have gcc, so this costs nothing.
+      - name: test
+        working-directory: server
+        env:
+          CGO_ENABLED: 1
+          TEST_DB_HOST: 127.0.0.1
+          TEST_DB_PORT: 54329
+          TEST_DB_USER: telescope_test
+          TEST_DB_PASSWORD: test
+          TEST_DB_NAME: telescope_test
+        run: go test -race ./...
+
+  # The public gRPC contract. The generated Go code is committed, so what
+  # this guards is that it still matches the proto it came from.
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+
+      - uses: bufbuild/buf-action@v1
+        with:
+          version: "1.70.0"
+          setup_only: true
+
+      - name: lint and format
+        working-directory: api
+        run: |
+          buf lint
+          buf format --diff --exit-code
+
+      - name: AIP rules (api-linter)
+        run: make lint-proto
+
+      - name: generated code is current
+        working-directory: api
+        run: |
+          buf generate
+          git diff --exit-code -- gen
+          test -z "$(git status --porcelain -- gen)"
+
+      - name: vet, build and test
+        working-directory: api
+        run: |
+          go vet ./...
+          go build ./...
+          go test -race ./...
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: install
+        working-directory: ui
+        run: npm ci
+
+      - name: format
+        working-directory: ui
+        run: npx prettier --check .
+
+      - name: typecheck
+        working-directory: ui
+        run: npm run typecheck
+
+      - name: test
+        working-directory: ui
+        run: npm test
+
+      # The bundle is embedded in the server binary, so a build failure here
+      # is a release failure, not a frontend detail.
+      - name: build
+        working-directory: ui
+        run: npm run build
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+
+      - name: install
+        working-directory: docs
+        run: npm ci
+
+      - name: format
+        working-directory: docs
+        run: npm run format:check
+
+      # The text of a release is made from the changelog; this keeps the
+      # script that makes it in step with the form of the changelog.
+      - name: release notes
+        run: node --test .github/scripts/release-notes.test.mjs
+
+      # Starlight resolves every sidebar entry and internal link at build
+      # time, so this is what catches a page renamed without its references.
+      - name: build
+        working-directory: docs
+        run: npm run build
+
+  e2e-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: e2e/go.mod
+          cache-dependency-path: e2e/go.sum
+
+      # The suite itself needs Docker, several images and minutes; it stays a
+      # local command. This only keeps its tasks compiling, which is what
+      # silently rots when the server's types move.
+      - name: gofmt, vet and build
+        working-directory: e2e
+        run: |
+          gofmt -l . | tee /tmp/e2e-unformatted
+          test ! -s /tmp/e2e-unformatted
+          go vet ./...
+          go build ./...

@@ -1,0 +1,8 @@
+/*
+ * Above the controls, in the flow rather than floating: this is a standing
+ * condition of the source, not a transient toast, and it stays until somebody
+ * restarts the collector.
+ */
+.root {
+    margin-block-end: var(--g-spacing-2);
+}

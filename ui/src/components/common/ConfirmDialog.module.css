@@ -1,0 +1,21 @@
+/*
+ * Repoint the brand token at the danger scale for the apply button only.
+ *
+ * NOTE 1: do NOT do this via propsButtonApply.className -- that spread lands
+ * after Gravity's own className and replaces it, stripping the button's layout
+ * (min-width) so it collapses to nothing.
+ * NOTE 2: the filled danger token is --g-color-base-danger-HEAVY. There is no
+ * plain --g-color-base-danger; referencing it makes the var() invalid and the
+ * background silently resolves to transparent, i.e. an invisible button.
+ * NOTE 3: the action view's text color rides --g-color-text-brand-contrast,
+ * which every theme defines as a dark color (Gravity's brand base is light
+ * enough to need it) -- so it stayed dark on top of the new red background
+ * too, unreadable especially in dark theme. Repointed to
+ * --g-color-text-light-primary, the correct contrast text for a heavy/dark
+ * filled background in either theme.
+ */
+.dangerDialog [class*='g-dialog-footer__button-apply'] {
+    --g-color-base-brand: var(--g-color-base-danger-heavy);
+    --g-color-base-brand-hover: var(--g-color-base-danger-heavy-hover);
+    --g-color-text-brand-contrast: var(--g-color-text-light-primary);
+}

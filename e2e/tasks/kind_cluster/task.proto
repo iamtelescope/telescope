@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package kind_cluster;
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_cluster;kindclusterpb";
+
+// kind_cluster creates a one-node kind cluster for the Helm scenario. Two
+// NodePorts are mapped to the same ports on the host, so traffic from the
+// suite reaches Telescope through a Service and kube-proxy, the way it does in
+// a real cluster, not through a port-forward to one pod. Its kubeconfig is
+// written next to the run, never into ~/.kube/config. A cluster of the same
+// name left by an earlier run is deleted first; Revert deletes this one.
+message Input {
+  string cluster_name = 1;
+  int32 http_port = 2;
+  int32 grpc_port = 3;
+}
+
+message Output {
+  string cluster_name = 1;
+  string kubeconfig = 2;
+  int32 http_port = 3;
+  int32 grpc_port = 4;
+  // The docker network the nodes are on.
+  string docker_network = 5;
+}

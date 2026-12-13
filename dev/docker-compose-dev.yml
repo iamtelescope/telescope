@@ -1,0 +1,36 @@
+# Persistent Postgres for local development. Matches the credentials in
+# dev/server-config.yaml (host localhost, port 5432, user/db telescope);
+# the password is telescope and is passed to the server via
+# TELESCOPE_DB_PASSWORD.
+#
+# Data lives in the named volume telescope-dev-pgdata, so it survives
+# `down` and container restarts. Use `make dev-db-destroy` to wipe it.
+#
+# Usage:
+#   make dev-db-up        # start (idempotent)
+#   make migrate-up       # apply migrations
+#   make dev-db-down      # stop, keep data
+#   make dev-db-destroy   # stop and delete the volume
+#   make dev-db-reset     # delete the volume, start again and apply migrations
+
+services:
+  postgres-dev:
+    image: postgres:16-alpine
+    container_name: telescope-dev-postgres
+    restart: unless-stopped
+    ports:
+      - "${DEV_DB_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: telescope
+      POSTGRES_PASSWORD: telescope
+      POSTGRES_DB: telescope
+    volumes:
+      - telescope-dev-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telescope -d telescope"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  telescope-dev-pgdata:

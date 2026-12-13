@@ -1,5 +1,0 @@
-fmt:
-	black .
-
-test:
-	pytest

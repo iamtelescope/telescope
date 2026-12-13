@@ -1,0 +1,113 @@
+{
+    "version": "1.0",
+    "description": "Column transformer chains applied to one value. Each side parses `column` with its own FlyQL columns parser and applies the chain the way it does in production. `only` marks a known difference between the browser and the server; `reason` says why",
+    "test_suite": "transformer_apply",
+    "tests": [
+        { "name": "chars_length", "column": "v|chars(6)", "value": "привет мир", "expected": "привет" },
+        { "name": "chars_range", "column": "v|chars(1, 3)", "value": "abcdef", "expected": "bc" },
+        { "name": "chars_negative", "column": "v|chars(-2)", "value": "abcdef", "expected": "abcd" },
+        { "name": "chars_number", "column": "v|chars(2)", "value": 12345, "expected": "12" },
+        {
+            "name": "chars_emoji_server",
+            "column": "v|chars(1)",
+            "value": "😀ab",
+            "expected": "😀",
+            "only": "server",
+            "reason": "the server counts characters; the browser counts UTF-16 units and cuts the emoji in half"
+        },
+        { "name": "lines_first_two", "column": "v|lines(2)", "value": "a\r\nb\nc", "expected": "a\nb" },
+        { "name": "lines_range", "column": "v|lines(1, 3)", "value": "a\nb\nc", "expected": "b\nc" },
+        { "name": "firstline", "column": "v|firstline", "value": "a\r\nb", "expected": "a" },
+        { "name": "lastline", "column": "v|lastline", "value": "a\nb\nc", "expected": "c" },
+        { "name": "lastline_trailing_newline", "column": "v|lastline", "value": "a\n", "expected": "" },
+        { "name": "oneline", "column": "v|oneline", "value": "a\r\nb\rc\nd", "expected": "abcd" },
+        { "name": "lower", "column": "v|lower", "value": "ÄBC", "expected": "äbc" },
+        { "name": "upper", "column": "v|upper", "value": "abc", "expected": "ABC" },
+        { "name": "upper_bool", "column": "v|upper", "value": true, "expected": "TRUE" },
+        { "name": "slice_from", "column": "v|slice(2)", "value": "abcdef", "expected": "cdef" },
+        { "name": "slice_range", "column": "v|slice(1, -1)", "value": "abcdef", "expected": "bcde" },
+        { "name": "slice_array", "column": "v|slice(1)", "value": ["a", "b", "c"], "expected": ["b", "c"] },
+        { "name": "slice_number_unchanged", "column": "v|slice(1)", "value": 42, "expected": 42 },
+        { "name": "split_default", "column": "v|split", "value": "a,b", "expected": ["a", "b"] },
+        { "name": "split_delimiter", "column": "v|split('|')", "value": "a|b|c", "expected": ["a", "b", "c"] },
+        { "name": "join_default", "column": "v|join", "value": ["a", null, 1], "expected": "a,,1" },
+        { "name": "join_delimiter", "column": "v|join(' - ')", "value": ["a", "b"], "expected": "a - b" },
+        { "name": "join_not_array", "column": "v|join", "value": "abc", "expected": "abc" },
+        {
+            "name": "json_object",
+            "column": "v|json",
+            "value": "{\"a\": {\"b\": [1, 2]}}",
+            "expected": { "a": { "b": [1, 2] } }
+        },
+        { "name": "json_invalid", "column": "v|json", "value": "{oops", "expected": "{oops" },
+        { "name": "json_already_parsed", "column": "v|json", "value": { "a": "b" }, "expected": { "a": "b" } },
+        {
+            "name": "json_big_int_server",
+            "column": "v|json",
+            "value": "{\"n\": 12345678901234567890}",
+            "expected": { "n": 12345678901234567890 },
+            "only": "server",
+            "reason": "the server keeps every digit; a browser number holds 53 bits"
+        },
+        { "name": "str_object", "column": "v|str", "value": { "a": 1 }, "expected": "{\"a\":1}" },
+        { "name": "str_array", "column": "v|str", "value": [1, "x"], "expected": "[1,\"x\"]" },
+        { "name": "str_number", "column": "v|str", "value": 1.5, "expected": "1.5" },
+        { "name": "type_string", "column": "v|type", "value": "x", "expected": "string" },
+        { "name": "type_number", "column": "v|type", "value": 1, "expected": "number" },
+        { "name": "type_bool", "column": "v|type", "value": false, "expected": "boolean" },
+        { "name": "type_array", "column": "v|type", "value": [], "expected": "array" },
+        { "name": "type_object", "column": "v|type", "value": {}, "expected": "object" },
+        {
+            "name": "fmt_json_detected",
+            "column": "v|fmt",
+            "value": "{\"a\":\"<b>\",\"n\":1}",
+            "expected": "{\n    \"a\": \"<b>\",\n    \"n\": 1\n}"
+        },
+        {
+            "name": "fmt_json_object",
+            "column": "v|fmt",
+            "value": { "a": [1] },
+            "expected": "{\n    \"a\": [\n        1\n    ]\n}"
+        },
+        { "name": "fmt_json_explicit", "column": "v|fmt('json')", "value": "[1]", "expected": "[\n    1\n]" },
+        { "name": "fmt_json_invalid", "column": "v|fmt", "value": "{oops", "expected": "{oops" },
+        { "name": "fmt_plain", "column": "v|fmt", "value": "hello", "expected": "hello" },
+        {
+            "name": "fmt_sql_server",
+            "column": "v|fmt",
+            "value": "SELECT a FROM t WHERE b = 1",
+            "expected": "SELECT a FROM t WHERE b = 1",
+            "only": "server",
+            "reason": "there is no Go port of sql-formatter, so the server leaves SQL as it is"
+        },
+        {
+            "name": "fmt_sql_ui",
+            "column": "v|fmt",
+            "value": "SELECT a FROM t WHERE b = 1",
+            "expected": "SELECT\n  a\nFROM\n  t\nWHERE\n  b = 1",
+            "only": "ui",
+            "reason": "the browser formats SQL with sql-formatter"
+        },
+        { "name": "format_is_fmt", "column": "v|format", "value": "{\"a\":1}", "expected": "{\n    \"a\": 1\n}" },
+        { "name": "chain_lower_chars", "column": "v|lower|chars(3)", "value": "HELLO", "expected": "hel" },
+        { "name": "chain_split_join", "column": "v|split('.')|join('-')", "value": "a.b.c", "expected": "a-b-c" },
+        { "name": "chain_json_str", "column": "v|json|str", "value": "{ \"b\" : 1 }", "expected": "{\"b\":1}" },
+        { "name": "unknown_transformer", "column": "v|nope", "value": "abc", "expected": "abc" },
+        {
+            "name": "null_server",
+            "column": "v|upper",
+            "value": null,
+            "expected": null,
+            "only": "server",
+            "reason": "the API returns null as null"
+        },
+        {
+            "name": "null_ui",
+            "column": "v|upper",
+            "value": null,
+            "expected": "",
+            "only": "ui",
+            "reason": "the explorer shows an empty cell for null"
+        }
+    ]
+}

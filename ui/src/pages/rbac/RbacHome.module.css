@@ -1,0 +1,8 @@
+.card {
+    flex: 1 1 280px;
+    max-width: 380px;
+}
+
+.cardBody {
+    padding: var(--g-spacing-4);
+}

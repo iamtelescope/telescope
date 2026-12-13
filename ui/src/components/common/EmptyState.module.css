@@ -1,0 +1,8 @@
+/* PlaceholderContainer sizes a real illustration; an icon needs the muting. */
+.icon {
+    color: var(--g-color-text-hint);
+}
+
+.failed {
+    color: var(--g-color-text-danger);
+}

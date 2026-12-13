@@ -1,0 +1,3 @@
+name: kind_query_logs
+description: Read the log producer's lines back through the gRPC API and check they are its own, in order and live.
+revertable: false

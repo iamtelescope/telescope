@@ -1,0 +1,35 @@
+/*
+ * Two columns once there is room, the same split as the group page: who the
+ * user IS on the left (identity and the roles bound to them), which groups they
+ * are IN on the right. Below the breakpoint the sections stack in one column.
+ */
+.grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+    align-items: start;
+    width: 100%;
+}
+
+@media (min-width: 1440px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+.skeletonSelect {
+    width: 280px;
+    max-width: 100%;
+    height: 28px;
+    border-radius: var(--g-border-radius-m);
+}
+
+.skeletonButton {
+    width: 92px;
+    height: 28px;
+    border-radius: var(--g-border-radius-m);
+}
+
+.hidden {
+    display: none;
+}

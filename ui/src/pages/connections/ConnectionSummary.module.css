@@ -1,0 +1,10 @@
+/* Certificates are long and newline-significant. */
+.blockValue {
+    margin: 0;
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-2-font-size);
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 180px;
+    overflow: auto;
+}

@@ -1,0 +1,65 @@
+/*
+ * FlyQL ships its own light/dark palette, which sits a shade off Gravity's
+ * surfaces -- in dark mode its #1e1e1e box reads as a hole next to the card.
+ * Only the chrome is remapped onto Gravity tokens; the syntax-highlighting
+ * colours are FlyQL's own language and are left alone.
+ *
+ * BOTH root classes have to be listed. FlyqlEditor renders `.flyql-editor` and
+ * FlyqlColumns renders `.flyql-columns` -- different elements, the same
+ * variables -- so naming only the first left every columns box on FlyQL's own
+ * #1e1e1e while the query box beside it followed Gravity.
+ *
+ * The selector has to out-specify `.flyql-<root>.flyql-dark`, which sets these
+ * variables on the very element that consumes them -- a wrapper alone loses,
+ * whatever the source order.
+ */
+.editor :global(.flyql-editor),
+.editor :global(.flyql-editor.flyql-dark),
+.editor :global(.flyql-columns),
+.editor :global(.flyql-columns.flyql-dark) {
+    --flyql-bg: var(--g-color-base-background);
+    --flyql-text: var(--g-color-text-primary);
+    /* The exact tokens a Gravity TextInput uses: `generic` at rest, `-hover`
+       under the pointer, `-active` on focus. Mapping the resting border to
+       `-hover` made every FlyQL field look permanently hovered next to the
+       Selects beside it. */
+    --flyql-border: var(--g-color-line-generic);
+    --flyql-border-focus: var(--g-color-line-generic-active);
+    --flyql-border-hover: var(--g-color-line-generic-hover);
+    --flyql-placeholder-color: var(--g-color-text-hint);
+
+    /* Gravity does not tint control labels -- its own `--_--label-color`
+       resolves to `inherit` -- and sets them apart by weight alone. */
+    --flyql-label-color: var(--g-color-text-primary);
+    --flyql-label-font-weight: var(--g-text-accent-font-weight);
+
+    /* A Gravity size `m` control is 28px: an 18px line box, 4px of padding
+       either side, 1px of border. FlyQL's own defaults (8px radius, 6px
+       padding) match size `l`, which left these fields rounder and 4px taller
+       than the Selects beside them. */
+    --flyql-border-radius: var(--g-border-radius-m);
+    --flyql-padding-block: 4px;
+
+    --flyql-font-family: var(--g-font-family-sans);
+    --flyql-code-font-family: var(--g-font-family-monospace);
+
+    /* The syntax colours are the app's now -- see the FlyQL palette in
+       index.css. .flyql-dark declares them on this element, which beats
+       anything inherited, so `inherit` hands each one back to the theme value
+       .g-root set on <body>. */
+    --flyql-key-color: inherit;
+    --flyql-operator-color: inherit;
+    --flyql-value-color: inherit;
+    --flyql-number-color: inherit;
+    --flyql-error-color: inherit;
+    --flyql-transformer-color: inherit;
+    --flyql-renderer-color: inherit;
+    --flyql-parameter-color: inherit;
+    --flyql-wildcard-color: inherit;
+    --flyql-warning-color: inherit;
+    --flyql-path-separator-color: inherit;
+    --flyql-diag-highlight: inherit;
+}
+
+/* The suggestion panel is portalled to <body>, so it cannot be reached from
+   here -- its variables live on .flyql-panel in index.css. */

@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package service_accounts;
+
+import "create_telescope_source/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/service_accounts;serviceaccountspb";
+
+// service_accounts walks a service account through the shipped binary: created
+// in the UI API, granted a role on the source, issued a scoped token, and then
+// used the way automation uses it -- the gRPC API with nothing but that token. It
+// checks the token reaches exactly what its scope names, that disabling the
+// account stops it, that an account can own another but never reach itself,
+// and that the warning before revoking an owner follows the chain.
+//
+// Every account it creates carries a run-unique name and is deleted at the end,
+// so it shares the server with the browser specs without disturbing their
+// counts.
+message Input {
+  // Session credentials -- the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  create_telescope_source.Output source = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

@@ -1,0 +1,38 @@
+/*
+ * Framed to match the FlyQL editors it sits under, so the three read as one
+ * stack of query inputs rather than a Monaco widget dropped into the page.
+ */
+.editor {
+    position: relative;
+    border: 1px solid var(--g-color-line-generic-hover);
+    border-radius: var(--g-border-radius-m);
+    padding-inline: var(--g-spacing-2);
+    overflow: hidden;
+    background: var(--g-color-base-background);
+}
+
+/*
+ * Sits in the strip EDITOR_OPTIONS reserves with `padding.top`, which is what
+ * that 20px is for -- without something in it the editor just opens with an
+ * unexplained gap. Inside the frame rather than above it, so the three query
+ * inputs stay one uninterrupted stack; the FlyQL editors label themselves the
+ * same way, with their icon absolutely positioned over their own top-left.
+ *
+ * pointer-events: none matters -- the strip is still Monaco's, and a label that
+ * swallowed the click would leave a dead zone above the first line.
+ */
+.label {
+    position: absolute;
+    top: 3px;
+    left: 10px;
+    z-index: 1;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--g-color-text-hint);
+    pointer-events: none;
+}
+
+/* Monaco has no focus ring of its own here, so the frame provides it. */
+.focused {
+    border-color: var(--g-color-line-focus);
+}

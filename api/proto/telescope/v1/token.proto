@@ -1,0 +1,165 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// The caller's own API tokens. Tokens of a service account are in
+// ServiceAccountService.
+//
+// ListTokens, CreateToken and DeleteToken need `manage_own_tokens`. Every
+// person holds it; a service account never does and manages its tokens
+// through ServiceAccountService; a scoped token has it only when its scopes
+// name it. PERMISSION_DENIED otherwise. ListTokenPermissions only needs a
+// signed-in caller: the catalogue is the same for everyone.
+service TokenService {
+  // The caller's tokens, a page at a time. Secrets are never returned.
+  rpc ListTokens(ListTokensRequest) returns (ListTokensResponse);
+  // Issues a token for the caller's owner. The secret is in this response
+  // only. The new token is measured against the owner's permissions, not
+  // the calling token's scopes: a scoped token given `manage_own_tokens` can
+  // issue a full one. ALREADY_EXISTS when the owner already has a token with
+  // this slug.
+  rpc CreateToken(CreateTokenRequest) returns (Token);
+  // Revokes one of the caller's tokens. NOT_FOUND when there is none with
+  // this slug.
+  rpc DeleteToken(DeleteTokenRequest) returns (google.protobuf.Empty);
+  // The permissions a token scope can carry, for every kind of resource.
+  rpc ListTokenPermissions(ListTokenPermissionsRequest) returns (ListTokenPermissionsResponse);
+}
+
+// An API token. Sent as `authorization: Bearer <secret>`.
+message Token {
+  // Identifier, unique among the owner's tokens: lowercase letters, digits
+  // and hyphens, starting with a letter, up to 63 characters. Built from
+  // `name` when empty on create. Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // System identifier (UUID).
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Name for people, up to 255 characters.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // What the token may do.
+  TokenMode mode = 4 [(google.api.field_behavior) = REQUIRED];
+  // TOKEN_MODE_SCOPED only: the permissions the token carries. The token
+  // can do what its owner can, narrowed to these.
+  repeated TokenScope scopes = 5 [(google.api.field_behavior) = OPTIONAL];
+  // The first characters of the secret, to tell tokens apart.
+  string prefix = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The secret. Only in the response of the call that created the token.
+  string secret = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the token stops working. Not set: never. Must be in the future.
+  google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OPTIONAL];
+  // When the token was last used.
+  google.protobuf.Timestamp last_use_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the token was created.
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Permissions a scoped token carries on one kind of resource.
+message TokenScope {
+  // The kind of resource.
+  ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of one resource. Empty: every resource of the kind. Always empty
+  // for RESOURCE_KIND_GLOBAL.
+  string name = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Permissions from ListTokenPermissions for this kind. The owner must
+  // hold each of them on the resource (or globally).
+  repeated string permissions = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// A permission a token scope can carry.
+message TokenPermission {
+  // The kind of resource it applies to.
+  ResourceKind kind = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Name of the permission.
+  string name = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What it allows.
+  string description = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListTokens.
+message ListTokensRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "query";
+  // A FlyQL expression over the fields of Token, by their names here:
+  // `mode = "TOKEN_MODE_SCOPED" and expire_time < "2027-01-01T00:00:00Z"`.
+  // `scopes` and `secret` cannot be filtered on. At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default:
+  // `create_time`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListTokens.
+message ListTokensResponse {
+  // The page.
+  repeated Token tokens = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of tokens across all pages.
+  int32 total_size = 3;
+}
+
+// Request for CreateToken.
+message CreateTokenRequest {
+  // The token. Output-only fields are ignored.
+  Token token = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for DeleteToken.
+message DeleteTokenRequest {
+  // Slug of the token.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for ListTokenPermissions.
+message ListTokenPermissionsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "kind";
+  // A FlyQL expression over the fields of TokenPermission, by their names here:
+  // `kind = "RESOURCE_KIND_SOURCE" and name ~ "^view"`. At most 2048
+  // characters.
+  string filter = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a list, optionally followed by
+  // ` desc`. Default: as the server lists them.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListTokenPermissions.
+message ListTokenPermissionsResponse {
+  // The page, ordered by kind and then as in the catalog.
+  repeated TokenPermission token_permissions = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of permissions across all pages.
+  int32 total_size = 3;
+}
+
+// What a token may do.
+enum TokenMode {
+  // Not set. Never valid.
+  TOKEN_MODE_UNSPECIFIED = 0;
+  // Everything the owner can do.
+  TOKEN_MODE_FULL = 1;
+  // What the owner can do, narrowed to `scopes`.
+  TOKEN_MODE_SCOPED = 2;
+}

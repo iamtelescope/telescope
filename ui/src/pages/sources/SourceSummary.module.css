@@ -1,0 +1,87 @@
+/*
+ * The summary is a stack: the configuration blocks, then the column table.
+ *
+ * `split` (the detail page) puts the configuration blocks in two columns once
+ * there is room -- Common and Mapping down one, Target and Severity rules down
+ * the other -- while the table keeps the full width underneath. That division
+ * follows the content: the blocks are definition lists that stop gaining
+ * anything past a reading width, and the table is the only part that turns
+ * extra width into visible information.
+ *
+ * The wizard's review never passes `split`. It renders inside a 900px card, and
+ * the viewport being wide says nothing about the room IT has.
+ */
+.layout {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+}
+
+.blocks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-2);
+    align-items: start;
+}
+
+/*
+ * Each column stacks its own blocks, so their heights stay independent -- grid
+ * rows would stretch a short block to match the taller one beside it.
+ *
+ * While stacked, a column keeps a reading width: a definition list pulled across
+ * a wide monitor puts its labels and values too far apart to pair up. Once the
+ * two columns are side by side each is about that wide anyway, so the cap comes
+ * off below.
+ */
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    min-width: 0;
+    max-width: 1000px;
+}
+
+/*
+ * 1100px is where two blocks of ~520px fit side by side -- set by what a
+ * definition list needs, not by a device size.
+ *
+ * A source with no severity rules simply leaves the right column one block
+ * shorter; nothing reflows, because the columns never depended on each other.
+ */
+@media (min-width: 1100px) {
+    .split .blocks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .split .column {
+        max-width: none;
+    }
+}
+
+.table td {
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-1-font-size);
+}
+
+.swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: var(--g-border-radius-xs);
+    flex: none;
+}
+
+/* The flag cells are centred, so the mark needs to be a block that centres. */
+.flag {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/*
+ * Full-contrast text colour, not the positive green: green at this size is a
+ * thin low-contrast stroke, and the point of dropping the switches was to take
+ * the hue out of this table rather than move it into a smaller glyph.
+ */
+.flagOn {
+    color: var(--g-color-text-primary);
+}

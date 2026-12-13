@@ -1,0 +1,13 @@
+/* A warning, not a caption: results are missing and the reader should know. */
+.root {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--g-spacing-2);
+    padding: 0 var(--g-spacing-1);
+    color: var(--g-color-text-warning);
+}
+
+.icon {
+    flex: none;
+    margin-top: 2px;
+}

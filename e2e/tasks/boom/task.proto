@@ -1,0 +1,11 @@
+syntax = "proto3";
+
+package boom;
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/boom;boompb";
+
+// boom always fails. It exists only so the workflow can inject a deliberate
+// failure (main's -fail flag) to exercise rollback through each task's Revert.
+message Input {}
+
+message Output {}

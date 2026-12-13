@@ -1,0 +1,71 @@
+.root {
+    height: 100%;
+    overflow: hidden;
+}
+
+.header {
+    padding: var(--g-spacing-4);
+    border-block-end: 1px solid var(--g-color-line-generic);
+    flex: none;
+}
+
+.close {
+    margin-inline-start: auto;
+}
+
+.filter {
+    padding: var(--g-spacing-4);
+    flex: none;
+}
+
+.filterIcon {
+    /* Sits inside the input's start slot, which supplies its own padding. */
+    margin-inline-start: var(--g-spacing-2);
+    color: var(--g-color-text-hint);
+}
+
+/* Only the list scrolls; the heading and filter stay put. */
+.scroll {
+    overflow-y: auto;
+    flex: 1;
+    padding-block-end: var(--g-spacing-4);
+}
+
+.groupHeader {
+    padding: var(--g-spacing-3) var(--g-spacing-4) var(--g-spacing-2);
+    color: var(--g-color-text-secondary);
+}
+
+/*
+ * A button, not a div: each row applies a view, so it should be reachable and
+ * activatable from the keyboard like any other control.
+ */
+.row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    text-align: start;
+    padding: var(--g-spacing-2) var(--g-spacing-4);
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+}
+
+.row:hover {
+    background: var(--g-color-base-simple-hover);
+}
+
+.row:focus-visible {
+    outline: 2px solid var(--g-color-line-focus);
+    outline-offset: -2px;
+}
+
+.meta {
+    color: var(--g-color-text-secondary);
+}
+
+.state {
+    padding: var(--g-spacing-4);
+}

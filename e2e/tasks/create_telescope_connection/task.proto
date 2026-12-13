@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package create_telescope_connection;
+
+import "prepare_clickhouse_source/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/create_telescope_connection;createtelescopeconnectionpb";
+
+// create_telescope_connection creates a ClickHouse connection in Telescope
+// through the gRPC ConnectionService. The contract fields carry the Telescope endpoint, the API token,
+// and the ClickHouse read credentials; the scalar params are workflow
+// literals. clickhouse_host/clickhouse_port are the address AS TELESCOPE SEES
+// IT (the docker-network alias), which is why they are not taken from
+// clickhouse_container's Output (that one is host-visible).
+message Input {
+  string connection_name = 1;
+  string clickhouse_host = 2;
+  int32 clickhouse_port = 3;
+
+  telescope_container.Output telescope = 4;
+  prepare_telescope.Output auth = 5;
+  prepare_clickhouse_source.Output source = 6;
+}
+
+message Output {
+  reserved 1;
+  reserved "connection_id";
+  string slug = 2;
+}

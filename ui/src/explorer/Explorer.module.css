@@ -1,0 +1,70 @@
+.root {
+    width: 100%;
+    /* The shell lays this out as a flex child, where `width: 100%` still loses
+       to an item's automatic minimum size. Without this a single wide
+       descendant sets the floor for the whole page. */
+    min-width: 0;
+}
+
+.results {
+    /* Tighter than a normal card: this is log output, and every pixel of inset
+       is width taken from the rows. */
+    padding: var(--g-spacing-2);
+    position: relative;
+}
+
+.graph {
+    padding: var(--g-spacing-2);
+    /* Anchors this card's own progress bar. */
+    position: relative;
+}
+
+/* The height yagr fills, so the chart drops straight into the space its
+   placeholder held. */
+.graphSkeleton {
+    height: 200px;
+    border-radius: var(--g-border-radius-m);
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-3);
+    padding-bottom: var(--g-spacing-2);
+}
+
+.status:empty {
+    display: none;
+}
+
+.statusEnd {
+    margin-left: auto;
+    flex: none;
+}
+
+.initial {
+    padding: var(--g-spacing-10) 0;
+    text-align: center;
+}
+
+/*
+ * The sheet slides in from beyond the right edge, and Gravity gives this root
+ * an inline `overflow: auto` -- so for the 300ms of the animation the root
+ * itself gains a horizontal scrollbar. Vertical scrolling happens inside the
+ * sheet, so clipping here costs nothing.
+ */
+.drawerRoot {
+    overflow: hidden !important;
+}
+
+/*
+ * Two thirds of the viewport. Gravity's Drawer clamps its `size` prop below
+ * this, so the width is set here in vw -- which is also genuinely responsive,
+ * where a pixel prop would need a resize listener to keep up.
+ */
+.drawer {
+    width: 66.667vw !important;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}

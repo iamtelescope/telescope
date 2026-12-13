@@ -1,0 +1,33 @@
+.root {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
+    padding: var(--g-spacing-8) var(--g-spacing-5);
+}
+
+.content {
+    width: 100%;
+}
+
+.progress {
+    width: 100%;
+    max-width: 320px;
+}
+
+.list {
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.issue {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-1);
+    padding-bottom: var(--g-spacing-2);
+    border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+.issue:last-child {
+    border-bottom: none;
+}

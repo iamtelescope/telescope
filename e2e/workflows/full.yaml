@@ -1,0 +1,314 @@
+# Full telescope bring-up: ClickHouse + Postgres + the Telescope Go server,
+# converging on a connection and a source; then a fixed set of log rows is
+# written straight into ClickHouse and read back THROUGH Telescope and checked
+# against what went in; then a session-auth sweep of the /ui/v1 surface; then
+# teardown.
+#
+# The seed/query pair is the part that proves the pipeline rather than pinging
+# it: FlyQL compiled to real ClickHouse SQL, through the shipped binary, over a
+# table whose contents are known. The /ui/v1 sweep only asserts each endpoint
+# answers.
+#
+# Dependencies derive from the tasks' proto contracts (each contract field
+# auto-wires to the single node providing its Output type); the container
+# tasks wait for their own readiness, so there are no await gates.
+name: full
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  # The OIDC provider the oidc browser spec signs in through. Nothing takes
+  # its output: the names are fixed in the realm, in the Telescope config and
+  # in the spec, so the order is stated on browser_smoke.
+  - name: keycloak
+    task: ../tasks/keycloak_container
+    description: telescope-e2e-keycloak
+    raw_input:
+      container_name: telescope-e2e-keycloak
+      port: 18080
+
+  - name: prepare
+    task: ../tasks/prepare_clickhouse_source
+    description: logs.otel_logs
+    raw_input:
+      database: logs
+      table: otel_logs
+
+  - name: telescope
+    task: ../tasks/telescope_container
+    description: http://localhost:19898
+    raw_input:
+      image: telescope-server:dev
+      container_name: telescope-e2e-telescope
+      port: 19898
+      keycloak: true
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: migrate + signup admin + token
+
+  - name: create_connection
+    task: ../tasks/create_telescope_connection
+    description: e2e-clickhouse
+    raw_input:
+      connection_name: e2e-clickhouse
+      clickhouse_host: telescope-e2e-clickhouse
+      clickhouse_port: 8123
+
+  - name: create_source
+    task: ../tasks/create_telescope_source
+    description: logs.otel_logs
+    raw_input:
+      source_name: Backend Services
+      source_slug: backend-services
+      database: logs
+      table: otel_logs
+      time_column: Timestamp
+      date_column: ""
+      severity_column: SeverityText
+      default_chosen_columns: Body
+      source_description: Application logs from backend microservices
+
+  - name: seed_logs
+    task: ../tasks/seed_logs
+    description: the golden dump, asserted over a narrow window of it
+    raw_input:
+      # The committed dump rather than the eight inline rows: it is what the
+      # documentation is shot against, so running the suite over it is what
+      # keeps it loadable. The task reports a slice of it small enough for the
+      # browser to count on screen -- the full six hours are for screenshots.
+      fixture: FIXTURE_GOLDEN
+
+  # The Docker/Kubernetes/StarRocks fleet. Nothing queries these -- they exist
+  # so the sources list shows what the product supports, which is what the
+  # website's "Multiple Log Sources" screenshot is a picture of.
+  - name: create_demo_sources
+    task: ../tasks/create_demo_sources
+    description: docker + kubernetes + starrocks sources
+
+  - name: query_source
+    task: ../tasks/query_source
+    description: read the seeded rows back
+
+  - name: browser_smoke
+    task: ../tasks/browser_smoke
+    description: login page + SPA + explorer + inviting a user in
+    # After query_source: it flushes the query log of ClickHouse, which the
+    # charts of the status spec are drawn from.
+    after: [keycloak, query_source]
+    raw_input:
+      # Not the journey spec: it signs up as the first user, and this workflow's
+      # prepare_telescope already did. That one runs in ui-journey.yaml.
+      #
+      # invite belongs here rather than there: it signs in as the admin this
+      # workflow already created and invites someone new, so it needs no
+      # ClickHouse and no second fixture user -- and the account it creates has
+      # a unique name, so it cannot collide with anything else in the run.
+      #
+      # pagination seeds its own rows under a run-unique prefix and removes them
+      # afterwards -- the shots task below counts rows on the same server.
+      #
+      # guardrails sets its limits on a copy of the seeded source, never on the
+      # seeded one, which the other specs read, and deletes the copy after.
+      #
+      # audit works on a copy of the seeded source too, deleted after; it reads
+      # the log of what it did itself, so other specs' records do not matter.
+      #
+      # raw-query-link opens a copy of the seeded source with auto-run on,
+      # deleted after, and saves its one view on that copy.
+      #
+      # connection-retarget makes its own connection on hosts under .invalid
+      # and its own editor, both with run-unique names; it deletes the
+      # connection and turns the editor off after. Its one dial is the admin's
+      # test to a .invalid host, which stops at DNS.
+      #
+      # system-guardrails sets a limit for everyone on MCP only: a limit on
+      # the API would refuse the admin the other specs sign in as. Its low API
+      # limit is an override on a user it makes itself; it puts the system
+      # guardrails and the MCP setting back and turns that user off after.
+      #
+      # oauth-consent changes nothing: the answers of /ui/v1/oauth are
+      # stubbed in the page, to show the states of the form.
+      #
+      # oauth-flow is the real thing: it reaches the server as
+      # http://localhost:9898 through a forwarder it opens in the browser
+      # container, which is the address the server is configured with, so
+      # the OAuth server is on. It makes one connection for the admin and
+      # revokes it.
+      #
+      # oidc signs two Keycloak users in through the button of the login
+      # page: one that the provider's groups make an admin and then a plain
+      # user again, and one that required_claims refuses. The user it makes
+      # stays, without rights: users are never deleted.
+      specs:
+        [
+          smoke,
+          pages,
+          invite,
+          pagination,
+          guardrails,
+          audit,
+          raw-query-link,
+          status,
+          connection-retarget,
+          system-guardrails,
+          oauth-consent,
+          oauth-flow,
+          oidc,
+        ]
+
+  - name: ui_smoke
+    task: ../tasks/ui_smoke
+    description: sweep /ui/v1
+
+  # The server's own log, read with docker logs: standard output is JSON line
+  # by line, standard error is empty, and the lines of one HTTP request and one
+  # refused gRPC call carry the request id each was sent with. After
+  # prepare_telescope: a token lookup needs the migrated database.
+  - name: server_log
+    task: ../tasks/server_log
+    after: [prepare_telescope]
+    description: JSON log lines carry the request id
+
+  # /metrics on the shipped binary: none on the main port, the ops port serves
+  # it and nothing else, and one HTTP request and one refused gRPC call show up
+  # by route template and by method and code. After query_source, so the reads
+  # of the seeded source and the suite's sign-ins are there to count.
+  - name: ops_metrics
+    task: ../tasks/ops_metrics
+    after: [query_source]
+    description: /metrics on the ops port
+
+  # A service account used the way automation uses it: a scoped token on
+  # the gRPC API and on the MCP endpoint, plus the ownership rules. Its accounts
+  # are run-unique and deleted at the end, so the browser specs never see them.
+  #
+  # After grpc_api (and so after browser_smoke): both of those set "MCP by
+  # permission" for a moment, and the account here has no such permission.
+  - name: service_accounts
+    task: ../tasks/service_accounts
+    description: scoped token on gRPC and MCP + ownership rules
+    after: [grpc_api]
+
+  # A custom source role made, granted to a service account, used through the
+  # gRPC API with its token, changed and deleted, with the rule that nobody
+  # hands out more than they hold. Its role and accounts are run-unique and
+  # deleted at the end; the roles pagination spec filters on tlsc-, so it never
+  # sees them.
+  - name: custom_roles
+    task: ../tasks/custom_roles
+    description: custom role lifecycle + coverage rule
+
+  # The public gRPC API through grpcurl, from a container on the suite
+  # network: reflection, the admin's token, and every RPC of every service on
+  # run-unique things - a group, a service account, tokens, a connection and a
+  # source, a saved view, a user. All are deleted at the end except the user,
+  # which is left deactivated: users are never deleted.
+  #
+  # After browser_smoke: both this and the system-guardrails spec change the
+  # one set of system guardrails and the one MCP setting, and each reads back
+  # what it wrote.
+  - name: grpc_api
+    task: ../tasks/grpc_api
+    description: grpcurl over reflection
+    # create_demo_sources: the StarRocks source there points at a host that
+    # does not exist, which is the source this spec reads to see that an
+    # error of the network does not name the address.
+    after: [browser_smoke, create_demo_sources]
+
+  # What the gRPC API writes, read by a real browser: a saved view the
+  # explorer must run exactly as saved, a user whose API-issued invite code
+  # must buy a password, a group role that shows them the source until it is
+  # revoked, and a group and a service account on their own pages.
+  #
+  # After browser_smoke: the view is the admin's, on the same source as the
+  # pagination spec's views, and the drawer it pages through would show it.
+  - name: api_to_ui
+    task: ../tasks/api_to_ui
+    description: gRPC writes, the browser reads
+    after: [browser_smoke]
+
+  # The account login_limits hammers. It exists only to be throttled: the
+  # throttle is per-username for a 15-minute window, so doing this to the
+  # admin would deny every later task that signs in as one.
+  - name: throwaway_user
+    task: ../tasks/create_telescope_user
+    description: a user to throttle
+    raw_input:
+      username: ratelimit-victim
+      password: ratelimit-victim-password
+      first_name: Rate Limit
+      last_name: Victim
+
+  - name: login_limits
+    task: ../tasks/login_limits
+    description: POST /login throttling
+    # Runs after the sweeps that sign in, not before: a throttled run would
+    # otherwise spend part of the per-address allowance they share.
+    after: [ui_smoke, browser_smoke, api_to_ui]
+    raw_input:
+      # Must match limitByUser in server/internal/auth/ratelimit.go -- asserted
+      # exactly, so loosening the server limit without meaning to fails here.
+      expect_allowance: 10
+      max_attempts: 15
+
+  # Last, and only if the checks above passed -- it takes the two smoke tasks
+  # as inputs, so axon will not schedule it otherwise. A screenshot can then
+  # only come from a build that also worked.
+  - name: shots
+    task: ../tasks/browser_shots
+    description: documentation and website screenshots
+    # The demo fleet is not in this task's contract -- it photographs the
+    # sources list, it does not read anything out of it -- so the ordering has
+    # to be stated rather than derived.
+    # grpc_api makes a source of its own for a moment, and the sources shot
+    # expects exactly the demo fleet; api_to_ui does the same with a saved view.
+    after: [create_demo_sources, grpc_api, api_to_ui]
+    raw_input:
+      # Written into the suite, not into the docs checkout next door: copying
+      # them over is a decision for whoever is updating the documentation.
+      out_dir: shots
+
+  # ---------------------------------------------------------------------------
+  # Teardown — the success-path counterpart of the container tasks' Revert
+  # hooks (which cover failures): either way nothing is left running.
+  # ---------------------------------------------------------------------------
+  - name: cleanup
+    task: ../tasks/cleanup
+    after:
+      [
+        ui_smoke,
+        service_accounts,
+        custom_roles,
+        server_log,
+        ops_metrics,
+        grpc_api,
+        api_to_ui,
+        query_source,
+        browser_smoke,
+        shots,
+        create_demo_sources,
+        login_limits,
+        keycloak,
+      ]
+    description: remove containers + network
+    raw_input:
+      extra_containers: [telescope-e2e-keycloak]

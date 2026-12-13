@@ -1,0 +1,3 @@
+name: cleanup
+description: Remove the Telescope + ClickHouse containers and the network.
+revertable: false

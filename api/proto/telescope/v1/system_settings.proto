@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Settings of the whole installation that an administrator changes while
+// the server runs. They live in the database, so every server process has
+// the same values; a change reaches the other processes within a few
+// seconds.
+service SystemSettingsService {
+  // The system settings. Needs the global `manage_system_settings`
+  // permission.
+  rpc GetSystemSettings(GetSystemSettingsRequest) returns (SystemSettings);
+  // Changes the system settings. Needs the global `manage_system_settings`
+  // permission.
+  rpc UpdateSystemSettings(UpdateSystemSettingsRequest) returns (SystemSettings);
+}
+
+// The system settings.
+message SystemSettings {
+  // Who may use MCP.
+  McpAccess mcp_access = 1 [(google.api.field_behavior) = REQUIRED];
+  // When the settings were last changed.
+  google.protobuf.Timestamp update_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for GetSystemSettings.
+message GetSystemSettingsRequest {}
+
+// Request for UpdateSystemSettings.
+message UpdateSystemSettingsRequest {
+  // The settings.
+  SystemSettings system_settings = 1 [(google.api.field_behavior) = REQUIRED];
+  // Settings to change: `mcp_access`. Empty: replace every setting.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Who may use MCP.
+enum McpAccess {
+  // Not set. Never valid in a request.
+  MCP_ACCESS_UNSPECIFIED = 0;
+  // Nobody.
+  MCP_ACCESS_OFF = 1;
+  // Only a person or service account that holds the global `use_mcp`
+  // permission. The permission is checked on the owner of the token; the
+  // scope of the token does not matter.
+  MCP_ACCESS_PERMISSION = 2;
+  // Everybody. The default.
+  MCP_ACCESS_EVERYONE = 3;
+}

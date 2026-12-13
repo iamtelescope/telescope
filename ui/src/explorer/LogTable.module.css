@@ -1,0 +1,109 @@
+.scroll {
+    overflow-x: auto;
+}
+
+.table {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-size: 11.375px;
+    line-height: 16.25px;
+}
+
+.head {
+    padding: var(--g-spacing-1) 6.5px;
+    text-align: left;
+    font-weight: 500;
+    border-left: 1px solid var(--telescope-color-line-table);
+    border-bottom: 1px solid var(--telescope-color-line-table);
+    white-space: nowrap;
+}
+
+.described {
+    cursor: help;
+    text-decoration: underline dotted var(--g-color-line-generic-accent);
+    text-underline-offset: 3px;
+}
+
+.description {
+    display: block;
+    max-width: 360px;
+    white-space: pre-wrap;
+}
+
+.stripeHead {
+    border-bottom: 1px solid var(--telescope-color-line-table);
+    width: 1px;
+}
+
+.row {
+    cursor: pointer;
+}
+
+.row:hover {
+    background: var(--telescope-color-log-row-hover);
+}
+
+.row:hover .timeCell:hover,
+.row:hover .cell:hover {
+    background: var(--telescope-color-log-cell-hover);
+}
+
+/*
+ * The severity stripe: a colour bar, not a column of text. Flush to the left
+ * edge with no gutter of its own -- only enough space on the right to separate
+ * it from the time column.
+ */
+.stripeCell {
+    padding: 0 var(--g-spacing-1) 0 0;
+    width: 1px;
+    border-bottom: 1px solid var(--telescope-color-line-table);
+    vertical-align: top;
+}
+
+.stripe {
+    width: 6.5px;
+    height: 19.5px;
+    border-radius: var(--g-border-radius-xs);
+}
+
+.timeCell,
+.cell {
+    padding: 3.25px 6.5px;
+    font-family: var(--g-font-family-monospace);
+    border-left: 1px solid var(--telescope-color-line-table);
+    border-bottom: 1px solid var(--telescope-color-line-table);
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+.timeCell {
+    width: 50px;
+}
+
+.pre {
+    margin: 0;
+    font: inherit;
+}
+
+.micros {
+    font-size: 9.75px;
+    color: var(--g-color-text-hint);
+}
+
+/* Long values wrap rather than stretching the row off-screen. */
+.wrap {
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.empty {
+    padding: var(--g-spacing-8) 0;
+    color: var(--g-color-text-secondary);
+}
+
+.emptyTitle {
+    font-weight: var(--g-text-body-2-font-weight);
+    color: var(--g-color-text-primary);
+    margin-bottom: var(--g-spacing-1);
+}

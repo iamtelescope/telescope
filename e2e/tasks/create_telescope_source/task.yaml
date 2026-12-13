@@ -1,0 +1,3 @@
+name: create_telescope_source
+description: Fetch the table schema and create a source in Telescope via the API.
+revertable: false

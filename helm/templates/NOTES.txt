@@ -21,39 +21,38 @@
    - Resources: {{ .Values.resources.requests.cpu }}/{{ .Values.resources.requests.memory }} (requests)
 
 3. Configuration:
-   - Django DEBUG: {{ .Values.config.django.DEBUG }}
-   - Gunicorn workers: {{ .Values.config.gunicorn.workers }}
    - GitHub auth: {{ .Values.config.auth.providers.github.enabled }}
-   - Database: {{ .Values.database.type }}
-
-{{- if eq .Values.database.type "sqlite" }}
-⚠️  WARNING: SQLite should be used for testing/development only!
-   For production deployments, use PostgreSQL instead:
-   
-   database:
-     type: "postgresql"
-     postgresql:
-       host: "your-postgres-host"
-       port: 5432
-       name: "telescope"
-       user: "telescope"
+   - OIDC providers: {{ len .Values.config.auth.providers.oidc }}
+   - Database: postgres ({{ .Values.database.host }}:{{ .Values.database.port }}/{{ .Values.database.name }})
+{{- if .Values.ops.enabled }}
+   - Metrics: http://{{ include "telescope.fullname" . }}-ops:{{ .Values.ops.port }}/metrics (inside the cluster only)
+{{- else }}
+   - Metrics: off (ops.enabled=false)
 {{- end }}
+
+   First run: open the URL and create the admin account via /signup
+   (the first user signed up becomes the admin).
 
 4. Secret Requirements:
    Telescope retrieves sensitive values from the Kubernetes secret: {{ .Values.secretName }}
-   
+
    Required secrets:
-   - DJANGO_SECRET_KEY: Always required (Django security){{- if .Values.config.auth.providers.github.enabled }}
-   - GITHUB_SECRET: Required (GitHub OAuth enabled){{- end }}{{- if eq .Values.database.type "postgresql" }}
-   - DATABASE_PASSWORD: Required (PostgreSQL database){{- end }}
+   - TELESCOPE_DB_PASSWORD: Required (PostgreSQL database)
+   - TELESCOPE_ENCRYPTION_KEY: Required (base64-encoded 32-byte key; the server refuses to start without it){{- if .Values.config.auth.providers.github.enabled }}
+   - GITHUB_SECRET: Required (GitHub OAuth enabled){{- end }}{{- range .Values.config.auth.providers.oidc }}
+   - OIDC_{{ .slug | upper | replace "-" "_" }}_CLIENT_SECRET: Required (OIDC provider {{ .slug }}){{- end }}
+
+   Generate the encryption key (losing it makes every value encrypted with it unrecoverable):
+   telescope secrets generate-key
 
    Create the secret:
    kubectl create namespace iamtelescope
    kubectl create secret generic {{ .Values.secretName }} \
      --namespace iamtelescope \
-     --from-literal=DJANGO_SECRET_KEY="your-django-secret-key"{{- if .Values.config.auth.providers.github.enabled }} \
-     --from-literal=GITHUB_SECRET="your-github-oauth-secret"{{- end }}{{- if eq .Values.database.type "postgresql" }} \
-     --from-literal=DATABASE_PASSWORD="your-database-password"{{- end }}
+     --from-literal=TELESCOPE_DB_PASSWORD="your-database-password" \
+     --from-literal=TELESCOPE_ENCRYPTION_KEY="your-base64-encryption-key"{{- if .Values.config.auth.providers.github.enabled }} \
+     --from-literal=GITHUB_SECRET="your-github-oauth-secret"{{- end }}{{- range .Values.config.auth.providers.oidc }} \
+     --from-literal=OIDC_{{ .slug | upper | replace "-" "_" }}_CLIENT_SECRET="the-client-secret-of-{{ .slug }}"{{- end }}
 
    To use a custom secret name, install with:
    helm install telescope . --set secretName="my-custom-secrets"

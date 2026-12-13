@@ -1,0 +1,3 @@
+name: create_telescope_connection
+description: Create a ClickHouse connection in Telescope via the API.
+revertable: false

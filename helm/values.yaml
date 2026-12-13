@@ -5,43 +5,157 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/iamtelescope/telescope
-  tag: latest
+  # Empty takes appVersion of the chart, so a chart version always installs
+  # the server it was released with. Set it to run another version.
+  tag: ""
   pullPolicy: IfNotPresent
 
+# One replica is the recommended setup. More replicas are safe -- the
+# Kubernetes poller holds a lease per source in the database and every write
+# checks it -- but the poller does not scale with them: one replica can hold
+# every source, and the others only take a source over when it is let go.
 replicas: 1
 
-# Note: This is a Django app using forking approach (8 workers by default)
-# and can be memory-intensive when processing large logs datasets
+# A new pod starts before the old one stops, so the UI stays up during an
+# update. The old pod lets its poller leases go on SIGTERM, and the new one
+# takes the sources over at once.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+# A NetworkPolicy for the server pods. It limits only incoming traffic:
+# outgoing traffic (the database, data sources, identity providers) is not
+# touched. Needs a CNI that enforces NetworkPolicy.
+networkPolicy:
+  enabled: false
+  # from lists the peers that may reach the HTTP and gRPC ports, in the form
+  # of a NetworkPolicy "from" entry. Empty lets every peer in.
+  from: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: ingress-nginx
+  # opsFrom lists the peers that may reach the ops port (metrics). Empty lets
+  # every peer in.
+  opsFrom: []
+  #  - namespaceSelector:
+  #      matchLabels:
+  #        kubernetes.io/metadata.name: monitoring
+
+# The Go server is a single static binary; these defaults are generous.
 resources:
   limits:
     cpu: 2000m
-    memory: 2Gi
+    memory: 1Gi
   requests:
-    cpu: 500m
-    memory: 512Mi
+    cpu: 250m
+    memory: 256Mi
+
+# Pod-level security settings. The image runs as the non-root `telescope`
+# user (uid/gid 10001); fsGroup makes mounted volumes writable for it.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+# Container-level security settings, for the server and the migrations init
+# container alike. The root filesystem is read-only; /tmp is an emptyDir.
+# A kubeconfig exec plugin that writes a cache under $HOME (/opt/telescope)
+# fails with a read-only root: give it a writable path, or relax
+# readOnlyRootFilesystem here.
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+# The in-cluster auth mode of Kubernetes connections: the server reads logs
+# of the cluster it runs in, with the token of its own pod.
+inCluster:
+  # Enabled, the chart creates a ServiceAccount for the server, a
+  # ClusterRole (list and watch pods and namespaces, get pods/log in every
+  # namespace) bound to it, and mounts its token in the pod. Every user who
+  # can create a Kubernetes connection can then read the logs of every pod
+  # in this cluster. Disabled, the pod has no token and no rights, and the
+  # in-cluster mode is refused.
+  enabled: false
 
 listenPort: 8080
-servicePort: 80
+
+# The public gRPC API (authorization: Bearer tlsc_...). The Service
+# exposes it on the same port, named "grpc". It speaks plaintext HTTP/2:
+# terminate TLS in front of it before exposing it outside the cluster.
+grpc:
+  port: 9900
+  tls:
+    # secretName names a kubernetes.io/tls Secret. Set, the gRPC port speaks
+    # TLS with its tls.crt and tls.key; empty, it speaks plaintext HTTP/2
+    # and TLS is the ingress's job. HTTP has no TLS of its own: terminate it
+    # in front of the server.
+    secretName: ""
 
 service:
   type: ClusterIP
   port: 80
 
+# The ops server: Prometheus metrics at /metrics, on a port of its own. It has
+# no authentication, so it is exposed only through a ClusterIP Service of its
+# own (<fullname>-ops), never through `service` above, whatever its type. Keep
+# it out of any ingress. The probes stay on the main port.
+ops:
+  enabled: true
+  port: 9901
+  serviceMonitor:
+    # Creates a Prometheus Operator ServiceMonitor for the ops Service. Needs
+    # the operator's CRDs in the cluster, or the install fails.
+    enabled: false
+    interval: 30s
+    # Extra labels, e.g. the release label your Prometheus selects on.
+    labels: {}
+
+# How long Kubernetes waits after SIGTERM before it kills the pod. Keep it
+# above config.http.shutdown_delay plus 30 seconds, the time requests in
+# flight get to finish; below that, the pod is killed while still serving.
+terminationGracePeriodSeconds: 45
+
 config:
-  # Full telescope configuration structure
-  # Secret values are marked with !env and come from environment variables
-  gunicorn:
-    bind: "0.0.0.0:8080"
-    workers: 8
-    timeout: 120
-    max_requests: 50
-    max_requests_jitter: 50
-  django:
-    CSRF_TRUSTED_ORIGINS:
-      - "http://localhost:8080"
-    DEBUG: false
-    ALLOWED_HOSTS: ["*"]
-    # Database configuration is a separated section below
+  # Telescope server configuration (rendered into the ConfigMap as
+  # config.yaml). Secret values are marked with !env in the template
+  # and come from environment variables injected from `secretName`.
+  http:
+    # public_base_url is the externally-reachable origin, e.g.
+    # "https://telescope.example.com". It builds the OAuth/OIDC provider
+    # redirect URLs, and an https:// value puts the Secure flag on the
+    # session and CSRF cookies. Behind a TLS-terminating ingress, always
+    # set it: left empty, the cookies go out without Secure.
+    public_base_url: ""
+    # trusted_proxies lists the CIDRs or IPs of the ingress/proxies
+    # allowed to set X-Forwarded-For. Empty ignores the header and uses
+    # the direct peer -- behind an ingress that makes every request look
+    # like it came from one address, which collapses sign-in rate
+    # limiting and audit logs onto that address. List your own ingress
+    # range only; a wider range lets callers forge the header.
+    trusted_proxies: []
+    # shutdown_delay is how long the server keeps serving after SIGTERM while
+    # /readyz already answers 503, so the pod leaves the Service endpoints and
+    # the ingress before its port closes.
+    shutdown_delay: 10s
+    # frame_ancestors lists the origins allowed to show Telescope in a frame:
+    # 'self' or "scheme://host[:port]". Empty forbids framing everywhere.
+    frame_ancestors: []
+    # csrf_trusted_origins lists other origins whose pages may send requests
+    # that change things, in the form "scheme://host[:port]". Telescope
+    # accepts its own origin without an entry here: public_base_url when it
+    # is set, and only without it http:// with the host and port of the
+    # request. Another port of the same host is
+    # another origin. Leave it empty unless a page of another origin is part
+    # of your setup.
+    csrf_trusted_origins: []
   limits:
     max_saved_views_per_user: 0
   auth:
@@ -49,96 +163,241 @@ config:
       github:
         enabled: false
         client_id: ""
-        key: ""
+        # client secret comes from the GITHUB_SECRET env var (secretName)
         organizations: []
-        default_group: null
-      okta:
-        enabled: false
-        client_id: ""
-        secret: ""
-        base_url: ""
-        default_group: null
-        scope: "openid profile email"
-        pkce_enabled: true
-    force_auth_provider: null
-    local_login_secret_path: null
-    enable_testing_auth: false
-    testing_auth_username: "telescope"
+        # default_group is the slug of the group new GitHub users join.
+        # Empty adds them to none.
+        default_group: ""
+      # oidc is a list of OpenID Connect providers: Keycloak, Authentik,
+      # Entra ID, Google, Dex, Okta. Each entry is one button on the login
+      # page and signs in at /login/oidc/<slug>.
+      #
+      # The client secret of an entry comes from the env var
+      # OIDC_<SLUG>_CLIENT_SECRET (secretName): the slug in upper case with
+      # "-" as "_", so "keycloak-prod" reads OIDC_KEYCLOAK_PROD_CLIENT_SECRET.
+      oidc: []
+      # - slug: keycloak
+      #   # slug is the address of the provider and the key of its users.
+      #   # Never change it: after a change the users of the provider get
+      #   # new accounts.
+      #   name: Keycloak            # the text of the button; the slug when empty
+      #   # issuer_url is the issuer, exactly as the discovery document of
+      #   # the provider names it, a trailing slash included.
+      #   issuer_url: https://idp.example.com/realms/main
+      #   client_id: telescope
+      #   scope: "openid profile email"
+      #   pkce_enabled: true
+      #   # redirect_uri overrides the derived
+      #   # <public_base_url>/login/oidc/<slug>/callback when the registered
+      #   # URI must differ. Usually leave it out.
+      #   redirect_uri: ""
+      #   # default_group is the slug of the group new users of this
+      #   # provider join. Empty adds them to none.
+      #   default_group: ""
+      #   # username_claim is the claim of the ID token that holds the
+      #   # username. Empty: preferred_username, then a verified email.
+      #   username_claim: ""
+      #   # allow_insecure_issuer lets issuer_url be plain http: discovery,
+      #   # the JWKS fetch and the code exchange then travel unencrypted,
+      #   # client secret and ID tokens included. Only for a local IdP in
+      #   # development.
+      #   allow_insecure_issuer: false
+      #   # icon is the picture on the button: a built-in name (auth0,
+      #   # authelia, authentik, github, gitlab, keycloak, okta) or your own
+      #   # image as "data:image/png;base64,<data>" (png, svg+xml, webp or
+      #   # jpeg, at most 32 KiB). A slug that is a built-in name gets that
+      #   # icon without this key.
+      #   icon: keycloak
+      #   # button_text replaces the whole text "Sign in with <name>".
+      #   button_text: "Company SSO"
+      #   # required_claims limits who may sign in: each claim named here
+      #   # must be one of the listed values, or, for a claim that is a list,
+      #   # hold one of them. Set it for a provider that lets any account
+      #   # in, such as Google (hd) or a multi-tenant Entra ID app (tid).
+      #   required_claims:
+      #     hd: ["example.com"]
+      #   # groups_claim is the claim with the groups of the user, and
+      #   # group_mapping says which group of the provider gives which
+      #   # Telescope group (by slug). The provider owns the membership in
+      #   # the groups named here: each sign-in adds and removes it. Other
+      #   # groups are not touched. A group named here is created at start.
+      #   groups_claim: groups
+      #   group_mapping:
+      #     telescope-admins: admins
+    # force_auth_provider ("github" or "oidc:<slug>") auto-submits that
+    # provider's login button; empty lets the user pick. It hides the
+    # local form, it does not close POST /login -- allowed_local_users
+    # is what limits who may still sign in with a password.
+    force_auth_provider: ""
+    # allowed_local_users lists the usernames allowed to sign in with a
+    # local password while a provider is forced. Required and non-empty
+    # whenever force_auth_provider is set, or the server refuses to
+    # start. Matched exactly, including case.
+    allowed_local_users: []
+    # local_login_path serves the hidden local form at /login/<path>
+    # (operator recovery when SSO is broken). It is a convenience for
+    # reaching the form, not a credential: the same accounts work at
+    # /login either way. Empty disables it.
+    local_login_path: ""
+  encryption:
+    # Encryption of secret values at rest. The server refuses to start
+    # without a valid key and there is no unencrypted fallback.
+    # "local" (the server holds the key in memory) is the only
+    # supported provider today. The key itself always comes from the
+    # TELESCOPE_ENCRYPTION_KEY env var (secretName) — never put it in
+    # values.yaml.
+    provider: "local"
   frontend:
     github_url: "https://github.com/iamtelescope/telescope"
     docs_url: "https://docs.iamtelescope.net"
     show_docs_url: true
     show_github_url: false
     base_url: ""
-  logging:
-    format: "default"
-    levels:
-      django: "INFO"
-      "django.request": "INFO"
-      "django.template": "INFO"
-      "django.utils.autoreload": "INFO"
-      telescope: "INFO"
-      all: "INFO"
+  datasources:
+    kubernetes:
+      workers:
+        # The Kubernetes metadata poller: "in-process" runs it in the
+        # server, "external" leaves it to a separate process, "disabled"
+        # turns it off.
+        poller:
+          mode: in-process
+      # The kubeconfig auth mode: a connection that uses a kubeconfig, pasted
+      # or read from a file. WARNING: whoever creates such a connection acts
+      # as the server process -- a kubeconfig can run any command (exec
+      # plugins) and read any file the server can. Off in the chart; the
+      # other auth modes (cluster credentials) need no switch.
+      kubeconfig:
+        enabled: false
+        # Masks for the kubeconfig file paths a connection may use, e.g.
+        # ["/etc/telescope/kube/*.yaml"]. Empty: no path, pasted content only.
+        # The file must be in the pod: the chart does not mount one.
+        allowed_paths: []
+    # The pool of connections the server keeps to a ClickHouse database. The
+    # server keeps one pool for each connection that is in use (for
+    # ClickHouse: for each database of it), so every limit here is for one
+    # connection, not for the whole server.
+    clickhouse:
+      pool:
+        # The most connections one pool opens. A query over this number
+        # waits for a free connection.
+        max_open_conns: 100
+        # How many free connections one pool keeps open between queries.
+        max_idle_conns: 2
+        # A pool that no query used for this time is closed. The next query
+        # opens it again.
+        idle_timeout: 1m
+    # The same for a StarRocks connection.
+    starrocks:
+      pool:
+        max_open_conns: 100
+        max_idle_conns: 2
+        idle_timeout: 1m
+  audit:
+    # log writes every audit event to the server log as well.
+    log: false
+    # The worker that deletes audit rows past their retention; same modes
+    # as the poller.
+    cleaner:
+      mode: in-process
+    # Days to keep each kind of audit row; 0 keeps them forever.
+    deleted_retention_days: 90
+    activity_retention_days: 90
+    maintenance_retention_days: 365
+  mcp:
+    # enabled: false removes the MCP endpoint (/mcp answers 404). When it is
+    # on, a system setting in the UI still decides who may use it.
+    enabled: true
+    # allowed_origins lists the browser origins that may call /mcp, in the
+    # form "scheme://host[:port]". A request with any other Origin header is
+    # refused. Clients that are not a web page send no Origin and need no
+    # entry here.
+    allowed_origins: []
+    # What one log query through MCP may return: the number of rows and the
+    # size of the answer in bytes. default_* is what an agent gets when it
+    # names no limit; max_* is the most it can ask for. A guardrail on a
+    # connection or a source can lower the maximum, never raise it.
+    logs:
+      default_rows: 50
+      max_rows: 500
+      default_bytes: 32768
+      max_bytes: 131072
+    # OAuth for MCP clients. It is on only when http.public_base_url is set
+    # and is https (or http on a loopback address). access_token_ttl is how
+    # long an access token lives; refresh_token_ttl is how long a connection
+    # stays alive without being used. manage_max_ttl is the longest time a
+    # user can give a client the manage set of permissions for.
+    oauth:
+      access_token_ttl: 1h
+      refresh_token_ttl: 720h
+      manage_max_ttl: 720h
+      # A client whose client_id is an https:// address is described by the
+      # JSON document at that address, and Telescope fetches it. The fetch
+      # goes only to public addresses, follows no redirect and uses no proxy.
+      # With enabled: false only the built-in local client can connect.
+      # The pod needs outgoing HTTPS (port 443) to the hosts of the clients.
+      client_documents:
+        enabled: true
+        timeout: 5s
+        max_bytes: 65536
+        cache_ttl: 15m
+        cache_entries: 1000
+        max_concurrent: 4
+  privacy:
+    # client_ip: "full", "masked" or "none" -- how much of the client
+    # address the audit log and the server log keep.
+    client_ip: full
+    # user_agent keeps the client's User-Agent in the audit log.
+    user_agent: true
+  log:
+    # level: debug, info, warn or error. format: json or text.
+    level: info
+    format: json
 
 # Database configuration
 database:
-  # Database type - determines which preset to use
-  type: "sqlite"  # Options: sqlite, postgresql
-
-  # SQLite configuration (when type=sqlite)
-  # ⚠️WARNING: SQLite is for testing/development only!
-  # For production deployments, use PostgreSQL instead.
-  sqlite:
-    # Database file path (will be stored in shared volume at /app/data)
-    file: "/app/data/telescope.sqlite3"
-    # Persistence for SQLite database
-    persistence:
-      enabled: false  # Disabled by default - enable for single-pod persistence
-      size: "1Gi"
-      storageClass: ""  # Use default storage class if empty
-
-  # PostgreSQL configuration (when type=postgresql)
-  postgresql:
-    host: "localhost"
-    port: 5432
-    name: "telescope"
-    user: "telescope"
-    # password should come from environment variable: DATABASE_PASSWORD
-    options: {}  # Additional connection options
-
-  # Raw database configuration override
-  # If provided, completely replaces the generated DATABASES setting
-  # Use this for custom database backends or complex configurations
-  raw: {}
-    # Example:
-    # default:
-    #   ENGINE: 'django.db.backends.postgresql'
-    #   NAME: 'my_custom_db'
-    #   HOST: 'custom-host'
-    #   PORT: 5432
-    #   USER: 'custom_user'
-    #   PASSWORD: '!env CUSTOM_DB_PASSWORD'
+  # PostgreSQL is the only supported database. These keys are the same shape
+  # the server's config file uses, so what is documented under `database.*` in
+  # the docs is what you set here -- `--set database.host=...` works.
+  # The password comes from the TELESCOPE_DB_PASSWORD env var (secretName).
+  host: "localhost"
+  port: 5432
+  name: "telescope"
+  user: "telescope"
+  sslmode: "require"
+  # The pool of connections to PostgreSQL. max_conns is the most connections
+  # one server process opens; 0 lets the server choose: the number of CPUs it
+  # sees, at least 4. Every replica has its own pool, so PostgreSQL must
+  # allow max_conns times the number of replicas.
+  pool:
+    max_conns: 0
 
 # Secret configuration
-# Telescope retrieves sensitive values from a Kubernetes secret as environment variables
-secretName: "telescope-secrets"  # Name of the secret containing required environment variables
-djangoCollectstatic: 1
+# Telescope retrieves sensitive values from a Kubernetes secret as
+# environment variables.
+secretName: "telescope-secrets"
 
-# Required secrets in the secret:
-# - DJANGO_SECRET_KEY: Always required for Django security
-# - GITHUB_SECRET: Required only when config.auth.providers.github.enabled=true
-# - OKTA_SECRET: Required only when config.auth.providers.okta.enabled=true
-# - DATABASE_PASSWORD: Required only when database.type="postgresql"
+# Keys the secret may need:
+# - TELESCOPE_DB_PASSWORD:    required (PostgreSQL password)
+# - TELESCOPE_ENCRYPTION_KEY: required (base64-encoded 32-byte key used to
+#                             encrypt secret values at rest; the server
+#                             refuses to start without it)
+# - GITHUB_SECRET:            required when config.auth.providers.github.enabled=true
+# - OIDC_<SLUG>_CLIENT_SECRET: required for each entry of config.auth.providers.oidc
 #
-# To use a custom secret name:
-#   secretName: "my-custom-secrets"
+# Generate an encryption key with:
+#   telescope secrets generate-key
+# or, without a local binary:
+#   docker run --rm ghcr.io/iamtelescope/telescope:<version> secrets generate-key
+#
+# Keep the key safe and stable: rotating or losing it makes every value
+# encrypted with it unrecoverable.
 #
 # Example secret creation:
 #   kubectl create secret generic telescope-secrets \
-#     --from-literal=DJANGO_SECRET_KEY="your-django-secret" \
+#     --from-literal=TELESCOPE_DB_PASSWORD="your-db-password" \
+#     --from-literal=TELESCOPE_ENCRYPTION_KEY="$(telescope secrets generate-key)" \
 #     --from-literal=GITHUB_SECRET="your-github-oauth-secret" \
-#     --from-literal=OKTA_SECRET="your-okta-oauth-secret" \
-#     --from-literal=DATABASE_PASSWORD="your-db-password"
+#     --from-literal=OIDC_KEYCLOAK_CLIENT_SECRET="the-client-secret-of-the-provider"
 
 # PodDisruptionBudget for high availability
 # NOTE: Only enable when replicas > 1, otherwise rolling updates will fail
@@ -146,31 +405,31 @@ podDisruptionBudget:
   enabled: false
   # Minimum number of pods that must be available during disruptions
   minAvailable: 1
-  # Maximum number of pods that can be unavailable during disruptions
-  # (use either minAvailable or maxUnavailable, not both)
+  # Maximum number of pods that can be unavailable during disruptions.
+  # Set, it is used instead of minAvailable: a PodDisruptionBudget takes
+  # only one of the two.
   # maxUnavailable: 1
 
 # Init containers (e.g., for database migrations)
 initContainers:
-  # Django migrations init container
+  # Database migrations init container (`telescope migrate up`)
   migrations:
     enabled: true
     # Use same image as main container
     image:
       repository: ""  # defaults to main image.repository
-      tag: ""         # defaults to main image.tag
+      tag: ""         # defaults to main image.tag, then the chart's appVersion
       pullPolicy: ""  # defaults to main image.pullPolicy
     # Migration command
     command:
-      - python
-      - manage.py
+      - telescope
       - migrate
+      - up
     # Resource limits for init container
     resources:
       limits:
         cpu: 500m
-        memory: 512Mi
+        memory: 256Mi
       requests:
         cpu: 100m
-        memory: 256Mi
-
+        memory: 128Mi

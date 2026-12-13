@@ -1,0 +1,7 @@
+The marks in this folder are the property of their owners. They are shown
+only on the button that signs a user in through that provider.
+
+default.svg                   Gravity UI icons (key), MIT, (c) YANDEX LLC
+every other file              Simple Icons (simpleicons.org), CC0 1.0
+
+Each file is white, for the dark card of the sign-in page.

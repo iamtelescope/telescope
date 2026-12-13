@@ -1,0 +1,98 @@
+# The same product as full.yaml, built the way a person builds it.
+#
+# full.yaml creates the connection and the source over the API and then checks
+# the UI can display them. This one creates NOTHING over the API: a browser
+# signs up, fills in the connection wizard, fills in the source wizard, and then
+# reads back log rows that were seeded straight into ClickHouse beforehand.
+#
+# That makes it the only thing covering the wizards, which are the largest and
+# most stateful part of the frontend.
+#
+# Two consequences shape the node list below:
+#
+#   * there are no create_connection / create_source nodes. The browser is the
+#     only thing that writes those, which is the point.
+#
+#   * a second user is created alongside the admin, so the specs can check what
+#     someone WITHOUT permissions sees. Everything else in the suite runs as the
+#     first account, which is a global admin and therefore never denied.
+name: ui-journey
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  - name: prepare
+    task: ../tasks/prepare_clickhouse_source
+    description: logs.otel_logs
+    raw_input:
+      database: logs
+      table: otel_logs
+
+  - name: telescope
+    task: ../tasks/telescope_container
+    description: http://localhost:19898
+    raw_input:
+      image: telescope-server:dev
+      container_name: telescope-e2e-telescope
+      port: 19898
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: migrate + signup admin + token
+
+  # A user who is NOT the admin, so denial is testable at all. Made with
+  # `telescope user create`: /signup closes permanently after the first account.
+  - name: second_user
+    task: ../tasks/create_telescope_user
+    description: analyst (no bindings)
+    raw_input:
+      # Deliberately not "viewer": that is also a ROLE name, and the grant form
+      # picks a subject and a role from two lists on the same page -- a user
+      # sharing a name with a role makes the option ambiguous.
+      username: analyst
+      password: analyst-password
+      first_name: Second
+      last_name: User
+
+  # Seeded before the browser starts, so the source the wizard creates has
+  # something to show the moment it exists.
+  - name: seed_logs
+    task: ../tasks/seed_logs
+    description: the golden dump, asserted over a narrow window of it
+    raw_input:
+      # The committed dump rather than the eight inline rows: it is what the
+      # documentation is shot against, so running the suite over it is what
+      # keeps it loadable. The task reports a slice of it small enough for the
+      # browser to count on screen -- the full six hours are for screenshots.
+      fixture: FIXTURE_GOLDEN
+
+  - name: journey
+    task: ../tasks/browser_journey
+    description: build, deny, grant, allow
+    raw_input:
+      # Just the journey. The invite flow runs in full.yaml, where an admin
+      # already exists -- here the first sign-up is itself part of the story.
+      specs: [journey]
+
+  - name: cleanup
+    task: ../tasks/cleanup
+    after: [journey]
+    description: remove containers + network

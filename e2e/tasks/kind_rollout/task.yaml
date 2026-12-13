@@ -1,0 +1,3 @@
+name: kind_rollout
+description: Roll Telescope out with helm upgrade under steady traffic and check no request fails and the old pod drains before it stops.
+revertable: false

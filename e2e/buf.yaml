@@ -1,0 +1,12 @@
+version: v2
+modules:
+  - path: tasks
+lint:
+  use:
+    - STANDARD
+  # A task's proto package is its folder name (create_network ->
+  # "create_network") — axon wires contracts by the fully-qualified Output
+  # type, and the flat folder=package layout keeps imports/readability simple,
+  # so packages carry no version suffix.
+  except:
+    - PACKAGE_VERSION_SUFFIX

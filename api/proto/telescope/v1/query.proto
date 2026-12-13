@@ -1,0 +1,419 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Reading logs. A call needs `use` on the source: without `read` the source
+// is NOT_FOUND, with `read` but without `use` the call is PERMISSION_DENIED.
+// ValidateQuery is the exception: it reads nothing, so `read` is enough.
+// A raw query, the caller's own or one from a saved view, needs `raw_query`.
+// A call that runs out of time ends with DEADLINE_EXCEEDED.
+//
+// Before it reads, a call checks the FlyQL query, the columns expression and
+// the group column against the source's columns, the same way
+// ValidateQuery does. A query that fails the check ends with
+// INVALID_ARGUMENT before the source is read and before it counts against a
+// guardrail; the details hold a QueryDiagnostics with every error, next to
+// the usual BadRequest.
+service QueryService {
+  // Rows of a source, newest first, a page at a time. To get the next page,
+  // send the same request with `page_token` set to the last
+  // `next_page_token`. The rows end only when `next_page_token` is empty; a
+  // page shorter than `page_size`, or an empty one, with a token is not the
+  // end. A relative window (`now-1h`) is worked out on the first page and
+  // kept in the token, so rows newer than the window never show up while
+  // paging. Each page reads the data source as it is then: a late row with a
+  // time inside the window shows up if it falls in the part not read yet.
+  // INVALID_ARGUMENT when the token belongs to a request with other
+  // parameters; ABORTED when the saved view changed after the first page.
+  // RESOURCE_EXHAUSTED, with no quota details, when a page would still be
+  // larger than 4 MiB: ask for a smaller `page_size` or fewer columns.
+  rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
+
+  // How many rows of a source fall in each interval of a window, in one or
+  // more series. Every interval of the window is in the response, empty
+  // ones with a count of 0. Intervals start at whole multiples of `step`
+  // from the Unix epoch, in UTC, so the first and the last one can reach
+  // past the window; only rows inside the window are counted.
+  // RESOURCE_EXHAUSTED, with no quota details, when the response would be
+  // larger than 4 MiB: narrow the window, raise `step`, filter the query or
+  // group by a column with fewer values.
+  rpc QueryHistogram(QueryHistogramRequest) returns (QueryHistogramResponse);
+
+  // The keys inside a JSON or Map column of a source: every path from the
+  // column down to a value, found in the newest rows of a window. A sample,
+  // not the whole window: a key that only older rows have is not in the
+  // response. A path stops at a list, so the keys of objects inside a list
+  // are not in the response. For the `labels` and `annotations` columns of
+  // a Kubernetes source the keys come from the pods the server knows, not
+  // from rows, and the window is not used.
+  rpc QueryColumnKeys(QueryColumnKeysRequest) returns (QueryColumnKeysResponse);
+
+  // Checks a FlyQL query, a columns expression and a group column against
+  // the columns of a source, without reading the source and without
+  // counting against a guardrail. A raw query is not checked: it goes to the
+  // source as it is, so the response only says whether the caller may send
+  // one.
+  rpc ValidateQuery(ValidateQueryRequest) returns (ValidateQueryResponse);
+}
+
+// Request for QueryService.ValidateQuery. Every expression is optional; an
+// empty one is not checked.
+message ValidateQueryRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // FlyQL filter, as in LogQuery.query.
+  string query = 2 [(google.api.field_behavior) = OPTIONAL];
+  // FlyQL columns expression, as in LogQuery.columns.
+  string columns = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Group column, as in QueryHistogramRequest.group_column.
+  string group_column = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Raw filter in the source's own language, as in LogQuery.raw_query.
+  string raw_query = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.ValidateQuery.
+message ValidateQueryResponse {
+  // No diagnostic is an error: a read with these expressions passes the
+  // check.
+  bool valid = 1;
+  // Errors and warnings, for each field in the order of the text.
+  repeated QueryDiagnostic diagnostics = 2;
+}
+
+// Sent in the details of an INVALID_ARGUMENT status of a QueryService call
+// whose query failed the check.
+message QueryDiagnostics {
+  // The errors.
+  repeated QueryDiagnostic diagnostics = 1;
+}
+
+// One problem in an expression.
+message QueryDiagnostic {
+  // The request field that holds the expression, for example `query` or
+  // `query.columns`.
+  string field = 1;
+  // A stable code, for example `unknown_column`, `unknown_transformer`,
+  // `arg_count`, `value_not_allowed` or `parse_error`. Codes from FlyQL keep
+  // FlyQL's names.
+  string code = 2;
+  // What is wrong, for a person.
+  string message = 3;
+  // Whether the problem stops the read.
+  QueryDiagnosticSeverity severity = 4;
+  // The part of the expression that is wrong. Not set when the position is
+  // not known.
+  TextRange range = 5;
+}
+
+// A part of a text: from `start`, included, to `end`, not included. Both
+// count characters (Unicode code points) from 0, not bytes.
+message TextRange {
+  // First character.
+  int32 start = 1;
+  // The character after the last one.
+  int32 end = 2;
+}
+
+// Request for QueryService.QueryColumnKeys.
+message QueryColumnKeysRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Name of a column of the source whose type holds JSON or a Map, or that
+  // is marked as JSON in a string.
+  string column = 2 [(google.api.field_behavior) = REQUIRED];
+  // FlyQL filter: only rows that match it are looked at. Empty: every row.
+  string query = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Context columns of the source, for example the Kubernetes scope.
+  map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Start of the window, included. Same forms and default as in
+  // QueryLogsRequest.
+  string start = 5 [(google.api.field_behavior) = OPTIONAL];
+  // End of the window, not included. Same forms and default as in
+  // QueryLogsRequest.
+  string end = 6 [(google.api.field_behavior) = OPTIONAL];
+  // How many of the newest rows of the window to look at: 1 to 10000, 1000
+  // when not set.
+  int32 sample_size = 7 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryColumnKeys.
+message QueryColumnKeysResponse {
+  // The keys, the ones in the most rows first, then by path.
+  repeated ColumnKey keys = 1;
+  // How many rows were looked at. 0 when the keys come from Kubernetes pods.
+  int32 sampled_rows = 2;
+  // There were more keys than the response holds, at most 1000, and the
+  // ones in the fewest rows were left out.
+  bool truncated = 3;
+  // Why the keys may be incomplete. None: every row of the sample was read.
+  repeated QueryWarning warnings = 4;
+}
+
+// A key inside a column.
+message ColumnKey {
+  // The key's path inside the column, one item for each level, for example
+  // `["http", "status"]`. A key that holds a dot is one item.
+  repeated string path = 1;
+  // The column and the path as one FlyQL key, ready for a query or a
+  // columns expression, for example `body.http.status`.
+  string flyql_key = 2;
+  // The kinds of value found at the path, in the order of ValueType. Empty
+  // when every value found was null.
+  repeated ValueType types = 3;
+  // How many rows of the sample have the key. 0 when the keys come from
+  // Kubernetes pods.
+  int32 row_count = 4;
+}
+
+// What to read, with the same fields a saved view keeps.
+message LogQuery {
+  // FlyQL filter. Empty reads every row of the window.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Raw filter in the source's own language, ANDed with `query`. Needs the
+  // `raw_query` permission and a source that allows raw queries.
+  string raw_query = 2 [(google.api.field_behavior) = OPTIONAL];
+  // FlyQL columns expression: columns, nested keys, transformers and
+  // aliases, for example `time, body|firstline as line, labels.app`. Not
+  // set: the source's default columns. At most 16 KiB.
+  optional string columns = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Context columns of the source, for example the Kubernetes scope.
+  map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for QueryService.QueryLogs.
+message QueryLogsRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // What to read: a query, or a saved view of the source.
+  oneof spec {
+    // The query.
+    LogQuery query = 2;
+    // Slug of a saved view of `source` that the caller can see. Its columns,
+    // query, raw query, context columns and window are used.
+    string saved_view = 3;
+  }
+  // Start of the window, included: `now`, `now-15m` (units d, h, m, s) or
+  // an RFC 3339 time. Empty: the saved view's start, or `now-5m`.
+  string start = 4 [(google.api.field_behavior) = OPTIONAL];
+  // End of the window, not included. Same forms as `start`. Empty: the
+  // saved view's end, or `now`.
+  string end = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Rows per page: 1 to 10000, 100 when not set. A page also stops at about
+  // 3.5 MB, and never splits rows that share one timestamp, so it can hold
+  // a few rows more or fewer.
+  int32 page_size = 6 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page.
+  string page_token = 7 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryLogs.
+message QueryLogsResponse {
+  // The columns of every row, in the order of the columns expression.
+  repeated LogColumn columns = 1;
+  // Rows, newest first.
+  repeated LogRow rows = 2;
+  // Token for the next page. Empty only when there are no more rows.
+  string next_page_token = 3;
+  // Why the rows may be incomplete. None: they are complete.
+  repeated QueryWarning warnings = 4;
+}
+
+// A column of the result.
+message LogColumn {
+  // The column as written in the columns expression, or its alias.
+  string name = 1;
+  // The kind of value the column holds, from the source's schema or the
+  // last transformer. VALUE_TYPE_UNSPECIFIED when that is not known, for
+  // example for a key inside a JSON column: look at each value's kind.
+  ValueType type = 2;
+  // The column's type in the source, for example `DateTime64(9)`. Empty
+  // when a transformer changed the value.
+  string source_type = 3;
+}
+
+// One row.
+message LogRow {
+  // The row's time, from the source's time column.
+  google.protobuf.Timestamp log_time = 1;
+  // Values in the order of `columns`.
+  repeated Value values = 2;
+}
+
+// One value of any kind, modelled on OpenTelemetry's AnyValue.
+message Value {
+  // The value. Exactly one is set.
+  oneof kind {
+    // No value: SQL NULL, or a missing key.
+    google.protobuf.NullValue null_value = 1;
+    // Text. Bytes that are not valid UTF-8 come as U+FFFD.
+    string string_value = 2;
+    // A boolean.
+    bool bool_value = 3;
+    // A signed integer.
+    int64 int_value = 4;
+    // An unsigned integer, kept whole above 2^63: log stores such as
+    // ClickHouse have UInt64 columns, and int64 would lose them.
+    // (-- api-linter: core::0141::forbidden-types=disabled
+    //     aip.dev/not-precedent: a log value can be a full UInt64. --)
+    uint64 uint_value = 5;
+    // A floating-point number.
+    double double_value = 6;
+    // Bytes that are not text.
+    bytes bytes_value = 7;
+    // A point in time.
+    // (-- api-linter: core::0142::time-field-names=disabled
+    //     aip.dev/not-precedent: every kind of Value is named <kind>_value. --)
+    google.protobuf.Timestamp time_value = 8;
+    // A list.
+    ValueList list_value = 9;
+    // A map. Keys that are not text in the source are written as text.
+    ValueMap map_value = 10;
+  }
+}
+
+// A list of values.
+message ValueList {
+  // The items.
+  repeated Value values = 1;
+}
+
+// A map of values.
+message ValueMap {
+  // The entries.
+  map<string, Value> values = 1;
+}
+
+// What to count, with the same fields a saved view keeps.
+message HistogramQuery {
+  // FlyQL filter. Empty counts every row of the window.
+  string query = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Raw filter in the source's own language, ANDed with `query`. Needs the
+  // `raw_query` permission and a source that allows raw queries.
+  string raw_query = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Context columns of the source, for example the Kubernetes scope.
+  map<string, string> context_columns = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for QueryService.QueryHistogram.
+message QueryHistogramRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // What to count: a query, or a saved view of the source.
+  oneof spec {
+    // The query.
+    HistogramQuery query = 2;
+    // Slug of a saved view of `source` that the caller can see. Its query,
+    // raw query, context columns, window and graph group column are used.
+    string saved_view = 3;
+  }
+  // Start of the window, included. Same forms and default as in
+  // QueryLogsRequest.
+  string start = 4 [(google.api.field_behavior) = OPTIONAL];
+  // End of the window, not included. Same forms and default as in
+  // QueryLogsRequest.
+  string end = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Column to split the counts by, one series for each of its values, for
+  // example `level` or `labels.app`. Transformers are not allowed. Not set:
+  // the saved view's graph group column, or one series. Empty: one series,
+  // also for a saved view that splits.
+  optional string group_column = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Length of one interval, a whole number of milliseconds; the window can
+  // hold at most 1000 of them. Not set: about 150 intervals, rounded to a
+  // step such as 1s, 30s, 5m or 1h. Must not be set with `whole_window`.
+  google.protobuf.Duration step = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Count the whole window as one interval: one count for each series, for
+  // example to see the values of a column and how often each occurs.
+  bool whole_window = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Most series to return when the counts are split, 1 to 100: the values
+  // with the most rows in the window. The rows of all other values are in
+  // one more series with `others` set. Not set: 100.
+  optional int32 max_groups = 9 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryHistogram.
+message QueryHistogramResponse {
+  // Length of one interval. With `whole_window`: the length of the window.
+  google.protobuf.Duration step = 1;
+  // Start of every interval of the window, oldest first, one `step` apart.
+  repeated google.protobuf.Timestamp bucket_times = 2;
+  // The series: one with no group when the counts are not split, otherwise
+  // one for each value of the group column, ordered by that value, with
+  // the series for no value first and the `others` series last.
+  repeated HistogramSeries series = 3;
+  // All rows counted: the sum of every count.
+  int64 total = 4;
+  // Why the counts may be incomplete. None: they are complete.
+  repeated QueryWarning warnings = 5;
+}
+
+// Counts of one value of the group column.
+message HistogramSeries {
+  // The value, as text. A null value: rows where the column is empty or
+  // missing. Not set: the counts are not split, or `others` is set.
+  Value group = 1;
+  // Rows in each interval, in the order of `bucket_times`.
+  repeated int64 counts = 2;
+  // The rows of every value that is not in the `max_groups` largest series.
+  bool others = 3;
+}
+
+// Why the rows of a page may be incomplete.
+message QueryWarning {
+  // What happened.
+  QueryWarningCode code = 1;
+  // The same, for people, with details such as the first error.
+  string message = 2;
+}
+
+// The kind of value a column holds.
+enum ValueType {
+  // Not known: look at each value's kind.
+  VALUE_TYPE_UNSPECIFIED = 0;
+  // Text.
+  VALUE_TYPE_STRING = 1;
+  // A signed integer.
+  VALUE_TYPE_INT = 2;
+  // An unsigned integer.
+  VALUE_TYPE_UINT = 3;
+  // A floating-point number.
+  VALUE_TYPE_DOUBLE = 4;
+  // A boolean.
+  VALUE_TYPE_BOOL = 5;
+  // A point in time.
+  VALUE_TYPE_TIME = 6;
+  // Bytes that are not text.
+  VALUE_TYPE_BYTES = 7;
+  // A list.
+  VALUE_TYPE_LIST = 8;
+  // A map.
+  VALUE_TYPE_MAP = 9;
+}
+
+// The kind of a QueryWarning.
+enum QueryWarningCode {
+  // Not set. Never sent.
+  QUERY_WARNING_CODE_UNSPECIFIED = 0;
+  // Some log streams (Docker containers, Kubernetes pods) could not be
+  // read, so their rows are missing.
+  QUERY_WARNING_CODE_STREAMS_FAILED = 1;
+  // More rows share one timestamp than fit in a page; the rest of that
+  // timestamp was skipped.
+  QUERY_WARNING_CODE_TIME_GROUP_TRUNCATED = 2;
+}
+
+// How bad a QueryDiagnostic is.
+enum QueryDiagnosticSeverity {
+  // Not set.
+  QUERY_DIAGNOSTIC_SEVERITY_UNSPECIFIED = 0;
+  // The read is refused.
+  QUERY_DIAGNOSTIC_SEVERITY_ERROR = 1;
+  // The read goes on, but the result may not be what was meant.
+  QUERY_DIAGNOSTIC_SEVERITY_WARNING = 2;
+}

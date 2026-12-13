@@ -1,0 +1,59 @@
+# group_mapping of an OIDC provider changed between sign-ins. oidc_group_mapping
+# writes the server config and restarts the Telescope container three times, so
+# it cannot share a server with full.yaml; this pipeline starts one of its own,
+# with Keycloak next to it.
+name: oidc-mapping
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  # Not read by anything here: cleanup takes every container of the suite as
+  # its input, and the wiring needs a node to provide this one.
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  - name: keycloak
+    task: ../tasks/keycloak_container
+    description: telescope-e2e-keycloak
+    raw_input:
+      container_name: telescope-e2e-keycloak
+      port: 18080
+
+  - name: telescope
+    task: ../tasks/telescope_container
+    description: http://localhost:19898
+    raw_input:
+      image: telescope-server:dev
+      container_name: telescope-e2e-telescope
+      port: 19898
+      keycloak: true
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: migrate + signup admin + token
+
+  - name: oidc_group_mapping
+    task: ../tasks/oidc_group_mapping
+    description: change group_mapping, restart, sign in again
+
+  - name: cleanup
+    task: ../tasks/cleanup
+    after: [oidc_group_mapping]
+    description: remove containers + network
+    raw_input:
+      extra_containers: [telescope-e2e-keycloak]

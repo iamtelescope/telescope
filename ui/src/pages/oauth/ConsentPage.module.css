@@ -1,0 +1,72 @@
+/* The page stands outside the app shell, so it brings its own background and
+   scrolling: one centred column, as wide as a form reads well. */
+.page {
+    min-height: 100vh;
+    padding: var(--g-spacing-8) var(--g-spacing-4);
+    background: var(--g-color-base-generic-ultralight);
+    box-sizing: border-box;
+}
+
+.column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-5);
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.mark {
+    width: 32px;
+    height: 32px;
+}
+
+.heading {
+    margin: 0;
+}
+
+.card {
+    padding: var(--g-spacing-5);
+    background: var(--g-color-base-background);
+}
+
+/* The whole address, however long: it is what the reader checks, so it wraps
+   rather than being cut. */
+.address {
+    overflow-wrap: anywhere;
+}
+
+.permissions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.description {
+    flex: 1 1 240px;
+}
+
+/* In the set, but not the reader's to give. */
+.missing {
+    opacity: 0.6;
+}
+
+.setOption {
+    padding-block-end: var(--g-spacing-2);
+}
+
+.error {
+    color: var(--g-color-text-danger);
+}
+
+.problem {
+    margin-inline-end: auto;
+}
+
+.skeletonField {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-1);
+}

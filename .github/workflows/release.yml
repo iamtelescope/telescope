@@ -1,0 +1,326 @@
+name: release
+
+# A release is started by hand: Actions tab, this workflow, "Run workflow",
+# with the version. Nothing else starts it -- not a tag, not a push, not a
+# merge.
+#
+# Nothing in the tree changes for it. The version that was typed goes into the
+# binary, the image tag and the chart, so the three cannot disagree, and the
+# workflow itself makes the tags, last, when everything is published.
+#
+# A stable version (1.2.3) is released from main only. A pre-release
+# (1.2.3-rc.1) may be run on any branch: it never becomes `latest`, and it is
+# how a version is tried before main, the README and the docs site change.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v: 1.2.3, or 1.2.3-rc.1 for a pre-release"
+        required: true
+        type: string
+
+# Two releases never run at once, and a release is never cancelled half-way:
+# an image without its chart is worse than a slow release.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/iamtelescope/telescope
+  CHART_REPOSITORY: oci://ghcr.io/iamtelescope/charts
+
+jobs:
+  # Everything that can refuse a release, before anything is built.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Helm and the image tag both want SemVer.
+      - name: the version is a version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'; then
+            echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-rc.1"
+            exit 1
+          fi
+          case "$VERSION" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      # A version is released once. Asked of the remote, so a tag that this
+      # checkout did not fetch counts too.
+      - name: the version is not released yet
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for tag in "v$VERSION" "api/v$VERSION"; do
+            if [ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]; then
+              echo "::error::the tag $tag exists: $VERSION is released already"
+              exit 1
+            fi
+          done
+
+      # A stable version from another branch would release, as `latest`, code
+      # that main does not hold. A pre-release may run from any branch.
+      - name: a stable version is run on main
+        if: steps.version.outputs.prerelease == 'false'
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::a stable version is released from main, and this run is on $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      # The text of the release is the entry of this version in the
+      # changelog, and a version without one is not released.
+      - name: the changelog has this version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: node .github/scripts/release-notes.mjs "$VERSION" > /dev/null
+
+  # The same checks a pull request gets, on the exact commit that is released.
+  checks:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # Only the last stage of the Dockerfile runs as the target platform
+      # (apt-get, useradd); node and the Go compiler run natively and
+      # cross-compile.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # `latest` follows stable releases only: a release candidate must not
+      # become what `docker pull` gives by default.
+      - name: tags
+        id: tags
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          tags="$IMAGE:$VERSION"
+          if [ "$PRERELEASE" = "false" ]; then
+            tags="$tags,$IMAGE:latest"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.title=Telescope
+            org.opencontainers.image.source=https://github.com/iamtelescope/telescope
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # After the image: a chart that names an image tag nobody can pull yet is a
+  # broken install for whoever is quickest.
+  chart:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: lint
+        run: helm lint helm
+
+      # Chart.yaml in the tree carries a placeholder; the real version exists
+      # only in the package. version == appVersion, so `--version 1.2.3`
+      # installs server 1.2.3.
+      - name: package
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          helm package helm --version "$VERSION" --app-version "$VERSION" --destination dist
+          helm show chart "dist/telescope-$VERSION.tgz"
+
+      - name: push
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$ACTOR" --password-stdin
+          helm push "dist/telescope-$VERSION.tgz" "$CHART_REPOSITORY"
+
+  # The same binary as in the image, for a machine without Docker. Go
+  # cross-compiles all of them on one runner: there is no cgo in the tree.
+  #
+  # An archive holds bin/telescope and migrations/ next to it, which is where
+  # `telescope migrate` looks, so it works from the unpacked directory with no
+  # flag.
+  binaries:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      # What `make build-release-server` embeds: the interface and the
+      # prerendered sign-in pages, built from this commit.
+      - name: interface
+        run: |
+          npm --prefix ui ci
+          make -C server ui auth-templates
+
+      - name: build
+        working-directory: server
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pkg=github.com/iamtelescope/telescope/internal/version
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="telescope-$VERSION-$os-$arch"
+            mkdir -p "../dist/$name/bin"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags="-s -w -X $pkg.Version=$VERSION -X $pkg.Commit=$COMMIT" \
+              -o "../dist/$name/bin/telescope" ./cmd/telescope
+            cp -R migrations "../dist/$name/migrations"
+            cp ../LICENSE "../dist/$name/LICENSE"
+            tar -C ../dist -czf "../dist/$name.tar.gz" "$name"
+            rm -r "../dist/$name"
+          done
+          cd ../dist
+          sha256sum telescope-*.tar.gz > "telescope-$VERSION-checksums.txt"
+          cat "telescope-$VERSION-checksums.txt"
+
+      # The runner is linux/amd64, so this one can be run: it must say the
+      # version of the release.
+      - name: the binary reports the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          tar -xzf "dist/telescope-$VERSION-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
+          reported="$("$RUNNER_TEMP/telescope-$VERSION-linux-amd64/bin/telescope" version)"
+          echo "$reported"
+          echo "$reported" | grep -qF "telescope $VERSION"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+          if-no-files-found: error
+
+  # The site describes the latest stable version: a pre-release leaves it
+  # alone. After the chart, so the pages never describe a version that
+  # cannot be installed yet.
+  docs:
+    needs: [version, chart]
+    if: needs.version.outputs.prerelease == 'false'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docs.yml
+
+  github-release:
+    needs: [version, chart, binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: binaries
+          path: dist
+
+      # The tags come last, so a release that failed on the way leaves none
+      # and can be run again with the same version. Two of them: `vX.Y.Z` for
+      # the repository, and `api/vX.Y.Z` for the Go module in api/, which is
+      # the form `go get github.com/iamtelescope/telescope/api@vX.Y.Z` needs.
+      - name: tags
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git tag "v$VERSION"
+          git tag "api/v$VERSION"
+          git push origin "v$VERSION" "api/v$VERSION"
+
+      # The text is the entry of this version in the changelog, in the form
+      # the releases have always had, and then how to get it.
+      - name: create
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          tag="v$VERSION"
+          {
+            node .github/scripts/release-notes.mjs "$VERSION"
+            echo
+            echo '### Install'
+            echo
+            echo '```bash'
+            echo "docker pull $IMAGE:$VERSION"
+            echo "helm install telescope $CHART_REPOSITORY/telescope --version $VERSION"
+            echo '```'
+            echo
+            echo "The archives below hold the same binary for Linux and macOS, with the database migrations next to it."
+            echo
+            # The docs site describes the latest stable version. The pages of
+            # a pre-release exist only in the tree, at its tag.
+            if [ "$PRERELEASE" = "true" ]; then
+              tree="https://github.com/$GITHUB_REPOSITORY/tree/$tag/docs/src/content/docs"
+              echo "This is a pre-release: it is not \`latest\`, and https://docs.iamtelescope.net does not describe it."
+              echo "Its documentation is [in the repository at this tag]($tree)."
+            fi
+          } > notes.md
+          flags="--latest"
+          if [ "$PRERELEASE" = "true" ]; then
+            flags="--prerelease --latest=false"
+          fi
+          gh release create "$tag" dist/* --verify-tag --title "$tag" --notes-file notes.md $flags

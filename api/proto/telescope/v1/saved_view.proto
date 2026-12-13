@@ -1,0 +1,168 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Saved views: a named state of the log explorer of one source, to open
+// again in the UI. Every call works inside one source, given by its slug in
+// `source`. NOT_FOUND when the caller cannot read the source or see the
+// view.
+service SavedViewService {
+  // The views of a source the caller can see, a page at a time: their own,
+  // the source's, and personal views others share.
+  rpc ListSavedViews(ListSavedViewsRequest) returns (ListSavedViewsResponse);
+  // One view.
+  rpc GetSavedView(GetSavedViewRequest) returns (SavedView);
+  // Creates a view; the caller becomes its owner. A view of
+  // SAVED_VIEW_SCOPE_SOURCE needs `manage_saved_views` on the source.
+  // RESOURCE_EXHAUSTED when the caller has the most views the server allows.
+  rpc CreateSavedView(CreateSavedViewRequest) returns (SavedView);
+  // Changes the fields named in `update_mask`. A personal view can be
+  // changed by its owner only; a view of the source needs
+  // `manage_saved_views` on the source.
+  rpc UpdateSavedView(UpdateSavedViewRequest) returns (SavedView);
+  // Deletes a view, with the same rights as UpdateSavedView.
+  rpc DeleteSavedView(DeleteSavedViewRequest) returns (google.protobuf.Empty);
+}
+
+// A saved state of the log explorer. Fields left empty take the defaults
+// of the UI when the view is opened.
+message SavedView {
+  // Identifier, unique in the source. The server builds it from `name`
+  // and a random tail on create. Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // System identifier (UUID).
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Name for people, up to 255 characters.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Free-form description, up to 4096 characters.
+  string description = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Who the view belongs to.
+  SavedViewScope scope = 5 [(google.api.field_behavior) = REQUIRED];
+  // SAVED_VIEW_SCOPE_PERSONAL only: everyone who can read the source sees
+  // the view.
+  bool shared = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Columns to show, in FlyQL columns syntax, for example
+  // `time, body|split(",") as parts`. Not set: the default columns of the
+  // source.
+  optional string columns = 7 [(google.api.field_behavior) = OPTIONAL];
+  // FlyQL query.
+  string query = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Raw query in the native language of the source. To set or change it, the
+  // caller needs the `raw_query` permission on the source.
+  string raw_query = 9 [(google.api.field_behavior) = OPTIONAL];
+  // Start of the time range: `now`, `now-N` with a unit of `d`, `h`, `m`
+  // or `s` (`now-15m`), or a time in RFC 3339. Default: `now-5m`.
+  string start = 10 [(google.api.field_behavior) = OPTIONAL];
+  // End of the time range, in the same form as `start`. Default: `now`.
+  string end = 11 [(google.api.field_behavior) = OPTIONAL];
+  // IANA time zone to show times in, for example `Europe/Berlin`. Default:
+  // the zone of the browser.
+  string time_zone = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Most records to show. 0: the default, 50.
+  int32 limit = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Column to group the histogram by. Empty: no grouping. Not set: the
+  // severity column.
+  optional string graph_group_column = 14 [(google.api.field_behavior) = OPTIONAL];
+  // Show the histogram. Default: true.
+  optional bool show_graph = 15 [(google.api.field_behavior) = OPTIONAL];
+  // Kubernetes sources: the contexts, namespaces and pods to read.
+  map<string, string> context_columns = 16 [(google.api.field_behavior) = OPTIONAL];
+  // Username of the owner.
+  string owner = 17 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Username of who changed the view last.
+  string updater = 18 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the view was created.
+  google.protobuf.Timestamp create_time = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the view was last changed.
+  google.protobuf.Timestamp update_time = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListSavedViews.
+message ListSavedViewsRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+  reserved 4;
+  reserved "query";
+  // A FlyQL expression over the fields of SavedView, by their names here:
+  // `scope = "SAVED_VIEW_SCOPE_SOURCE" and query ~ "error"`. The time
+  // range, limit, graph and context settings cannot be filtered on. At most
+  // 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message or a list, optionally
+  // followed by ` desc`. Default: one's own views first, then the
+  // source's, then the others shared, by name.
+  string order_by = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListSavedViews.
+message ListSavedViewsResponse {
+  // The page: the caller's own views first, then the source's, then the
+  // shared ones, by name in each group.
+  repeated SavedView saved_views = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of views across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetSavedView.
+message GetSavedViewRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the view.
+  string slug = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateSavedView.
+message CreateSavedViewRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // The view. Output-only fields and `slug` are ignored.
+  SavedView saved_view = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateSavedView.
+message UpdateSavedViewRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // The view, addressed by its `slug`.
+  SavedView saved_view = 2 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change, as paths in SavedView: `name`, `query`, `columns`.
+  // Repeated and map fields are replaced whole. Empty: every field set in
+  // `saved_view`.
+  google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteSavedView.
+message DeleteSavedViewRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the view.
+  string slug = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Who a saved view belongs to.
+enum SavedViewScope {
+  // Not set. Never valid.
+  SAVED_VIEW_SCOPE_UNSPECIFIED = 0;
+  // The person who created it.
+  SAVED_VIEW_SCOPE_PERSONAL = 1;
+  // The source: everyone who can read the source sees it.
+  SAVED_VIEW_SCOPE_SOURCE = 2;
+}

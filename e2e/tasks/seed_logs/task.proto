@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package seed_logs;
+
+import "clickhouse_container/task.proto";
+import "prepare_clickhouse_source/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/seed_logs;seedlogspb";
+
+// seed_logs writes a FIXED set of log rows into the source table, so what comes
+// back out of Telescope can be checked against known values rather than merely
+// being non-empty.
+//
+// Deliberately not a generator: random data can only support "some rows
+// arrived", which is the assertion the suite already had.
+message Input {
+  clickhouse_container.Output clickhouse = 1;
+  prepare_clickhouse_source.Output source = 2;
+
+  // Which body of rows to write.
+  //
+  // The two are not interchangeable and neither replaces the other. The inline
+  // fixture is eight rows chosen so that each downstream assertion isolates a
+  // different thing; the golden dump is six hours of the demo stream, which is
+  // what documentation screenshots need to look like a real install.
+  Fixture fixture = 3;
+}
+
+enum Fixture {
+  // Eight hand-picked rows, timestamped relative to now.
+  FIXTURE_INLINE = 0;
+  // The committed dump: 22k rows at fixed absolute timestamps.
+  FIXTURE_GOLDEN = 1;
+}
+
+// The window the rows live in, plus the counts a query of them must produce.
+// Carried here rather than restated downstream so the fixture and the
+// expectations cannot drift apart.
+//
+// With the golden dump these are measured from what ClickHouse actually stored,
+// not from what was sent, so an expectation cannot survive the data it
+// describes going missing.
+message Output {
+  int64 from_ms = 1;
+  int64 to_ms = 2;
+
+  // Rows written, all inside [from_ms, to_ms].
+  int32 total = 3;
+
+  // A severity that some but not all rows carry.
+  string severity = 4;
+  int32 severity_count = 5;
+
+  // A service that some but not all rows belong to.
+  string service = 6;
+  int32 service_count = 7;
+
+  // A body string exactly one row carries -- the check that a filter narrows to
+  // a single known row rather than just to fewer rows.
+  string unique_body = 8;
+
+  // That row's severity. Telescope promotes the source's severity column to a
+  // top-level field on every row, so this checks the mapping, not just the data.
+  string unique_severity = 9;
+}

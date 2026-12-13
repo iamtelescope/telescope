@@ -1,0 +1,14 @@
+.card {
+    padding: var(--g-spacing-5);
+}
+
+/*
+ * Context names are identifiers, and there can be a lot of them -- a smaller
+ * monospace face fits more rows without the panel needing its own scroll
+ * region. The list grows to whatever height it needs; the page scrolls.
+ */
+.table td {
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-1-font-size);
+    line-height: var(--g-text-code-1-line-height);
+}

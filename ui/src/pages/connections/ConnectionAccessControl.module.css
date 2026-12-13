@@ -1,0 +1,8 @@
+.block {
+    margin-top: var(--g-spacing-3);
+}
+
+.empty {
+    padding: var(--g-spacing-8);
+    color: var(--g-color-text-secondary);
+}

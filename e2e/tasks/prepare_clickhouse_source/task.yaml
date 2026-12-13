@@ -1,0 +1,3 @@
+name: prepare_clickhouse_source
+description: Create the database, otel_logs table, and read/write users.
+revertable: false

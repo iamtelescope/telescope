@@ -1,0 +1,35 @@
+name: vuln
+
+# Run by hand, from the Actions tab. Not on push and not on a timer: a new
+# advisory against an unchanged dependency is not a reason to block the pull
+# request that happened to arrive that morning, and a weekly run that nobody
+# asked for turns into a red badge nobody reads.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+
+      - name: install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      # Fails on any reachable vulnerability. For a finding with no fixed
+      # release upstream, bump when a fix exists; do not narrow the check.
+      - name: server
+        working-directory: server
+        run: govulncheck ./...
+
+      - name: e2e
+        working-directory: e2e
+        run: govulncheck ./...

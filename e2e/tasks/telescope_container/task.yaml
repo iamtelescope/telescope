@@ -1,0 +1,3 @@
+name: telescope_container
+description: Start the Telescope container on the shared network.
+revertable: true

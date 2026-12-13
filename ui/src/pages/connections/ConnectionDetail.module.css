@@ -1,0 +1,28 @@
+/*
+ * A reading width for the overview: a definition list stretched across a wide
+ * monitor puts its labels and values too far apart to pair up.
+ */
+.body {
+    max-width: 900px;
+}
+
+/*
+ * Access control is the exception -- it is two tables side by side, and the
+ * width is what pays for the second column. Uncapped.
+ */
+.bodyWide {
+    width: 100%;
+}
+
+/* Stands in for a Section card while the page loads. Roughly the height one
+   lands at, so the page does not jump. */
+.skeletonCard {
+    height: 148px;
+    border-radius: var(--g-border-radius-l);
+}
+
+/* The inactive tab panel: kept in the tree so its state and its fetched data
+   survive a tab switch, just not shown. */
+.hidden {
+    display: none;
+}

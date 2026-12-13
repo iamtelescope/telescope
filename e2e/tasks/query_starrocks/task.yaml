@@ -1,0 +1,3 @@
+name: query_starrocks
+description: Read the StarRocks rows back through Telescope - rows, filters, histogram, timeout, a caller that leaves, and the budget of bytes.
+revertable: false

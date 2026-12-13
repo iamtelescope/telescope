@@ -1,0 +1,3 @@
+name: server_log
+description: Read the Telescope container's log and check every line is JSON and a request's lines carry its request id.
+revertable: false

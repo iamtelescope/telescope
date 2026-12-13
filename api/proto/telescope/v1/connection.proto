@@ -1,0 +1,402 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+import "telescope/v1/source.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Connections: how Telescope reaches a data source. Sources read through a
+// connection. Credentials are write-only: a response says whether each one
+// is set, never what it is.
+service ConnectionService {
+  // Connections the caller can read, a page at a time.
+  rpc ListConnections(ListConnectionsRequest) returns (ListConnectionsResponse);
+  // One connection. NOT_FOUND when it does not exist or the caller cannot
+  // read it.
+  rpc GetConnection(GetConnectionRequest) returns (Connection);
+  // Creates a connection; the caller becomes its owner. Needs the global
+  // `global_create_connection` permission.
+  rpc CreateConnection(CreateConnectionRequest) returns (Connection);
+  // Changes the fields named in `update_mask`. The kind of a connection
+  // cannot change.
+  rpc UpdateConnection(UpdateConnectionRequest) returns (Connection);
+  // Deletes a connection. FAILED_PRECONDITION with reason CONNECTION_IN_USE
+  // while sources still use it.
+  rpc DeleteConnection(DeleteConnectionRequest) returns (google.protobuf.Empty);
+  // Connects to the data source with the stored settings. An empty response
+  // means it answered; FAILED_PRECONDITION with reason
+  // CONNECTION_TEST_FAILED means it did not. Needs `edit` on the connection.
+  rpc TestConnection(TestConnectionRequest) returns (TestConnectionResponse);
+  // Databases the account of a ClickHouse or StarRocks connection can see,
+  // read from the data source now. Needs `use` on the connection, as
+  // creating a source on it does.
+  rpc ListConnectionDatabases(ListConnectionDatabasesRequest) returns (ListConnectionDatabasesResponse);
+  // Tables of one database, read from the data source now. Needs `use` on
+  // the connection.
+  rpc ListConnectionTables(ListConnectionTablesRequest) returns (ListConnectionTablesResponse);
+  // One table with its columns, as a new source would take them. Needs
+  // `use` on the connection.
+  rpc GetConnectionTable(GetConnectionTableRequest) returns (ConnectionTable);
+}
+
+// A connection to a data source.
+message Connection {
+  // Identifier: lowercase letters, digits and hyphens, starting with a
+  // letter, up to 63 characters. Built from `name` when empty on create.
+  // Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // System identifier (UUID). A connection deleted and created again with the
+  // same slug gets a new one.
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Name for people.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Free-form description.
+  string description = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The kind of data source, given by the `config` branch.
+  ConnectionKind kind = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the connection was created.
+  google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the connection was last changed.
+  google.protobuf.Timestamp update_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Settings of the data source. Exactly one branch is set; the branch
+  // chosen on create is the connection's kind for good.
+  oneof config {
+    // A ClickHouse server.
+    ClickHouseConnection clickhouse = 10;
+    // A StarRocks cluster.
+    StarRocksConnection starrocks = 11;
+    // A Docker daemon.
+    DockerConnection docker = 12;
+    // Kubernetes: one cluster by its credentials, or the clusters of a
+    // kubeconfig.
+    KubernetesConnection kubernetes = 13;
+  }
+}
+
+// Settings of a ClickHouse connection.
+message ClickHouseConnection {
+  // Host name or address.
+  string host = 1 [(google.api.field_behavior) = REQUIRED];
+  // Port, 1 to 65535.
+  int32 port = 2 [(google.api.field_behavior) = REQUIRED];
+  // User name.
+  string user = 3 [(google.api.field_behavior) = REQUIRED];
+  // Connect over TLS. Must be set explicitly.
+  optional bool ssl = 4 [(google.api.field_behavior) = REQUIRED];
+  // Verify the server certificate. Must be set explicitly, so that an
+  // omitted field never means "do not verify".
+  optional bool verify = 5 [(google.api.field_behavior) = REQUIRED];
+  // CA certificate (PEM) to verify the server with.
+  optional string ca_cert = 6;
+  // Client certificate (PEM).
+  optional string client_cert = 7;
+  // Server name to verify the certificate against, when it differs from
+  // `host`.
+  optional string server_host_name = 8;
+  // Password. Write-only.
+  string password = 9 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a password is stored.
+  bool password_set = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Private key of the client certificate (PEM). Write-only.
+  string client_cert_key = 11 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a client certificate key is stored.
+  bool client_cert_key_set = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Settings of a StarRocks connection. The same fields as ClickHouse today;
+// a separate message so that the two can grow apart.
+message StarRocksConnection {
+  // Host name or address.
+  string host = 1 [(google.api.field_behavior) = REQUIRED];
+  // Port, 1 to 65535.
+  int32 port = 2 [(google.api.field_behavior) = REQUIRED];
+  // User name.
+  string user = 3 [(google.api.field_behavior) = REQUIRED];
+  // Connect over TLS. Must be set explicitly.
+  optional bool ssl = 4 [(google.api.field_behavior) = REQUIRED];
+  // Verify the server certificate. Must be set explicitly.
+  optional bool verify = 5 [(google.api.field_behavior) = REQUIRED];
+  // CA certificate (PEM) to verify the server with.
+  optional string ca_cert = 6;
+  // Client certificate (PEM).
+  optional string client_cert = 7;
+  // Server name to verify the certificate against, when it differs from
+  // `host`.
+  optional string server_host_name = 8;
+  // Password. Write-only.
+  string password = 9 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a password is stored.
+  bool password_set = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Private key of the client certificate (PEM). Write-only.
+  string client_cert_key = 11 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a client certificate key is stored.
+  bool client_cert_key_set = 12 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Settings of a Docker connection.
+message DockerConnection {
+  // Daemon address, for example `unix:///var/run/docker.sock`.
+  string address = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Settings of a Kubernetes connection.
+message KubernetesConnection {
+  reserved 1, 2, 4, 5, 6;
+  reserved "kubeconfig_is_local", "context_filter", "kubeconfig_hash", "kubeconfig_set";
+  // Parallel log fetches per context, at least 1.
+  optional int32 max_concurrent_requests = 3;
+  // How Telescope reaches the cluster. One branch is required. A change of
+  // branch needs the secrets of the new branch in the same call; the stored
+  // secrets of the old branch are deleted.
+  oneof auth {
+    // One cluster, from an address and credentials of its own.
+    KubernetesCredentials credentials = 7;
+    // Every cluster in a kubeconfig.
+    KubernetesKubeconfig kubeconfig = 8;
+    // The cluster the Telescope server runs in, with the token of its pod.
+    // (-- api-linter: core::0140::prepositions=disabled
+    //     aip.dev/not-precedent: "in-cluster" is the Kubernetes term. --)
+    KubernetesInCluster in_cluster = 9;
+  }
+}
+
+// One cluster, reached with the fields below and nothing else: the client
+// follows no redirect, uses no proxy and runs no plugin. A change of
+// `server`, `ca_data` or `tls_server_name` needs the stored `token` or
+// `client_key_data` again in the same call, unless the caller has the
+// `retarget` permission on the connection.
+message KubernetesCredentials {
+  // Address of the API server: `https://host[:port][/path]`. Only https.
+  string server = 1 [(google.api.field_behavior) = REQUIRED];
+  // CA certificate (PEM) to verify the API server with. Empty: the system
+  // roots. Certificate verification cannot be turned off.
+  string ca_data = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Server name to verify the certificate against, when it differs from the
+  // host in `server`.
+  string tls_server_name = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Client certificate (PEM). Needs `client_key_data`. Not with `token`.
+  string client_cert_data = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Bearer token. Write-only. Not with a client certificate.
+  string token = 5 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a token is stored.
+  bool token_set = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Private key of the client certificate (PEM). Write-only.
+  string client_key_data = 7 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether a client certificate key is stored.
+  bool client_key_data_set = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A kubeconfig, with every context in it. Whoever creates such a connection
+// acts as the server process: a kubeconfig can run commands and read files.
+// The server config can switch this mode off
+// (`datasources.kubernetes.kubeconfig.enabled`); then it is refused.
+message KubernetesKubeconfig {
+  reserved 1, 4, 5;
+  reserved "kubeconfig_is_local", "kubeconfig", "kubeconfig_set";
+  // FlyQL expression that selects contexts. Empty: every context.
+  optional string context_filter = 2;
+  // SHA-256 (hex) of the stored kubeconfig content. Set by the server; empty
+  // when the kubeconfig is read from `path`.
+  string kubeconfig_hash = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // A path to a kubeconfig file on the Telescope server, absolute or starting
+  // with `~/`. It must match a mask in
+  // `datasources.kubernetes.kubeconfig.allowed_paths`, after symlinks and
+  // `..` are resolved. Set `path` or `content`, not both.
+  string path = 6 [(google.api.field_behavior) = OPTIONAL];
+  // The kubeconfig itself. Write-only. Setting `path` deletes the stored
+  // content.
+  string content = 7 [
+    (google.api.field_behavior) = INPUT_ONLY,
+    (google.api.field_behavior) = OPTIONAL
+  ];
+  // Whether kubeconfig content is stored.
+  bool content_set = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The cluster the Telescope server runs in. The client uses the address from
+// the pod environment and the ServiceAccount token and CA mounted in the pod,
+// and has the rights of that ServiceAccount (the Helm chart gives them with
+// `inCluster.enabled`). Its one context is `in-cluster`. Refused when the
+// server does not run in a pod with a mounted token. The client follows no
+// redirect, uses no proxy and runs no plugin.
+message KubernetesInCluster {}
+
+// Request for ListConnections.
+message ListConnectionsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "query";
+  // A FlyQL expression over the fields of Connection, by their names here:
+  // `kind = "CONNECTION_KIND_KUBERNETES" and name ~ "prod"`. The `config`
+  // branches cannot be filtered on. At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message, optionally followed by
+  // ` desc`. Default: `name`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListConnections.
+message ListConnectionsResponse {
+  // The page.
+  repeated Connection connections = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of connections across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetConnection.
+message GetConnectionRequest {
+  // Slug of the connection.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateConnection.
+message CreateConnectionRequest {
+  // The connection. Output-only fields are ignored.
+  Connection connection = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateConnection.
+message UpdateConnectionRequest {
+  // The connection, addressed by its `slug`.
+  Connection connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change, as paths in Connection: `name`, `clickhouse.host`,
+  // `clickhouse` (the whole branch). A secret in the mask is replaced, or
+  // cleared when empty; a secret not in the mask is kept. Empty: every
+  // field set in `connection`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteConnection.
+message DeleteConnectionRequest {
+  // Slug of the connection.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for TestConnection.
+message TestConnectionRequest {
+  // Slug of the connection.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Response of TestConnection: the data source answered.
+message TestConnectionResponse {}
+
+// A database of a connection.
+message ConnectionDatabase {
+  // Database name.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// A table of a connection.
+message ConnectionTable {
+  // Table name.
+  string name = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The columns, with the settings a new source gets by default. Empty in
+  // ListConnectionTables.
+  repeated Column columns = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListConnectionDatabases.
+message ListConnectionDatabasesRequest {
+  // Slug of a ClickHouse or StarRocks connection.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // StarRocks: the catalog. Empty: the default catalog. ClickHouse has no
+  // catalogs.
+  string catalog = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of ConnectionDatabase:
+  // `name ~ "^logs"`. At most 2048 characters.
+  string filter = 5 [(google.api.field_behavior) = OPTIONAL];
+  // `name`, optionally followed by ` desc`. Default: `name`.
+  string order_by = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListConnectionDatabases.
+message ListConnectionDatabasesResponse {
+  // The page.
+  repeated ConnectionDatabase connection_databases = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of databases across all pages.
+  int32 total_size = 3;
+}
+
+// Request for ListConnectionTables.
+message ListConnectionTablesRequest {
+  // Slug of a ClickHouse or StarRocks connection.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // StarRocks: the catalog. Empty: the default catalog.
+  string catalog = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The database.
+  string database = 3 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 5 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of ConnectionTable, except
+  // `columns`: `name ~ "_local$"`. At most 2048 characters.
+  string filter = 6 [(google.api.field_behavior) = OPTIONAL];
+  // `name`, optionally followed by ` desc`. Default: `name`.
+  string order_by = 7 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListConnectionTables.
+message ListConnectionTablesResponse {
+  // The page.
+  repeated ConnectionTable connection_tables = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of tables across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetConnectionTable.
+message GetConnectionTableRequest {
+  // Slug of a ClickHouse or StarRocks connection.
+  string connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // StarRocks: the catalog. Empty: the default catalog.
+  string catalog = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The database.
+  string database = 3 [(google.api.field_behavior) = REQUIRED];
+  // The table.
+  string table = 4 [(google.api.field_behavior) = REQUIRED];
+}

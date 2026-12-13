@@ -1,0 +1,133 @@
+http:
+  addr: ":9899"
+  public_base_url: "http://localhost:9899"
+  # The vite dev server (`make run-ui`) serves the UI from its own origin and
+  # proxies the API here. Without this every POST from it gets 403
+  # "csrf token mismatch".
+  csrf_trusted_origins: ["http://localhost:5174"]
+  # public_base_url is the externally-reachable base URL of the server
+  # (e.g. https://app.example.com). Optional in dev (the OAuth providers
+  # fall back to "http://<bind addr>" when this is empty). An https:// URL
+  # puts the Secure flag on the session and CSRF cookies, so set it
+  # whenever Telescope sits behind an HTTPS proxy.
+  #
+  # It may carry a PATH to serve Telescope under a subpath:
+  #   public_base_url: "https://app.example.com/telescope"
+  # That one value drives both the OAuth redirect_uri and the UI prefix,
+  # so the two cannot disagree. The reverse proxy must strip the prefix
+  # before forwarding -- Telescope's routes are registered at the root.
+  # See docs: /howto/reverse-proxy.
+  # public_base_url: "https://app.example.com"
+
+# Encryption of secret values at rest. This section is REQUIRED — the
+# server refuses to start without a valid key, and there is no
+# unencrypted fallback.
+#
+# provider names who holds the key and performs the wrapping. "local"
+# is the only supported provider today: the server holds the key in
+# memory for the lifetime of the process.
+#
+# For local development you do not need to do anything: `make run-server`
+# and `make migrate-up` create a gitignored key at dev/encryption-key on
+# first use and pass it in. `make generate-encryption-key` creates it
+# explicitly; delete the file to rotate.
+#
+# In production, generate a key with `telescope secrets generate-key` and
+# supply TELESCOPE_ENCRYPTION_KEY from a real secret store.
+#
+# The key is a base64-encoded 32 bytes. Losing it makes every value
+# encrypted with it unrecoverable, so back it up like a database
+# password. It is supplied at runtime and never stored in this file.
+encryption:
+  provider: local
+  local:
+    key: !env TELESCOPE_ENCRYPTION_KEY
+
+grpc:
+  # The public gRPC API. Its own port; an empty addr turns it off.
+  addr: ":9900"
+  # TLS for exposing the port directly. Leave both empty when a proxy or
+  # ingress terminates TLS in front of it.
+  tls:
+    cert_file: ""
+    key_file: ""
+
+datasources:
+  kubernetes:
+    kubeconfig:
+      allowed_paths: ['~/.kube/config']
+
+database:
+
+  # The password is supplied at runtime via TELESCOPE_DB_PASSWORD; it is
+  # never stored in this file.
+  host: localhost
+  port: 5432
+  user: telescope
+  name: telescope
+  sslmode: disable
+
+# Auth providers. Local username + password is always enabled and not
+# configured here. External IDPs are opt-in per provider.
+auth:
+  # force_auth_provider, when non-empty, causes the /login page to
+  # auto-submit the matching provider's sign-in button on page load.
+  # Useful for deployments where local-password is a fallback only.
+  # Must reference an enabled provider ("github" or "oidc:<slug>"). Leave blank
+  # for the standard "user picks" UX.
+  #
+  # It hides the local form; it does not close POST /login. Setting it
+  # therefore also requires allowed_local_users, which lists the
+  # usernames still permitted to sign in with a password:
+  #   allowed_local_users: ["telescope"]
+  force_auth_provider: ""
+
+  providers:
+    # The local Keycloak (container telescope-dev-keycloak, admin console
+    # http://localhost:8081, admin / admin). Users: kc-alice / kc-alice-password
+    # (groups telescope-users + telescope-admins) and kc-bob / kc-bob-password
+    # (no groups, so required_claims refuses the sign-in).
+    oidc:
+      - slug: keycloak
+        name: Keycloak
+        issuer_url: "http://localhost:8081/realms/telescope"
+        allow_insecure_issuer: true
+        client_id: telescope
+        client_secret: "telescope-dev-client-secret"
+        required_claims:
+          groups: ["telescope-users"]
+        groups_claim: groups
+        group_mapping:
+          telescope-admins: admins
+    github:
+      # enabled gates BOTH the /login/github routes AND the login-page
+      # button. Disabled by default so a fresh checkout doesn't need a
+      # GitHub OAuth App to boot.
+      enabled: false
+
+      # client_id and secret are the OAuth App credentials. Required
+      # when enabled: true. Register an OAuth App at
+      # https://github.com/settings/developers with the callback URL
+      # http://localhost:9899/login/github/callback (or the production
+      # equivalent).
+      client_id: ""
+      secret: ""
+
+      # organizations is an optional GitHub-org allowlist. When set,
+      # login succeeds only if the user is an active member of at least
+      # one listed org. Empty (the default) means any GitHub user with
+      # a valid OAuth token may log in.
+      # organizations:
+      #   - acme-corp
+
+      # default_group is the slug of a group every user of this provider is
+      # added to on each successful login. The group is created (named after
+      # the slug) if it does not exist; membership is idempotent, so repeat
+      # logins are a no-op.
+      # Empty (the default) assigns no group -- bind roles in RBAC by hand.
+      default_group: ""
+
+# Server log: text is easier to read in a terminal; production uses json.
+log:
+  level: info
+  format: text

@@ -1,0 +1,8 @@
+{
+    "name": "telescope-e2e-browser",
+    "private": true,
+    "description": "Playwright specs for the e2e suite. Installed inside the Playwright container, never on the host.",
+    "devDependencies": {
+        "@playwright/test": "1.63.0"
+    }
+}

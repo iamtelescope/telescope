@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package keycloak_container;
+
+import "create_network/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/keycloak_container;keycloakcontainerpb";
+
+// keycloak_container starts Keycloak in development mode on the shared
+// network, with the realm of fixtures/keycloak-realm.json imported at start,
+// and waits until the discovery document of that realm answers. It is the
+// OIDC provider the browser signs in through.
+//
+// Telescope and the browser both reach it by its container name, so the
+// issuer is the same for the two. The host port is published only for the
+// readiness check.
+message Input {
+  string image = 1;
+  string container_name = 2;
+  string host = 3;
+  // port is the host port of Keycloak's HTTP listener (default 18080).
+  int32 port = 4;
+
+  create_network.Output network = 5;
+
+  // ready_timeout bounds the readiness wait, in seconds (default 180).
+  int32 ready_timeout = 6;
+}
+
+message Output {
+  string container_name = 1;
+  // issuer_url is the issuer as Telescope and the browser see it.
+  string issuer_url = 2;
+  // host and port are the published address, for a task that runs on the
+  // host and so cannot use the container name.
+  string host = 3;
+  int32 port = 4;
+}

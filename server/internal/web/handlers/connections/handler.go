@@ -1,0 +1,375 @@
+package connections
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/iamtelescope/telescope/internal/common"
+	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
+	"github.com/iamtelescope/telescope/internal/domain/model"
+	"github.com/iamtelescope/telescope/internal/domain/patch"
+	servicesdomain "github.com/iamtelescope/telescope/internal/domain/services"
+	"github.com/iamtelescope/telescope/internal/response"
+	"github.com/iamtelescope/telescope/internal/web/grantable"
+	"github.com/iamtelescope/telescope/internal/web/weblist"
+	"github.com/iamtelescope/telescope/internal/web/webresp"
+)
+
+type ConnectionTester interface {
+	TestExistingConnection(ctx context.Context, caller model.Principal, slug string, in servicesdomain.ConnectionOverrides, rt connsdomain.Retarget) (datasources.TestConnectionResult, datasources.FieldErrors, error)
+}
+
+const maxTestBodyBytes = 2 << 20
+
+type Handler struct {
+	svc    connsdomain.Service
+	tester ConnectionTester
+}
+
+func NewHandler(svc connsdomain.Service, tester ConnectionTester) *Handler {
+	return &Handler{svc: svc, tester: tester}
+}
+
+func (h *Handler) RegisterRoutes(r gin.IRouter) {
+	r.GET("/ui/v1/connections", h.getPage)
+	r.POST("/ui/v1/connections", h.postCreate)
+	r.GET("/ui/v1/connections/:slug", h.getOne)
+	r.PATCH("/ui/v1/connections/:slug", h.patchOne)
+	r.DELETE("/ui/v1/connections/:slug", h.deleteOne)
+	r.POST("/ui/v1/connections/:slug/test", h.postTest)
+	r.GET("/ui/v1/connections/:slug/role-bindings", h.getRoleBindings)
+	r.GET("/ui/v1/connections/:slug/grantable-roles", h.getGrantableRoles)
+	r.POST("/ui/v1/connections/:slug/grant-role", h.postGrantRole)
+	r.POST("/ui/v1/connections/:slug/revoke-role", h.postRevokeRole)
+}
+
+func (h *Handler) caller(c *gin.Context) (model.Principal, bool) {
+	info, ok := common.UserInfoFromContext(c.Request.Context())
+	if !ok {
+		c.AbortWithStatusJSON(http.StatusUnauthorized,
+			response.New().MarkFailedMessage("authentication required"))
+		return model.Principal{}, false
+	}
+	return model.PrincipalFrom(info), true
+}
+
+func (h *Handler) getPage(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	params, err := weblist.Parse(c)
+	if err != nil {
+		weblist.RespondInvalid(c, err)
+		return
+	}
+	res, err := h.svc.ListPage(c.Request.Context(), u, connsdomain.ListQuery{
+		Search: params.Search,
+		Access: connsdomain.ListAccess(c.Query("access")),
+		Kind:   c.Query("kind"),
+		Sort:   params.Sort,
+		Page:   params.Page,
+	})
+	if err != nil {
+		if weblist.RespondInvalid(c, err) {
+			return
+		}
+		webresp.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(weblist.NewPage(res, toPageEntryResponse)))
+}
+
+func (h *Handler) getOne(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug := c.Param("slug")
+	conn, err := h.svc.Get(c.Request.Context(), u, slug)
+	if err != nil {
+		if errors.Is(err, connsdomain.ErrNotFound) {
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+			return
+		}
+		webresp.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(toConnectionResponse(conn)))
+}
+
+func (h *Handler) postCreate(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	var in connectionRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	input, formatErrs := in.toDomain()
+	if len(formatErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(formatErrs, nil))
+		return
+	}
+	created, fieldErrs, err := h.svc.Create(c.Request.Context(), u, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, connsdomain.ErrSlugTaken):
+			c.JSON(http.StatusOK, response.New().MarkInvalid(connsdomain.FieldErrors{"slug": connsdomain.SlugTakenMessage}, nil))
+		case errors.Is(err, connsdomain.ErrInsufficientPermissions):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+		default:
+			webresp.Internal(c, err)
+		}
+		return
+	}
+	if len(fieldErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(newSlugResponse{Slug: created.Slug}))
+}
+
+func (h *Handler) patchOne(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug := c.Param("slug")
+	var in connectionRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	input, formatErrs := in.toDomain()
+	if len(formatErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(formatErrs, nil))
+		return
+	}
+	out, fieldErrs, err := h.svc.Update(c.Request.Context(), u, slug, input, patch.All(), connsdomain.RetargetIfPermitted)
+	if err != nil {
+		switch {
+		case errors.Is(err, connsdomain.ErrInsufficientPermissions):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+		case errors.Is(err, connsdomain.ErrNotFound):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+		default:
+			webresp.Internal(c, err)
+		}
+		return
+	}
+	if len(fieldErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(newSlugResponse{Slug: out.Slug}))
+}
+
+func (h *Handler) postTest(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug := c.Param("slug")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxTestBodyBytes)
+	body, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("request body too large or unreadable"))
+		return
+	}
+	var req connectionTestRequest
+	if len(bytes.TrimSpace(body)) > 0 {
+		if err := json.Unmarshal(body, &req); err != nil {
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+			return
+		}
+	}
+	var overrides servicesdomain.ConnectionOverrides
+	if dataPresent(req.Data) {
+		conn, err := h.svc.Get(c.Request.Context(), u, slug)
+		if err != nil {
+			if errors.Is(err, connsdomain.ErrNotFound) {
+				c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+				return
+			}
+			webresp.Internal(c, err)
+			return
+		}
+		data, formatErrs := decodeData(conn.Kind, req.Data)
+		if len(formatErrs) > 0 {
+			c.JSON(http.StatusOK, response.New().MarkInvalid(formatErrs, nil))
+			return
+		}
+		overrides.Data = data
+	}
+	secrets, formatErrs := parseSecretInput(req.Secrets)
+	if len(formatErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(formatErrs, nil))
+		return
+	}
+	overrides.Secrets = secrets
+	data, fieldErrs, err := h.tester.TestExistingConnection(c.Request.Context(), u, slug, overrides, connsdomain.RetargetIfPermitted)
+	if err != nil {
+		switch {
+		case errors.Is(err, servicesdomain.ErrConnectionNotFound):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+		case errors.Is(err, servicesdomain.ErrInsufficientPermissions):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+		case errors.Is(err, servicesdomain.ErrUnsupportedKind):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("unsupported connection kind"))
+		default:
+			var dsErr *servicesdomain.DataSourceError
+			if errors.As(err, &dsErr) {
+				_ = c.Error(err)
+				c.JSON(http.StatusOK, response.New().MarkFailedMessage("connection test failed"))
+				return
+			}
+			webresp.Internal(c, err)
+		}
+		return
+	}
+	if len(fieldErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(data))
+}
+
+func (h *Handler) getGrantableRoles(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	roles, err := h.svc.GrantableRoles(c.Request.Context(), u, c.Param("slug"))
+	if err != nil {
+		if errors.Is(err, connsdomain.ErrNotFound) || errors.Is(err, connsdomain.ErrInsufficientPermissions) {
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+			return
+		}
+		webresp.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(grantable.From(roles)))
+}
+
+func (h *Handler) getRoleBindings(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	params, err := weblist.Parse(c)
+	if err != nil {
+		weblist.RespondInvalid(c, err)
+		return
+	}
+	rows, err := h.svc.ListRoleBindings(c.Request.Context(), u, c.Param("slug"), connsdomain.RoleBindingQuery{
+		Subject: c.Query("subject"),
+		Search:  params.Search,
+		Sort:    params.Sort,
+		Page:    params.Page,
+	})
+	if err != nil {
+		if errors.Is(err, connsdomain.ErrNotFound) || errors.Is(err, connsdomain.ErrInsufficientPermissions) {
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+			return
+		}
+		if weblist.RespondInvalid(c, err) {
+			return
+		}
+		webresp.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, response.New().WithData(weblist.NewPage(rows, toRoleBindingResponse)))
+}
+
+func (h *Handler) postGrantRole(c *gin.Context) {
+	h.mutateRole(c, true)
+}
+
+func (h *Handler) postRevokeRole(c *gin.Context) {
+	h.mutateRole(c, false)
+}
+
+func (h *Handler) mutateRole(c *gin.Context, grant bool) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug := c.Param("slug")
+	var in roleMutationRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	var (
+		changed   bool
+		fieldErrs connsdomain.FieldErrors
+		err       error
+	)
+	if grant {
+		_, changed, fieldErrs, err = h.svc.GrantRole(c.Request.Context(), u, slug, in.toDomain())
+	} else {
+		changed, fieldErrs, err = h.svc.RevokeRole(c.Request.Context(), u, slug, in.toDomain())
+	}
+	if webresp.NotCovered(c, err) {
+		return
+	}
+	if err != nil {
+		if errors.Is(err, connsdomain.ErrNotFound) || errors.Is(err, connsdomain.ErrInsufficientPermissions) {
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+			return
+		}
+		webresp.Internal(c, err)
+		return
+	}
+	if len(fieldErrs) > 0 {
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+		return
+	}
+	var msg string
+	switch {
+	case grant && changed:
+		msg = "Role has been granted"
+	case grant && !changed:
+		msg = "Grant already exist"
+	case !grant && changed:
+		msg = "Grant has been revoked"
+	default:
+		msg = "Grant does not exist"
+	}
+	c.JSON(http.StatusOK, response.New().AddMessage(msg))
+}
+
+func (h *Handler) deleteOne(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug := c.Param("slug")
+	sourceCount, err := h.svc.Delete(c.Request.Context(), u, slug)
+	if err != nil {
+		switch {
+		case errors.Is(err, connsdomain.ErrInsufficientPermissions):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+		case errors.Is(err, connsdomain.ErrNotFound):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(connsdomain.NotFoundMessage))
+		case errors.Is(err, connsdomain.ErrInUse):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(
+				fmt.Sprintf("connection in use by %d source(s)", sourceCount)))
+		default:
+			webresp.Internal(c, err)
+		}
+		return
+	}
+	c.JSON(http.StatusOK, response.New().AddMessage("connection deleted"))
+}

@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+package query_starrocks;
+
+import "prepare_starrocks_source/task.proto";
+import "prepare_telescope/task.proto";
+import "starrocks_container/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/query_starrocks;querystarrockspb";
+
+// query_starrocks reads the rows of prepare_starrocks_source back THROUGH
+// Telescope, on a real StarRocks. The unit tests of the StarRocks data source
+// only see the SQL it builds; this is the one place where that SQL runs.
+//
+//  1. /ui/v1: every row of the window, then two filters over different
+//     columns, then the histogram total.
+//  2. gRPC: QueryLogs page by page returns every row one time; QueryHistogram
+//     grouped by level counts the same rows.
+//     Checks 1 and 2 run two times: on a table whose time column is a
+//     DATETIME, and on one where it is a BIGINT with a number of seconds.
+//     Each row and each interval of the histogram must lie in the window,
+//     which a wrong unit of time would break.
+//  3. The timeout of a source: a query that needs about a minute, on a copy
+//     of the source with a 1s timeout, ends with DEADLINE_EXCEEDED that names
+//     the limit.
+//  4. A caller that leaves: a slow read whose HTTP request is dropped must
+//     stop in StarRocks too. StarRocks does not stop a query when its
+//     connection closes, so Telescope sends KILL QUERY; the task asks
+//     StarRocks what still runs.
+//  5. The budget of bytes: over rows of 400 KB, /ui/v1 cuts the answer and
+//     says so, and QueryLogs still returns every row one time.
+message Input {
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  prepare_telescope.Output auth = 4;
+  starrocks_container.Output starrocks = 5;
+  prepare_starrocks_source.Output source = 6;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

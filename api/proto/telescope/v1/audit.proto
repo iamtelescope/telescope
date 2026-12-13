@@ -1,0 +1,126 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// The audit log: every change to Telescope's own settings, every sign-in and
+// every refused attempt to change something. Records are written in the same
+// transaction as the change and are never edited.
+service AuditService {
+  // Records in a time window, newest first, a page at a time. Whose records
+  // depends on `history`:
+  // - not set: the whole log. Needs the global `view_audit_log` permission;
+  // - `resource`: the history of a connection, source or service account.
+  //   Needs `view_history` on it or `view_audit_log`;
+  // - `subject`: the history of a person, group or service account,
+  //   including what was done to it elsewhere, such as roles granted to it.
+  //   Needs `global_read_user` or `view_audit_log` for a person,
+  //   `global_read_group` or `view_audit_log` for a group;
+  //   `view_history` or `view_audit_log` for a service account;
+  // - `mine`: the caller's own history. Needs `view_own_history`, which
+  //   every person and service account holds; a scoped token needs it in
+  //   its scopes.
+  // The client address and User-Agent are shown only to `view_audit_log`
+  // and in the caller's own history. A deleted object's history is in the
+  // whole log, by `target_kind` and `target_id`.
+  rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
+}
+
+// Request of ListAuditEvents.
+message ListAuditEventsRequest {
+  // A FlyQL expression over the fields of AuditEvent, `changes` and
+  // `details` by path (`changes.name.new = "Prod"`). At most 2048 characters.
+  string filter = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Start of the window, inclusive.
+  google.protobuf.Timestamp start_time = 2 [(google.api.field_behavior) = REQUIRED];
+  // End of the window, exclusive.
+  google.protobuf.Timestamp end_time = 3 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 50, values above 200 mean 200.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 5 [(google.api.field_behavior) = OPTIONAL];
+  // `create_time desc` (the default) or `create_time`, oldest first.
+  string order_by = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Only records older than a minute, so that a later page never gains a
+  // record that belongs before it: for exporting the log without gaps,
+  // oldest first.
+  bool settled = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Whose records; not set for the whole log.
+  oneof history {
+    // A connection, source or service account.
+    Resource resource = 8;
+    // A person, group or service account.
+    Subject subject = 9;
+    // The caller itself.
+    bool mine = 10;
+  }
+}
+
+// Response of ListAuditEvents.
+message ListAuditEventsResponse {
+  // The page.
+  repeated AuditEvent audit_events = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+}
+
+// One record. The field names are the ones a filter uses.
+message AuditEvent {
+  // Unique, and increasing in the order records were written.
+  int64 id = 1;
+  // When the record was written.
+  google.protobuf.Timestamp create_time = 2;
+  // What happened, `object.verb`: `source.update`, `user.login`.
+  string action = 3;
+  // `change`, `activity` (sign-ins and refusals) or `maintenance`.
+  string category = 4;
+  // `ok` or `denied`.
+  string outcome = 5;
+  // Why: for a refusal `role`, `token_scope`, `not_visible` or
+  // `not_covered`; for a change made as a consequence of another, what
+  // caused it.
+  string reason = 6;
+  // `user`, `service_account`, `system` or `anonymous`.
+  string actor_kind = 7;
+  // Id of the person or service account who acted.
+  int64 actor_id = 8;
+  // Username or slug of who acted, as it was then.
+  string actor_name = 9;
+  // Slug of the token the actor called with.
+  string token_slug = 10;
+  // Visible prefix of that token.
+  string token_prefix = 11;
+  // `ui`, `api`, `mcp` or `system`.
+  string via = 12;
+  // The client address, as `privacy.client_ip` lets it be kept.
+  string ip = 13;
+  // The client's User-Agent.
+  string user_agent = 14;
+  // Id shared by every record of one request.
+  string request_id = 15;
+  // `connection`, `source`, `user`, `service_account`, `group` or `global`.
+  string target_kind = 16;
+  // Id of the object; 0 for `global` and for a refused create.
+  int64 target_id = 17;
+  // Slug or username of the object, as it was then.
+  string target_slug = 18;
+  // Who a role, membership or override was about: `user`,
+  // `service_account` or `group`.
+  string subject_kind = 19;
+  // Id of the subject.
+  int64 subject_id = 20;
+  // Name of the subject, as it was then.
+  string subject_name = 21;
+  // The fields that changed, `{"field": {"old": ..., "new": ...}}`. A secret
+  // shows only `{"changed": true}`.
+  google.protobuf.Struct changes = 22;
+  // Anything else about the record, such as the role granted.
+  google.protobuf.Struct details = 23;
+}

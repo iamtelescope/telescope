@@ -1,0 +1,27 @@
+# Postgres for the Go server's integration test suite. Uses a non-standard
+# port (54329) to avoid clobbering the dev DB, and mounts data on tmpfs so
+# every `up` is a clean slate.
+#
+# Usage:
+#   make -C server test-db-up         # start
+#   make -C server test-integration   # run tests (env vars match defaults)
+#   make -C server test-db-down       # stop and remove
+
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: telescope-test-postgres
+    restart: "no"
+    ports:
+      - "54329:5432"
+    environment:
+      POSTGRES_USER: telescope_test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: telescope_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U telescope_test -d telescope_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

@@ -1,0 +1,21 @@
+.row {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-2);
+}
+
+.grow {
+    flex: 1;
+    min-width: 0;
+}
+
+.warning {
+    color: var(--g-color-text-warning);
+    cursor: help;
+    display: inline-flex;
+}
+
+.warningText {
+    padding: var(--g-spacing-2) var(--g-spacing-3);
+    max-width: 320px;
+}

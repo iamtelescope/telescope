@@ -1,0 +1,3 @@
+name: prepare_telescope
+description: Migrate the DB, create the admin user, and mint an API token.
+revertable: false

@@ -1,0 +1,55 @@
+/*
+ * Reads as the crumb it replaces until you approach it: same type, same colour,
+ * no control chrome. The hover state is what says it does something.
+ */
+.trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--g-spacing-1);
+    padding-inline: var(--g-spacing-1);
+    margin-inline-start: calc(var(--g-spacing-1) * -1);
+    border-radius: var(--g-border-radius-s);
+    cursor: pointer;
+    color: inherit;
+    outline: none;
+}
+
+.trigger:hover,
+.trigger:focus-visible {
+    background: var(--g-color-base-simple-hover);
+}
+
+/* Mid-switch: no affordance, because there is nothing useful to do with it
+   until the source it is already fetching arrives. */
+.trigger[aria-disabled='true'] {
+    cursor: default;
+    background: none;
+}
+
+.trigger:focus-visible {
+    outline: 2px solid var(--g-color-line-focus);
+    outline-offset: -2px;
+}
+
+/*
+ * Held in the layout at all times so revealing it cannot shift the crumb text
+ * sideways -- only its opacity changes.
+ */
+.chevron {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    opacity: 0;
+    transition: opacity 0.1s ease-in-out;
+    color: var(--g-color-text-secondary);
+}
+
+.trigger:hover .chevron,
+.trigger:focus-visible .chevron,
+.trigger[aria-expanded='true'] .chevron {
+    opacity: 1;
+}
+
+.trigger[aria-disabled='true'] .chevron {
+    opacity: 0;
+}

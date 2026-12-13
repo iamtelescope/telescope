@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Telescope</title>
+        <style>
+            body {
+                margin: 0;
+                min-height: 100vh;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: #22272b;
+                color: #d3d3d3;
+                font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+                line-height: 1.6;
+            }
+            main {
+                max-width: 34rem;
+                padding: 2rem;
+            }
+            h1 {
+                margin: 0 0 0.5rem;
+                font-size: 1.25rem;
+                font-weight: 600;
+            }
+            p {
+                margin: 0 0 1rem;
+                color: #9a9a9a;
+            }
+            code {
+                font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+                font-size: 0.9em;
+                background: #2d3338;
+                padding: 0.15em 0.4em;
+                border-radius: 3px;
+                color: #d3d3d3;
+            }
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>UI bundle not embedded</h1>
+            <p>
+                This binary was built with <code>make build-server</code>, which embeds only this placeholder. The
+                gRPC API and the API of the web interface under <code>/ui/v1</code> are fully functional.
+            </p>
+            <p>
+                For a binary that serves the real UI, build with <code>make build-release-server</code>. For frontend
+                development, run <code>make run-ui</code> and use the Vite dev server instead.
+            </p>
+        </main>
+    </body>
+</html>

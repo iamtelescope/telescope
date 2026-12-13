@@ -1,0 +1,7 @@
+.body {
+    padding-bottom: var(--g-spacing-2);
+}
+
+.number {
+    width: 120px;
+}

@@ -1,0 +1,283 @@
+/*
+ * AsideHeader exposes most of its chrome through --gn-* custom properties, so
+ * prefer those. The attribute selectors below target Gravity's stable
+ * class-name substrings and are the brittle part of this file -- check them
+ * first after upgrading @gravity-ui/navigation.
+ */
+
+/*
+ * The aside used to be a brand-filled panel with hardcoded white-alpha text,
+ * identical in both themes. It now follows the theme: a pale mint wash in
+ * light, the raised surface in dark (see --telescope-aside-* in index.css).
+ *
+ * That means nothing in here may name a colour of its own. Text, icons and the
+ * plain hover all resolve from Gravity's own tokens, which already flip with
+ * the theme; only the surfaces and the accent tint come from the aside tokens.
+ */
+.aside {
+    --gn-aside-header-background-color: var(--telescope-aside-bg);
+    --gn-aside-header-divider-vertical-color: var(--telescope-aside-line-vertical);
+    --gn-aside-header-divider-horizontal-color: var(--telescope-aside-line-horizontal);
+
+    --gn-aside-header-item-icon-color: var(--g-color-text-secondary);
+    --gn-aside-header-general-item-icon-color: var(--g-color-text-secondary);
+    --gn-aside-header-item-text-color: var(--g-color-text-primary);
+    /* The current item's fill differs per theme (see --telescope-aside-item-*
+       in index.css). Icon and label go to the strongest text colour in both,
+       never to brand: on the dark theme's accent tint, brand text would halve
+       the contrast the fill just bought. */
+    --gn-aside-header-item-current-icon-color: var(--g-color-text-primary);
+    --gn-aside-header-item-current-text-color: var(--g-color-text-primary);
+    --gn-aside-header-item-current-background-color: var(--telescope-aside-item-current);
+    --gn-aside-header-item-current-background-color-hover: var(--telescope-aside-item-current-hover);
+    --gn-aside-header-item-background-color-hover: var(--g-color-base-simple-hover);
+    --gn-aside-header-item-action-color: var(--g-color-text-secondary);
+    --gn-aside-header-item-action-color-hover: var(--g-color-text-primary);
+}
+
+/*
+ * Expanded width, narrower than Gravity's 236px default, to give the log table
+ * more room. Change this one value to retune it.
+ *
+ * The width is not a prop, and --gn-aside-header-size alone does not move it:
+ * AsideHeader writes that variable inline on two elements AND puts a resolved
+ * pixel width on the aside itself. So both the aside and the content pane are
+ * pinned here. Scoped to .asideExpanded so the compact state keeps its 56px.
+ *
+ * 200px still fits the longest label ("Connections") without clipping.
+ */
+/* The value itself lives on .g-root in index.css, because the settings panel
+   is portalled out of this subtree and needs to read it too. */
+.asideExpanded [class*='gn-aside-header__aside']:not([class*='popup']):not([class*='content']) {
+    width: var(--telescope-aside-width) !important;
+}
+
+.asideExpanded [class*='gn-aside-header__content'] {
+    width: calc(100% - var(--telescope-aside-width)) !important;
+}
+
+/*
+ * Anything that positions itself off --gn-aside-header-size -- the settings
+ * panel most visibly -- has to move too, or it opens at the old 236px offset
+ * and leaves a gap where the aside used to end. The variable is written inline
+ * on both the layout root and the content pane, hence !important on both.
+ */
+.asideExpanded[class],
+.asideExpanded [class*='gn-aside-header__content'] {
+    --gn-aside-header-size: var(--telescope-aside-width) !important;
+}
+
+/*
+ * Belt and braces for anything the --gn-* vars do not reach: the logo wordmark,
+ * the collapse control, and the footer rows (which resolve some colours from
+ * generic text tokens rather than the aside-scoped ones -- that is what left
+ * the username dark on the previous attempt).
+ */
+.aside [class*='gn-aside-header__aside'] {
+    color: var(--g-color-text-primary);
+}
+
+.aside [class*='gn-aside-header__footer'] [class*='gn-composite-bar-item__title'],
+.aside [class*='gn-aside-header__footer'] [class*='gn-composite-bar-item__icon'],
+.aside [class*='gn-aside-header-logo'],
+.aside [class*='gn-collapse-button'] {
+    color: var(--g-color-text-primary);
+}
+
+/*
+ * Gravity gives the wordmark a fixed 18px line-height whatever the font size,
+ * so the glyphs overflow their box and the text rides below the icon beside it.
+ * Letting the box track the font lets the row's own flex centring line them up.
+ *
+ * Set in CSS rather than by uppercasing the `logo.text` string in AppShell.tsx,
+ * so the accessible name stays "Telescope" and the casing remains presentation.
+ * The tracking is not optional with the uppercase: caps set at the wordmark's
+ * size close up on each other without it.
+ *
+ * The wordmark is the one place the app steps outside the body face: Chakra
+ * Petch (loaded from Google Fonts in ui/index.html) is a squared, technical
+ * display face that suits an all-caps mark far better than Open Sans does.
+ * Nothing else should pick it up -- it is not a token for that reason.
+ *
+ * The :not() matters -- `gn-logo__logo-icon-place` also contains the substring,
+ * and styling it here would move the icon rather than the text.
+ */
+.aside [class*='gn-logo__logo']:not([class*='icon-place']) {
+    font-family: 'Chakra Petch', var(--g-font-family-sans);
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+/*
+ * The mark sits in an unclassed wrapper that computes to display:block, so the
+ * <img> is inline and rests on a text baseline -- the descender space below it
+ * pushes the mark ~2px above the wordmark's centre. Blockifying the image drops
+ * the baseline gap and lets the row's flex centring line the two up.
+ */
+.aside [class*='gn-logo'] img {
+    display: block;
+}
+
+/*
+ * Match the avatar to the 18px icons beside it. Avatar's own size steps are
+ * 24px (xs) and 28px (s); either leaves the user row's glyph starting a few
+ * pixels left of every other footer icon, which reads as a jump down the
+ * column. --g-avatar-size is the supported way to pin it.
+ */
+.aside [class*='gn-aside-header__footer'] [class*='g-avatar'] {
+    --g-avatar-size: 18px;
+}
+
+/*
+ * The chevron resolves from the generic text tokens and its :hover rule sets
+ * --g-color-text-primary, which is right now that the panel follows the theme.
+ * Restated only to put the resting state a step down from the hover, which
+ * Gravity does not do on its own.
+ */
+.aside [class*='gn-collapse-button__icon'] {
+    color: var(--g-color-text-secondary);
+}
+
+.aside [class*='gn-collapse-button']:hover [class*='gn-collapse-button__icon'] {
+    color: var(--g-color-text-primary);
+}
+
+/*
+ * The gradient sits behind everything; see customBackground in AppShell.tsx.
+ *
+ * Diagonal rather than vertical, so the lighter end opens in the top-left
+ * corner -- the aside is tall and narrow, and a vertical ramp reads as a flat
+ * band over most of its height.
+ *
+ * Both stops stay above the dark page: the panel has to keep reading as raised
+ * chrome, so the ramp runs 700 -> 800 and never down to the page itself. In the
+ * light theme both stops are the same mint, so this draws flat.
+ */
+.asideBackground {
+    width: 100%;
+    background: linear-gradient(135deg, var(--telescope-aside-bg) 0%, var(--telescope-aside-bg-far) 100%);
+}
+
+/*
+ * Breathing room between the logo and the first menu item, added below the
+ * logo block (default padding-bottom is 22px) rather than above the menu.
+ *
+ * Why not the menu container: with menuOverflow="scroll" the menu lives in a
+ * ScrollableWithScrollbar, but in compact mode Gravity falls back to a plain
+ * list, so there is no single menu element to target. The generic .g-list is
+ * shared with the Settings panel, which renders INSIDE this AsideHeader, so
+ * padding it would leak into the drawer. The header block is stable in both
+ * states and outside the drawer.
+ */
+/* The three underscores close the name: `__header-bottom-divider` holds the
+   same substring, and this padding on it drew a grey block under the logo. */
+.aside [class*='gn-aside-header__header___'] {
+    padding-bottom: calc(22px + var(--g-spacing-8));
+}
+
+/*
+ * The hairline under the logo reads as a second, competing separator now that
+ * the menu is split by captions, so it is painted out. Scoped to the header's
+ * own divider element rather than zeroing
+ * --gn-aside-header-divider-horizontal-color, which is shared. Applies in both
+ * expanded and collapsed modes.
+ */
+.aside [class*='gn-aside-header__header-bottom-divider'] {
+    display: none;
+}
+
+/*
+ * Menu rows are shorter than Gravity's 40px default. The height is applied
+ * INLINE by uikit's List (CompositeBar feeds it a fixed per-row height), so a
+ * plain declaration loses -- hence !important, the only way to reach it short
+ * of forking the component.
+ *
+ * The List still reserves 40px per row for its own bookkeeping, so the menu
+ * block measures taller than it draws. That surplus lands in the flex gap above
+ * the footer, where it is invisible; it would only matter if the menu ever grew
+ * long enough to scroll, and it holds at most seven rows.
+ *
+ * Expanded only. The compact rail keeps 40px: those rows are the touch target,
+ * and shrinking them would also pull the icons off the 28px centre line they
+ * share with the expanded state.
+ */
+.asideExpanded [class*='gn-aside-header__menu-item'] {
+    height: 32px !important;
+}
+
+/*
+ * The row above is the slot that the List gives an item; since navigation 8 the
+ * item inside sizes itself, from a minimum of 40px (and the footer items too),
+ * so it must be told the same 32px or it overflows its slot and its hover
+ * covers a part of the next row. The variable is the item's own; the footer
+ * selector is longer only to outweigh the rule that sets it there.
+ */
+.asideExpanded [class*='gn-aside-header__menu-item'] [class*='gn-composite-bar-item_auto-height'],
+.aside.asideExpanded [class*='gn-aside-header__footer'] [class*='gn-composite-bar-item_auto-height'] {
+    --_--item-min-height: 32px;
+}
+
+/*
+ * Section captions ("Explore", "Data", "Administration") replacing the dividers
+ * — see `caption` in AppShell.tsx for why they are items rather than a Gravity
+ * menu group. Bottom-aligned inside the row so the label sits close to the
+ * group it introduces rather than floating between two.
+ *
+ * The 8px inline start matches --_--item-margin-inline, so a caption lines up
+ * with the left edge of the pills beneath it rather than with their icons.
+ */
+.caption {
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 0 var(--g-spacing-2) 4px 8px;
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    /* Secondary rather than hint: hint is black at 30%, which on the light
+       theme's pale mint leaves an 11px uppercase label under 3.5:1. */
+    color: var(--g-color-text-secondary);
+}
+
+/*
+ * A caption is a label, not a target. It is an item only because CompositeBar
+ * has no other way to put one between groups, so uikit's List still marks its
+ * row active on hover and paints --g-color-base-simple-hover behind it -- a
+ * highlight on a word that does nothing when clicked.
+ *
+ * Reached through :has() on the row, since the caption itself renders INSIDE
+ * the element carrying the hover. Specificity alone beats .g-list__item_active,
+ * so no !important is needed.
+ */
+.aside [class*='gn-aside-header__menu-item']:has(.caption) {
+    background: none;
+    cursor: default;
+}
+
+/*
+ * Footer rows default to 32px, which now matches the menu exactly -- but only
+ * while expanded. The compact rail keeps its 40px menu rows, so without this
+ * the footer icons bunch up against the evenly spaced ones above.
+ */
+.aside:not(.asideExpanded) [class*='gn-aside-header__footer'] [class*='gn-composite-bar-item___'] {
+    min-height: 40px;
+}
+
+/*
+ * The content pane is the app's scroll container, not the document: `height:
+ * 100%` never resolved (no ancestor chain of heights), so the pane grew and the
+ * WINDOW scrolled instead. That broke `position: sticky` on the page's action
+ * bar -- sticky resolves against the nearest scrollport, which was this
+ * overflow:auto pane, and that pane never moved. Pinning it to the viewport
+ * makes it scroll for real, so the bar can stick to the top of it.
+ */
+.content {
+    height: 100vh;
+    overflow: auto;
+}

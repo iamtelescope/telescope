@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package grpc_api;
+
+import "create_network/task.proto";
+import "create_telescope_source/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/grpc_api;grpcapipb";
+
+// grpc_api calls the public gRPC API of the shipped binary with grpcurl, the
+// way a person at a terminal does: server reflection for the schema, the
+// admin's token as `authorization: Bearer` metadata, JSON in and out.
+// grpcurl runs in its own container on the suite network, so the host needs
+// nothing but docker, and the gRPC port is never published.
+//
+// It checks that reflection lists every service, that a call without a token
+// is refused, and calls every RPC of every service at least once, with the
+// error codes of the refusals: a group with members and a role on the source;
+// a service account the way automation uses it, with a token scoped to the
+// source and calls made with nothing but that token; an own token; a
+// connection and a source on it; a user with an invite; a saved view; logs
+// and a histogram of the source through QueryService, with the refusals of a
+// page token sent with other parameters and of a step too fine. All
+// carry run-unique names and are deleted at the end, pass or fail - except
+// the user, which is left deactivated, as users are never deleted.
+message Input {
+  // grpcurl image (default fullstorydev/grpcurl:v1.9.1).
+  string image = 1;
+  // gRPC port inside the Telescope container (default 9900).
+  int32 grpc_port = 2;
+
+  create_network.Output network = 3;
+  telescope_container.Output telescope = 4;
+  prepare_telescope.Output prepared = 5;
+  create_telescope_source.Output source = 6;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

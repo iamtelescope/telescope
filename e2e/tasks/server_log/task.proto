@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package server_log;
+
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/server_log;serverlogpb";
+
+// server_log sends one HTTP request and one refused gRPC call, each with a
+// request id of its own, then reads the Telescope container's log: standard
+// output is JSON line by line, standard error is empty, and the lines of both
+// requests carry their request id and a duration in milliseconds -- including
+// the line the gRPC authentication writes before the access line.
+message Input {
+  telescope_container.Output telescope = 1;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

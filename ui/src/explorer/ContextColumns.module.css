@@ -1,0 +1,15 @@
+/*
+ * Fixed, not min-width: the control lists the selected names inline, so left
+ * free to grow it stretches across the toolbar once a few containers are on.
+ * Bounded here, the names truncate and the counter carries the total.
+ */
+.control {
+    width: 340px;
+}
+
+.dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+}

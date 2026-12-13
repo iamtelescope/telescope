@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package create_network;
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/create_network;createnetworkpb";
+
+// create_network creates the shared Docker network. No dependencies.
+message Input {
+  string network_name = 1;
+}
+
+message Output {
+  string network_name = 1;
+}

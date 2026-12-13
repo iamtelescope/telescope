@@ -1,0 +1,26 @@
+# ClickHouse-only slice: bring up the network and ClickHouse (the container
+# task waits for readiness itself) and provision the schema. No Telescope.
+# Dependencies derive from the tasks' proto contracts — each contract field
+# auto-wires to the single node providing its Output type.
+name: clickhouse
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: prepare
+    task: ../tasks/prepare_clickhouse_source
+    description: logs.otel_logs
+    raw_input:
+      database: logs
+      table: otel_logs

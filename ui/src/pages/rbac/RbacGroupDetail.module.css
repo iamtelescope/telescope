@@ -1,0 +1,63 @@
+/*
+ * Two columns once there is room: what the group IS on the left (identity and
+ * the roles it carries), who is IN it on the right. The members table is the
+ * tallest thing on the page, so side by side it fills the space the short left
+ * column would otherwise leave empty.
+ *
+ * `align-items: start` keeps each column's cards at their natural height rather
+ * than stretching the short one to match the tall one.
+ *
+ * The breakpoint is where two columns stop being cramped: below it the sections
+ * stack in one column and read top to bottom.
+ */
+.grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    /* Matches Page's own content inset, so the gutter between cards is the same
+       as the gutter from a card to the viewport edge and to the action bar --
+       one rhythm rather than a tight frame inside a loose grid. */
+    gap: var(--g-spacing-2);
+    align-items: start;
+    /* No max-width: the columns take the full content width. minmax(0, 1fr)
+       rather than 1fr so a wide members table shrinks its column instead of
+       forcing the grid past the viewport. */
+    width: 100%;
+}
+
+@media (min-width: 1440px) {
+    .grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+}
+
+/* Stand-ins for the picker and its button in a section's controls row, at the
+   widths the real ones take. */
+.skeletonSelect {
+    width: 280px;
+    max-width: 100%;
+    height: 28px;
+    border-radius: var(--g-border-radius-m);
+}
+
+.skeletonButton {
+    width: 92px;
+    height: 28px;
+    border-radius: var(--g-border-radius-m);
+}
+
+/* The members filter, above the table inside the flush card -- inset to the
+   table's own edge padding (--g-spacing-3) so it lines up with the first
+   column. */
+.filter {
+    padding: var(--g-spacing-2) var(--g-spacing-3) 0;
+    max-width: 320px;
+}
+
+.filterIcon {
+    color: var(--g-color-text-hint);
+    margin-inline: var(--g-spacing-2);
+}
+
+.hidden {
+    display: none;
+}

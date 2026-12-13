@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package starrocks_container;
+
+import "create_network/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/starrocks_container;starrockscontainerpb";
+
+// starrocks_container starts StarRocks from the all-in-one image (a frontend
+// and a backend in one container) on the shared network and waits until the
+// backend is alive: a frontend that answers is not enough, CREATE TABLE needs
+// the backend.
+//
+// No port is published to the host. The suite talks to StarRocks through the
+// mysql client inside the container (internal/sr), and Telescope reaches it
+// over the network by the container name.
+message Input {
+  string image = 1;
+  string container_name = 2;
+
+  create_network.Output network = 3;
+
+  // ready_timeout bounds the readiness wait, in seconds (default 300: the
+  // image is slow to start on a cold machine).
+  int32 ready_timeout = 4;
+}
+
+message Output {
+  string container_name = 1;
+  // Where Telescope finds StarRocks on the shared network.
+  string host = 2;
+  int32 port = 3;
+}

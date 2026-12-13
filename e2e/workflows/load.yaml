@@ -1,0 +1,73 @@
+# The stand of the load test: ClickHouse with the golden dump, Postgres and one
+# Telescope with a connection and a source. There is no cleanup node: the stand
+# stays up for `make load`, and `make clean` removes it. Not a part of
+# `make run`.
+name: load
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  - name: prepare
+    task: ../tasks/prepare_clickhouse_source
+    description: logs.otel_logs
+    raw_input:
+      database: logs
+      table: otel_logs
+
+  - name: telescope
+    task: ../tasks/telescope_container
+    description: http://localhost:19898
+    raw_input:
+      image: telescope-server:dev
+      container_name: telescope-e2e-telescope
+      port: 19898
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: migrate + signup admin + token
+
+  - name: create_connection
+    task: ../tasks/create_telescope_connection
+    description: e2e-clickhouse
+    raw_input:
+      connection_name: e2e-clickhouse
+      clickhouse_host: telescope-e2e-clickhouse
+      clickhouse_port: 8123
+
+  - name: create_source
+    task: ../tasks/create_telescope_source
+    description: logs.otel_logs
+    raw_input:
+      source_name: Backend Services
+      source_slug: backend-services
+      database: logs
+      table: otel_logs
+      time_column: Timestamp
+      date_column: ""
+      severity_column: SeverityText
+      default_chosen_columns: Body
+      source_description: Application logs from backend microservices
+
+  - name: seed_logs
+    task: ../tasks/seed_logs
+    description: the golden dump
+    raw_input:
+      fixture: FIXTURE_GOLDEN

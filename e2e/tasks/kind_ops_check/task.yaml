@@ -1,0 +1,3 @@
+name: kind_ops_check
+description: Check the chart keeps the ops port off the main Service and the metrics show the Kubernetes reads and the poller.
+revertable: false

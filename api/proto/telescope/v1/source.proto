@@ -1,0 +1,302 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// Sources: a stream of logs to query - a table, the containers of a Docker
+// daemon, the pods of Kubernetes clusters - read through a connection.
+service SourceService {
+  // Sources the caller can read (or use), a page at a time.
+  rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
+  // One source. NOT_FOUND when it does not exist or the caller cannot read
+  // it.
+  rpc GetSource(GetSourceRequest) returns (Source);
+  // Creates a source; the caller becomes its owner. Needs the global
+  // `global_create_source` permission and `use` on the connection.
+  rpc CreateSource(CreateSourceRequest) returns (Source);
+  // Changes the fields named in `update_mask`. The kind of a source cannot
+  // change. Moving it to another connection needs `use` on that connection.
+  rpc UpdateSource(UpdateSourceRequest) returns (Source);
+  // Deletes a source.
+  rpc DeleteSource(DeleteSourceRequest) returns (google.protobuf.Empty);
+}
+
+// A source of logs.
+message Source {
+  // Identifier: lowercase letters, digits and hyphens, starting with a
+  // letter, up to 63 characters. Built from `name` when empty on create.
+  // Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // System identifier (UUID). A source deleted and created again with the
+  // same slug gets a new one.
+  string uid = 2 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Name for people.
+  string name = 3 [(google.api.field_behavior) = REQUIRED];
+  // Free-form description.
+  string description = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The kind of data source, given by the `config` branch. It must match
+  // the kind of the connection.
+  ConnectionKind kind = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Slug of the connection the source reads through. Empty in a response
+  // when the caller cannot read that connection.
+  string connection = 6 [(google.api.field_behavior) = REQUIRED];
+  // The columns the source works with. ClickHouse and StarRocks: the
+  // columns set in the `config` branch. Docker and Kubernetes: the fixed
+  // columns of that kind of source.
+  repeated Column columns = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Run the query as soon as the source is opened. Default: true, except
+  // for Kubernetes.
+  optional bool execute_query_on_open = 8;
+  // Whether the source accepts raw queries in its native language.
+  bool support_raw_query = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the source was created.
+  google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the source was last changed.
+  google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Where the logs are. Exactly one branch is set, and it must be the kind
+  // of the connection. The branch chosen on create is the source's kind for
+  // good.
+  oneof config {
+    // A ClickHouse table.
+    ClickHouseSource clickhouse = 20;
+    // A StarRocks table.
+    StarRocksSource starrocks = 21;
+    // The containers of a Docker daemon.
+    DockerSource docker = 22;
+    // The pods of Kubernetes clusters.
+    KubernetesSource kubernetes = 23;
+  }
+}
+
+// A column of a source.
+message Column {
+  // Column name, unique in the source.
+  string name = 1 [(google.api.field_behavior) = REQUIRED];
+  // Name to show instead of `name`.
+  string display_name = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Data type, as the data source names it.
+  string type = 3 [(google.api.field_behavior) = REQUIRED];
+  // Offer values of this column while a query is typed.
+  bool autocomplete = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Offer this column while a query is typed.
+  bool suggest = 5 [(google.api.field_behavior) = OPTIONAL];
+  // The column holds JSON in a string.
+  bool json_string = 6 [(google.api.field_behavior) = OPTIONAL];
+  // The column can be used to group the histogram.
+  bool group_by = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Known values, offered while a query is typed.
+  repeated string values = 8 [(google.api.field_behavior) = OPTIONAL];
+  // What the column holds, in plain text: at most 1024 characters, trimmed.
+  // Read from the column comment of the table when the columns are loaded.
+  string description = 9 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// How to find the severity of a record that has no severity column.
+message SeverityRules {
+  // Rules that read the severity from the record, tried in order.
+  repeated SeverityExtractRule extract = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Rules that rewrite the value found, tried in order.
+  repeated SeverityRemapRule remap = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Reads the severity from a record.
+message SeverityExtractRule {
+  // How to read it.
+  SeverityExtractRuleType type = 1 [(google.api.field_behavior) = REQUIRED];
+  // JSON: keys from the root to the value.
+  repeated string path = 2 [(google.api.field_behavior) = OPTIONAL];
+  // REGEX: the regular expression.
+  string pattern = 3 [(google.api.field_behavior) = OPTIONAL];
+  // REGEX: the capture group with the severity.
+  int32 group = 4 [(google.api.field_behavior) = OPTIONAL];
+  // REGEX: match without regard to case.
+  bool case_insensitive = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Rewrites a severity value.
+message SeverityRemapRule {
+  // Regular expression the value must match.
+  string pattern = 1 [(google.api.field_behavior) = REQUIRED];
+  // Value to use instead.
+  string value = 2 [(google.api.field_behavior) = REQUIRED];
+  // Match without regard to case.
+  bool case_insensitive = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A ClickHouse table.
+message ClickHouseSource {
+  // Database.
+  string database = 1 [(google.api.field_behavior) = REQUIRED];
+  // Table.
+  string table = 2 [(google.api.field_behavior) = REQUIRED];
+  // Query settings appended to every query, for example
+  // `max_threads = 4`.
+  string settings = 3 [(google.api.field_behavior) = OPTIONAL];
+  // The columns of the table that the source reads.
+  repeated Column columns = 4 [(google.api.field_behavior) = REQUIRED];
+  // Column with the time of a record, one of `columns`. Its type must be
+  // DateTime, DateTime64, UInt64 or Int64.
+  string time_column = 5 [(google.api.field_behavior) = REQUIRED];
+  // Column with the date of a record, when the table has one: Date or Date32.
+  string date_column = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Column with the severity of a record.
+  string severity_column = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Columns shown when the source is opened: at least one, each of them
+  // in `columns`.
+  repeated string default_chosen_columns = 8 [(google.api.field_behavior) = REQUIRED];
+}
+
+// A StarRocks table.
+message StarRocksSource {
+  // Catalog.
+  string catalog = 1 [(google.api.field_behavior) = REQUIRED];
+  // Database.
+  string database = 2 [(google.api.field_behavior) = REQUIRED];
+  // Table.
+  string table = 3 [(google.api.field_behavior) = REQUIRED];
+  // Session variables set for every query.
+  string settings = 4 [(google.api.field_behavior) = OPTIONAL];
+  // The columns of the table that the source reads.
+  repeated Column columns = 5 [(google.api.field_behavior) = REQUIRED];
+  // Column with the time of a record, one of `columns`. Its type must be
+  // DATETIME, TIMESTAMP, BIGINT, UInt64 or Int64.
+  string time_column = 6 [(google.api.field_behavior) = REQUIRED];
+  // Column with the date of a record, when the table has one: DATE.
+  string date_column = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Column with the severity of a record.
+  string severity_column = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Columns shown when the source is opened: at least one, each of them
+  // in `columns`.
+  repeated string default_chosen_columns = 9 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The containers of a Docker daemon. The columns are fixed: see
+// `Source.columns`; the time column is `time`.
+message DockerSource {
+  // Columns shown when the source is opened, each of them a column of
+  // this kind of source. Default: `stream`, `container_name`, `body`.
+  repeated string default_chosen_columns = 1 [(google.api.field_behavior) = OPTIONAL];
+  // How to find the severity of a record.
+  SeverityRules severity_rules = 2 [(google.api.field_behavior) = OPTIONAL];
+  // The description of each column, by column name: at most 1024
+  // characters, trimmed. A column left out or empty gets the default
+  // description of its kind. A response names every column.
+  map<string, string> column_descriptions = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// The pods of Kubernetes clusters. The columns are fixed: see
+// `Source.columns`; the time column is `time`.
+message KubernetesSource {
+  // Namespace. Empty: every namespace that the selectors match.
+  string namespace = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Label selector for namespaces.
+  string namespace_label_selector = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Field selector for namespaces.
+  string namespace_field_selector = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Label selector for pods.
+  string pod_label_selector = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Field selector for pods.
+  string pod_field_selector = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Most log streams read at once. 0: the server default.
+  int32 max_streams = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Columns shown when the source is opened, each of them a column of
+  // this kind of source. Default: `pod`, `container`, `body`.
+  repeated string default_chosen_columns = 7 [(google.api.field_behavior) = OPTIONAL];
+  // How to find the severity of a record.
+  SeverityRules severity_rules = 8 [(google.api.field_behavior) = OPTIONAL];
+  // The description of each column, by column name: at most 1024
+  // characters, trimmed. A column left out or empty gets the default
+  // description of its kind. A response names every column.
+  map<string, string> column_descriptions = 9 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for ListSources.
+message ListSourcesRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  reserved 3;
+  reserved "query";
+  // A FlyQL expression over the fields of Source, by their names here:
+  // `kind = "CONNECTION_KIND_CLICKHOUSE" and name ~ "prod"`. `connection`
+  // compares the slug as the response shows it, empty for a connection the
+  // caller cannot read. `columns` and the `config` branches cannot be
+  // filtered on. At most 2048 characters.
+  string filter = 6 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a message, optionally followed by
+  // ` desc`. Default: `name`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Sources to list: those the caller can read (default) or use.
+  SourceAccess access = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListSources.
+message ListSourcesResponse {
+  // The page.
+  repeated Source sources = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of sources across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetSource.
+message GetSourceRequest {
+  // Slug of the source.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for CreateSource.
+message CreateSourceRequest {
+  // The source. Output-only fields are ignored.
+  Source source = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateSource.
+message UpdateSourceRequest {
+  // The source, addressed by its `slug`.
+  Source source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Fields to change, as paths in Source: `name`, `clickhouse.table`,
+  // `clickhouse.columns`, `clickhouse` (the whole branch). Repeated fields
+  // are replaced whole. Empty: every field set in `source`.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteSource.
+message DeleteSourceRequest {
+  // Slug of the source.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// The way a SeverityExtractRule reads the record.
+enum SeverityExtractRuleType {
+  // Not set. Never valid.
+  SEVERITY_EXTRACT_RULE_TYPE_UNSPECIFIED = 0;
+  // Take the value at `path` in a JSON body.
+  SEVERITY_EXTRACT_RULE_TYPE_JSON = 1;
+  // Take a capture group of `pattern`.
+  SEVERITY_EXTRACT_RULE_TYPE_REGEX = 2;
+}
+
+// Which sources ListSources returns.
+enum SourceAccess {
+  // Same as SOURCE_ACCESS_READ.
+  SOURCE_ACCESS_UNSPECIFIED = 0;
+  // Sources the caller can read.
+  SOURCE_ACCESS_READ = 1;
+  // Sources the caller can query.
+  SOURCE_ACCESS_USE = 2;
+}

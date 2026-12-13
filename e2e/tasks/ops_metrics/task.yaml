@@ -1,0 +1,3 @@
+name: ops_metrics
+description: Check /metrics is served on the ops port, not the main one, and counts HTTP, gRPC and the database pool.
+revertable: false

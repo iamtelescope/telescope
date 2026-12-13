@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package clickhouse_container;
+
+import "create_network/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/clickhouse_container;clickhousecontainerpb";
+
+// clickhouse_container starts the ClickHouse container on the shared network
+// and waits until it answers `SELECT 1` before returning — a completed node
+// means a READY ClickHouse, so dependents need no separate await gate.
+// The network contract field auto-wires from the create_network node — the
+// engine derives both the data and the dependency edge from it.
+message Input {
+  string image = 1;
+  string container_name = 2;
+  string host = 3;
+  int32 http_port = 4;
+  int32 native_port = 5;
+
+  create_network.Output network = 6;
+
+  // ready_timeout bounds the readiness wait, in seconds (default 30).
+  int32 ready_timeout = 7;
+}
+
+message Output {
+  string container_name = 1;
+  string host = 2;
+  int32 http_port = 3;
+}

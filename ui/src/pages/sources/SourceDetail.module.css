@@ -1,0 +1,28 @@
+/*
+ * Both tabs run full width now: access control is two tables side by side, and
+ * the overview splits in two on a wide screen. The reading-width cap that used
+ * to live here moved into SourceSummary, which applies it per block -- it is
+ * the definition lists that need it, not the panel.
+ */
+.bodyWide {
+    width: 100%;
+}
+
+/* Stands in for a Section card while the page loads. Roughly the height one
+   lands at, so the page does not jump. */
+.skeletonCard {
+    height: 148px;
+    border-radius: var(--g-border-radius-l);
+}
+
+/* The inactive tab panel: kept in the tree so its state and its fetched data
+   survive a tab switch, just not shown. */
+.hidden {
+    display: none;
+}
+
+/* The collector of a Kubernetes source, above the status of the source: the
+   same gap that the sections of the status panel keep between themselves. */
+.statusFirst {
+    margin-bottom: var(--g-spacing-2);
+}

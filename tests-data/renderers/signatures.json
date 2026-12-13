@@ -1,0 +1,17 @@
+{
+    "version": "1.0",
+    "description": "Column renderers Telescope supports: the browser registry (ui/src/explorer/flyqlRegistries.js) and the server registry (server/internal/domain/datasources/renderers) must both match this list",
+    "test_suite": "renderer_signatures",
+    "max_per_column": 1,
+    "renderers": [
+        { "name": "highlight", "args": [{ "type": "string", "required": false }] },
+        { "name": "hl", "args": [{ "type": "string", "required": false }] },
+        {
+            "name": "href",
+            "args": [
+                { "type": "string", "required": true },
+                { "type": "string", "required": false }
+            ]
+        }
+    ]
+}

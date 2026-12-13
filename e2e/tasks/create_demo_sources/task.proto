@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+package create_demo_sources;
+
+import "create_telescope_source/task.proto";
+import "postgres_container/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/create_demo_sources;createdemosourcespb";
+
+// create_demo_sources adds Docker, Kubernetes and StarRocks connections and a
+// source on each, so the sources list shows the fleet the product supports
+// rather than the single ClickHouse source the suite needs for its assertions.
+//
+// The connections point at nothing reachable and the sources carry a stub
+// column set: they exist to be LISTED, not queried. Everything that runs a
+// query still runs it against the real ClickHouse source.
+//
+// The Kubernetes source is the exception: no cluster answers for it, but its
+// metadata tables are filled by hand, so the scope panel and the collector
+// status have something to show. That is what the postgres input is for.
+//
+// Depends on create_telescope_source so it lands after the real source exists
+// and the sources list has a stable first row.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  create_telescope_source.Output source = 3;
+  postgres_container.Output postgres = 4;
+}
+
+message Output {
+  // Slugs of the sources created, in the order they were created.
+  repeated string slugs = 1;
+}

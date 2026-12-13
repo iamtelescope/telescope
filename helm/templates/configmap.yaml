@@ -5,46 +5,63 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "telescope.labels" . | nindent 4 }}
+{{- if hasKey .Values.config.http "cookie_secure" }}
+{{- fail "config.http.cookie_secure has been removed: the Secure flag on cookies now follows config.http.public_base_url (an https:// URL sets it). Delete the key, and set public_base_url behind an HTTPS ingress." }}
+{{- end }}
 data:
   config.yaml: |
-    gunicorn:
-      bind: {{ required "config.gunicorn.bind is required" .Values.config.gunicorn.bind }}
-      workers: {{ .Values.config.gunicorn.workers }}
-      timeout: {{ .Values.config.gunicorn.timeout }}
-      max_requests: {{ .Values.config.gunicorn.max_requests }}
-      max_requests_jitter: {{ .Values.config.gunicorn.max_requests_jitter }}
-    django:
-      SECRET_KEY: !env DJANGO_SECRET_KEY
-      DEBUG: {{ .Values.config.django.DEBUG }}
-      ALLOWED_HOSTS:
-        {{- range .Values.config.django.ALLOWED_HOSTS }}
+    http:
+      addr: ":{{ .Values.listenPort }}"
+      {{- if .Values.config.http.public_base_url }}
+      public_base_url: {{ .Values.config.http.public_base_url | quote }}
+      {{- end }}
+      {{- if .Values.config.http.trusted_proxies }}
+      trusted_proxies:
+        {{- range .Values.config.http.trusted_proxies }}
         - {{ . | quote }}
         {{- end }}
-      CSRF_TRUSTED_ORIGINS:
-        {{- range .Values.config.django.CSRF_TRUSTED_ORIGINS }}
+      {{- end }}
+      {{- if .Values.config.http.shutdown_delay }}
+      shutdown_delay: {{ .Values.config.http.shutdown_delay | quote }}
+      {{- end }}
+      {{- if .Values.config.http.frame_ancestors }}
+      frame_ancestors:
+        {{- range .Values.config.http.frame_ancestors }}
         - {{ . | quote }}
         {{- end }}
-      DATABASES:
-        {{- if .Values.database.raw }}
-        {{- toYaml .Values.database.raw | nindent 8 }}
-        {{- else }}
-        default:
-          {{- if eq .Values.database.type "sqlite" }}
-          ENGINE: "django.db.backends.sqlite3"
-          NAME: {{ .Values.database.sqlite.file | quote }}
-          {{- else if eq .Values.database.type "postgresql" }}
-          ENGINE: "django.db.backends.postgresql"
-          NAME: {{ .Values.database.postgresql.name | quote }}
-          HOST: {{ .Values.database.postgresql.host | quote }}
-          PORT: {{ .Values.database.postgresql.port }}
-          USER: {{ .Values.database.postgresql.user | quote }}
-          PASSWORD: !env DATABASE_PASSWORD
-          {{- if .Values.database.postgresql.options }}
-          OPTIONS:
-            {{- toYaml .Values.database.postgresql.options | nindent 12 }}
-          {{- end }}
-          {{- end }}
+      {{- end }}
+      {{- if .Values.config.http.csrf_trusted_origins }}
+      csrf_trusted_origins:
+        {{- range .Values.config.http.csrf_trusted_origins }}
+        - {{ . | quote }}
         {{- end }}
+      {{- end }}
+    grpc:
+      addr: ":{{ .Values.grpc.port }}"
+      {{- if .Values.grpc.tls.secretName }}
+      tls:
+        cert_file: /etc/telescope-grpc-tls/tls.crt
+        key_file: /etc/telescope-grpc-tls/tls.key
+      {{- end }}
+    {{- if .Values.ops.enabled }}
+    ops:
+      addr: ":{{ .Values.ops.port }}"
+    {{- end }}
+    database:
+      host: {{ .Values.database.host | quote }}
+      port: {{ .Values.database.port }}
+      name: {{ .Values.database.name | quote }}
+      user: {{ .Values.database.user | quote }}
+      sslmode: {{ .Values.database.sslmode | quote }}
+      pool:
+        max_conns: {{ .Values.database.pool.max_conns }}
+    {{- $encryptionProvider := required "config.encryption.provider is required (set it to \"local\" and provide TELESCOPE_ENCRYPTION_KEY in the secret; generate a key with `telescope secrets generate-key`)" (dig "encryption" "provider" "" (.Values.config | default dict)) }}
+    encryption:
+      provider: {{ $encryptionProvider | quote }}
+      {{- if eq $encryptionProvider "local" }}
+      local:
+        key: !env TELESCOPE_ENCRYPTION_KEY
+      {{- end }}
     limits:
       max_saved_views_per_user: {{ .Values.config.limits.max_saved_views_per_user }}
     auth:
@@ -53,27 +70,128 @@ data:
           enabled: {{ .Values.config.auth.providers.github.enabled }}
           client_id: {{ .Values.config.auth.providers.github.client_id | quote }}
           secret: !env GITHUB_SECRET
-          key: {{ .Values.config.auth.providers.github.key | quote }}
           organizations:
             {{- range .Values.config.auth.providers.github.organizations }}
             - {{ . | quote }}
             {{- end }}
-          default_group: {{ .Values.config.auth.providers.github.default_group }}
-      force_github_auth: {{ .Values.config.auth.force_github_auth }}
-      enable_testing_auth: {{ .Values.config.auth.enable_testing_auth }}
-      testing_auth_username: {{ .Values.config.auth.testing_auth_username | quote }}
+          default_group: {{ .Values.config.auth.providers.github.default_group | quote }}
+        {{- if .Values.config.auth.providers.oidc }}
+        oidc:
+          {{- range .Values.config.auth.providers.oidc }}
+          - slug: {{ .slug | quote }}
+            {{- if .name }}
+            name: {{ .name | quote }}
+            {{- end }}
+            issuer_url: {{ .issuer_url | quote }}
+            client_id: {{ .client_id | quote }}
+            client_secret: !env OIDC_{{ .slug | upper | replace "-" "_" }}_CLIENT_SECRET
+            {{- if .scope }}
+            scope: {{ .scope | quote }}
+            {{- end }}
+            {{- if hasKey . "pkce_enabled" }}
+            pkce_enabled: {{ .pkce_enabled }}
+            {{- end }}
+            {{- if .redirect_uri }}
+            redirect_uri: {{ .redirect_uri | quote }}
+            {{- end }}
+            {{- if .default_group }}
+            default_group: {{ .default_group | quote }}
+            {{- end }}
+            {{- if .username_claim }}
+            username_claim: {{ .username_claim | quote }}
+            {{- end }}
+            {{- if .allow_insecure_issuer }}
+            allow_insecure_issuer: true
+            {{- end }}
+            {{- if .icon }}
+            icon: {{ .icon | quote }}
+            {{- end }}
+            {{- if .button_text }}
+            button_text: {{ .button_text | quote }}
+            {{- end }}
+            {{- with .required_claims }}
+            required_claims:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+            {{- if .groups_claim }}
+            groups_claim: {{ .groups_claim | quote }}
+            {{- end }}
+            {{- with .group_mapping }}
+            group_mapping:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+          {{- end }}
+        {{- end }}
+      {{- if .Values.config.auth.force_auth_provider }}
+      force_auth_provider: {{ .Values.config.auth.force_auth_provider | quote }}
+      {{- end }}
+      {{- if .Values.config.auth.allowed_local_users }}
+      allowed_local_users:
+        {{- range .Values.config.auth.allowed_local_users }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- if .Values.config.auth.local_login_path }}
+      local_login_path: {{ .Values.config.auth.local_login_path | quote }}
+      {{- end }}
     frontend:
       github_url: {{ .Values.config.frontend.github_url | quote }}
       docs_url: {{ .Values.config.frontend.docs_url | quote }}
       show_docs_url: {{ .Values.config.frontend.show_docs_url }}
       show_github_url: {{ .Values.config.frontend.show_github_url }}
       base_url: {{ .Values.config.frontend.base_url | quote }}
-    logging:
-      format: {{ .Values.config.logging.format | quote }}
-      levels:
-        django: {{ .Values.config.logging.levels.django | quote }}
-        django.request: {{ index .Values.config.logging.levels "django.request" | quote }}
-        django.template: {{ index .Values.config.logging.levels "django.template" | quote }}
-        django.utils.autoreload: {{ index .Values.config.logging.levels "django.utils.autoreload" | quote }}
-        telescope: {{ .Values.config.logging.levels.telescope | quote }}
-        all: {{ .Values.config.logging.levels.all | quote }}
+    datasources:
+      kubernetes:
+        workers:
+          poller:
+            mode: {{ .Values.config.datasources.kubernetes.workers.poller.mode | quote }}
+        kubeconfig:
+          enabled: {{ .Values.config.datasources.kubernetes.kubeconfig.enabled }}
+          allowed_paths: {{ .Values.config.datasources.kubernetes.kubeconfig.allowed_paths | toJson }}
+      clickhouse:
+        pool:
+          max_open_conns: {{ .Values.config.datasources.clickhouse.pool.max_open_conns }}
+          max_idle_conns: {{ .Values.config.datasources.clickhouse.pool.max_idle_conns }}
+          idle_timeout: {{ .Values.config.datasources.clickhouse.pool.idle_timeout | quote }}
+      starrocks:
+        pool:
+          max_open_conns: {{ .Values.config.datasources.starrocks.pool.max_open_conns }}
+          max_idle_conns: {{ .Values.config.datasources.starrocks.pool.max_idle_conns }}
+          idle_timeout: {{ .Values.config.datasources.starrocks.pool.idle_timeout | quote }}
+    audit:
+      log: {{ .Values.config.audit.log }}
+      cleaner:
+        mode: {{ .Values.config.audit.cleaner.mode | quote }}
+      deleted_retention_days: {{ .Values.config.audit.deleted_retention_days }}
+      activity_retention_days: {{ .Values.config.audit.activity_retention_days }}
+      maintenance_retention_days: {{ .Values.config.audit.maintenance_retention_days }}
+    mcp:
+      enabled: {{ .Values.config.mcp.enabled }}
+      {{- if .Values.config.mcp.allowed_origins }}
+      allowed_origins:
+        {{- range .Values.config.mcp.allowed_origins }}
+        - {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      logs:
+        default_rows: {{ .Values.config.mcp.logs.default_rows }}
+        max_rows: {{ .Values.config.mcp.logs.max_rows }}
+        default_bytes: {{ .Values.config.mcp.logs.default_bytes | int64 }}
+        max_bytes: {{ .Values.config.mcp.logs.max_bytes | int64 }}
+      oauth:
+        access_token_ttl: {{ .Values.config.mcp.oauth.access_token_ttl | quote }}
+        refresh_token_ttl: {{ .Values.config.mcp.oauth.refresh_token_ttl | quote }}
+        manage_max_ttl: {{ .Values.config.mcp.oauth.manage_max_ttl | quote }}
+        client_documents:
+          enabled: {{ .Values.config.mcp.oauth.client_documents.enabled }}
+          timeout: {{ .Values.config.mcp.oauth.client_documents.timeout | quote }}
+          max_bytes: {{ .Values.config.mcp.oauth.client_documents.max_bytes | int64 }}
+          cache_ttl: {{ .Values.config.mcp.oauth.client_documents.cache_ttl | quote }}
+          cache_entries: {{ .Values.config.mcp.oauth.client_documents.cache_entries | int64 }}
+          max_concurrent: {{ .Values.config.mcp.oauth.client_documents.max_concurrent | int64 }}
+    privacy:
+      client_ip: {{ .Values.config.privacy.client_ip | quote }}
+      user_agent: {{ .Values.config.privacy.user_agent }}
+    log:
+      level: {{ .Values.config.log.level | quote }}
+      format: {{ .Values.config.log.format | quote }}

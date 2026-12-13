@@ -1,0 +1,578 @@
+---
+title: Config file options
+description: Reference for all Telescope configuration file options
+---
+
+Telescope is configured via a YAML file. Set the `TELESCOPE_CONFIG_FILE`
+environment variable to its path.
+
+## Schema and compatibility
+
+The server has a [JSON Schema](https://json-schema.org/) of this file inside
+the binary, and checks the file against it before it starts. An unknown key, a
+value of the wrong type or a value outside its range stops the start. The
+error names each problem with its key:
+
+```text
+http.adress: unknown key; did you mean http.addr?
+database.port: must be a whole number, got the string "5432"
+```
+
+`telescope config schema` prints the schema. An editor with a YAML language
+server uses it to complete the keys and to mark mistakes as you type:
+
+```bash
+telescope config schema > config.schema.json
+```
+
+```yaml
+# yaml-language-server: $schema=./config.schema.json
+http:
+  addr: ':9898'
+```
+
+Some rules are about two keys at once, for example that `grpc.addr` must
+differ from `http.addr`. The schema cannot say them; the server checks them at
+start, and this page names them.
+
+Within one major version the file stays compatible: a new version of Telescope
+starts with the config of an older one. Keys are only added, each with a
+default that keeps the earlier behaviour. A key is not renamed or removed, and
+its type and meaning do not change, before the next major version. The file
+has no version field.
+
+The [Helm chart](/setup/kubernetes/) takes the same keys under `config.*`, with
+the same defaults except `http.shutdown_delay`, which is `10s` in the chart.
+The rest have values of their own: `http.addr`, `grpc.addr` and `ops.addr` are
+`listenPort`, `grpc.port` and `ops.port`; `database.*` is top-level
+`database.*`; `grpc.tls.cert_file` and `key_file` are set by the chart from the
+Secret named in `grpc.tls.secretName`; and the secrets come from the Secret
+named in `secretName`. There is no `config.grpc` or `config.database`. The
+chart passes only the keys it lists, and its schema refuses any other: an
+unknown key fails `helm install`, `upgrade` and `template`.
+
+## Secrets
+
+Two values are supplied at runtime rather than written into the file:
+
+| Variable                   | Purpose                                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------------ |
+| `TELESCOPE_DB_PASSWORD`    | PostgreSQL password. Required.                                                             |
+| `TELESCOPE_ENCRYPTION_KEY` | Key that encrypts stored connection secrets. Referenced from the file with the `!env` tag. |
+
+The `!env NAME` YAML tag substitutes an environment variable anywhere a scalar
+is expected:
+
+```yaml
+encryption:
+  local:
+    key: !env TELESCOPE_ENCRYPTION_KEY
+```
+
+## http
+
+| Option                      | Description                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `http.addr`                 | Address and port to listen on (e.g. `:9898`). Required.                                                                                                                                                                                                                                                                                                                                                                                 |
+| `http.public_base_url`      | The externally-reachable base URL (e.g. `https://app.example.com`). Used to build the OAuth `redirect_uri`; an `https://` URL also marks the session and CSRF cookies `Secure`, so set it whenever Telescope runs behind HTTPS. May carry a **path** to serve Telescope under a subpath — see [Running behind a reverse proxy](/howto/reverse-proxy).                                                                                   |
+| `http.trusted_proxies`      | CIDRs or IPs of reverse proxies allowed to set `X-Forwarded-For` (and `x-forwarded-for` on the gRPC API). Empty (default) ignores the header and uses the direct peer address. Set it behind a proxy, or rate limiting and audit logs see only the proxy.                                                                                                                                                                               |
+| `http.shutdown_delay`       | How long the server keeps serving after SIGTERM while `/readyz` already answers 503, so a load balancer stops sending it traffic before it closes the port (e.g. `10s`). Default: `0`, close at once.                                                                                                                                                                                                                                   |
+| `http.frame_ancestors`      | Origins allowed to show Telescope in a frame: `'self'` or `scheme://host[:port]`, e.g. `https://portal.example.com`. Empty (default) forbids framing everywhere (`frame-ancestors 'none'`, `X-Frame-Options: DENY`). The session cookie is `SameSite=Lax`, so inside a frame on another site the user is not signed in: the list is useful for origins of the same site.                                                                |
+| `http.csrf_trusted_origins` | Other origins whose pages may send requests that change things: `scheme://host[:port]`. Telescope accepts its own origin without an entry: `http.public_base_url` when it is set, and only then `http://` with the host and port of the request. Another port or another scheme of the same host is another origin and is refused. A UI dev server on another port needs an entry when `http.public_base_url` is set. Empty by default. |
+
+## grpc
+
+The [public API](/api), on a port of its own.
+
+| Option               | Description                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `grpc.addr`          | Address and port to listen on. Default: `:9900`. An empty string turns the gRPC API off. Must differ from `http.addr`. |
+| `grpc.tls.cert_file` | PEM certificate for serving TLS directly. Set together with `key_file`; leave both empty when a proxy terminates TLS.  |
+| `grpc.tls.key_file`  | PEM private key matching `cert_file`.                                                                                  |
+
+## ops
+
+A second address for operating the server, apart from the one users reach.
+
+| Option     | Description                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ops.addr` | Address and port of the ops server (e.g. `:9901`), which serves Prometheus metrics at `/metrics`. Empty (default): no ops server, no metrics. Must differ from `http.addr` and `grpc.addr`. |
+
+`/metrics` has no authentication. Keep the ops port off the internet and out of
+any ingress: reach it from Prometheus over a private network, or restrict it
+with a firewall or a Kubernetes NetworkPolicy. Metric labels never name a user,
+a token or a query. A background worker started on its own with
+`telescope worker run <worker>` reads the same setting, so give it an address
+of its own.
+
+## database
+
+PostgreSQL is the only supported backend.
+
+| Option             | Description                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `database.host`    | Hostname. Required.                                                                                      |
+| `database.port`    | Port. Required, must be > 0.                                                                             |
+| `database.user`    | Username. Required.                                                                                      |
+| `database.name`    | Database name. Required.                                                                                 |
+| `database.sslmode` | `disable`, `require`, `verify-full`, … Required — there is no default, so the choice is always explicit. |
+
+The password comes from `TELESCOPE_DB_PASSWORD`.
+
+### Connection pool
+
+The server keeps a pool of connections to PostgreSQL. Every request takes a
+connection for a short time: to read the session or the API key, the source and
+the permissions, and to count the query against the guardrails. A query to a
+data source does not hold a connection while the data source works.
+
+| Option                    | Description                                                                                                                               |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `database.pool.max_conns` | The most connections one server process opens. Default `0`: the server chooses the number of CPUs it sees, at least 4. Must be 0 or more. |
+
+Each replica has its own pool, so PostgreSQL must allow `max_conns` times the
+number of replicas, plus the connections of the workers. When the pool is too
+small, requests wait for a connection: see
+`telescope_db_pool_waited_acquires_total` and
+`telescope_db_pool_acquire_seconds_total` in [Monitoring](/setup/monitoring).
+
+## encryption
+
+Required. The server refuses to start without a valid key, and there is no
+unencrypted fallback.
+
+| Option                 | Description                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `encryption.provider`  | Key provider. `local` is the only supported value: the server holds the key in memory for the process lifetime. |
+| `encryption.local.key` | Base64-encoded 32-byte key. Generate with `telescope secrets generate-key`.                                     |
+
+Losing the key makes every value encrypted with it unrecoverable — back it up
+like a database password. Rotate with `telescope secrets rotate`.
+
+## auth
+
+Local username + password is always available and is not configured here.
+External providers are opt-in.
+
+| Option                     | Description                                                                                                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.force_auth_provider` | Auto-submit the login page to a provider: `github` or `oidc:<slug>`. Must name an enabled provider. Empty (default) shows the normal picker.                                          |
+| `auth.local_login_path`    | URL segment that serves the local login form when a provider is forced (e.g. `emergency-abc123` serves `/login/emergency-abc123`). It reaches the form; it grants nothing on its own. |
+| `auth.allowed_local_users` | Usernames still permitted to sign in with a local password while a provider is forced. Required (and non-empty) whenever `force_auth_provider` is set. Case-sensitive.                |
+
+### auth.providers.github
+
+| Option                                | Description                                                                                                                                                                                                                                                                                               |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.providers.github.enabled`       | Gates both the `/login/github` routes and the login-page button. Default: `false`.                                                                                                                                                                                                                        |
+| `auth.providers.github.client_id`     | OAuth App client ID. Required when enabled.                                                                                                                                                                                                                                                               |
+| `auth.providers.github.secret`        | OAuth App client secret. Required when enabled.                                                                                                                                                                                                                                                           |
+| `auth.providers.github.organizations` | Optional allowlist. When set, login succeeds only for active members of at least one listed org.                                                                                                                                                                                                          |
+| `auth.providers.github.default_group` | [Slug](/concepts/identifiers) of a group every GitHub user is added to on each login, e.g. `developers`. **Created when the server starts** if it does not exist, named after the slug, so roles can be granted to it before the first login. Membership is idempotent. Empty (default) assigns no group. |
+
+The callback URL to register is `<public_base_url>/login/github/callback`.
+
+### auth.providers.oidc
+
+A list of OpenID Connect providers. Each entry is one button on the login page.
+[Sign in with an OIDC provider](/howto/oidc) has the settings for Keycloak,
+Authentik, Microsoft Entra ID, Google, Dex and Okta.
+
+| Option                  | Description                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `slug`                  | Required. The address of the provider: lowercase letters, digits and hyphens, unique in the list. It is in the routes (`/login/oidc/<slug>`) and in the key of each user, so do not change it later: after a change the users of the provider get new accounts.                                                       |
+| `name`                  | The text of the button, "Sign in with …". Default: the slug.                                                                                                                                                                                                                                                          |
+| `icon`                  | The picture on the button: a built-in name (`auth0`, `authelia`, `authentik`, `github`, `gitlab`, `keycloak`, `okta`) or an image as `data:<type>;base64,<data>` (PNG, SVG, WebP or JPEG, at most 32 KiB). Default: the mark of the slug when it is a built-in name, a neutral key otherwise.                         |
+| `button_text`           | The whole text of the button, at most 60 characters. Default: "Sign in with" and the name.                                                                                                                                                                                                                            |
+| `issuer_url`            | Required. The issuer, exactly as the discovery document of the provider names it, a trailing slash included. Must be `https://`.                                                                                                                                                                                      |
+| `client_id`             | Required. The ID of the client registered at the provider.                                                                                                                                                                                                                                                            |
+| `client_secret`         | Required. The secret of that client. Use `!env`.                                                                                                                                                                                                                                                                      |
+| `scope`                 | Space-separated scopes. Must include `openid`. Default: `openid profile email`.                                                                                                                                                                                                                                       |
+| `pkce_enabled`          | Enable PKCE. Default: `true`.                                                                                                                                                                                                                                                                                         |
+| `redirect_uri`          | Overrides the derived `<public_base_url>/login/oidc/<slug>/callback`. Usually omit.                                                                                                                                                                                                                                   |
+| `username_claim`        | The claim that gives the username. Default: `preferred_username`, then `email` when it is verified, then `oidc-<sub>`.                                                                                                                                                                                                |
+| `required_claims`       | A map from a claim name to a list of allowed values. A user signs in only if each claim is equal to one of its values or, for a list claim, contains one. Empty (default) accepts each account that the provider signs in.                                                                                            |
+| `default_group`         | As for GitHub: the slug of a group every user of this provider joins on login, created when the server starts.                                                                                                                                                                                                        |
+| `groups_claim`          | The claim of the ID token with the groups of the user at the provider. Set together with `group_mapping`.                                                                                                                                                                                                             |
+| `group_mapping`         | A map from a group of the provider to the [slug](/concepts/identifiers) of a Telescope group. At each sign-in the user is added to the mapped groups that the claim gives and removed from the mapped groups that it does not give. Each group is created when the server starts if it does not exist, with no roles. |
+| `allow_insecure_issuer` | Permit a plaintext `http://` `issuer_url`. Default: `false`. For a local provider during development only — see below.                                                                                                                                                                                                |
+
+The callback URL to register is `<public_base_url>/login/oidc/<slug>/callback`.
+
+:::danger[`allow_insecure_issuer` is a development switch]
+Discovery, the JWKS fetch and the authorization-code exchange all travel to the
+issuer, so an `http://` issuer puts the client secret and every ID token on the
+wire in the clear. Telescope refuses such an `issuer_url` unless this is set,
+and logs a warning at every startup while it is. There is no host exemption:
+`http://localhost` needs the switch too, because the server cannot know whether
+what it is talking to is really local.
+:::
+
+An `https://` issuer must also give `https://` URLs in its discovery document:
+`authorization_endpoint`, `token_endpoint`, `jwks_uri` and, if present,
+`userinfo_endpoint`. If one of them is `http://`, the sign-in page says that
+Telescope could not reach the sign-in service, and the server log names the
+field.
+
+At its first start with an entry, the server binds the slug to its
+`issuer_url`. A `sub` is unique only within one issuer, so the accounts of the
+slug must not go to another issuer: if `issuer_url` of the entry changes later,
+the server does not start, and the error names both issuers. For a provider
+with other people, give the entry a new slug. If the new issuer knows the same
+people under the same `sub` (for example, the same tenant at a new address),
+run `telescope auth rebind-issuer <slug>`. Each account then belongs to whoever
+has its `sub` at the new issuer. The binding and each rebind are in the
+[audit log](/concepts/audit-log) as `global.oidc_issuer.bind`.
+
+## datasources
+
+Per-datasource settings: the Kubernetes background worker, the kubeconfig mode
+of Kubernetes connections, and the
+[connection pools](#connection-pools-of-clickhouse-and-starrocks) of ClickHouse
+and StarRocks.
+
+| Option                                       | Description                                                                                                                                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `datasources.kubernetes.workers.poller.mode` | Where the Kubernetes metadata poller runs: `in-process` (default — `telescope serve` runs it), `external` (`serve` does not; a separate process is expected to), or `disabled` (nobody runs it). Any other value is a startup error. |
+
+Running it externally is one process per worker:
+
+```bash
+telescope worker run kubernetes-poller   # runs until interrupted
+telescope worker list                    # what this binary can run, and each one's mode
+```
+
+`worker run` needs the same config file and the same `TELESCOPE_DB_PASSWORD` and
+`TELESCOPE_ENCRYPTION_KEY` as the server — it reads connections, so it decrypts
+kubeconfigs. It ignores `mode` except for `disabled`, so an explicit command is
+never blocked by the setting that describes it.
+
+:::caution
+`mode: external` does not start anything. If no external process is running,
+Kubernetes sources never become ready and their collector shows as **Not
+running** on the source's Status tab. See
+[Metadata collection](/concepts/metadata-collection) for the full picture.
+:::
+
+### Connection pools of ClickHouse and StarRocks
+
+The server does not open a connection for every query. It keeps a pool of
+connections for each connection that is in use, and closes the pool when no
+query used it for some time. A connection that few people use holds no
+connections between their queries.
+
+One pool is for one set of connection settings: the host, the port, the user,
+the password and the TLS settings. The database is not a part of the set, so
+the sources of one connection share one pool, also when they read different
+databases. A change of the connection opens a new pool; the old one is closed
+when its time is over.
+
+The keys are the same under `datasources.clickhouse.pool` and
+`datasources.starrocks.pool`:
+
+| Option           | Description                                                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `max_open_conns` | The most connections one pool opens. Default `100`. A query over this number waits for a free connection. At least 1.       |
+| `max_idle_conns` | How many free connections one pool keeps open between queries. Default `2`. At least 1, and not more than `max_open_conns`. |
+| `idle_timeout`   | A pool that no query used for this time is closed. Default `1m`. The next query opens it again. At least `1s`.              |
+
+:::note
+The limits are for one pool, not for the whole server. With 10 connections in
+use and `max_open_conns: 100` the server can open 1000 connections, 100 for
+each connection. The number of queries that run at one time is limited by the
+[guardrails](/concepts/guardrails), not here.
+:::
+
+`telescope_datasource_clients` and `telescope_datasource_connections` in
+[Monitoring](/setup/monitoring) show how many pools and connections the server
+holds.
+
+### Kubeconfig mode
+
+How this mode compares with the other two:
+[Security model](/concepts/security#kubernetes-three-modes-three-levels-of-trust).
+
+| Option                                            | Description                                                                                                                                                      |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `datasources.kubernetes.kubeconfig.enabled`       | Whether a Kubernetes connection may use a kubeconfig, pasted or read from a file. Default `true`; the Helm chart sets `false`.                                   |
+| `datasources.kubernetes.kubeconfig.allowed_paths` | Masks for the kubeconfig files a connection may read. Default `["~/.kube/config"]`; the Helm chart sets `[]`. An empty list allows no file: pasted content only. |
+
+:::danger[A kubeconfig is full trust]
+Whoever creates or edits a connection in kubeconfig mode acts as the Telescope
+server process. A kubeconfig can run any command through a credential plugin,
+read any file the process can, and send its requests through any proxy. Switch
+the mode off when the people who manage connections should not have that
+power; [cluster credentials](/ui/connection/kubernetes#cluster-credentials)
+need no switch.
+:::
+
+A mask is an absolute path or one that starts with `~/`, the home of the server
+process. `*`, `?` and `[...]` match within one path segment, never across a
+`/`: `/etc/telescope/kube/*.yaml` matches `/etc/telescope/kube/prod.yaml`, not
+`/etc/telescope/kube/old/prod.yaml`. A path is checked as written, after `~`
+and `..` are resolved, and again after its symlinks are resolved; it must match
+both times, and the server reads the resolved file. A mask that is a symlink
+itself, such as a `~/.kube/config` that links to a dotfiles repository, allows
+its target through that name only.
+
+The settings are read at start. A change needs a restart. With the mode off,
+the connection form does not offer it, the API refuses it, and a connection
+already in it fails with `the kubeconfig auth mode is switched off in the
+server config`. Switch such a connection to cluster credentials, or delete it.
+
+## limits
+
+| Option                            | Description                                                  |
+| --------------------------------- | ------------------------------------------------------------ |
+| `limits.max_saved_views_per_user` | Maximum saved views per user. `0` (default) means unlimited. |
+
+## mcp
+
+Telescope has an MCP endpoint at `/mcp`, on the main HTTP port, for AI agents
+and their tools. A client sends an API key or an OAuth access token as a
+`Bearer` token. The endpoint speaks one revision of the protocol, `2026-07-28`,
+over Streamable HTTP without sessions. See [MCP tools](/concepts/mcp-tools) for
+what an agent can do and [MCP](/concepts/security#mcp) for what protects it.
+
+| Option                | Description                                                                                                                                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp.enabled`         | Serve the MCP endpoint. With `false`, `/mcp` answers `404` to everyone. Default: `true`.                                                                                                                                    |
+| `mcp.allowed_origins` | Browser origins that may call `/mcp`, each as `scheme://host[:port]`. A request with any other `Origin` header is refused with `403`. A client that is not a web page sends no `Origin` and needs no entry. Default: empty. |
+
+An entry in `mcp.allowed_origins` that is not an origin (a wildcard, a path)
+is a startup error. Who may use MCP when it is on is a system setting, not a
+config key: see [System guardrails](/concepts/guardrails#system-guardrails).
+
+### MCP log limits
+
+Limits on what a log query through MCP returns. A connection or a source can
+lower the two maximums for itself, and cannot raise them; see
+[MCP log limits](/concepts/guardrails#mcp-log-limits).
+
+| Option                   | Description                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| `mcp.logs.default_rows`  | Rows a log query returns when the client asks for no number. 1 to `max_rows`. Default: `50`. |
+| `mcp.logs.max_rows`      | Most rows a log query may return. 1 to 10000. Default: `500`.                                |
+| `mcp.logs.default_bytes` | Size of an answer when the client asks for no size. 1024 to `max_bytes`. Default: `32768`.   |
+| `mcp.logs.max_bytes`     | Largest answer of a log query, in bytes. 1024 to 1048576. Default: `131072`.                 |
+
+A value outside its range is a startup error.
+
+### OAuth for MCP clients
+
+Telescope is its own OAuth 2.1 authorization server for MCP clients. There is
+no key that turns it on. It is on when `http.public_base_url` is set and is an
+`https://` address, or an `http://` address on a loopback host (`localhost`,
+`127.0.0.1`, `[::1]`).
+
+When `http.public_base_url` is empty, or is `http://` on any other host, OAuth
+is off: the server starts, writes one line to the log
+(`OAuth for MCP clients is off`), and the OAuth addresses answer `404`.
+Everything else works as before.
+
+To turn it on for a server on your own machine:
+
+```yaml
+http:
+  public_base_url: 'http://localhost:9898'
+```
+
+| Option                        | Description                                                                                                                              |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `mcp.oauth.access_token_ttl`  | How long an access token lives. 5 minutes to 24 hours. Default: `1h`.                                                                    |
+| `mcp.oauth.refresh_token_ttl` | How long a connection stays alive when the client does not use it. Each refresh starts the time again. At least 1 hour. Default: `720h`. |
+| `mcp.oauth.manage_max_ttl`    | The longest time a user can give a client the manage set of permissions for. 1 hour to 8760 hours. Default: `720h`.                      |
+
+`refresh_token_ttl` must be longer than `access_token_ttl`. If Telescope runs
+under a subpath, see
+[OAuth under a subpath](/howto/reverse-proxy#oauth-under-a-subpath).
+
+#### Client metadata documents
+
+A client can name itself with an `https://` address as its `client_id`. The
+address is that of a JSON document with the name of the client and the
+addresses it may be sent back to. Telescope fetches the document when a
+signed-in user starts a connection. This is how a hosted MCP client connects
+with no registration. A program on the user's computer can use the built-in
+client `telescope-mcp` and needs no document.
+
+| Option                                      | Description                                                                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `mcp.oauth.client_documents.enabled`        | Fetch client documents. With `false` only the built-in client can connect. Default: `true`.                       |
+| `mcp.oauth.client_documents.timeout`        | The longest time one fetch can take, from the connection to the last byte. 1 to 30 seconds. Default: `5s`.        |
+| `mcp.oauth.client_documents.max_bytes`      | The largest document Telescope accepts. 1024 to 1048576 bytes. Default: `65536`.                                  |
+| `mcp.oauth.client_documents.cache_ttl`      | How long an accepted document is kept in memory before it is fetched again. 1 minute to 24 hours. Default: `15m`. |
+| `mcp.oauth.client_documents.cache_entries`  | How many documents are kept in memory. 1 to 100000. Default: `1000`.                                              |
+| `mcp.oauth.client_documents.max_concurrent` | How many documents are fetched at one time. A request above the limit is refused. 1 to 64. Default: `4`.          |
+
+The server must be able to make outgoing HTTPS connections (port 443) to the
+hosts of the clients. The fetch does not use `HTTPS_PROXY`. For what the fetch
+refuses, see [MCP clients](/concepts/security#mcp).
+
+## audit
+
+The audit log records every change to Telescope's own settings, every sign-in
+and every refused attempt to change something, in the same transaction as the
+change.
+
+| Option                             | Description                                                                                                                                                                |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audit.log`                        | Also write each record as a JSON line to the server log after its transaction commits, for a log shipper to pick up. Default: `false`.                                     |
+| `audit.deleted_retention_days`     | Days the history of a deleted connection, source, user, service account or group is kept. `0` keeps it forever. History of living objects is never removed. Default: `90`. |
+| `audit.activity_retention_days`    | Days sign-ins, sign-outs, failed sign-ins and refusals are kept. `0` keeps them forever. Default: `90`.                                                                    |
+| `audit.maintenance_retention_days` | Days the records of the audit cleaner's own runs are kept. `0` keeps them forever. Default: `365`.                                                                         |
+| `audit.cleaner.mode`               | Where the audit cleaner runs: `in-process` (default), `external` (`telescope worker run audit-cleaner`) or `disabled` (nothing is ever removed).                           |
+
+Each server running the cleaner tries once an hour; a lease in the database
+keeps two of them from cleaning at the same time. A run that removes something
+leaves an `audit.cleanup` record with the counts; a run that removes nothing
+leaves no record.
+
+## privacy
+
+| Option               | Description                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `privacy.client_ip`  | What the audit log and the server log keep of a client's address: `full`, `masked` (IPv4 to its `/24`, IPv6 to its `/48`) or `none`. Default: `full`. |
+| `privacy.user_agent` | Whether the audit log keeps the client's User-Agent, cut to 256 characters. Default: `true`.                                                          |
+
+The sign-in rate limiter never stores an address in any mode: it counts attempts
+under an HMAC of the address, keyed from the encryption key. A new encryption
+key starts the address counters afresh.
+
+## log
+
+| Option       | Description                                                                                                          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `log.level`  | Least severe level written: `debug`, `info`, `warn` or `error`. Default: `info`.                                     |
+| `log.format` | `json`, one object per line, for a log collector; or `text`, `key=value` pairs, for reading by eye. Default: `json`. |
+
+The server writes its log to standard output. A line written while a request is
+being served carries its `request_id`, the same one returned in the
+`X-Request-ID` header (HTTP) or the `x-request-id` header (gRPC) and stored in
+the [audit log](/concepts/audit-log). When tracing is on and the request is
+sampled, the line also carries `trace_id` and `span_id`. Durations are
+`duration_ms`, in milliseconds.
+
+## frontend
+
+| Option                     | Description                                                                                                                                              |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend.show_github_url` | Show the GitHub item in the sidebar footer. Default: `false`. Ignored unless `github_url` is a valid http(s) URL.                                        |
+| `frontend.github_url`      | GitHub URL for that item. Default: `https://github.com/iamtelescope/telescope`.                                                                          |
+| `frontend.show_docs_url`   | Show the Docs item in the sidebar footer. Default: `true`. Ignored unless `docs_url` is a valid http(s) URL.                                             |
+| `frontend.docs_url`        | Docs URL for that item. Default: `https://docs.iamtelescope.net`.                                                                                        |
+| `frontend.base_url`        | **Deprecated.** URL subpath (e.g. `/telescope`). Prefer putting the path on `http.public_base_url`; setting both to different values is a startup error. |
+
+## Example configuration
+
+```yaml
+http:
+  addr: ':9898'
+  public_base_url: 'https://telescope.example.com'
+  trusted_proxies: []
+
+grpc:
+  addr: ':9900'
+
+encryption:
+  provider: local
+  local:
+    key: !env TELESCOPE_ENCRYPTION_KEY
+
+database:
+  host: postgres.internal
+  port: 5432
+  user: telescope
+  name: telescope
+  sslmode: require
+  pool:
+    max_conns: 0
+
+auth:
+  force_auth_provider: ''
+  allowed_local_users: []
+  providers:
+    github:
+      enabled: false
+      client_id: ''
+      secret: ''
+      organizations: []
+      default_group: ''
+    oidc: []
+    # - slug: keycloak
+    #   name: Keycloak
+    #   issuer_url: 'https://idp.example.com/realms/main'
+    #   client_id: telescope
+    #   client_secret: !env OIDC_KEYCLOAK_CLIENT_SECRET
+    #   scope: 'openid profile email'
+    #   pkce_enabled: true
+    #   username_claim: ''
+    #   required_claims:
+    #     groups: ['telescope-users']
+    #   default_group: ''
+    #   groups_claim: groups
+    #   group_mapping:
+    #     telescope-admins: admins
+
+limits:
+  max_saved_views_per_user: 0
+
+mcp:
+  enabled: true
+  allowed_origins: []
+  logs:
+    default_rows: 50
+    max_rows: 500
+    default_bytes: 32768
+    max_bytes: 131072
+  oauth:
+    access_token_ttl: 1h
+    refresh_token_ttl: 720h
+    manage_max_ttl: 720h
+    client_documents:
+      enabled: true
+      timeout: 5s
+      max_bytes: 65536
+      cache_ttl: 15m
+      cache_entries: 1000
+      max_concurrent: 4
+
+datasources:
+  kubernetes:
+    workers:
+      poller:
+        mode: in-process
+    kubeconfig:
+      enabled: true
+      allowed_paths: ['~/.kube/config']
+  clickhouse:
+    pool:
+      max_open_conns: 100
+      max_idle_conns: 2
+      idle_timeout: 1m
+  starrocks:
+    pool:
+      max_open_conns: 100
+      max_idle_conns: 2
+      idle_timeout: 1m
+
+audit:
+  log: false
+  deleted_retention_days: 90
+  activity_retention_days: 90
+  maintenance_retention_days: 365
+  cleaner:
+    mode: in-process
+
+privacy:
+  client_ip: full
+  user_agent: true
+
+log:
+  level: info
+  format: json
+
+frontend:
+  show_github_url: false
+  show_docs_url: true
+```

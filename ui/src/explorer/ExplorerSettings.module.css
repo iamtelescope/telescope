@@ -1,0 +1,12 @@
+/* The wider of the two panels this replaced: the raw-query note is the longest
+   thing either of them held, and setting the popover to the narrower graph
+   width made it wrap to four lines. */
+.panel {
+    padding: var(--g-spacing-4);
+    width: 300px;
+}
+
+/* Flags a group-by the source no longer offers, without disabling the button. */
+.invalid {
+    color: var(--g-color-text-danger);
+}

@@ -1,0 +1,11 @@
+/*
+ * Spin's smallest preset is 16px, matching the glyphs it replaces, so the button
+ * does not twitch as the two swap. currentColor rather than a fixed value, so it
+ * reads correctly on an action button and an outlined one alike.
+ */
+.spin {
+    --g-spin-color: currentColor;
+
+    width: 16px;
+    height: 16px;
+}

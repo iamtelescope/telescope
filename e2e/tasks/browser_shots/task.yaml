@@ -1,0 +1,3 @@
+name: browser_shots
+description: Photograph the running UI for the documentation site.
+revertable: false

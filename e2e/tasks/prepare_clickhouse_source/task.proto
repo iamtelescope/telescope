@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package prepare_clickhouse_source;
+
+import "clickhouse_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/prepare_clickhouse_source;prepareclickhousesourcepb";
+
+// prepare_clickhouse_source provisions the database, table, and users. The
+// clickhouse contract field auto-wires from the clickhouse_container node.
+message Input {
+  string database = 1;
+  string table = 2;
+  string read_username = 3;
+  string read_password = 4;
+  string write_username = 5;
+  string write_password = 6;
+
+  clickhouse_container.Output clickhouse = 7;
+}
+
+message Output {
+  string database = 1;
+  string table = 2;
+  string read_username = 3;
+  string read_password = 4;
+  string write_username = 5;
+  string write_password = 6;
+}

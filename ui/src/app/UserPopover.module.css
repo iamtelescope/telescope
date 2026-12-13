@@ -1,0 +1,20 @@
+.popover {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-3);
+    padding: var(--g-spacing-4);
+    min-width: 280px;
+    max-width: 360px;
+}
+
+/* Takes the slack so the logout button is pushed to the right edge, and keeps
+   long usernames from shoving it out of the popover. */
+.identity {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.meta {
+    padding-top: var(--g-spacing-2);
+    border-top: 1px solid var(--g-color-line-generic);
+}

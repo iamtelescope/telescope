@@ -1,0 +1,21 @@
+# Built task binaries (output of `make build-tasks` / the runner's build step).
+tasks/*/task
+
+# Runtime scratch: the telescope_container task writes its bind-mounted
+# config here (regenerated each run).
+output/
+
+# Per-run work directories created by the axon runner (-workdir .).
+axon-run-*/
+
+# Playwright artifacts, mounted out of the browser_smoke container.
+browser/test-results/
+
+# node_modules lives in the image, not here; a stray host copy is not used by
+# anything. package-lock.json is deliberately NOT ignored -- it is a build input
+# for the image, and `npm ci` needs it.
+browser/node_modules/
+
+# Documentation screenshots, produced by a run. What ships is whatever gets
+# copied into the docs checkout, not this working directory.
+shots/
