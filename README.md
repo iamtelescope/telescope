@@ -13,10 +13,10 @@ MIT-licensed.
   <img src="screenshots/main.png" alt="The data explorer of Telescope: a query, a histogram and log records">
 </picture>
 
-:blue_book: **[Documentation](https://docs.iamtelescope.net/)** ·
-:rocket: **[Live demo](https://demo.iamtelescope.net)** ·
-:framed_picture: **[Screenshots](screenshots/README.md)** ·
-:speech_balloon: **[Telegram](https://t.me/+CGnCz48GF8xmY2Yy)**
+📘 **[Documentation](https://docs.iamtelescope.net/)** ·
+🚀 **[Live demo](https://demo.iamtelescope.net)** ·
+🖼️ **[Screenshots](screenshots/README.md)** ·
+💬 **[Telegram](https://t.me/+CGnCz48GF8xmY2Yy)**
 
 ## Quickstart
 
