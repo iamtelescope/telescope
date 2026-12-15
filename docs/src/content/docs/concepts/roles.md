@@ -500,7 +500,9 @@ says only that more is missing. The audit log keeps the full reason, under
   is recorded as a `connection.retarget` event. On Kubernetes in kubeconfig
   mode the kubeconfig runs as the server process: an `exec` plugin may run
   commands and read the server's files. In in-cluster mode the connection has
-  the rights of the server pod. See [Security model](/concepts/security).
+  the rights of the server pod. A switch into either mode needs
+  `global_create_connection`, not only `edit`. See
+  [Security model](/concepts/security).
 - **Editing a ClickHouse or StarRocks source is writing SQL.** The source's
   `settings` value is appended to every generated query, so `edit` on a source
   reaches as far as `raw_query`. Put the real boundary in the database: give the

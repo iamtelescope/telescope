@@ -6,6 +6,10 @@ title: Changelog
 
 ### Security
 
+- A person with `edit` on a Kubernetes connection could switch it into the
+  kubeconfig mode, or into the in-cluster mode, and so get the rights of the
+  server process or of its pod. Such a switch now needs
+  `global_create_connection`, the same right as to create the connection.
 - A ClickHouse server could stop Telescope with a crafted compressed (zstd)
   answer. The compression library is updated.
 - An OIDC provider could make the sign-in fail with crafted keys or tokens. The

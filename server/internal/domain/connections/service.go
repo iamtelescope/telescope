@@ -347,6 +347,12 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			return nil
 		}
 		in = merged
+		if errs, err := checkAuthModeSwitch(ctx, tx, u, storedData, in.Data); err != nil {
+			return err
+		} else if len(errs) > 0 {
+			fieldErrs = errs
+			return nil
+		}
 		if errs := validateTopLevel(in); len(errs) > 0 {
 			fieldErrs = errs
 			return nil

@@ -101,6 +101,11 @@ func (svc *service) TestExistingConnection(ctx context.Context, caller model.Pri
 	}
 	permitted := false
 	if in.Data != nil {
+		if errs, err := connections.CheckAuthModeSwitch(ctx, svc.store, caller, conn, in.Data); err != nil {
+			return datasources.TestConnectionResult{}, nil, err
+		} else if len(errs) > 0 {
+			return datasources.TestConnectionResult{}, errs, nil
+		}
 		if permitted, err = connections.MayRetarget(ctx, svc.store, caller, conn.ID, rt); err != nil {
 			return datasources.TestConnectionResult{}, nil, err
 		}

@@ -140,6 +140,11 @@ nodes:
       # connection and turns the editor off after. Its one dial is the admin's
       # test to a .invalid host, which stops at DNS.
       #
+      # connection-auth-mode makes its own Kubernetes connection on a host
+      # under .invalid and its own editor, both with run-unique names; it
+      # deletes the connection and turns the editor off after. Nothing dials:
+      # the editor is refused before, and the admin only saves.
+      #
       # system-guardrails sets a limit for everyone on MCP only: a limit on
       # the API would refuse the admin the other specs sign in as. Its low API
       # limit is an override on a user it makes itself; it puts the system
@@ -169,6 +174,7 @@ nodes:
           raw-query-link,
           status,
           connection-retarget,
+          connection-auth-mode,
           system-guardrails,
           oauth-consent,
           oauth-flow,

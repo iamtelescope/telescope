@@ -69,6 +69,13 @@ manages connections may have that power. See
 [Kubeconfig mode](/setup/config#kubeconfig-mode).
 :::
 
+A switch of a connection into the kubeconfig or the in-cluster mode, in a save
+or in a test, needs `global_create_connection`, the right to create such a
+connection, not only `edit`. So `edit` on a connection in cluster credentials
+mode does not lead to the rights of the server process or of its pod. A change
+within the kubeconfig mode, such as a new kubeconfig, needs only `edit`: the
+connection had full trust before it.
+
 :::caution[In-cluster is cluster-wide]
 The ClusterRole of the chart reads pods and their logs in every namespace.
 Source selectors narrow what a source shows, not the rights of the token. See
@@ -83,6 +90,16 @@ every generated query through its `settings`. Telescope does not parse that
 SQL to limit it. The database account is the limit: give the connection an
 account that can only read the tables its sources need. See
 [What to know before granting](/concepts/roles#what-to-know-before-granting).
+
+## Errors of the data store reach the user
+
+When ClickHouse or StarRocks refuses a query, Telescope shows its error text to
+the user who sent the query, as it is: it names the column, the type or the
+syntax that is wrong, and the user needs that to correct the query. The same
+goes for a connection test, which shows why the connection failed. The text can
+tell a user the names of tables, columns and settings of the database, but only
+those the connection's account can see. If that is too much, give the
+connection an account that sees only the tables of its sources.
 
 ## Secrets at rest
 
