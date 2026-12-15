@@ -93,7 +93,7 @@ export function KubernetesForm(props: KindFormProps) {
 
     return (
         <Flex direction="column" gap="spacing-5">
-            <FormField label="Auth mode" qa="kubernetes-auth-mode">
+            <FormField label="Auth mode" qa="kubernetes-auth-mode" error={errors.auth_mode}>
                 {() => (
                     <Flex direction="column" gap="spacing-1">
                         {options.length > 1 && (
