@@ -1,6 +1,10 @@
 {
     "name": "docs-astro",
     "type": "module",
+    "engines": {
+        "node": ">=26",
+        "npm": ">=11"
+    },
     "version": "0.0.1",
     "scripts": {
         "dev": "astro dev",

@@ -3,6 +3,10 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
+    "engines": {
+        "node": ">=26",
+        "npm": ">=11"
+    },
     "scripts": {
         "dev": "vite",
         "build": "vite build",
@@ -34,12 +38,12 @@
         "monaco-editor": "^0.56.0",
         "react": "^19.2.0",
         "react-dom": "^19.2.0",
-        "react-router-dom": "^7.18.2",
+        "react-router-dom": "^7.18.5",
         "sql-formatter": "^15.8.2"
     },
-    "comment:overrides": "monaco-editor 0.56.0 (latest) pins dompurify exactly at 3.4.8, which is covered by GHSA-c2j3-45gr-mqc4, -cmwh-pvxp-8882, -vxr8-fq34-vvx9 and -55q2-fjhq-7xh7. 3.4.13 is the patched release in the same patch line. `npm audit fix --force` proposes downgrading monaco to 0.53 instead, which moves backwards and does not reach a fixed dompurify. Drop this override once monaco ships one itself.",
+    "comment:overrides": "monaco-editor 0.56.0 (latest) pins dompurify exactly at 3.4.8, which is covered by GHSA-c2j3-45gr-mqc4, -cmwh-pvxp-8882, -vxr8-fq34-vvx9 and -55q2-fjhq-7xh7. 3.5.0 is the first release that also covers every later DOMPurify advisory (SAFE_FOR_TEMPLATES and IN_PLACE bypasses). `npm audit fix --force` proposes downgrading monaco to 0.53 instead, which moves backwards and does not reach a fixed dompurify. Drop this override once monaco ships one itself.",
     "overrides": {
-        "dompurify": "^3.4.13"
+        "dompurify": "^3.5.0"
     },
     "devDependencies": {
         "@types/he": "^1.2.3",
@@ -50,7 +54,7 @@
         "@vitejs/plugin-react": "^5.1.0",
         "prettier": "3.3.3",
         "typescript": "^5.9.0",
-        "vite": "^8.2.0",
-        "vitest": "^5.0.1"
+        "vite": "^8.4.3",
+        "vitest": "^5.1.2"
     }
 }

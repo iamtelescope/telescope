@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
@@ -20,9 +20,8 @@ func openDockerClient(connData json.RawMessage) (*client.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	cli, err := client.NewClientWithOpts(
+	cli, err := client.New(
 		client.WithHost(addr),
-		client.WithAPIVersionNegotiation(),
 		client.WithTimeout(dialTimeout),
 	)
 	if err != nil {

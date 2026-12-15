@@ -28,7 +28,7 @@ respect — is [Server architecture](/development/architecture/server/).
 ## Prerequisites
 
 - Go 1.26
-- Node.js 20+
+- Node.js 26+ and npm 11+ (the version is in `.node-version`)
 - Docker, for the development database
 
 ## Setup
