@@ -10,8 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/client"
+	"github.com/moby/moby/client"
 
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
@@ -119,7 +118,7 @@ func (f *fetcher) fetchRows(ctx context.Context, src datasources.SourceContext, 
 
 	nameFilter := containerNameFilter(in.ContextColumns)
 
-	containers, err := cli.ContainerList(ctx, container.ListOptions{
+	listed, err := cli.ContainerList(ctx, client.ContainerListOptions{
 		All: true,
 	})
 	if err != nil {
@@ -130,14 +129,14 @@ func (f *fetcher) fetchRows(ctx context.Context, src datasources.SourceContext, 
 	since := fmt.Sprintf("%d", in.Range.FromSecondFloor())
 	until := fmt.Sprintf("%d", in.Range.ToSecondCeil())
 
-	for _, c := range containers {
+	for _, c := range listed.Items {
 		if !matchesNameFilter(c.Names, nameFilter) {
 			continue
 		}
 
 		failures.attempted++
 
-		stream, err := cli.ContainerLogs(ctx, c.ID, container.LogsOptions{
+		stream, err := cli.ContainerLogs(ctx, c.ID, client.ContainerLogsOptions{
 			ShowStdout: true,
 			ShowStderr: true,
 			Since:      since,
@@ -342,5 +341,3 @@ func pickGroup(r dockerRow, parts []string) *string {
 func parseColumns(text string) ([]datasources.ParsedColumn, datasources.FieldErrors, error) {
 	return datasources.ParseColumnsFromSchema(text, dockerSchema)
 }
-
-var _ = client.NewClientWithOpts

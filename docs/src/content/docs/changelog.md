@@ -2,6 +2,21 @@
 title: Changelog
 ---
 
+## Unreleased
+
+### Security
+
+- A ClickHouse server could stop Telescope with a crafted compressed (zstd)
+  answer. The compression library is updated.
+- An OIDC provider could make the sign-in fail with crafted keys or tokens. The
+  JOSE library is updated.
+- The Docker source uses the Docker client of the Moby project
+  (`github.com/moby/moby/client`). The old module also held the code of the
+  Docker daemon, with security issues that will not be fixed there. Nothing
+  changes in how the source works.
+- The web interface has a newer DOMPurify, which the query editor uses, and a
+  newer React Router.
+
 ## 2026.12.13
 
 Version: **1.0.0**

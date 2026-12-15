@@ -8,7 +8,7 @@
 # made them (a JS bundle, a cross-compiled Go binary), so they run on the build
 # machine's own platform. Only the last stage is per target platform, which
 # keeps a multi-platform build out of emulation for everything that is slow.
-FROM --platform=$BUILDPLATFORM node:20 AS frontend
+FROM --platform=$BUILDPLATFORM node:26 AS frontend
 
 WORKDIR /opt/telescope/ui
 

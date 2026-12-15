@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/docker/docker/api/types/container"
+	"github.com/moby/moby/client"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
@@ -60,7 +60,7 @@ func (f *fetcher) TestConnection(ctx context.Context, body json.RawMessage) (dat
 		return datasources.TestConnectionResult{Error: err.Error()}, nil, nil
 	}
 	defer cli.Close()
-	if _, err := cli.ContainerList(ctx, container.ListOptions{}); err != nil {
+	if _, err := cli.ContainerList(ctx, client.ContainerListOptions{}); err != nil {
 		return datasources.TestConnectionResult{Error: err.Error()}, nil, nil
 	}
 	return datasources.TestConnectionResult{Result: true}, nil, nil
@@ -103,12 +103,12 @@ func listContainers(ctx context.Context, connData json.RawMessage) ([]containerE
 		return nil, err
 	}
 	defer cli.Close()
-	cs, err := cli.ContainerList(ctx, container.ListOptions{All: true})
+	listed, err := cli.ContainerList(ctx, client.ContainerListOptions{All: true})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]containerEntry, 0, len(cs))
-	for _, c := range cs {
+	out := make([]containerEntry, 0, len(listed.Items))
+	for _, c := range listed.Items {
 		name := ""
 		if len(c.Names) > 0 {
 			name = c.Names[0]
@@ -119,7 +119,7 @@ func listContainers(ctx context.Context, connData json.RawMessage) ([]containerE
 		out = append(out, containerEntry{
 			Name:    name,
 			ShortID: shortContainerID(c.ID),
-			Status:  c.State,
+			Status:  string(c.State),
 			Labels:  c.Labels,
 		})
 	}
