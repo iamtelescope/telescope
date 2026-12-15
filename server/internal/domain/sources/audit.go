@@ -34,6 +34,7 @@ type columnAudit struct {
 	Suggest      bool     `json:"suggest"`
 	JSONString   bool     `json:"json_string"`
 	GroupBy      bool     `json:"group_by"`
+	Facet        bool     `json:"facet"`
 	Values       []string `json:"values"`
 	Description  string   `json:"description,omitempty"`
 }
@@ -43,7 +44,7 @@ func projectColumns(cols []Column) []columnAudit {
 	for i, c := range cols {
 		out[i] = columnAudit{
 			Name: c.Name, DisplayName: c.DisplayName, Type: c.Type, Autocomplete: c.Autocomplete,
-			Suggest: c.Suggest, JSONString: c.JSONString, GroupBy: c.GroupBy, Values: c.Values,
+			Suggest: c.Suggest, JSONString: c.JSONString, GroupBy: c.GroupBy, Facet: c.Facet, Values: c.Values,
 			Description: c.Description,
 		}
 	}

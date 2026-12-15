@@ -5,7 +5,7 @@ import { ArrowDownToLine, Plus, TrashBin } from '@gravity-ui/icons'
 import { getSourceSchema, MAX_COLUMN_DESCRIPTION, type ColumnDraft } from '@/api/sources'
 import { FormField } from '@/components/form/FormField'
 import { columnTypesFor } from '../columnTypes'
-import { duplicateColumnNames, isAgentKind, type SourceDraft } from '../sourceDraft'
+import { duplicateColumnNames, hasFixedSchema, type SourceDraft } from '../sourceDraft'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { TypeSelect } from './TypeSelect'
 import styles from './ColumnsStep.module.css'
@@ -20,6 +20,7 @@ function emptyColumn(): ColumnDraft {
         suggest: false,
         jsonstring: false,
         group_by: false,
+        facet: false,
         description: '',
     }
 }
@@ -61,7 +62,7 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
     const [notice, setNotice] = useState('')
     // Docker and Kubernetes have a fixed schema: columns can be tuned but not
     // added or removed, so those controls are hidden rather than disabled.
-    const fixedSchema = isAgentKind(draft.kind)
+    const fixedSchema = hasFixedSchema(draft.kind)
     const types = columnTypesFor(draft.kind)
 
     const setColumn = (index: number, patch: Partial<ColumnDraft>) => {
@@ -112,6 +113,7 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                     suggest: c.suggest || false,
                     jsonstring: c.jsonstring || false,
                     group_by: c.group_by || false,
+                    facet: c.facet || false,
                     description: c.description || '',
                 })),
             ],
@@ -335,6 +337,9 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                                             onUpdate={(v) => setColumn(index, { group_by: v })}
                                         >
                                             Allow in GROUP BY
+                                        </Switch>
+                                        <Switch checked={column.facet} onUpdate={(v) => setColumn(index, { facet: v })}>
+                                            Allow in Facets
                                         </Switch>
                                     </div>
                                 </Flex>

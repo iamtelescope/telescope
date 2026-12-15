@@ -4,7 +4,8 @@ import { Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
 import { ColumnListField } from '@/components/form/ColumnListField'
 import { FormField } from '@/components/form/FormField'
 import { isDateColumnType, isTimeColumnType } from '../columnTypes'
-import { isAgentKind, splitColumnList, type SourceDraft } from '../sourceDraft'
+import { severityFromRules } from '@/api/sources'
+import { hasFixedSchema, splitColumnList, type SourceDraft } from '../sourceDraft'
 import { SeverityRulesEditor } from './SeverityRulesEditor'
 import type { StepErrors } from './types'
 import styles from './MappingStep.module.css'
@@ -36,7 +37,7 @@ export function unknownChosenColumns(draft: SourceDraft): string[] {
 }
 
 /** Docker and Kubernetes always name their timestamp column `time`. */
-const AGENT_TIME_COLUMN = 'time'
+const FIXED_TIME_COLUMN = 'time'
 
 const DEFAULT_CHOSEN_BY_KIND: Record<string, string[]> = {
     docker: ['stream', 'container_name', 'body'],
@@ -51,7 +52,7 @@ interface MappingStepProps {
 
 export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
     const buckets = useMemo(() => bucketColumns(draft), [draft])
-    const agent = isAgentKind(draft.kind)
+    const fixedSchema = hasFixedSchema(draft.kind)
 
     /**
      * Docker and Kubernetes have a fixed time column and a conventional set of
@@ -63,12 +64,12 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
      * a seed can never introduce a name that fails validation.
      */
     useEffect(() => {
-        if (!agent) {
+        if (!fixedSchema) {
             return
         }
         const patch: Partial<SourceDraft> = {}
-        if (draft.timeColumn !== AGENT_TIME_COLUMN) {
-            patch.timeColumn = AGENT_TIME_COLUMN
+        if (draft.timeColumn !== FIXED_TIME_COLUMN) {
+            patch.timeColumn = FIXED_TIME_COLUMN
         }
         if (!draft.defaultChosenColumns.trim()) {
             const known = new Set(draft.columns.map((c) => c.name))
@@ -81,7 +82,7 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
             onChange(patch)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [agent, draft.kind, draft.columns, draft.timeColumn, draft.defaultChosenColumns])
+    }, [fixedSchema, draft.kind, draft.columns, draft.timeColumn, draft.defaultChosenColumns])
 
     const chosenField = (
         <Flex direction="column" gap="spacing-1">
@@ -117,7 +118,7 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
 
     // Docker and Kubernetes have a fixed time column and no severity column;
     // severity is derived from the body by rules instead.
-    if (agent) {
+    if (fixedSchema) {
         return (
             <Flex direction="column" gap="spacing-5">
                 <div className={styles.grid}>
@@ -128,10 +129,12 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
                     many column names, so it gets the form's full width. */}
                 {chosenField}
 
-                <SeverityRulesEditor
-                    value={draft.severityRules}
-                    onChange={(rules) => onChange({ severityRules: rules })}
-                />
+                {severityFromRules(draft.kind) && (
+                    <SeverityRulesEditor
+                        value={draft.severityRules}
+                        onChange={(rules) => onChange({ severityRules: rules })}
+                    />
+                )}
 
                 {executeToggle}
             </Flex>

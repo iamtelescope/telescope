@@ -2,12 +2,12 @@ import { DefinitionList, Flex, Icon, Label, Text } from '@gravity-ui/uikit'
 import { Check } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
-import type { ColumnDraft } from '@/api/sources'
+import { severityFromRules, type ColumnDraft } from '@/api/sources'
 import { Section } from '@/components/layout/Section'
 import { KindBadge } from '@/pages/connections/KindIcon'
 import { severityColor } from './severityColors'
 import { FlyqlHighlight } from '@/components/common/FlyqlHighlight'
-import { isAgentKind, splitColumnList, type SourceDraft } from './sourceDraft'
+import { hasFixedSchema, splitColumnList, type SourceDraft } from './sourceDraft'
 import styles from './SourceSummary.module.css'
 
 function NotSet() {
@@ -18,12 +18,13 @@ function NotSet() {
     )
 }
 
-/** The four booleans, each its own sortable column with a read-only switch. */
+/** The flags, each its own sortable column with a read-only switch. */
 const FLAGS: { id: keyof ColumnDraft; name: string }[] = [
     { id: 'autocomplete', name: 'Autocomplete' },
     { id: 'suggest', name: 'Suggest' },
     { id: 'jsonstring', name: 'JSON string' },
     { id: 'group_by', name: 'Group by' },
+    { id: 'facet', name: 'Facet' },
 ]
 
 /**
@@ -116,7 +117,8 @@ interface SourceSummaryProps {
  * step and the detail page so the two cannot drift apart.
  */
 export function SourceSummary({ draft, connectionName, connectionNode, extras, split }: SourceSummaryProps) {
-    const agent = isAgentKind(draft.kind)
+    const fixedSchema = hasFixedSchema(draft.kind)
+    const ruled = severityFromRules(draft.kind)
     const chosen = splitColumnList(draft.defaultChosenColumns)
     const rules = draft.severityRules
 
@@ -174,12 +176,12 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                             <DefinitionList.Item name="Time column">
                                 {draft.timeColumn || <NotSet />}
                             </DefinitionList.Item>
-                            {!agent && (
+                            {!fixedSchema && (
                                 <DefinitionList.Item name="Date column">
                                     {draft.dateColumn || <NotSet />}
                                 </DefinitionList.Item>
                             )}
-                            {!agent && (
+                            {!ruled && (
                                 <DefinitionList.Item name="Severity column">
                                     {draft.severityColumn || <NotSet />}
                                 </DefinitionList.Item>
@@ -204,7 +206,7 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                         </DefinitionList>
                     </Section>
 
-                    {agent && (
+                    {ruled && (
                         <Section title="Severity rules">
                             {!rules || (rules.extract.length === 0 && rules.remap.length === 0) ? (
                                 <Text variant="body-1" color="secondary">

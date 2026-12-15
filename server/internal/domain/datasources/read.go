@@ -52,8 +52,9 @@ func (r ReadResult) ColumnIndex(name string) int {
 }
 
 type DataAndGraph struct {
-	Read  ReadResult
-	Graph Histogram
+	Read   ReadResult
+	Graph  Histogram
+	Facets *Facets
 }
 
 func ColumnsFromSchema(schema []SchemaColumn) []Column {

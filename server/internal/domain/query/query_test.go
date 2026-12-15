@@ -17,6 +17,7 @@ import (
 type fakeSources struct {
 	sourcesdomain.Service
 	hist    datasources.Histogram
+	facets  datasources.Facets
 	page    datasources.Page
 	gotReq  sourcesdomain.PageRequest
 	gotIn   datasources.ReadInput
@@ -30,6 +31,14 @@ func (f *fakeSources) ReadPage(_ context.Context, _ model.Principal, _ string, r
 		return datasources.Page{}, req.InputErrs, nil
 	}
 	return f.page, nil, f.readErr
+}
+
+func (f *fakeSources) ReadFacets(_ context.Context, _ model.Principal, _ string, req sourcesdomain.FacetsRequest) (datasources.Facets, map[string]string, error) {
+	f.gotIn = req.Input
+	if len(req.InputErrs) > 0 {
+		return datasources.Facets{}, req.InputErrs, nil
+	}
+	return f.facets, nil, f.readErr
 }
 
 func (f *fakeSources) ReadHistogram(_ context.Context, _ model.Principal, _ string, req sourcesdomain.HistogramRequest) (datasources.Histogram, map[string]string, error) {

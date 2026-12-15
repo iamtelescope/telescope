@@ -28,7 +28,8 @@ has these steps:
    reference. `validate_query` checks a query and reads no data.
    `list_column_keys` finds the keys inside a JSON or map column.
 3. **Count.** `count_logs` returns numbers only, so it takes little of the
-   model's context.
+   model's context. `list_facets` gives the top values of every facet column
+   of the source in one call.
 4. **Read the rows.** `query_logs` returns rows, with only the columns the
    agent names.
 

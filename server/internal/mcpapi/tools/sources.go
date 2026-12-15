@@ -24,6 +24,7 @@ type columnOut struct {
 	Values       []string `json:"values,omitempty" jsonschema:"the values the column can have, when they are few and known"`
 	JSONString   bool     `json:"json_string,omitempty" jsonschema:"the column is a string that holds JSON"`
 	GroupBy      bool     `json:"group_by,omitempty" jsonschema:"count_logs may group by this column, and the graph of the explorer too"`
+	Facet        bool     `json:"facet,omitempty" jsonschema:"the explorer shows the most frequent values of this column in its facets panel. Not allowed on the time column, nor on a column that holds JSON, a Map, an array or a struct."`
 	Autocomplete bool     `json:"autocomplete,omitempty" jsonschema:"the query editor offers values of this column"`
 	Suggest      bool     `json:"suggest,omitempty" jsonschema:"the query editor offers this column"`
 }
@@ -80,7 +81,7 @@ func sourceDetail(s sourcesdomain.Source) sourceOut {
 	for _, c := range s.Columns {
 		out.Columns = append(out.Columns, columnOut{
 			Name: c.Name, DisplayName: c.DisplayName, Type: c.Type, Description: c.Description, Values: c.Values,
-			JSONString: c.JSONString, GroupBy: c.GroupBy, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
+			JSONString: c.JSONString, GroupBy: c.GroupBy, Facet: c.Facet, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
 		})
 	}
 	return out

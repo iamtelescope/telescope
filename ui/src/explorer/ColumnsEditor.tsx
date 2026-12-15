@@ -60,6 +60,8 @@ export function ColumnsEditor({ source, value, onChange, onSubmit, from, to }: C
                 onKeyDiscovery={onKeyDiscovery}
                 dark={theme === 'dark'}
                 placeholder={placeholder}
+                hasClear
+                clearButtonLabel="Clear the columns"
             />
         </div>
     )

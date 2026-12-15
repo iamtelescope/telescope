@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -669,6 +670,9 @@ func (r *run) connectionsAndSources(sourceSlug string) error {
 	if err := r.check("the suite's connection reaches ClickHouse", tested == nil, "%v", tested); err != nil {
 		return err
 	}
+	if err := r.clickhouseFacets(sourceSlug); err != nil {
+		return err
+	}
 
 	type connection struct {
 		Slug        string `json:"slug"`
@@ -748,6 +752,9 @@ func (r *run) connectionsAndSources(sourceSlug string) error {
 	if err := r.check("the source change reads back", gotSrc.Description == "changed", "got %+v", gotSrc); err != nil {
 		return err
 	}
+	if err := r.sourceFacets(srcSlug); err != nil {
+		return err
+	}
 	if err := r.savedViews(srcSlug); err != nil {
 		return err
 	}
@@ -765,6 +772,93 @@ func (r *run) connectionsAndSources(sourceSlug string) error {
 	connDeleted = true
 	_, err := r.refusedWith("a deleted connection is NOT_FOUND", codeNotFound, true, "ConnectionService/GetConnection", map[string]any{"slug": connSlug})
 	return err
+}
+
+func (r *run) facetColumns(slug string) ([]string, error) {
+	var src struct {
+		Columns []struct {
+			Name  string `json:"name"`
+			Facet bool   `json:"facet"`
+		} `json:"columns"`
+	}
+	if err := r.call("SourceService/GetSource", map[string]any{"slug": slug}, &src); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, c := range src.Columns {
+		if c.Facet {
+			out = append(out, c.Name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+func (r *run) sourceFacets(slug string) error {
+	got, err := r.facetColumns(slug)
+	if err != nil {
+		return err
+	}
+	want := []string{"container_name", "severity", "status", "stream"}
+	return r.check("a new docker source has the default facets", slices.Equal(got, want), "want %v, got %v", want, got)
+}
+
+func (r *run) clickhouseFacets(slug string) error {
+	var src struct {
+		Columns []map[string]any `json:"columns"`
+	}
+	if err := r.call("SourceService/GetSource", map[string]any{"slug": slug}, &src); err != nil {
+		return err
+	}
+	mapColumn, scalarColumn := "", ""
+	for _, c := range src.Columns {
+		name, _ := c["name"].(string)
+		typ, _ := c["type"].(string)
+		switch {
+		case mapColumn == "" && strings.HasPrefix(typ, "Map("):
+			mapColumn = name
+		case scalarColumn == "" && strings.Contains(typ, "String") && !strings.Contains(typ, "Map("):
+			scalarColumn = name
+		}
+	}
+	if err := r.check("the suite's source has a Map and a string column", mapColumn != "" && scalarColumn != "", "got %v", src.Columns); err != nil {
+		return err
+	}
+	update := func(cols []map[string]any) map[string]any {
+		return map[string]any{
+			"source":     map[string]any{"slug": slug, "clickhouse": map[string]any{"columns": cols}},
+			"updateMask": map[string]any{"paths": []string{"clickhouse.columns"}},
+		}
+	}
+	withFacet := func(name string) map[string]any {
+		cols := make([]map[string]any, 0, len(src.Columns))
+		for _, c := range src.Columns {
+			next := maps.Clone(c)
+			next["facet"] = next["name"] == name
+			cols = append(cols, next)
+		}
+		return update(cols)
+	}
+	st, err := r.refusedWith("a Map column cannot be a facet", codeInvalidArgument, true, "SourceService/UpdateSource", withFacet(mapColumn))
+	if err != nil {
+		return err
+	}
+	if err := r.check("the facet refusal says why", st.says("cannot be a facet"), "got %+v", st); err != nil {
+		return err
+	}
+	if err := r.call("SourceService/UpdateSource", withFacet(scalarColumn), nil); err != nil {
+		return err
+	}
+	defer func() {
+		if err := r.call("SourceService/UpdateSource", update(src.Columns), nil); err != nil {
+			sdk.Logger().Warn("facet restore failed", "slug", slug, "err", err)
+		}
+	}()
+	got, err := r.facetColumns(slug)
+	if err != nil {
+		return err
+	}
+	return r.check("the facet flag sent reads back", slices.Equal(got, []string{scalarColumn}), "want [%s], got %v", scalarColumn, got)
 }
 
 func (r *run) browse(sourceSlug string) error {

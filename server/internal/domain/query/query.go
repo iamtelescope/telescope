@@ -90,6 +90,7 @@ type LogsPage struct {
 type Service interface {
 	ReadLogs(ctx context.Context, u model.Principal, req LogsRequest) (LogsPage, map[string]string, error)
 	ReadHistogram(ctx context.Context, u model.Principal, req HistogramRequest) (Histogram, map[string]string, error)
+	ReadFacets(ctx context.Context, u model.Principal, req FacetsRequest) (Facets, map[string]string, error)
 	ReadColumnKeys(ctx context.Context, u model.Principal, req ColumnKeysRequest) (ColumnKeys, map[string]string, error)
 	ValidateQuery(ctx context.Context, u model.Principal, req ValidateRequest) ([]Diagnostic, error)
 }

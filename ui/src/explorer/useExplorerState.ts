@@ -1,11 +1,12 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import type { DataParams, GraphParams } from '@/api/explorer'
+import type { DataParams, FacetsParams, GraphParams } from '@/api/explorer'
 import type { SavedView, SavedViewData } from '@/api/savedViews'
 import { canRawQuery, type Source } from '@/api/sources'
 import { availableTimeZones, localTimeZone } from '@/sdk/datetimeRanges'
 import { flyqlValue } from '@/sdk/flyqlSerialize'
+import { readSelectedFacets, withSelectedFacets, writeSelectedFacets, type SelectedFacet } from './facets'
 
 export const LIMITS = [10, 20, 50, 100, 200, 500, 1000]
 
@@ -21,6 +22,7 @@ export interface ExplorerState {
     graphGroupBy: string
     showGraph: boolean
     contextColumns: Record<string, string>
+    selectedFacets: SelectedFacet[]
 }
 
 // Re-exported so callers keep importing it from here. Both come from the sdk
@@ -157,6 +159,7 @@ function readState(params: URLSearchParams, source: Source, view?: SavedView | n
             ? boolFromString(params.get('show_graph'), true)
             : (saved.show_graph ?? true),
         contextColumns,
+        selectedFacets: readSelectedFacets(params.get('facets'), new Set(Object.keys(source.columns ?? {}))),
     }
 }
 
@@ -195,6 +198,9 @@ function writeState(state: ExplorerState, viewSlug?: string): Record<string, str
     }
     for (const [key, value] of Object.entries(state.contextColumns)) {
         out[`ctx_${key}`] = value
+    }
+    if (state.selectedFacets.length > 0) {
+        out.facets = writeSelectedFacets(state.selectedFacets)
     }
     // Carried through every execute, or running a query would silently detach
     // the explorer from the view it was opened from.
@@ -260,6 +266,27 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
     }, [state, view?.slug, executed, seededDirty, holdAutoRun])
 
     const requestContextColumns = useMemo(() => toRequestContextColumns(state.contextColumns), [state.contextColumns])
+    const columnTypes = useMemo(
+        () =>
+            Object.fromEntries(Object.entries(source.columns ?? {}).map(([name, column]) => [name, column.type ?? ''])),
+        [source.columns],
+    )
+    const readQuery = useMemo(
+        () => withSelectedFacets(state.query, state.selectedFacets, columnTypes),
+        [state.query, state.selectedFacets, columnTypes],
+    )
+
+    const setSelectedFacets = useCallback((selectedFacets: SelectedFacet[]) => {
+        setState((current) => ({ ...current, selectedFacets }))
+    }, [])
+
+    const moveFacetsToQuery = useCallback(() => {
+        setState((current) => ({
+            ...current,
+            query: withSelectedFacets(current.query, current.selectedFacets, columnTypes),
+            selectedFacets: [],
+        }))
+    }, [columnTypes])
 
     const dataParams = useMemo<DataParams>(() => {
         const params: DataParams = {
@@ -269,14 +296,14 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
             to: state.to,
             context_columns: requestContextColumns,
         }
-        if (state.query) {
-            params.query = state.query
+        if (readQuery) {
+            params.query = readQuery
         }
         if (state.rawQuery) {
             params.raw_query = state.rawQuery
         }
         return params
-    }, [state])
+    }, [state, readQuery, requestContextColumns])
 
     const graphParams = useMemo<GraphParams>(() => {
         const params: GraphParams = {
@@ -285,6 +312,17 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
             group_by: state.graphGroupBy || '',
             context_columns: requestContextColumns,
         }
+        if (readQuery) {
+            params.query = readQuery
+        }
+        if (state.rawQuery) {
+            params.raw_query = state.rawQuery
+        }
+        return params
+    }, [state, readQuery, requestContextColumns])
+
+    const facetsParams = useMemo<FacetsParams>(() => {
+        const params: FacetsParams = { from: state.from, to: state.to, context_columns: requestContextColumns }
         if (state.query) {
             params.query = state.query
         }
@@ -292,7 +330,20 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
             params.raw_query = state.rawQuery
         }
         return params
-    }, [state])
+    }, [state.from, state.to, state.query, state.rawQuery, requestContextColumns])
 
-    return { state, patch, setContextColumn, addQueryExpression, commit, dirty, dataParams, graphParams, holdAutoRun }
+    return {
+        state,
+        patch,
+        setContextColumn,
+        addQueryExpression,
+        setSelectedFacets,
+        moveFacetsToQuery,
+        commit,
+        dirty,
+        dataParams,
+        graphParams,
+        facetsParams,
+        holdAutoRun,
+    }
 }

@@ -17,7 +17,7 @@ import {
     draftFromSource,
     duplicateColumnNames,
     emptyDraft,
-    isAgentKind,
+    hasFixedSchema,
     toPayload,
     type SourceDraft,
 } from './sourceDraft'
@@ -81,7 +81,7 @@ function validateConnection(draft: SourceDraft, hidden: boolean): StepErrors {
 function validateMapping(draft: SourceDraft): StepErrors {
     const errors: StepErrors = {}
     // Docker and Kubernetes pin the time column to `time`, so it is never blank.
-    if (!isAgentKind(draft.kind) && !draft.timeColumn.trim()) {
+    if (!hasFixedSchema(draft.kind) && !draft.timeColumn.trim()) {
         errors.time_column = 'Time column is required'
     }
     if (!draft.defaultChosenColumns.trim()) {

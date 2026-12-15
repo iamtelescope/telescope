@@ -5,15 +5,18 @@ import {
     fetchData,
     fetchContextColumnsData,
     fetchDataAndGraph,
+    fetchFacets,
     fetchGraphData,
     isCombinedMode,
     type ContextColumnsData,
     type DataResult,
+    type FacetsParams,
+    type FacetsResult,
     type GraphResult,
     type LogRow,
 } from '@/api/explorer'
 import type { SavedView } from '@/api/savedViews'
-import type { Source } from '@/api/sources'
+import { severityFromRules, type Source } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { QuotaButton } from '@/guardrails/QuotaButton'
 import { useQuota } from '@/guardrails/useQuota'
@@ -22,6 +25,16 @@ import { useNotify } from '@/app/useResponseToast'
 import { validateFlyqlInputs, type FlyqlDiagnostic } from '@/sdk/flyqlValidator'
 import { ExplorerControls } from './ExplorerControls'
 import { FlyqlDiagnostics } from './FlyqlDiagnostics'
+import { FacetsPanel } from './FacetsPanel'
+import { FacetsToggle } from './FacetsToggle'
+import { SelectedFacets } from './SelectedFacets'
+import {
+    readFacetPanelPrefs,
+    removeFacetValue,
+    sourceFacetColumns,
+    writeFacetPanelPrefs,
+    type FacetPanelPrefs,
+} from './facets'
 import { Histogram } from './Histogram'
 import { CollectorStalled } from './CollectorStalled'
 import { MetadataNotReady } from './MetadataNotReady'
@@ -52,8 +65,20 @@ interface ExplorerProps {
 
 export function Explorer({ source, savedView, onViewChange, viewApplied = false }: ExplorerProps) {
     const notify = useNotify()
-    const { state, patch, setContextColumn, addQueryExpression, commit, dirty, dataParams, graphParams, holdAutoRun } =
-        useExplorerState(source, savedView, viewApplied)
+    const {
+        state,
+        patch,
+        setContextColumn,
+        addQueryExpression,
+        setSelectedFacets,
+        moveFacetsToQuery,
+        commit,
+        dirty,
+        dataParams,
+        graphParams,
+        facetsParams,
+        holdAutoRun,
+    } = useExplorerState(source, savedView, viewApplied)
     const columnDescriptions = useMemo(
         () =>
             Object.fromEntries(
@@ -72,6 +97,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
      */
     const [graphLoading, setGraphLoading] = useState(false)
     const [error, setError] = useState('')
+    const [failed, setFailed] = useState(false)
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
     /**
      * The graph request fails independently of the data one — most often on a
@@ -86,9 +112,57 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const [contextColumnsData, setContextColumnsData] = useState<ContextColumnsData | null>(null)
 
+    const facetColumns = useMemo(() => sourceFacetColumns(source), [source])
+    const [facetPrefs, setFacetPrefs] = useState<FacetPanelPrefs>(() => readFacetPanelPrefs(source.slug))
+    const facetsShown = facetPrefs.open && facetColumns.length > 0
+    const [facets, setFacets] = useState<FacetsResult | null>(null)
+    const [facetsLoading, setFacetsLoading] = useState(false)
+    const [facetsError, setFacetsError] = useState('')
+    const facetsController = useRef<AbortController | null>(null)
+    const lastFacetsParams = useRef<string | null>(null)
+    const facetsRequest = useRef<FacetsParams | null>(null)
+    const updateFacetPrefs = useCallback(
+        (next: Partial<FacetPanelPrefs>) => {
+            setFacetPrefs((current) => {
+                const merged = { ...current, ...next }
+                writeFacetPanelPrefs(source.slug, merged)
+                return merged
+            })
+        },
+        [source.slug],
+    )
+
+    const loadFacets = useCallback(
+        async (params: FacetsParams) => {
+            facetsController.current?.abort()
+            const ac = new AbortController()
+            facetsController.current = ac
+            setFacetsLoading(true)
+            setFacetsError('')
+            const response = await fetchFacets(source.slug, params, ac.signal)
+            if (response.aborted) {
+                return
+            }
+            setFacetsLoading(false)
+            if (response.result && !response.validation.result) {
+                const fields = Object.entries(response.validation.fields).map(
+                    ([field, message]) => `${field}: ${message}`,
+                )
+                setFacets(null)
+                setFacetsError([...response.validation.non_field, ...fields].join('; ') || 'invalid parameters given')
+            } else if (!response.result) {
+                setFacets(null)
+                setFacetsError(response.errors.join('; ') || 'Request failed')
+            } else {
+                setFacets(response.data?.facets ?? null)
+            }
+        },
+        [source.slug],
+    )
+
     const { quota, refresh: refreshQuota, peek: peekQuota } = useQuota(source.slug)
     /** Re-read the limits once a run settles, so the widget says where it left the reader. */
-    const busy = loading || graphLoading
+    const busy = loading || graphLoading || facetsLoading
     const wasBusy = useRef(false)
     useEffect(() => {
         if (wasBusy.current && !busy) {
@@ -105,6 +179,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
      * instead of making someone reload the page.
      */
     const [scopeReloads, setScopeReloads] = useState(0)
+    const [scopeRead, setScopeRead] = useState(false)
 
     /**
      * What this source can be scoped by — Docker's containers, and later the
@@ -115,7 +190,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     useAbortableEffect(
         (signal) => {
             void fetchContextColumnsData(source.slug, signal).then((response) => {
-                if (!response.aborted && response.result && response.data) {
+                if (response.aborted) {
+                    return
+                }
+                setScopeRead(true)
+                if (response.result && response.data) {
                     setContextColumnsData(response.data)
                 }
             })
@@ -145,20 +224,40 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         // reproduces it — it just does not spend a round-trip proving it.
         const check = validateFlyqlInputs(source, { query: state.query, columns: state.columns })
         setDiagnostics(check.diagnostics)
+        // A failed run shows its reason and nothing else: rows, graph and facets
+        // of an earlier run under a failure would read as this run's result.
+        const fail = () => {
+            setFailed(true)
+            setResult(null)
+            setGraph(null)
+        }
         if (!check.valid) {
             // A run that was in flight has just been aborted, and its handler
             // returns early without clearing this.
             setLoading(false)
             setGraphLoading(false)
+            fail()
             return
         }
 
         const ac = new AbortController()
         controller.current = ac
+        const facetsKey = JSON.stringify(facetsParams)
+        // Kept only when nothing they depend on moved. A relative range (`now-5m`)
+        // reads the same in the params on every run, yet the window has moved.
+        const absoluteRange = typeof facetsParams.from === 'number' && typeof facetsParams.to === 'number'
+        const keepFacets = absoluteRange && facets !== null && lastFacetsParams.current === facetsKey
+        if (!keepFacets) {
+            facetsController.current?.abort()
+            setFacetsLoading(false)
+            setFacetsError('')
+        }
+        facetsRequest.current = facetsParams
 
         setLoading(true)
         setGraphLoading(state.showGraph)
         setError('')
+        setFailed(false)
         setFieldErrors({})
         setGraphError('')
         setShownTimeZone(state.timeZone)
@@ -166,6 +265,18 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         // Docker and Kubernetes stream once and derive the histogram from the
         // same pass, so they take one combined request instead of two.
         if (isCombinedMode(source.kind)) {
+            // With values selected the rows are narrowed by them, so the facets
+            // come from a request of their own -- sent now, beside the rows, not
+            // after them.
+            const ownFacets = state.selectedFacets.length > 0 && !keepFacets
+            if (ownFacets) {
+                lastFacetsParams.current = facetsKey
+                if (facetsShown) {
+                    void loadFacets(facetsParams)
+                } else {
+                    setFacets(null)
+                }
+            }
             const response = await fetchDataAndGraph(
                 source.slug,
                 { ...dataParams, group_by: state.showGraph ? state.graphGroupBy : '' },
@@ -178,13 +289,19 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             // together.
             setLoading(false)
             setGraphLoading(false)
+            if (state.selectedFacets.length === 0) {
+                lastFacetsParams.current = facetsKey
+                setFacets(response.result ? (response.data?.facets ?? null) : null)
+            }
             if (response.result && !response.validation.result) {
                 setFieldErrors(response.validation.fields)
                 setError(response.validation.non_field.join('; '))
+                fail()
                 return
             }
             if (!response.result) {
                 setError(response.errors.join('; ') || 'Request failed')
+                fail()
                 return
             }
             const combined = response.data
@@ -211,10 +328,12 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             if (dataResponse.result && !dataResponse.validation.result) {
                 setFieldErrors(dataResponse.validation.fields)
                 setError(dataResponse.validation.non_field.join('; '))
+                fail()
                 return
             }
             if (!dataResponse.result) {
                 setError(dataResponse.errors.join('; ') || 'Request failed')
+                fail()
                 return
             }
 
@@ -249,7 +368,20 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
               })
             : Promise.resolve()
 
-        await Promise.all([dataDone, graphDone])
+        let facetsDone: Promise<void> = Promise.resolve()
+        // The facets on screen stay until the new ones land, under a progress
+        // bar, as the rows do. Hidden ones are dropped: opening the panel later
+        // must read them afresh.
+        if (!keepFacets) {
+            lastFacetsParams.current = facetsShown ? facetsKey : null
+            if (facetsShown) {
+                facetsDone = loadFacets(facetsParams)
+            } else {
+                setFacets(null)
+            }
+        }
+
+        await Promise.all([dataDone, graphDone, facetsDone])
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         source,
@@ -257,10 +389,15 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         state.columns,
         dataParams,
         graphParams,
+        facetsParams,
+        facets,
+        state.selectedFacets.length,
         state.timeZone,
         state.showGraph,
         state.graphGroupBy,
         commit,
+        facetsShown,
+        loadFacets,
     ])
 
     // `run` changes identity whenever the controls change, which must NOT
@@ -280,11 +417,21 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // Nor does a page opened with raw SQL in its URL: the link may come from
     // someone else, and running it would execute their SQL with the reader's
     // grants. The SQL stays in the editor until the reader presses Execute.
+    //
+    // A Kubernetes source waits for its metadata: a run made while it is still
+    // being collected can only fail, and its error would greet the reader the
+    // moment the explorer appears.
+    const autoRan = useRef(false)
+    const waitForMetadata = source.kind === 'kubernetes' && (!scopeRead || metadataPending)
     useAbortableEffect(() => {
+        if (autoRan.current || waitForMetadata) {
+            return
+        }
+        autoRan.current = true
         if (source.execute_query_on_open && !viewApplied && !holdAutoRun) {
             void runRef.current()
         }
-    }, [source.execute_query_on_open, viewApplied, holdAutoRun])
+    }, [source.execute_query_on_open, viewApplied, holdAutoRun, waitForMetadata])
 
     /**
      * Dragging a span on the histogram narrows the range and re-runs.
@@ -344,9 +491,30 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const cancel = () => {
         controller.current?.abort()
+        facetsController.current?.abort()
+        // The facets on screen are still those of an earlier run, so the next
+        // run must not take them for its own.
+        if (facetsLoading) {
+            lastFacetsParams.current = null
+        }
         setLoading(false)
         setGraphLoading(false)
+        setFacetsLoading(false)
     }
+
+    const toggleFacets = () => {
+        const open = !facetPrefs.open
+        updateFacetPrefs({ open })
+        if (open && facets === null && !facetsLoading && !loading && facetsRequest.current) {
+            lastFacetsParams.current = JSON.stringify(facetsRequest.current)
+            void loadFacets(facetsRequest.current)
+        }
+    }
+
+    const changeSelectedFacets = setSelectedFacets
+    const moveSelectedFacets = moveFacetsToQuery
+
+    const facetTypes = useMemo(() => Object.fromEntries(facetColumns.map((c) => [c.name, c.type])), [facetColumns])
 
     const share = async () => {
         await navigator.clipboard.writeText(window.location.href)
@@ -379,6 +547,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     const initial = result === null && !loading && !error
 
     const selectedColumns = (result?.columns ?? []).map((c) => c.name)
+    const facetsPanelLoading =
+        facetsLoading || (loading && isCombinedMode(source.kind) && state.selectedFacets.length === 0)
 
     // Nothing on this screen can be answered until the first collection lands,
     // so the explorer is replaced rather than rendered over empty selectors.
@@ -408,6 +578,17 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 currentView={savedView}
                 onViewChange={onViewChange}
                 quota={quota}
+                belowQuery={
+                    <SelectedFacets
+                        selected={state.selectedFacets}
+                        types={facetTypes}
+                        onRemove={(s) =>
+                            changeSelectedFacets(removeFacetValue(state.selectedFacets, s.column, s.value))
+                        }
+                        onMoveToQuery={moveSelectedFacets}
+                        onClear={() => changeSelectedFacets([])}
+                    />
+                }
             />
 
             <FlyqlDiagnostics diagnostics={diagnostics} />
@@ -415,18 +596,33 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             {Object.entries(fieldErrors).map(([field, message]) => (
                 <Alert key={field} theme="danger" title={field} message={message} />
             ))}
-            {error && <Alert theme="danger" title="Query failed" message={error} />}
+            {/* The results card is hidden after a failure, and the quota with it,
+                just when a limit may be the reason. */}
+            {error && (
+                <Alert
+                    theme="danger"
+                    title="Query failed"
+                    message={error}
+                    layout="horizontal"
+                    align="center"
+                    actions={
+                        failed && quota ? (
+                            <QuotaButton source={source.slug} quota={quota} onPeek={peekQuota} />
+                        ) : undefined
+                    }
+                />
+            )}
 
             {/* A chart that cannot be drawn says why. Warning rather than
                 danger: the rows below are still valid, only the graph is not. */}
-            {state.showGraph && graphError && (
+            {!failed && state.showGraph && graphError && (
                 <Alert theme="warning" title="Failed to load graph" message={graphError} />
             )}
 
             {/* A first load has no chart to keep on screen, so the card stands in
                 as a skeleton — the same treatment the rows below get, and it
                 keeps the histogram from shoving them down when it lands. */}
-            {state.showGraph && graphLoading && graph === null && (
+            {!failed && state.showGraph && graphLoading && graph === null && (
                 <Card view="outlined" className={styles.graph} qa="explorer-graph-loading">
                     <TopProgress qa="explorer-graph-progress" />
                     <Skeleton className={styles.graphSkeleton} />
@@ -435,7 +631,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
             {/* Only once there is something to draw: an empty chart above the
                 results is a band of dead space that pushes the rows down. */}
-            {state.showGraph && graph && graph.timestamps.length > 0 && (
+            {!failed && state.showGraph && graph && graph.timestamps.length > 0 && (
                 <Card view="outlined" className={styles.graph} qa="explorer-graph">
                     {graphLoading && <TopProgress qa="explorer-graph-progress" />}
                     <Histogram
@@ -448,45 +644,78 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 </Card>
             )}
 
-            <Card view="outlined" className={styles.results} qa="explorer-results">
+            <Card
+                view="outlined"
+                className={failed ? `${styles.results} ${styles.gone}` : styles.results}
+                qa="explorer-results"
+            >
                 {loading && <TopProgress qa="explorer-progress" />}
-                {/* What the run returned on the left, where the reader stands
-                    against the limits on the right: state, not parameters. */}
-                <div className={styles.status}>
-                    {result && (
-                        <LimitMessage
-                            rowsCount={result.rows.length}
-                            totalCount={graph?.total}
-                            message={result.message}
+                <div
+                    className={styles.split}
+                    data-facets-split
+                    data-skeletons={facetsShown && facetsPanelLoading && facets === null && loading && result === null}
+                >
+                    {facetColumns.length > 0 && (
+                        <FacetsPanel
+                            open={facetsShown}
+                            columns={facetColumns}
+                            facets={facets}
+                            loading={facetsPanelLoading}
+                            error={facetsError}
+                            severityColumn={source.severity_column}
+                            severityRulesHref={severityFromRules(source.kind) ? `/sources/${source.slug}` : null}
+                            width={facetPrefs.width}
+                            onWidthChange={(width) => updateFacetPrefs({ width })}
+                            selected={state.selectedFacets}
+                            onSelectedChange={changeSelectedFacets}
+                            onClose={toggleFacets}
                         />
                     )}
-                    {quota && (
-                        <div className={styles.statusEnd}>
-                            <QuotaButton source={source.slug} quota={quota} onPeek={peekQuota} />
+                    <div className={facetsShown ? `${styles.table} ${styles.tableBesidePanel}` : styles.table}>
+                        <div className={styles.status}>
+                            {!facetsShown && (
+                                <FacetsToggle
+                                    open={false}
+                                    onToggle={toggleFacets}
+                                    disabled={facetColumns.length === 0}
+                                />
+                            )}
+                            {result && (
+                                <LimitMessage
+                                    rowsCount={result.rows.length}
+                                    totalCount={graph?.total}
+                                    message={result.message}
+                                />
+                            )}
+                            {quota && !failed && (
+                                <div className={styles.statusEnd}>
+                                    <QuotaButton source={source.slug} quota={quota} onPeek={peekQuota} />
+                                </div>
+                            )}
                         </div>
-                    )}
+                        {loading && result === null ? (
+                            <Skeleton className={styles.tableSkeleton} />
+                        ) : initial ? (
+                            <Flex direction="column" alignItems="center" gap="spacing-2" className={styles.initial}>
+                                <Text variant="subheader-2">Ready to explore</Text>
+                                <Text variant="body-1" color="secondary">
+                                    This source is configured not to load data automatically.
+                                </Text>
+                                <Text variant="body-1" color="secondary">
+                                    Press Execute to run the query.
+                                </Text>
+                            </Flex>
+                        ) : result ? (
+                            <LogTable
+                                rows={result.rows}
+                                columns={result.columns}
+                                timeZone={shownTimeZone}
+                                onRowClick={setSelectedRow}
+                                descriptions={columnDescriptions}
+                            />
+                        ) : null}
+                    </div>
                 </div>
-                {loading && result === null ? (
-                    <Skeleton style={{ height: 400 }} />
-                ) : initial ? (
-                    <Flex direction="column" alignItems="center" gap="spacing-2" className={styles.initial}>
-                        <Text variant="subheader-2">Ready to explore</Text>
-                        <Text variant="body-1" color="secondary">
-                            This source is configured not to load data automatically.
-                        </Text>
-                        <Text variant="body-1" color="secondary">
-                            Press Execute to run the query.
-                        </Text>
-                    </Flex>
-                ) : result ? (
-                    <LogTable
-                        rows={result.rows}
-                        columns={result.columns}
-                        timeZone={shownTimeZone}
-                        onRowClick={setSelectedRow}
-                        descriptions={columnDescriptions}
-                    />
-                ) : null}
             </Card>
 
             <Drawer

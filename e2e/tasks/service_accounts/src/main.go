@@ -911,7 +911,45 @@ func (r *run) agentCountsLogs(tool func(string, map[string]any) (map[string]any,
 	if err := r.check("count_logs refuses a column the source does not have", isError && !strings.Contains(text, "internal error"), "got %.300q", text); err != nil {
 		return err
 	}
+	if err := r.agentListsFacets(tool, args, total); err != nil {
+		return err
+	}
 	return r.agentGetsClearRefusals(tool, source, total)
+}
+
+func (r *run) agentListsFacets(tool func(string, map[string]any) (map[string]any, string, bool, error), args func(map[string]any) map[string]any, total float64) error {
+	obj, text, isError, err := tool("list_facets", args(map[string]any{"max_values": 1}))
+	if err != nil {
+		return err
+	}
+	facets, _ := obj["facets"].([]any)
+	names := []string{}
+	sumsMatch := len(facets) > 0
+	for _, f := range facets {
+		m, _ := f.(map[string]any)
+		name, _ := m["column"].(string)
+		names = append(names, name)
+		values, _ := m["values"].([]any)
+		other, _ := m["other"].(float64)
+		sum := other
+		for _, v := range values {
+			vm, _ := v.(map[string]any)
+			n, _ := vm["count"].(float64)
+			sum += n
+		}
+		sumsMatch = sumsMatch && len(values) == 1 && sum == total
+	}
+	slices.Sort(names)
+	if err := r.check("the agent lists the top values of every facet column, and each adds up to the total",
+		!isError && obj["total"] == total && slices.Equal(names, []string{"ServiceName", "SeverityText"}) && sumsMatch && strings.Contains(text, "truncated"),
+		"total %v, got %.600q", total, text); err != nil {
+		return err
+	}
+	_, text, isError, err = tool("list_facets", args(map[string]any{"columns": []string{"Body"}}))
+	if err != nil {
+		return err
+	}
+	return r.check("list_facets refuses a column that is not a facet", isError && strings.Contains(text, "not a facet"), "got %.300q", text)
 }
 
 // agentGetsClearRefusals sends what a black-box run of an agent sent by

@@ -16,7 +16,8 @@ type explorerData struct {
 
 type explorerDataAndGraph struct {
 	explorerData
-	Graph explorerGraph `json:"graph"`
+	Graph  explorerGraph   `json:"graph"`
+	Facets *explorerFacets `json:"facets,omitempty"`
 }
 
 type explorerGraph struct {

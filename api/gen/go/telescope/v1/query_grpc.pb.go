@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	QueryService_QueryLogs_FullMethodName       = "/telescope.v1.QueryService/QueryLogs"
 	QueryService_QueryHistogram_FullMethodName  = "/telescope.v1.QueryService/QueryHistogram"
+	QueryService_QueryFacets_FullMethodName     = "/telescope.v1.QueryService/QueryFacets"
 	QueryService_QueryColumnKeys_FullMethodName = "/telescope.v1.QueryService/QueryColumnKeys"
 	QueryService_ValidateQuery_FullMethodName   = "/telescope.v1.QueryService/ValidateQuery"
 )
@@ -64,6 +65,13 @@ type QueryServiceClient interface {
 	// larger than 4 MiB: narrow the window, raise `step`, filter the query or
 	// group by a column with fewer values.
 	QueryHistogram(ctx context.Context, in *QueryHistogramRequest, opts ...grpc.CallOption) (*QueryHistogramResponse, error)
+	// The most frequent values of the facet columns of a source in a window:
+	// for each column, its values with the most rows, most rows first. Only
+	// the columns of the source with `facet` set can be asked for. Every
+	// column is counted under the same filter, the filter on that column
+	// included. RESOURCE_EXHAUSTED, with no quota details, when the response
+	// would be larger than 4 MiB: ask for fewer columns or a smaller `limit`.
+	QueryFacets(ctx context.Context, in *QueryFacetsRequest, opts ...grpc.CallOption) (*QueryFacetsResponse, error)
 	// The keys inside a JSON or Map column of a source: every path from the
 	// column down to a value, found in the newest rows of a window. A sample,
 	// not the whole window: a key that only older rows have is not in the
@@ -102,6 +110,16 @@ func (c *queryServiceClient) QueryHistogram(ctx context.Context, in *QueryHistog
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QueryHistogramResponse)
 	err := c.cc.Invoke(ctx, QueryService_QueryHistogram_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryServiceClient) QueryFacets(ctx context.Context, in *QueryFacetsRequest, opts ...grpc.CallOption) (*QueryFacetsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryFacetsResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryFacets_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +185,13 @@ type QueryServiceServer interface {
 	// larger than 4 MiB: narrow the window, raise `step`, filter the query or
 	// group by a column with fewer values.
 	QueryHistogram(context.Context, *QueryHistogramRequest) (*QueryHistogramResponse, error)
+	// The most frequent values of the facet columns of a source in a window:
+	// for each column, its values with the most rows, most rows first. Only
+	// the columns of the source with `facet` set can be asked for. Every
+	// column is counted under the same filter, the filter on that column
+	// included. RESOURCE_EXHAUSTED, with no quota details, when the response
+	// would be larger than 4 MiB: ask for fewer columns or a smaller `limit`.
+	QueryFacets(context.Context, *QueryFacetsRequest) (*QueryFacetsResponse, error)
 	// The keys inside a JSON or Map column of a source: every path from the
 	// column down to a value, found in the newest rows of a window. A sample,
 	// not the whole window: a key that only older rows have is not in the
@@ -196,6 +221,9 @@ func (UnimplementedQueryServiceServer) QueryLogs(context.Context, *QueryLogsRequ
 }
 func (UnimplementedQueryServiceServer) QueryHistogram(context.Context, *QueryHistogramRequest) (*QueryHistogramResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryHistogram not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryFacets(context.Context, *QueryFacetsRequest) (*QueryFacetsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryFacets not implemented")
 }
 func (UnimplementedQueryServiceServer) QueryColumnKeys(context.Context, *QueryColumnKeysRequest) (*QueryColumnKeysResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryColumnKeys not implemented")
@@ -260,6 +288,24 @@ func _QueryService_QueryHistogram_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _QueryService_QueryFacets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryFacetsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryFacets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryFacets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryFacets(ctx, req.(*QueryFacetsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _QueryService_QueryColumnKeys_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryColumnKeysRequest)
 	if err := dec(in); err != nil {
@@ -310,6 +356,10 @@ var QueryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "QueryHistogram",
 			Handler:    _QueryService_QueryHistogram_Handler,
+		},
+		{
+			MethodName: "QueryFacets",
+			Handler:    _QueryService_QueryFacets_Handler,
 		},
 		{
 			MethodName: "QueryColumnKeys",

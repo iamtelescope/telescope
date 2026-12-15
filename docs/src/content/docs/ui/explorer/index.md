@@ -91,9 +91,56 @@ This visualization mechanism improves data navigation, especially when dealing w
 <img src="/_assets/explorer/visualization_light.png" alt="Graph" class="shot-light" />
 <img src="/_assets/explorer/visualization_dark.png" alt="Graph" class="shot-dark" />
 
+### Facets
+
+The facets panel, at the left of the table, shows the most frequent values of
+each column of the source with **Allow in Facets** on, and the number of rows
+with each value. The counts are for the whole time range and the query filter,
+not only for the rows on the page. Values you select in the panel do not change
+the counts: they narrow the rows and the graph, and the panel keeps all the
+values, so you can select one more.
+
+- Click a value to select it, then click **Execute**: the rows then have that
+  value. When you select more than one value of a column, the rows have one of
+  them. You can select a number of values before you click **Execute**.
+- Point at a value and click **Exclude** to leave out the rows with it, or
+  **Only** to select this value and no other value of the column.
+- Click a selected value again to release it. A column with selected values
+  shows their number in its header, with a cross that releases them all.
+- A column shows the values that the server sent, up to 100, most frequent
+  first. Ten are on screen at a time; scroll inside the column for the rest.
+  **+N other** counts the rows of the values that the server did not send.
+  The panel scrolls on its own, apart from the rows.
+- A column with more than 10 values has a search field for its values. The
+  field at the top of the panel finds a column by its name.
+- The values of the severity column have the severity colors. On Docker and
+  Kubernetes the severity comes from the severity rules of the source; when no
+  line has one, the column says so and links to the source.
+- The button in the top left corner closes and opens the panel. Drag the edge
+  of the panel to change its width. Telescope keeps both in the browser, for
+  each source.
+
+Each selected value shows under the query editor as the FlyQL condition it
+adds, such as `level = "error"` or `level != "debug"`. Click its cross to release it. The merge button after them, **Move to query**, adds the
+selected values to the query filter and releases them. The bin button,
+**Clear all facets**, releases them all. The selected values
+are in the page address, so a link shows them, but a saved view does not keep
+them: move them to the query first.
+
+The button is disabled when no column of the source has **Allow in Facets** on.
+For ClickHouse and StarRocks the facets are a query of their own, sent with
+the rows and the graph; Docker and Kubernetes count them while they read the
+rows. The same counts are in the gRPC API (`QueryFacets`) and in the MCP tool
+`list_facets`.
+
 ### Result Table
 
 The resulting table **always contains a time column**, which is defined in the source. Row colors are determined based on the severity column from the source. This ensures that rows with the same severity have the same color. Also, row colors match graph colors.
+
+When a query fails, the explorer shows only the reason. The graph, the table
+and the facets of the run before it are not shown, so they cannot be taken for
+the result of the failed query. A failed graph alone is a warning: the rows
+and the facets stay.
 
 :::caution
 If the data reaches the limit, a message will be displayed indicating that only a subset of the matching entries is shown. For example:

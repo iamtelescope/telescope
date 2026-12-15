@@ -1,0 +1,43 @@
+/*
+ * The row sits in a column with a gap, which it would keep even at no height;
+ * the negative margin takes that gap back while the row is closed.
+ */
+.reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    margin-top: calc(-1 * var(--g-spacing-2));
+    opacity: 0;
+    transition:
+        grid-template-rows 0.2s ease,
+        margin-top 0.2s ease,
+        opacity 0.2s ease;
+}
+
+.reveal[data-open='true'] {
+    grid-template-rows: 1fr;
+    margin-top: 0;
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .reveal {
+        transition: none;
+    }
+}
+
+.inner {
+    min-height: 0;
+    overflow: hidden;
+}
+
+.root {
+    min-width: 0;
+}
+
+.code {
+    display: block;
+    font-size: var(--flyql-font-size);
+    line-height: 24px;
+    white-space: nowrap;
+    overflow-wrap: normal;
+}

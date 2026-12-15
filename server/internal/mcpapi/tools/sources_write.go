@@ -107,7 +107,7 @@ func columnsIn(in []columnOut) []sourcesdomain.Column {
 	for _, c := range in {
 		out = append(out, sourcesdomain.Column{
 			Name: c.Name, DisplayName: c.DisplayName, Type: c.Type, Description: c.Description, Values: c.Values,
-			JSONString: c.JSONString, GroupBy: c.GroupBy, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
+			JSONString: c.JSONString, GroupBy: c.GroupBy, Facet: c.Facet, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
 		})
 	}
 	return out

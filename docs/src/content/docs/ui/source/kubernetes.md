@@ -89,6 +89,9 @@ Review the predefined column list:
 - Each column has a short default description. You can change it in the
   column's **Description** field; leave the field empty to get the default
   back. The explorer shows it when you point at the column header
+- **Allow in Facets** puts a column in the [facets panel](/ui/explorer#facets)
+  of the explorer. A new source has it on for `severity`, `context`,
+  `namespace`, `container`, `node` and `status`
 
 **Available columns:**
 

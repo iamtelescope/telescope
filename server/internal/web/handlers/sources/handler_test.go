@@ -70,6 +70,9 @@ type fakeSvc struct {
 	combData       sourcesdomain.DataAndGraph
 	combFE         map[string]string
 	combErr        error
+	facetsData     datasources.Facets
+	facetsIn       sourcesdomain.ReadInput
+	facetsFE       map[string]string
 	ctxOneData     any
 	ctxOneFE       map[string]string
 	ctxOneErr      error
@@ -125,6 +128,10 @@ func (f *fakeSvc) FetchData(_ context.Context, _ model.Principal, _ string, in s
 func (f *fakeSvc) FetchGraphData(context.Context, model.Principal, string, sourcesdomain.ReadInput, map[string]string) (sourcesdomain.Histogram, map[string]string, error) {
 	return f.graphData, f.graphFE, f.graphErr
 }
+func (f *fakeSvc) FetchFacets(_ context.Context, _ model.Principal, _ string, in sourcesdomain.ReadInput, _ map[string]string) (datasources.Facets, map[string]string, error) {
+	f.facetsIn = in
+	return f.facetsData, f.facetsFE, nil
+}
 func (f *fakeSvc) Autocomplete(context.Context, model.Principal, string, []byte) (any, map[string]string, error) {
 	return f.autoData, f.autoFE, f.autoErr
 }
@@ -139,6 +146,9 @@ func (f *fakeSvc) ReadPage(context.Context, model.Principal, string, sourcesdoma
 }
 func (f *fakeSvc) ReadHistogram(context.Context, model.Principal, string, sourcesdomain.HistogramRequest) (sourcesdomain.Histogram, map[string]string, error) {
 	return sourcesdomain.Histogram{}, nil, nil
+}
+func (f *fakeSvc) ReadFacets(context.Context, model.Principal, string, sourcesdomain.FacetsRequest) (datasources.Facets, map[string]string, error) {
+	return datasources.Facets{}, nil, nil
 }
 func (f *fakeSvc) SampleColumn(context.Context, model.Principal, string, sourcesdomain.ColumnSampleRequest) (sourcesdomain.ColumnSample, map[string]string, error) {
 	return sourcesdomain.ColumnSample{}, nil, nil

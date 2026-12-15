@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useRef, useState, type Ref } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Button, Flex, Select, Skeleton, Spin, Text } from '@gravity-ui/uikit'
 import { ArrowShapeDownToLine, Eye, EyeSlash, Link, PlayFill } from '@gravity-ui/icons'
 
@@ -44,6 +44,8 @@ interface ExplorerControlsProps {
     onViewChange: ViewChangeHandler
     /** The reader's limits on this source; null until read, or when it failed. */
     quota: Quota | null
+    /** Shown right under the query editor: the values chosen in the facets panel. */
+    belowQuery?: ReactNode
 }
 
 export function ExplorerControls({
@@ -62,6 +64,7 @@ export function ExplorerControls({
     currentView,
     onViewChange,
     quota,
+    belowQuery,
 }: ExplorerControlsProps) {
     /**
      * Collapses the scope selectors and both editors, leaving only the action
@@ -270,6 +273,8 @@ export function ExplorerControls({
                     from={state.from}
                     to={state.to}
                 />
+
+                {belowQuery}
 
                 {/* Additional to the FlyQL editors, not a replacement — a raw
                     clause narrows the same query further. Re-checked against

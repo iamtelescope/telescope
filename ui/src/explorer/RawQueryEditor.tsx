@@ -81,11 +81,18 @@ const EDITOR_OPTIONS: editor.IStandaloneEditorConstructionOptions = {
     matchBrackets: 'always',
 }
 
+// The frame paints the background, the same one the FlyQL editors have; Monaco's
+// own (#1e1e1e in vs-dark) would sit on top of it as a different shade.
+const TRANSPARENT = {
+    'editor.background': '#00000000',
+    'editorGutter.background': '#00000000',
+}
+
 function defineThemes(instance: Monaco) {
     instance.editor.defineTheme('telescope', {
         base: 'vs',
         inherit: true,
-        colors: { 'editorGhostText.foreground': '#c6c6c6' },
+        colors: { ...TRANSPARENT, 'editorGhostText.foreground': '#c6c6c6' },
         rules: [
             { token: 'identifier', foreground: '0451a5' },
             { token: 'string.sql', foreground: '8b0000' },
@@ -95,7 +102,7 @@ function defineThemes(instance: Monaco) {
     instance.editor.defineTheme('telescope-dark', {
         base: 'vs-dark',
         inherit: true,
-        colors: { 'editorGhostText.foreground': '#676767' },
+        colors: { ...TRANSPARENT, 'editorGhostText.foreground': '#676767' },
         rules: [
             { token: 'identifier', foreground: '6e9fff' },
             { token: 'string.sql', foreground: 'ce9178' },

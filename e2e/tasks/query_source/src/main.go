@@ -217,6 +217,7 @@ func (querySource) Execute(ctx context.Context, in *querysourcepb.Input) (*query
 		}
 	}
 
+	checks += checkUIFacets(ctx, in, sess, fail)
 	checks += checkClientGone(ctx, in, sess, dataPath, fail)
 	checks += checkReadBudget(ctx, in, sess, fail)
 	checks += checkTwoDatabases(ctx, in, sess, fail)
@@ -940,6 +941,7 @@ func checkGRPC(ctx context.Context, in *querysourcepb.Input, uiRows []map[string
 		fail("QueryHistogram series %q has %d rows, want %d", seed.GetSeverity(), severityRows, seed.GetSeverityCount())
 	}
 
+	checks += checkGRPCFacets(ctx, c, in, start, end, fail)
 	checks += checkDistributed(ctx, in, start, end, fail)
 	checks += checkLimitTimeout(ctx, c, slug, start, end, fail)
 	return checks, nil

@@ -381,6 +381,9 @@ func (svc *service) FetchDataAndGraph(ctx context.Context, u model.Principal, sl
 	defer run.end()
 	in.Step = datasources.AutoStep(in.Range)
 	in.MaxBytes = datasources.MaxReadBytes
+	if in.FacetColumns, err = sourceFacetColumns(t); err != nil {
+		return datasources.DataAndGraph{}, nil, err
+	}
 	res, fieldErrs, err := t.ds.FetchDataAndGraph(run.ctx, t.src, t.connData, in)
 	if err != nil {
 		return datasources.DataAndGraph{}, nil, run.fail(err)

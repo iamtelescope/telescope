@@ -27,7 +27,7 @@ func TestEveryMethodIsAReadOrAMutation(t *testing.T) {
 				if read != readOnly(full) {
 					t.Errorf("%s: readOnly disagrees with its prefix", full)
 				}
-				if strings.HasPrefix(name, "Query") && name != "QueryLogs" && name != "QueryHistogram" && name != "QueryColumnKeys" {
+				if strings.HasPrefix(name, "Query") && name != "QueryLogs" && name != "QueryHistogram" && name != "QueryColumnKeys" && name != "QueryFacets" {
 					t.Errorf("%s: a new Query method - make sure it changes nothing before it is retried", full)
 				}
 			}

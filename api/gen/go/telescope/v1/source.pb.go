@@ -382,7 +382,11 @@ type Column struct {
 	Values []string `protobuf:"bytes,8,rep,name=values,proto3" json:"values,omitempty"`
 	// What the column holds, in plain text: at most 1024 characters, trimmed.
 	// Read from the column comment of the table when the columns are loaded.
-	Description   string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
+	// The explorer shows the most frequent values of the column in its facets
+	// panel. Not allowed on the time column, nor on a column that holds JSON,
+	// a Map, an array or a struct.
+	Facet         bool `protobuf:"varint,10,opt,name=facet,proto3" json:"facet,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -478,6 +482,13 @@ func (x *Column) GetDescription() string {
 		return x.Description
 	}
 	return ""
+}
+
+func (x *Column) GetFacet() bool {
+	if x != nil {
+		return x.Facet
+	}
+	return false
 }
 
 // How to find the severity of a record that has no severity column.
@@ -1481,7 +1492,7 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"kubernetes\x18\x17 \x01(\v2\x1e.telescope.v1.KubernetesSourceH\x00R\n" +
 	"kubernetesB\b\n" +
 	"\x06configB\x18\n" +
-	"\x16_execute_query_on_open\"\xbd\x02\n" +
+	"\x16_execute_query_on_open\"\xd9\x02\n" +
 	"\x06Column\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04name\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\vdisplayName\x12\x18\n" +
@@ -1492,7 +1503,9 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"jsonString\x12\x1f\n" +
 	"\bgroup_by\x18\a \x01(\bB\x04\xe2A\x01\x01R\agroupBy\x12\x1c\n" +
 	"\x06values\x18\b \x03(\tB\x04\xe2A\x01\x01R\x06values\x12&\n" +
-	"\vdescription\x18\t \x01(\tB\x04\xe2A\x01\x01R\vdescription\"\x8f\x01\n" +
+	"\vdescription\x18\t \x01(\tB\x04\xe2A\x01\x01R\vdescription\x12\x1a\n" +
+	"\x05facet\x18\n" +
+	" \x01(\bB\x04\xe2A\x01\x01R\x05facet\"\x8f\x01\n" +
 	"\rSeverityRules\x12A\n" +
 	"\aextract\x18\x01 \x03(\v2!.telescope.v1.SeverityExtractRuleB\x04\xe2A\x01\x01R\aextract\x12;\n" +
 	"\x05remap\x18\x02 \x03(\v2\x1f.telescope.v1.SeverityRemapRuleB\x04\xe2A\x01\x01R\x05remap\"\xdd\x01\n" +

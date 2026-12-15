@@ -229,6 +229,35 @@ func (r *run) checkGRPC(slug string) int {
 	if errorRows != int64(src.GetErrorCount()) {
 		r.fail("%s: QueryHistogram series ERROR has %d rows, want %d", slug, errorRows, src.GetErrorCount())
 	}
+
+	facets, err := r.c.Query.Facets(r.ctx, &telescopev1.QueryFacetsRequest{
+		Source: slug, Start: r.start, End: r.end,
+		Spec: &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+	})
+	if err != nil {
+		r.fail("%s: QueryFacets: %v", slug, err)
+		return checks
+	}
+	checks++
+	if facets.GetTotal() != int64(src.GetTotal()) {
+		r.fail("%s: QueryFacets total is %d, want %d", slug, facets.GetTotal(), src.GetTotal())
+	}
+	var facetErrors int64 = -1
+	for _, f := range facets.GetFacets() {
+		var sum int64
+		for _, v := range f.GetValues() {
+			sum += v.GetCount()
+			if f.GetColumn() == "level" && v.GetValue().GetStringValue() == "ERROR" {
+				facetErrors = v.GetCount()
+			}
+		}
+		if sum+f.GetOther() != facets.GetTotal() {
+			r.fail("%s: QueryFacets %s: %d + %d other, total %d", slug, f.GetColumn(), sum, f.GetOther(), facets.GetTotal())
+		}
+	}
+	if len(facets.GetFacets()) != 2 || facetErrors != int64(src.GetErrorCount()) {
+		r.fail("%s: QueryFacets level ERROR has %d rows, want %d, in %v", slug, facetErrors, src.GetErrorCount(), facets.GetFacets())
+	}
 	return checks
 }
 

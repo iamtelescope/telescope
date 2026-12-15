@@ -151,8 +151,8 @@ schema. The token count is an estimate (four bytes for one token).
 - `get_version` (reads): Server version. Needs nothing. Context: 115 bytes, ~28 tokens.
 - `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1134 bytes, ~283 tokens.
 - `get_source` (reads): Get a source. Needs `read` on a source. Context: 533 bytes, ~133 tokens.
-- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 4625 bytes, ~1156 tokens.
-- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 3853 bytes, ~963 tokens.
+- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 4842 bytes, ~1210 tokens.
+- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 4070 bytes, ~1017 tokens.
 - `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 303 bytes, ~75 tokens.
 - `list_saved_views` (reads): List saved views. Needs `read` or `use` on a source. Context: 892 bytes, ~223 tokens.
 - `get_saved_view` (reads): Get a saved view. Needs `read` or `use` on a source. Context: 396 bytes, ~99 tokens.
@@ -223,8 +223,9 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_column_keys` (reads): List the keys inside a column. Needs `use` on a source. Context: 1160 bytes, ~290 tokens.
 - `query_logs` (reads): Read log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2253 bytes, ~563 tokens.
 - `count_logs` (reads): Count log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2598 bytes, ~649 tokens.
+- `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 1942 bytes, ~485 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 77 tools together: 65141 bytes, ~16285 tokens.
+All 78 tools together: 67517 bytes, ~16879 tokens.
 
 <!-- end of generated mcp tools -->

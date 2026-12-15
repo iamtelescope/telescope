@@ -48,6 +48,9 @@ func (f *fakeDS) FetchData(context.Context, datasources.SourceContext, json.RawM
 func (f *fakeDS) FetchGraphData(context.Context, datasources.SourceContext, json.RawMessage, datasources.ReadInput) (datasources.Histogram, datasources.FieldErrors, error) {
 	return datasources.Histogram{}, nil, nil
 }
+func (f *fakeDS) FetchFacets(context.Context, datasources.SourceContext, json.RawMessage, datasources.ReadInput) (datasources.Facets, datasources.FieldErrors, error) {
+	return datasources.Facets{}, nil, nil
+}
 func (f *fakeDS) GetAllContextColumnsData(context.Context, datasources.SourceContext, json.RawMessage) (map[string]any, error) {
 	return nil, nil
 }

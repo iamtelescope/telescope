@@ -37,6 +37,15 @@ saved view still shows what the sender saw. Context columns travel as `ctx_*`
 parameters; the ones the server wants as lists are comma-joined in the URL and
 split back in `toRequestContextColumns`.
 
+The values selected in the facets panel (`selectedFacets`) travel as one
+`facets` parameter, a JSON list of `[column, operator, value]`. They stay out
+of the query text and out of saved views: `dataParams` and `graphParams` join
+them to the query on the wire (`withSelectedFacets`), and `facetsParams` leaves
+them out, so the facet counts follow the query alone. A change of the selection
+runs nothing and marks Execute as dirty; Execute reads the facets again only
+when `facetsParams` changed, or the range is relative (`now-5m`), whose window
+moves on every run.
+
 Edits are held in state and written to the URL only when the query runs: typing
 must not add a history entry per keystroke, and the URL should describe the
 results on screen, not a half-typed query.

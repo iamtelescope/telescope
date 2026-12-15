@@ -1837,6 +1837,327 @@ func (x *QueryHistogramResponse) GetWarnings() []*QueryWarning {
 	return nil
 }
 
+// Request for QueryService.QueryFacets.
+type QueryFacetsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the source.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// What to count: a query, or a saved view of the source.
+	//
+	// Types that are valid to be assigned to Spec:
+	//
+	//	*QueryFacetsRequest_Query
+	//	*QueryFacetsRequest_SavedView
+	Spec isQueryFacetsRequest_Spec `protobuf_oneof:"spec"`
+	// Start of the window, included. Same forms and default as in
+	// QueryLogsRequest.
+	Start string `protobuf:"bytes,4,opt,name=start,proto3" json:"start,omitempty"`
+	// End of the window, not included. Same forms and default as in
+	// QueryLogsRequest.
+	End string `protobuf:"bytes,5,opt,name=end,proto3" json:"end,omitempty"`
+	// Columns to count, each a column of the source with `facet` set. Empty:
+	// every such column, in the order of the source's columns.
+	Columns []string `protobuf:"bytes,6,rep,name=columns,proto3" json:"columns,omitempty"`
+	// Most values to return for each column, 1 to 1000. Not set: 100.
+	Limit         *int32 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryFacetsRequest) Reset() {
+	*x = QueryFacetsRequest{}
+	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryFacetsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryFacetsRequest) ProtoMessage() {}
+
+func (x *QueryFacetsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryFacetsRequest.ProtoReflect.Descriptor instead.
+func (*QueryFacetsRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *QueryFacetsRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetSpec() isQueryFacetsRequest_Spec {
+	if x != nil {
+		return x.Spec
+	}
+	return nil
+}
+
+func (x *QueryFacetsRequest) GetQuery() *HistogramQuery {
+	if x != nil {
+		if x, ok := x.Spec.(*QueryFacetsRequest_Query); ok {
+			return x.Query
+		}
+	}
+	return nil
+}
+
+func (x *QueryFacetsRequest) GetSavedView() string {
+	if x != nil {
+		if x, ok := x.Spec.(*QueryFacetsRequest_SavedView); ok {
+			return x.SavedView
+		}
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetStart() string {
+	if x != nil {
+		return x.Start
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetEnd() string {
+	if x != nil {
+		return x.End
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetColumns() []string {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *QueryFacetsRequest) GetLimit() int32 {
+	if x != nil && x.Limit != nil {
+		return *x.Limit
+	}
+	return 0
+}
+
+type isQueryFacetsRequest_Spec interface {
+	isQueryFacetsRequest_Spec()
+}
+
+type QueryFacetsRequest_Query struct {
+	// The query.
+	Query *HistogramQuery `protobuf:"bytes,2,opt,name=query,proto3,oneof"`
+}
+
+type QueryFacetsRequest_SavedView struct {
+	// Slug of a saved view of `source` that the caller can see. Its query,
+	// raw query, context columns and window are used.
+	SavedView string `protobuf:"bytes,3,opt,name=saved_view,json=savedView,proto3,oneof"`
+}
+
+func (*QueryFacetsRequest_Query) isQueryFacetsRequest_Spec() {}
+
+func (*QueryFacetsRequest_SavedView) isQueryFacetsRequest_Spec() {}
+
+// Response of QueryService.QueryFacets.
+type QueryFacetsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Rows in the window that match the filter.
+	Total int64 `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
+	// One for each column asked for, in the same order.
+	Facets        []*Facet `protobuf:"bytes,2,rep,name=facets,proto3" json:"facets,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryFacetsResponse) Reset() {
+	*x = QueryFacetsResponse{}
+	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryFacetsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryFacetsResponse) ProtoMessage() {}
+
+func (x *QueryFacetsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryFacetsResponse.ProtoReflect.Descriptor instead.
+func (*QueryFacetsResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *QueryFacetsResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+func (x *QueryFacetsResponse) GetFacets() []*Facet {
+	if x != nil {
+		return x.Facets
+	}
+	return nil
+}
+
+// The most frequent values of one column.
+type Facet struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name of the column.
+	Column string `protobuf:"bytes,1,opt,name=column,proto3" json:"column,omitempty"`
+	// The values with the most rows, most rows first; values with as many
+	// rows are ordered by value, and the null value comes last among them.
+	Values []*FacetValue `protobuf:"bytes,2,rep,name=values,proto3" json:"values,omitempty"`
+	// Rows whose value is not in `values`.
+	Other int64 `protobuf:"varint,3,opt,name=other,proto3" json:"other,omitempty"`
+	// The column has more values than `values` holds.
+	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Facet) Reset() {
+	*x = Facet{}
+	mi := &file_telescope_v1_query_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Facet) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Facet) ProtoMessage() {}
+
+func (x *Facet) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Facet.ProtoReflect.Descriptor instead.
+func (*Facet) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *Facet) GetColumn() string {
+	if x != nil {
+		return x.Column
+	}
+	return ""
+}
+
+func (x *Facet) GetValues() []*FacetValue {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *Facet) GetOther() int64 {
+	if x != nil {
+		return x.Other
+	}
+	return 0
+}
+
+func (x *Facet) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
+// One value of a facet column and its rows.
+type FacetValue struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The value, as text. A null value: rows where the column is empty or
+	// missing.
+	Value *Value `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
+	// Rows with this value.
+	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *FacetValue) Reset() {
+	*x = FacetValue{}
+	mi := &file_telescope_v1_query_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *FacetValue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*FacetValue) ProtoMessage() {}
+
+func (x *FacetValue) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use FacetValue.ProtoReflect.Descriptor instead.
+func (*FacetValue) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *FacetValue) GetValue() *Value {
+	if x != nil {
+		return x.Value
+	}
+	return nil
+}
+
+func (x *FacetValue) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
 // Counts of one value of the group column.
 type HistogramSeries struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1853,7 +2174,7 @@ type HistogramSeries struct {
 
 func (x *HistogramSeries) Reset() {
 	*x = HistogramSeries{}
-	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	mi := &file_telescope_v1_query_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1865,7 +2186,7 @@ func (x *HistogramSeries) String() string {
 func (*HistogramSeries) ProtoMessage() {}
 
 func (x *HistogramSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	mi := &file_telescope_v1_query_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +2199,7 @@ func (x *HistogramSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistogramSeries.ProtoReflect.Descriptor instead.
 func (*HistogramSeries) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{19}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *HistogramSeries) GetGroup() *Value {
@@ -1915,7 +2236,7 @@ type QueryWarning struct {
 
 func (x *QueryWarning) Reset() {
 	*x = QueryWarning{}
-	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	mi := &file_telescope_v1_query_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1927,7 +2248,7 @@ func (x *QueryWarning) String() string {
 func (*QueryWarning) ProtoMessage() {}
 
 func (x *QueryWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	mi := &file_telescope_v1_query_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1940,7 +2261,7 @@ func (x *QueryWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryWarning.ProtoReflect.Descriptor instead.
 func (*QueryWarning) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{20}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *QueryWarning) GetCode() QueryWarningCode {
@@ -2091,7 +2412,30 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\fbucket_times\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\vbucketTimes\x125\n" +
 	"\x06series\x18\x03 \x03(\v2\x1d.telescope.v1.HistogramSeriesR\x06series\x12\x14\n" +
 	"\x05total\x18\x04 \x01(\x03R\x05total\x126\n" +
-	"\bwarnings\x18\x05 \x03(\v2\x1a.telescope.v1.QueryWarningR\bwarnings\"l\n" +
+	"\bwarnings\x18\x05 \x03(\v2\x1a.telescope.v1.QueryWarningR\bwarnings\"\x90\x02\n" +
+	"\x12QueryFacetsRequest\x12\x1c\n" +
+	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x124\n" +
+	"\x05query\x18\x02 \x01(\v2\x1c.telescope.v1.HistogramQueryH\x00R\x05query\x12\x1f\n" +
+	"\n" +
+	"saved_view\x18\x03 \x01(\tH\x00R\tsavedView\x12\x1a\n" +
+	"\x05start\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x05start\x12\x16\n" +
+	"\x03end\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\x03end\x12\x1e\n" +
+	"\acolumns\x18\x06 \x03(\tB\x04\xe2A\x01\x01R\acolumns\x12\x1f\n" +
+	"\x05limit\x18\a \x01(\x05B\x04\xe2A\x01\x01H\x01R\x05limit\x88\x01\x01B\x06\n" +
+	"\x04specB\b\n" +
+	"\x06_limit\"X\n" +
+	"\x13QueryFacetsResponse\x12\x14\n" +
+	"\x05total\x18\x01 \x01(\x03R\x05total\x12+\n" +
+	"\x06facets\x18\x02 \x03(\v2\x13.telescope.v1.FacetR\x06facets\"\x85\x01\n" +
+	"\x05Facet\x12\x16\n" +
+	"\x06column\x18\x01 \x01(\tR\x06column\x120\n" +
+	"\x06values\x18\x02 \x03(\v2\x18.telescope.v1.FacetValueR\x06values\x12\x14\n" +
+	"\x05other\x18\x03 \x01(\x03R\x05other\x12\x1c\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"M\n" +
+	"\n" +
+	"FacetValue\x12)\n" +
+	"\x05value\x18\x01 \x01(\v2\x13.telescope.v1.ValueR\x05value\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\"l\n" +
 	"\x0fHistogramSeries\x12)\n" +
 	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.ValueR\x05group\x12\x16\n" +
 	"\x06counts\x18\x02 \x03(\x03R\x06counts\x12\x16\n" +
@@ -2117,10 +2461,11 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\x17QueryDiagnosticSeverity\x12)\n" +
 	"%QUERY_DIAGNOSTIC_SEVERITY_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fQUERY_DIAGNOSTIC_SEVERITY_ERROR\x10\x01\x12%\n" +
-	"!QUERY_DIAGNOSTIC_SEVERITY_WARNING\x10\x022\xf3\x02\n" +
+	"!QUERY_DIAGNOSTIC_SEVERITY_WARNING\x10\x022\xc7\x03\n" +
 	"\fQueryService\x12L\n" +
 	"\tQueryLogs\x12\x1e.telescope.v1.QueryLogsRequest\x1a\x1f.telescope.v1.QueryLogsResponse\x12[\n" +
-	"\x0eQueryHistogram\x12#.telescope.v1.QueryHistogramRequest\x1a$.telescope.v1.QueryHistogramResponse\x12^\n" +
+	"\x0eQueryHistogram\x12#.telescope.v1.QueryHistogramRequest\x1a$.telescope.v1.QueryHistogramResponse\x12R\n" +
+	"\vQueryFacets\x12 .telescope.v1.QueryFacetsRequest\x1a!.telescope.v1.QueryFacetsResponse\x12^\n" +
 	"\x0fQueryColumnKeys\x12$.telescope.v1.QueryColumnKeysRequest\x1a%.telescope.v1.QueryColumnKeysResponse\x12X\n" +
 	"\rValidateQuery\x12\".telescope.v1.ValidateQueryRequest\x1a#.telescope.v1.ValidateQueryResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
@@ -2137,7 +2482,7 @@ func file_telescope_v1_query_proto_rawDescGZIP() []byte {
 }
 
 var file_telescope_v1_query_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_telescope_v1_query_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_telescope_v1_query_proto_msgTypes = make([]protoimpl.MessageInfo, 29)
 var file_telescope_v1_query_proto_goTypes = []any{
 	(ValueType)(0),                  // 0: telescope.v1.ValueType
 	(QueryWarningCode)(0),           // 1: telescope.v1.QueryWarningCode
@@ -2161,62 +2506,72 @@ var file_telescope_v1_query_proto_goTypes = []any{
 	(*HistogramQuery)(nil),          // 19: telescope.v1.HistogramQuery
 	(*QueryHistogramRequest)(nil),   // 20: telescope.v1.QueryHistogramRequest
 	(*QueryHistogramResponse)(nil),  // 21: telescope.v1.QueryHistogramResponse
-	(*HistogramSeries)(nil),         // 22: telescope.v1.HistogramSeries
-	(*QueryWarning)(nil),            // 23: telescope.v1.QueryWarning
-	nil,                             // 24: telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
-	nil,                             // 25: telescope.v1.LogQuery.ContextColumnsEntry
-	nil,                             // 26: telescope.v1.ValueMap.ValuesEntry
-	nil,                             // 27: telescope.v1.HistogramQuery.ContextColumnsEntry
-	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
-	(structpb.NullValue)(0),         // 29: google.protobuf.NullValue
-	(*durationpb.Duration)(nil),     // 30: google.protobuf.Duration
+	(*QueryFacetsRequest)(nil),      // 22: telescope.v1.QueryFacetsRequest
+	(*QueryFacetsResponse)(nil),     // 23: telescope.v1.QueryFacetsResponse
+	(*Facet)(nil),                   // 24: telescope.v1.Facet
+	(*FacetValue)(nil),              // 25: telescope.v1.FacetValue
+	(*HistogramSeries)(nil),         // 26: telescope.v1.HistogramSeries
+	(*QueryWarning)(nil),            // 27: telescope.v1.QueryWarning
+	nil,                             // 28: telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
+	nil,                             // 29: telescope.v1.LogQuery.ContextColumnsEntry
+	nil,                             // 30: telescope.v1.ValueMap.ValuesEntry
+	nil,                             // 31: telescope.v1.HistogramQuery.ContextColumnsEntry
+	(*timestamppb.Timestamp)(nil),   // 32: google.protobuf.Timestamp
+	(structpb.NullValue)(0),         // 33: google.protobuf.NullValue
+	(*durationpb.Duration)(nil),     // 34: google.protobuf.Duration
 }
 var file_telescope_v1_query_proto_depIdxs = []int32{
 	6,  // 0: telescope.v1.ValidateQueryResponse.diagnostics:type_name -> telescope.v1.QueryDiagnostic
 	6,  // 1: telescope.v1.QueryDiagnostics.diagnostics:type_name -> telescope.v1.QueryDiagnostic
 	2,  // 2: telescope.v1.QueryDiagnostic.severity:type_name -> telescope.v1.QueryDiagnosticSeverity
 	7,  // 3: telescope.v1.QueryDiagnostic.range:type_name -> telescope.v1.TextRange
-	24, // 4: telescope.v1.QueryColumnKeysRequest.context_columns:type_name -> telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
+	28, // 4: telescope.v1.QueryColumnKeysRequest.context_columns:type_name -> telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
 	10, // 5: telescope.v1.QueryColumnKeysResponse.keys:type_name -> telescope.v1.ColumnKey
-	23, // 6: telescope.v1.QueryColumnKeysResponse.warnings:type_name -> telescope.v1.QueryWarning
+	27, // 6: telescope.v1.QueryColumnKeysResponse.warnings:type_name -> telescope.v1.QueryWarning
 	0,  // 7: telescope.v1.ColumnKey.types:type_name -> telescope.v1.ValueType
-	25, // 8: telescope.v1.LogQuery.context_columns:type_name -> telescope.v1.LogQuery.ContextColumnsEntry
+	29, // 8: telescope.v1.LogQuery.context_columns:type_name -> telescope.v1.LogQuery.ContextColumnsEntry
 	11, // 9: telescope.v1.QueryLogsRequest.query:type_name -> telescope.v1.LogQuery
 	14, // 10: telescope.v1.QueryLogsResponse.columns:type_name -> telescope.v1.LogColumn
 	15, // 11: telescope.v1.QueryLogsResponse.rows:type_name -> telescope.v1.LogRow
-	23, // 12: telescope.v1.QueryLogsResponse.warnings:type_name -> telescope.v1.QueryWarning
+	27, // 12: telescope.v1.QueryLogsResponse.warnings:type_name -> telescope.v1.QueryWarning
 	0,  // 13: telescope.v1.LogColumn.type:type_name -> telescope.v1.ValueType
-	28, // 14: telescope.v1.LogRow.log_time:type_name -> google.protobuf.Timestamp
+	32, // 14: telescope.v1.LogRow.log_time:type_name -> google.protobuf.Timestamp
 	16, // 15: telescope.v1.LogRow.values:type_name -> telescope.v1.Value
-	29, // 16: telescope.v1.Value.null_value:type_name -> google.protobuf.NullValue
-	28, // 17: telescope.v1.Value.time_value:type_name -> google.protobuf.Timestamp
+	33, // 16: telescope.v1.Value.null_value:type_name -> google.protobuf.NullValue
+	32, // 17: telescope.v1.Value.time_value:type_name -> google.protobuf.Timestamp
 	17, // 18: telescope.v1.Value.list_value:type_name -> telescope.v1.ValueList
 	18, // 19: telescope.v1.Value.map_value:type_name -> telescope.v1.ValueMap
 	16, // 20: telescope.v1.ValueList.values:type_name -> telescope.v1.Value
-	26, // 21: telescope.v1.ValueMap.values:type_name -> telescope.v1.ValueMap.ValuesEntry
-	27, // 22: telescope.v1.HistogramQuery.context_columns:type_name -> telescope.v1.HistogramQuery.ContextColumnsEntry
+	30, // 21: telescope.v1.ValueMap.values:type_name -> telescope.v1.ValueMap.ValuesEntry
+	31, // 22: telescope.v1.HistogramQuery.context_columns:type_name -> telescope.v1.HistogramQuery.ContextColumnsEntry
 	19, // 23: telescope.v1.QueryHistogramRequest.query:type_name -> telescope.v1.HistogramQuery
-	30, // 24: telescope.v1.QueryHistogramRequest.step:type_name -> google.protobuf.Duration
-	30, // 25: telescope.v1.QueryHistogramResponse.step:type_name -> google.protobuf.Duration
-	28, // 26: telescope.v1.QueryHistogramResponse.bucket_times:type_name -> google.protobuf.Timestamp
-	22, // 27: telescope.v1.QueryHistogramResponse.series:type_name -> telescope.v1.HistogramSeries
-	23, // 28: telescope.v1.QueryHistogramResponse.warnings:type_name -> telescope.v1.QueryWarning
-	16, // 29: telescope.v1.HistogramSeries.group:type_name -> telescope.v1.Value
-	1,  // 30: telescope.v1.QueryWarning.code:type_name -> telescope.v1.QueryWarningCode
-	16, // 31: telescope.v1.ValueMap.ValuesEntry.value:type_name -> telescope.v1.Value
-	12, // 32: telescope.v1.QueryService.QueryLogs:input_type -> telescope.v1.QueryLogsRequest
-	20, // 33: telescope.v1.QueryService.QueryHistogram:input_type -> telescope.v1.QueryHistogramRequest
-	8,  // 34: telescope.v1.QueryService.QueryColumnKeys:input_type -> telescope.v1.QueryColumnKeysRequest
-	3,  // 35: telescope.v1.QueryService.ValidateQuery:input_type -> telescope.v1.ValidateQueryRequest
-	13, // 36: telescope.v1.QueryService.QueryLogs:output_type -> telescope.v1.QueryLogsResponse
-	21, // 37: telescope.v1.QueryService.QueryHistogram:output_type -> telescope.v1.QueryHistogramResponse
-	9,  // 38: telescope.v1.QueryService.QueryColumnKeys:output_type -> telescope.v1.QueryColumnKeysResponse
-	4,  // 39: telescope.v1.QueryService.ValidateQuery:output_type -> telescope.v1.ValidateQueryResponse
-	36, // [36:40] is the sub-list for method output_type
-	32, // [32:36] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	34, // 24: telescope.v1.QueryHistogramRequest.step:type_name -> google.protobuf.Duration
+	34, // 25: telescope.v1.QueryHistogramResponse.step:type_name -> google.protobuf.Duration
+	32, // 26: telescope.v1.QueryHistogramResponse.bucket_times:type_name -> google.protobuf.Timestamp
+	26, // 27: telescope.v1.QueryHistogramResponse.series:type_name -> telescope.v1.HistogramSeries
+	27, // 28: telescope.v1.QueryHistogramResponse.warnings:type_name -> telescope.v1.QueryWarning
+	19, // 29: telescope.v1.QueryFacetsRequest.query:type_name -> telescope.v1.HistogramQuery
+	24, // 30: telescope.v1.QueryFacetsResponse.facets:type_name -> telescope.v1.Facet
+	25, // 31: telescope.v1.Facet.values:type_name -> telescope.v1.FacetValue
+	16, // 32: telescope.v1.FacetValue.value:type_name -> telescope.v1.Value
+	16, // 33: telescope.v1.HistogramSeries.group:type_name -> telescope.v1.Value
+	1,  // 34: telescope.v1.QueryWarning.code:type_name -> telescope.v1.QueryWarningCode
+	16, // 35: telescope.v1.ValueMap.ValuesEntry.value:type_name -> telescope.v1.Value
+	12, // 36: telescope.v1.QueryService.QueryLogs:input_type -> telescope.v1.QueryLogsRequest
+	20, // 37: telescope.v1.QueryService.QueryHistogram:input_type -> telescope.v1.QueryHistogramRequest
+	22, // 38: telescope.v1.QueryService.QueryFacets:input_type -> telescope.v1.QueryFacetsRequest
+	8,  // 39: telescope.v1.QueryService.QueryColumnKeys:input_type -> telescope.v1.QueryColumnKeysRequest
+	3,  // 40: telescope.v1.QueryService.ValidateQuery:input_type -> telescope.v1.ValidateQueryRequest
+	13, // 41: telescope.v1.QueryService.QueryLogs:output_type -> telescope.v1.QueryLogsResponse
+	21, // 42: telescope.v1.QueryService.QueryHistogram:output_type -> telescope.v1.QueryHistogramResponse
+	23, // 43: telescope.v1.QueryService.QueryFacets:output_type -> telescope.v1.QueryFacetsResponse
+	9,  // 44: telescope.v1.QueryService.QueryColumnKeys:output_type -> telescope.v1.QueryColumnKeysResponse
+	4,  // 45: telescope.v1.QueryService.ValidateQuery:output_type -> telescope.v1.ValidateQueryResponse
+	41, // [41:46] is the sub-list for method output_type
+	36, // [36:41] is the sub-list for method input_type
+	36, // [36:36] is the sub-list for extension type_name
+	36, // [36:36] is the sub-list for extension extendee
+	0,  // [0:36] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_query_proto_init() }
@@ -2245,13 +2600,17 @@ func file_telescope_v1_query_proto_init() {
 		(*QueryHistogramRequest_Query)(nil),
 		(*QueryHistogramRequest_SavedView)(nil),
 	}
+	file_telescope_v1_query_proto_msgTypes[19].OneofWrappers = []any{
+		(*QueryFacetsRequest_Query)(nil),
+		(*QueryFacetsRequest_SavedView)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_query_proto_rawDesc), len(file_telescope_v1_query_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   25,
+			NumMessages:   29,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

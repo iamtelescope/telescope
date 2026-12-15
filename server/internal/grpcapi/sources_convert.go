@@ -75,6 +75,7 @@ func columnsToProto(cols []sourcesdomain.Column) []*telescopev1.Column {
 			Suggest:      c.Suggest,
 			JsonString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Values:       c.Values,
 			Description:  c.Description,
 		})
@@ -111,6 +112,7 @@ func columnsFromProto(cols []*telescopev1.Column) []sourcesdomain.Column {
 			Suggest:      c.GetSuggest(),
 			JSONString:   c.GetJsonString(),
 			GroupBy:      c.GetGroupBy(),
+			Facet:        c.GetFacet(),
 			Values:       c.GetValues(),
 			Description:  c.GetDescription(),
 		})

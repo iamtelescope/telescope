@@ -52,6 +52,45 @@ export interface GraphResult {
  */
 export interface DataAndGraphResult extends DataResult {
     graph: GraphResult
+    /** Only when the source has facet columns. */
+    facets?: FacetsResult
+}
+
+/** One value of a facet column; `value` null is a row without the column. */
+export interface FacetValueResult {
+    value: string | null
+    count: number
+}
+
+export interface FacetColumnResult {
+    name: string
+    /** Most rows first. */
+    values: FacetValueResult[]
+    /** Rows whose value is not in `values`. */
+    other: number
+    /** The column has more values than the server returned. */
+    truncated: boolean
+}
+
+export interface FacetsResult {
+    total: number
+    columns: FacetColumnResult[]
+}
+
+export interface FacetsParams {
+    from: number | string
+    to: number | string
+    context_columns: Record<string, unknown>
+    query?: string
+    raw_query?: string
+}
+
+export function fetchFacets(
+    slug: string,
+    params: FacetsParams,
+    signal?: AbortSignal,
+): Promise<UIResponse<{ facets: FacetsResult }>> {
+    return http.post<{ facets: FacetsResult }>(`/ui/v1/sources/${encodeURIComponent(slug)}/facets`, params, signal)
 }
 
 /** What the controls send; `from`/`to` are millis or relative like `now-5m`. */

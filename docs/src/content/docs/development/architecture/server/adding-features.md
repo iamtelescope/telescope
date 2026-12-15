@@ -182,7 +182,7 @@ Adding a new data-source type (e.g. "Loki"):
 
 ### What a read takes
 
-`FetchData`, `FetchGraphData` and `FetchDataAndGraph` take a
+`FetchData`, `FetchGraphData`, `FetchFacets` and `FetchDataAndGraph` take a
 `datasources.ReadInput`: the columns expression, the FlyQL query, the raw
 query, the context columns, the limit, the graph's group-by and step, and a
 `TimeRange` of two absolute times. The adapter never sees JSON or a relative
@@ -249,6 +249,28 @@ empty value, a missing key and SQL `NULL` are all `nil`.
   `__none__` (no value).
 - **The API** (`domain/query.Dense`) fills in the empty intervals and orders
   the series.
+
+### What facets return
+
+`FetchFacets` returns a `datasources.Facets` (`facets.go`): the rows that match
+(`Total`) and, for each column in `ReadInput.FacetColumns`, its values with the
+most rows. The domain chooses the columns - only the source's columns with
+`facet` set, never the time column, never JSON, a Map, an array or a struct
+(`Facetable`) - and the limit (`FacetValueLimit`, 100 by default, 1000 at
+most). Every column is counted under the whole filter.
+
+- SQL sources run one `UNION ALL` query: a first branch for the total, then
+  one `GROUP BY` branch per column that asks for `limit + 1` values, so the
+  extra row says the column has more. The value is cast to text in SQL.
+- Stream sources count the rows they read with `FacetCounter`, before the
+  limit of the page. `FetchDataAndGraph` fills `DataAndGraph.Facets` from the
+  same pass when the source has facet columns, so the explorer needs no second
+  read for Docker and Kubernetes.
+- Every adapter ends a column with `FinishFacet`: values ordered by count, then
+  by value, `nil` last; cut to the limit with `Truncated`; `Other` is the rows
+  not shown.
+
+A read of facets is the guardrail operation `facets`.
 
 ### Pages
 

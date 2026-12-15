@@ -276,6 +276,7 @@ func (s *connectionService) GetConnectionTable(ctx context.Context, req *telesco
 			Suggest:      c.Suggest,
 			JsonString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Description:  c.Description,
 		})
 	}

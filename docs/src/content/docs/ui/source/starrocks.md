@@ -77,6 +77,10 @@ Each column has several properties:
 - **Treat as JSON string** – Whether to parse this column as JSON in results
 - **Allow in GROUP BY** – Offer this column in **Group by** of the explorer
   graph. Turn it on only for columns with few different values
+- **Allow in Facets** – Show the most frequent values of this column in the
+  [facets panel](/ui/explorer#facets) of the explorer. Off by default; turn it
+  on for columns with few different values. Not allowed on the time column, nor
+  on a column that holds JSON, a `Map`, an array or a struct
 
 ### Step 3: Mapping
 

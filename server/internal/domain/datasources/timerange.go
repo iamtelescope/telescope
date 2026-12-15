@@ -63,6 +63,8 @@ type ReadInput struct {
 	WholeWindow    bool
 	MaxGroups      int
 	ContextColumns map[string]any
+	FacetColumns   []string
+	FacetLimit     int
 }
 
 var RelativeTimeRe = regexp.MustCompile(`^now(?:-(\d+)([dhms]))?$`)

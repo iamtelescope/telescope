@@ -55,6 +55,7 @@ var grpcCoverage = map[string]coverage{
 
 	"QueryService.QueryLogs":       {tool: "query_logs"},
 	"QueryService.QueryHistogram":  {tool: "count_logs"},
+	"QueryService.QueryFacets":     {tool: "list_facets"},
 	"QueryService.QueryColumnKeys": {tool: "list_column_keys"},
 	"QueryService.ValidateQuery":   {tool: "validate_query"},
 

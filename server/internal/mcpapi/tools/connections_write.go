@@ -345,7 +345,7 @@ func (d Deps) connectionBrowseTools() []mcpapi.Tool {
 			for _, c := range cols {
 				out.Columns = append(out.Columns, columnOut{
 					Name: c.Name, DisplayName: c.DisplayName, Type: c.Type, Description: c.Description,
-					JSONString: c.JSONString, GroupBy: c.GroupBy, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
+					JSONString: c.JSONString, GroupBy: c.GroupBy, Facet: c.Facet, Autocomplete: c.Autocomplete, Suggest: c.Suggest,
 				})
 			}
 			return asJSON(out)

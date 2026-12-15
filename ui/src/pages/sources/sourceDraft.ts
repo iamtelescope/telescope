@@ -115,7 +115,7 @@ export function draftFromSource(source: Source): SourceDraft {
 }
 
 /** Docker and Kubernetes have a fixed schema, so their steps differ. */
-export const isAgentKind = (kind: string) => kind === 'docker' || kind === 'kubernetes'
+export const hasFixedSchema = (kind: string) => kind === 'docker' || kind === 'kubernetes'
 
 // Takes unknown for the same reason splitValues does: these lists come from a
 // server field that is stored unvalidated, so the shape is not guaranteed to be

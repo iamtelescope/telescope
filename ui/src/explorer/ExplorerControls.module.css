@@ -56,7 +56,9 @@
     --g-button-text-color-hover: var(--g-color-private-white-900-solid);
 }
 
-.dirty {
+.execute.dirty,
+:global(.g-root_theme_dark) .execute.dirty,
+:global(.g-root_theme_dark-hc) .execute.dirty {
     --g-button-background-color: #ea580c;
     --g-button-background-color-hover: #c2410c;
     --g-button-text-color: #ffffff;

@@ -2,6 +2,29 @@
 title: Changelog
 ---
 
+## Unreleased
+
+### Facets
+
+- The explorer has a [facets panel](/ui/explorer#facets) at the left of the
+  table: the most frequent values of chosen columns and the rows of each, for
+  the time range and the filter. A selected value narrows the rows and the
+  graph and shows under the query editor; **Move to query** adds the selected
+  values to the query filter. The panel can be hidden and made wider; the browser keeps both for
+  each source.
+- A column of a source has a new flag, **Allow in Facets** (`facet` in the
+  gRPC `Column`). It is off for the columns of ClickHouse and StarRocks
+  sources. A new Docker source has it on for `severity`, `container_name`,
+  `stream` and `status`; a new Kubernetes source for `severity`, `context`,
+  `namespace`, `container`, `node` and `status`. Sources made before keep
+  their columns as they are. The flag is refused on the time column and on a
+  column that holds JSON, a `Map`, an array or a struct.
+- gRPC: `QueryService.QueryFacets` gives the same counts, for a query or a
+  saved view, up to 1000 values a column.
+- MCP: the tool `list_facets` gives the top values of every facet column in
+  one call.
+- Guardrails: a read of facets is the operation `facets`.
+
 ## 2026.12.16
 
 Version: **1.0.2**

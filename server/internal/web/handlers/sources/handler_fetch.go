@@ -30,6 +30,8 @@ type readBody struct {
 	Limit          int             `json:"limit"`
 	GroupBy        string          `json:"group_by"`
 	ContextColumns map[string]any  `json:"context_columns"`
+	FacetColumns   []string        `json:"facet_columns"`
+	FacetLimit     int             `json:"facet_limit"`
 }
 
 func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
@@ -55,6 +57,8 @@ func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, ma
 		Limit:          b.Limit,
 		GroupBy:        b.GroupBy,
 		ContextColumns: b.ContextColumns,
+		FacetColumns:   b.FacetColumns,
+		FacetLimit:     b.FacetLimit,
 	}, timeErrs, true
 }
 
@@ -125,7 +129,12 @@ func (h *Handler) postFetchDataAndGraph(c *gin.Context) {
 		return
 	}
 	data, fieldErrs, err := h.svc.FetchDataAndGraph(c.Request.Context(), u, slug, in, inputErrs)
-	h.writeFetch(c, explorerDataAndGraph{explorerData: explorerView(data.Read), Graph: explorerGraphView(data.Graph, in.Range)}, fieldErrs, err)
+	view := explorerDataAndGraph{explorerData: explorerView(data.Read), Graph: explorerGraphView(data.Graph, in.Range)}
+	if data.Facets != nil {
+		f := explorerFacetsView(*data.Facets)
+		view.Facets = &f
+	}
+	h.writeFetch(c, view, fieldErrs, err)
 }
 
 func (h *Handler) postContextColumnData(c *gin.Context) {
