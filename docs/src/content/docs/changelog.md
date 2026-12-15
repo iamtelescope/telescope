@@ -2,7 +2,9 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.15
+
+Version: **1.0.1**
 
 ### Security
 
