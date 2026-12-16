@@ -12,9 +12,10 @@ import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
 import styles from '@/components/common/tableColumns.module.css'
 import { KindBadge } from '@/pages/connections/KindIcon'
+import { SourceTypeBadge } from './SourceTypeBadge'
 
 /** The columns marked `sort: true` below -- what /ui/v1/sources orders by. */
-const SORT_KEYS = ['name', 'slug', 'kind'] as const
+const SORT_KEYS = ['name', 'slug', 'kind', 'type', 'connection', 'description'] as const
 
 export function Sources() {
     const navigate = useNavigate()
@@ -55,11 +56,19 @@ export function Sources() {
                 template: (source) => <KindBadge kind={source.kind} />,
             },
             {
+                id: 'type',
+                name: 'Type',
+                width: 120,
+                className: styles.shrink,
+                meta: { sort: true, shrink: true },
+                template: (source) => <SourceTypeBadge type={source.type} />,
+            },
+            {
                 id: 'connection',
                 name: 'Connection',
                 width: 180,
                 className: styles.shrink,
-                meta: { shrink: true },
+                meta: { sort: true, shrink: true },
                 template: (source) => {
                     // Without read access the server leaves the connection
                     // out, so there is nothing to name or link.
@@ -83,7 +92,12 @@ export function Sources() {
                     )
                 },
             },
-            { id: 'description', name: 'Description', template: (source) => source.description || '—' },
+            {
+                id: 'description',
+                name: 'Description',
+                meta: { sort: true },
+                template: (source) => source.description || '—',
+            },
         ],
         [navigate],
     )

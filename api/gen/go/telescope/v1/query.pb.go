@@ -25,6 +25,63 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// What an entry of a Kubernetes scope is.
+type KubernetesScopeLevel int32
+
+const (
+	// Not set: a workload.
+	KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_UNSPECIFIED KubernetesScopeLevel = 0
+	// A cluster.
+	KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_CONTEXT KubernetesScopeLevel = 1
+	// A namespace.
+	KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_NAMESPACE KubernetesScopeLevel = 2
+	// A workload, for example a Deployment.
+	KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_WORKLOAD KubernetesScopeLevel = 3
+)
+
+// Enum value maps for KubernetesScopeLevel.
+var (
+	KubernetesScopeLevel_name = map[int32]string{
+		0: "KUBERNETES_SCOPE_LEVEL_UNSPECIFIED",
+		1: "KUBERNETES_SCOPE_LEVEL_CONTEXT",
+		2: "KUBERNETES_SCOPE_LEVEL_NAMESPACE",
+		3: "KUBERNETES_SCOPE_LEVEL_WORKLOAD",
+	}
+	KubernetesScopeLevel_value = map[string]int32{
+		"KUBERNETES_SCOPE_LEVEL_UNSPECIFIED": 0,
+		"KUBERNETES_SCOPE_LEVEL_CONTEXT":     1,
+		"KUBERNETES_SCOPE_LEVEL_NAMESPACE":   2,
+		"KUBERNETES_SCOPE_LEVEL_WORKLOAD":    3,
+	}
+)
+
+func (x KubernetesScopeLevel) Enum() *KubernetesScopeLevel {
+	p := new(KubernetesScopeLevel)
+	*p = x
+	return p
+}
+
+func (x KubernetesScopeLevel) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (KubernetesScopeLevel) Descriptor() protoreflect.EnumDescriptor {
+	return file_telescope_v1_query_proto_enumTypes[0].Descriptor()
+}
+
+func (KubernetesScopeLevel) Type() protoreflect.EnumType {
+	return &file_telescope_v1_query_proto_enumTypes[0]
+}
+
+func (x KubernetesScopeLevel) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use KubernetesScopeLevel.Descriptor instead.
+func (KubernetesScopeLevel) EnumDescriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{0}
+}
+
 // The kind of value a column holds.
 type ValueType int32
 
@@ -90,11 +147,11 @@ func (x ValueType) String() string {
 }
 
 func (ValueType) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_query_proto_enumTypes[0].Descriptor()
+	return file_telescope_v1_query_proto_enumTypes[1].Descriptor()
 }
 
 func (ValueType) Type() protoreflect.EnumType {
-	return &file_telescope_v1_query_proto_enumTypes[0]
+	return &file_telescope_v1_query_proto_enumTypes[1]
 }
 
 func (x ValueType) Number() protoreflect.EnumNumber {
@@ -103,7 +160,7 @@ func (x ValueType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ValueType.Descriptor instead.
 func (ValueType) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{0}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{1}
 }
 
 // The kind of a QueryWarning.
@@ -145,11 +202,11 @@ func (x QueryWarningCode) String() string {
 }
 
 func (QueryWarningCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_query_proto_enumTypes[1].Descriptor()
+	return file_telescope_v1_query_proto_enumTypes[2].Descriptor()
 }
 
 func (QueryWarningCode) Type() protoreflect.EnumType {
-	return &file_telescope_v1_query_proto_enumTypes[1]
+	return &file_telescope_v1_query_proto_enumTypes[2]
 }
 
 func (x QueryWarningCode) Number() protoreflect.EnumNumber {
@@ -158,7 +215,7 @@ func (x QueryWarningCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QueryWarningCode.Descriptor instead.
 func (QueryWarningCode) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{1}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{2}
 }
 
 // How bad a QueryDiagnostic is.
@@ -198,11 +255,11 @@ func (x QueryDiagnosticSeverity) String() string {
 }
 
 func (QueryDiagnosticSeverity) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_query_proto_enumTypes[2].Descriptor()
+	return file_telescope_v1_query_proto_enumTypes[3].Descriptor()
 }
 
 func (QueryDiagnosticSeverity) Type() protoreflect.EnumType {
-	return &file_telescope_v1_query_proto_enumTypes[2]
+	return &file_telescope_v1_query_proto_enumTypes[3]
 }
 
 func (x QueryDiagnosticSeverity) Number() protoreflect.EnumNumber {
@@ -211,7 +268,7 @@ func (x QueryDiagnosticSeverity) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use QueryDiagnosticSeverity.Descriptor instead.
 func (QueryDiagnosticSeverity) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{2}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{3}
 }
 
 // Request for QueryService.ValidateQuery. Every expression is optional; an
@@ -552,7 +609,10 @@ type QueryColumnKeysRequest struct {
 	Column string `protobuf:"bytes,2,opt,name=column,proto3" json:"column,omitempty"`
 	// FlyQL filter: only rows that match it are looked at. Empty: every row.
 	Query string `protobuf:"bytes,3,opt,name=query,proto3" json:"query,omitempty"`
-	// Context columns of the source, for example the Kubernetes scope.
+	// Context columns of the source: the Kubernetes scope, or the scope fields
+	// of a ClickHouse or StarRocks source. Several values are separated by
+	// commas. In a value of a scope field, write a comma as `\,` and a
+	// backslash as `\\`.
 	ContextColumns map[string]string `protobuf:"bytes,4,rep,name=context_columns,json=contextColumns,proto3" json:"context_columns,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// Start of the window, included. Same forms and default as in
 	// QueryLogsRequest.
@@ -797,6 +857,409 @@ func (x *ColumnKey) GetRowCount() int32 {
 	return 0
 }
 
+// Request for QueryService.QueryScopeValues.
+type QueryScopeValuesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the source.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// The column of a scope field of the source.
+	Column string `protobuf:"bytes,2,opt,name=column,proto3" json:"column,omitempty"`
+	// Only values that contain this text, in any case. At most 1024 bytes.
+	Search string `protobuf:"bytes,3,opt,name=search,proto3" json:"search,omitempty"`
+	// What is chosen in the other scope fields, as in LogQuery. It narrows the
+	// values only for a field with `depends_on`.
+	ContextColumns map[string]string `protobuf:"bytes,4,rep,name=context_columns,json=contextColumns,proto3" json:"context_columns,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *QueryScopeValuesRequest) Reset() {
+	*x = QueryScopeValuesRequest{}
+	mi := &file_telescope_v1_query_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryScopeValuesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryScopeValuesRequest) ProtoMessage() {}
+
+func (x *QueryScopeValuesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryScopeValuesRequest.ProtoReflect.Descriptor instead.
+func (*QueryScopeValuesRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *QueryScopeValuesRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *QueryScopeValuesRequest) GetColumn() string {
+	if x != nil {
+		return x.Column
+	}
+	return ""
+}
+
+func (x *QueryScopeValuesRequest) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
+}
+
+func (x *QueryScopeValuesRequest) GetContextColumns() map[string]string {
+	if x != nil {
+		return x.ContextColumns
+	}
+	return nil
+}
+
+// Response of QueryService.QueryScopeValues.
+type QueryScopeValuesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The values, by name. None when the field takes any value.
+	Values []string `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	// How many values there are, with those left out.
+	Total         int64 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryScopeValuesResponse) Reset() {
+	*x = QueryScopeValuesResponse{}
+	mi := &file_telescope_v1_query_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryScopeValuesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryScopeValuesResponse) ProtoMessage() {}
+
+func (x *QueryScopeValuesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryScopeValuesResponse.ProtoReflect.Descriptor instead.
+func (*QueryScopeValuesResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *QueryScopeValuesResponse) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *QueryScopeValuesResponse) GetTotal() int64 {
+	if x != nil {
+		return x.Total
+	}
+	return 0
+}
+
+// Request for QueryService.QueryKubernetesScope.
+type QueryKubernetesScopeRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the source.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// What one entry is. Not set: a workload.
+	Level KubernetesScopeLevel `protobuf:"varint,2,opt,name=level,proto3,enum=telescope.v1.KubernetesScopeLevel" json:"level,omitempty"`
+	// FlyQL filter over containers: only the ones that match it are in the
+	// entries and their counts. The columns are `context`, `namespace`,
+	// `workload`, `workload_kind`, `pod`, `container`, `node`, `status`,
+	// `labels` and `annotations`, the same as in the context column
+	// `containers_flyql_filter`, for example
+	// `namespace ~ "prod" and labels.app = "api"`. At most 2048 characters.
+	Filter string `protobuf:"bytes,3,opt,name=filter,proto3" json:"filter,omitempty"`
+	// Most items to return: 0 means 25, values above 200 mean 200.
+	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// `next_page_token` of the previous page.
+	PageToken     string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueryKubernetesScopeRequest) Reset() {
+	*x = QueryKubernetesScopeRequest{}
+	mi := &file_telescope_v1_query_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryKubernetesScopeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryKubernetesScopeRequest) ProtoMessage() {}
+
+func (x *QueryKubernetesScopeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryKubernetesScopeRequest.ProtoReflect.Descriptor instead.
+func (*QueryKubernetesScopeRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *QueryKubernetesScopeRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *QueryKubernetesScopeRequest) GetLevel() KubernetesScopeLevel {
+	if x != nil {
+		return x.Level
+	}
+	return KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_UNSPECIFIED
+}
+
+func (x *QueryKubernetesScopeRequest) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *QueryKubernetesScopeRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *QueryKubernetesScopeRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+// Response of QueryService.QueryKubernetesScope.
+type QueryKubernetesScopeResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The page, by context, namespace and workload.
+	Entries []*KubernetesScopeEntry `protobuf:"bytes,1,rep,name=entries,proto3" json:"entries,omitempty"`
+	// Token of the next page; empty on the last one.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// Number of entries across all pages.
+	TotalSize int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	// Contexts of the source that are not in the entries, because the server
+	// has no pods of them yet or cannot reach them.
+	MissingContexts []string `protobuf:"bytes,4,rep,name=missing_contexts,json=missingContexts,proto3" json:"missing_contexts,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *QueryKubernetesScopeResponse) Reset() {
+	*x = QueryKubernetesScopeResponse{}
+	mi := &file_telescope_v1_query_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueryKubernetesScopeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueryKubernetesScopeResponse) ProtoMessage() {}
+
+func (x *QueryKubernetesScopeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueryKubernetesScopeResponse.ProtoReflect.Descriptor instead.
+func (*QueryKubernetesScopeResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *QueryKubernetesScopeResponse) GetEntries() []*KubernetesScopeEntry {
+	if x != nil {
+		return x.Entries
+	}
+	return nil
+}
+
+func (x *QueryKubernetesScopeResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *QueryKubernetesScopeResponse) GetTotalSize() int32 {
+	if x != nil {
+		return x.TotalSize
+	}
+	return 0
+}
+
+func (x *QueryKubernetesScopeResponse) GetMissingContexts() []string {
+	if x != nil {
+		return x.MissingContexts
+	}
+	return nil
+}
+
+// A cluster, a namespace or a workload of a Kubernetes source.
+type KubernetesScopeEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The path of the entry, ready for `scope`, for example
+	// `prod-eu:payments:api:*`. Empty for the pods of a namespace that no
+	// workload owns: `containers_flyql_filter` can choose them by `pod`.
+	Path string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// The cluster, by its name in the kubeconfig.
+	Context string `protobuf:"bytes,2,opt,name=context,proto3" json:"context,omitempty"`
+	// The namespace. Empty for a cluster.
+	Namespace string `protobuf:"bytes,3,opt,name=namespace,proto3" json:"namespace,omitempty"`
+	// The kind of the workload, for example `Deployment`. Set only for a
+	// workload.
+	WorkloadKind string `protobuf:"bytes,4,opt,name=workload_kind,json=workloadKind,proto3" json:"workload_kind,omitempty"`
+	// The name of the workload. Set only for a workload.
+	Workload string `protobuf:"bytes,5,opt,name=workload,proto3" json:"workload,omitempty"`
+	// How many pods there are.
+	PodCount int32 `protobuf:"varint,6,opt,name=pod_count,json=podCount,proto3" json:"pod_count,omitempty"`
+	// How many containers there are in these pods. Each one is a log stream.
+	ContainerCount int32 `protobuf:"varint,7,opt,name=container_count,json=containerCount,proto3" json:"container_count,omitempty"`
+	// The names of the containers, for the last part of the path. Set only for
+	// a workload.
+	ContainerNames []string `protobuf:"bytes,8,rep,name=container_names,json=containerNames,proto3" json:"container_names,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *KubernetesScopeEntry) Reset() {
+	*x = KubernetesScopeEntry{}
+	mi := &file_telescope_v1_query_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KubernetesScopeEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KubernetesScopeEntry) ProtoMessage() {}
+
+func (x *KubernetesScopeEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_query_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KubernetesScopeEntry.ProtoReflect.Descriptor instead.
+func (*KubernetesScopeEntry) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *KubernetesScopeEntry) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *KubernetesScopeEntry) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
+}
+
+func (x *KubernetesScopeEntry) GetNamespace() string {
+	if x != nil {
+		return x.Namespace
+	}
+	return ""
+}
+
+func (x *KubernetesScopeEntry) GetWorkloadKind() string {
+	if x != nil {
+		return x.WorkloadKind
+	}
+	return ""
+}
+
+func (x *KubernetesScopeEntry) GetWorkload() string {
+	if x != nil {
+		return x.Workload
+	}
+	return ""
+}
+
+func (x *KubernetesScopeEntry) GetPodCount() int32 {
+	if x != nil {
+		return x.PodCount
+	}
+	return 0
+}
+
+func (x *KubernetesScopeEntry) GetContainerCount() int32 {
+	if x != nil {
+		return x.ContainerCount
+	}
+	return 0
+}
+
+func (x *KubernetesScopeEntry) GetContainerNames() []string {
+	if x != nil {
+		return x.ContainerNames
+	}
+	return nil
+}
+
 // What to read, with the same fields a saved view keeps.
 type LogQuery struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -809,7 +1272,10 @@ type LogQuery struct {
 	// aliases, for example `time, body|firstline as line, labels.app`. Not
 	// set: the source's default columns. At most 16 KiB.
 	Columns *string `protobuf:"bytes,3,opt,name=columns,proto3,oneof" json:"columns,omitempty"`
-	// Context columns of the source, for example the Kubernetes scope.
+	// Context columns of the source: the Kubernetes scope, or the scope fields
+	// of a ClickHouse or StarRocks source. Several values are separated by
+	// commas. In a value of a scope field, write a comma as `\,` and a
+	// backslash as `\\`.
 	ContextColumns map[string]string `protobuf:"bytes,4,rep,name=context_columns,json=contextColumns,proto3" json:"context_columns,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -817,7 +1283,7 @@ type LogQuery struct {
 
 func (x *LogQuery) Reset() {
 	*x = LogQuery{}
-	mi := &file_telescope_v1_query_proto_msgTypes[8]
+	mi := &file_telescope_v1_query_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -829,7 +1295,7 @@ func (x *LogQuery) String() string {
 func (*LogQuery) ProtoMessage() {}
 
 func (x *LogQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[8]
+	mi := &file_telescope_v1_query_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -842,7 +1308,7 @@ func (x *LogQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogQuery.ProtoReflect.Descriptor instead.
 func (*LogQuery) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{8}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *LogQuery) GetQuery() string {
@@ -903,7 +1369,7 @@ type QueryLogsRequest struct {
 
 func (x *QueryLogsRequest) Reset() {
 	*x = QueryLogsRequest{}
-	mi := &file_telescope_v1_query_proto_msgTypes[9]
+	mi := &file_telescope_v1_query_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -915,7 +1381,7 @@ func (x *QueryLogsRequest) String() string {
 func (*QueryLogsRequest) ProtoMessage() {}
 
 func (x *QueryLogsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[9]
+	mi := &file_telescope_v1_query_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -928,7 +1394,7 @@ func (x *QueryLogsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryLogsRequest.ProtoReflect.Descriptor instead.
 func (*QueryLogsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{9}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *QueryLogsRequest) GetSource() string {
@@ -1027,7 +1493,7 @@ type QueryLogsResponse struct {
 
 func (x *QueryLogsResponse) Reset() {
 	*x = QueryLogsResponse{}
-	mi := &file_telescope_v1_query_proto_msgTypes[10]
+	mi := &file_telescope_v1_query_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1039,7 +1505,7 @@ func (x *QueryLogsResponse) String() string {
 func (*QueryLogsResponse) ProtoMessage() {}
 
 func (x *QueryLogsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[10]
+	mi := &file_telescope_v1_query_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1052,7 +1518,7 @@ func (x *QueryLogsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryLogsResponse.ProtoReflect.Descriptor instead.
 func (*QueryLogsResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{10}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *QueryLogsResponse) GetColumns() []*LogColumn {
@@ -1101,7 +1567,7 @@ type LogColumn struct {
 
 func (x *LogColumn) Reset() {
 	*x = LogColumn{}
-	mi := &file_telescope_v1_query_proto_msgTypes[11]
+	mi := &file_telescope_v1_query_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1113,7 +1579,7 @@ func (x *LogColumn) String() string {
 func (*LogColumn) ProtoMessage() {}
 
 func (x *LogColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[11]
+	mi := &file_telescope_v1_query_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1126,7 +1592,7 @@ func (x *LogColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogColumn.ProtoReflect.Descriptor instead.
 func (*LogColumn) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{11}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *LogColumn) GetName() string {
@@ -1163,7 +1629,7 @@ type LogRow struct {
 
 func (x *LogRow) Reset() {
 	*x = LogRow{}
-	mi := &file_telescope_v1_query_proto_msgTypes[12]
+	mi := &file_telescope_v1_query_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1175,7 +1641,7 @@ func (x *LogRow) String() string {
 func (*LogRow) ProtoMessage() {}
 
 func (x *LogRow) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[12]
+	mi := &file_telescope_v1_query_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1188,7 +1654,7 @@ func (x *LogRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogRow.ProtoReflect.Descriptor instead.
 func (*LogRow) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{12}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *LogRow) GetLogTime() *timestamppb.Timestamp {
@@ -1229,7 +1695,7 @@ type Value struct {
 
 func (x *Value) Reset() {
 	*x = Value{}
-	mi := &file_telescope_v1_query_proto_msgTypes[13]
+	mi := &file_telescope_v1_query_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1241,7 +1707,7 @@ func (x *Value) String() string {
 func (*Value) ProtoMessage() {}
 
 func (x *Value) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[13]
+	mi := &file_telescope_v1_query_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1254,7 +1720,7 @@ func (x *Value) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Value.ProtoReflect.Descriptor instead.
 func (*Value) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{13}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Value) GetKind() isValue_Kind {
@@ -1446,7 +1912,7 @@ type ValueList struct {
 
 func (x *ValueList) Reset() {
 	*x = ValueList{}
-	mi := &file_telescope_v1_query_proto_msgTypes[14]
+	mi := &file_telescope_v1_query_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1458,7 +1924,7 @@ func (x *ValueList) String() string {
 func (*ValueList) ProtoMessage() {}
 
 func (x *ValueList) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[14]
+	mi := &file_telescope_v1_query_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1471,7 +1937,7 @@ func (x *ValueList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValueList.ProtoReflect.Descriptor instead.
 func (*ValueList) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{14}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ValueList) GetValues() []*Value {
@@ -1492,7 +1958,7 @@ type ValueMap struct {
 
 func (x *ValueMap) Reset() {
 	*x = ValueMap{}
-	mi := &file_telescope_v1_query_proto_msgTypes[15]
+	mi := &file_telescope_v1_query_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1504,7 +1970,7 @@ func (x *ValueMap) String() string {
 func (*ValueMap) ProtoMessage() {}
 
 func (x *ValueMap) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[15]
+	mi := &file_telescope_v1_query_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1517,7 +1983,7 @@ func (x *ValueMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ValueMap.ProtoReflect.Descriptor instead.
 func (*ValueMap) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{15}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ValueMap) GetValues() map[string]*Value {
@@ -1535,7 +2001,10 @@ type HistogramQuery struct {
 	// Raw filter in the source's own language, ANDed with `query`. Needs the
 	// `raw_query` permission and a source that allows raw queries.
 	RawQuery string `protobuf:"bytes,2,opt,name=raw_query,json=rawQuery,proto3" json:"raw_query,omitempty"`
-	// Context columns of the source, for example the Kubernetes scope.
+	// Context columns of the source: the Kubernetes scope, or the scope fields
+	// of a ClickHouse or StarRocks source. Several values are separated by
+	// commas. In a value of a scope field, write a comma as `\,` and a
+	// backslash as `\\`.
 	ContextColumns map[string]string `protobuf:"bytes,3,rep,name=context_columns,json=contextColumns,proto3" json:"context_columns,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -1543,7 +2012,7 @@ type HistogramQuery struct {
 
 func (x *HistogramQuery) Reset() {
 	*x = HistogramQuery{}
-	mi := &file_telescope_v1_query_proto_msgTypes[16]
+	mi := &file_telescope_v1_query_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1555,7 +2024,7 @@ func (x *HistogramQuery) String() string {
 func (*HistogramQuery) ProtoMessage() {}
 
 func (x *HistogramQuery) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[16]
+	mi := &file_telescope_v1_query_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1568,7 +2037,7 @@ func (x *HistogramQuery) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistogramQuery.ProtoReflect.Descriptor instead.
 func (*HistogramQuery) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{16}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *HistogramQuery) GetQuery() string {
@@ -1632,7 +2101,7 @@ type QueryHistogramRequest struct {
 
 func (x *QueryHistogramRequest) Reset() {
 	*x = QueryHistogramRequest{}
-	mi := &file_telescope_v1_query_proto_msgTypes[17]
+	mi := &file_telescope_v1_query_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1644,7 +2113,7 @@ func (x *QueryHistogramRequest) String() string {
 func (*QueryHistogramRequest) ProtoMessage() {}
 
 func (x *QueryHistogramRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[17]
+	mi := &file_telescope_v1_query_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1657,7 +2126,7 @@ func (x *QueryHistogramRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryHistogramRequest.ProtoReflect.Descriptor instead.
 func (*QueryHistogramRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{17}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *QueryHistogramRequest) GetSource() string {
@@ -1774,7 +2243,7 @@ type QueryHistogramResponse struct {
 
 func (x *QueryHistogramResponse) Reset() {
 	*x = QueryHistogramResponse{}
-	mi := &file_telescope_v1_query_proto_msgTypes[18]
+	mi := &file_telescope_v1_query_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1786,7 +2255,7 @@ func (x *QueryHistogramResponse) String() string {
 func (*QueryHistogramResponse) ProtoMessage() {}
 
 func (x *QueryHistogramResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[18]
+	mi := &file_telescope_v1_query_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1799,7 +2268,7 @@ func (x *QueryHistogramResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryHistogramResponse.ProtoReflect.Descriptor instead.
 func (*QueryHistogramResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{18}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *QueryHistogramResponse) GetStep() *durationpb.Duration {
@@ -1853,7 +2322,7 @@ type HistogramSeries struct {
 
 func (x *HistogramSeries) Reset() {
 	*x = HistogramSeries{}
-	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	mi := &file_telescope_v1_query_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1865,7 +2334,7 @@ func (x *HistogramSeries) String() string {
 func (*HistogramSeries) ProtoMessage() {}
 
 func (x *HistogramSeries) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[19]
+	mi := &file_telescope_v1_query_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +2347,7 @@ func (x *HistogramSeries) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HistogramSeries.ProtoReflect.Descriptor instead.
 func (*HistogramSeries) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{19}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *HistogramSeries) GetGroup() *Value {
@@ -1915,7 +2384,7 @@ type QueryWarning struct {
 
 func (x *QueryWarning) Reset() {
 	*x = QueryWarning{}
-	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	mi := &file_telescope_v1_query_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1927,7 +2396,7 @@ func (x *QueryWarning) String() string {
 func (*QueryWarning) ProtoMessage() {}
 
 func (x *QueryWarning) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_query_proto_msgTypes[20]
+	mi := &file_telescope_v1_query_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1940,7 +2409,7 @@ func (x *QueryWarning) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryWarning.ProtoReflect.Descriptor instead.
 func (*QueryWarning) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_query_proto_rawDescGZIP(), []int{20}
+	return file_telescope_v1_query_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *QueryWarning) GetCode() QueryWarningCode {
@@ -2003,7 +2472,40 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\x04path\x18\x01 \x03(\tR\x04path\x12\x1b\n" +
 	"\tflyql_key\x18\x02 \x01(\tR\bflyqlKey\x12-\n" +
 	"\x05types\x18\x03 \x03(\x0e2\x17.telescope.v1.ValueTypeR\x05types\x12\x1b\n" +
-	"\trow_count\x18\x04 \x01(\x05R\browCount\"\x98\x02\n" +
+	"\trow_count\x18\x04 \x01(\x05R\browCount\"\xa0\x02\n" +
+	"\x17QueryScopeValuesRequest\x12\x1c\n" +
+	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12\x1c\n" +
+	"\x06column\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06column\x12\x1c\n" +
+	"\x06search\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x06search\x12h\n" +
+	"\x0fcontext_columns\x18\x04 \x03(\v29.telescope.v1.QueryScopeValuesRequest.ContextColumnsEntryB\x04\xe2A\x01\x01R\x0econtextColumns\x1aA\n" +
+	"\x13ContextColumnsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"H\n" +
+	"\x18QueryScopeValuesResponse\x12\x16\n" +
+	"\x06values\x18\x01 \x03(\tR\x06values\x12\x14\n" +
+	"\x05total\x18\x02 \x01(\x03R\x05total\"\xe1\x01\n" +
+	"\x1bQueryKubernetesScopeRequest\x12\x1c\n" +
+	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12>\n" +
+	"\x05level\x18\x02 \x01(\x0e2\".telescope.v1.KubernetesScopeLevelB\x04\xe2A\x01\x01R\x05level\x12\x1c\n" +
+	"\x06filter\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12!\n" +
+	"\tpage_size\x18\x04 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\"\xce\x01\n" +
+	"\x1cQueryKubernetesScopeResponse\x12<\n" +
+	"\aentries\x18\x01 \x03(\v2\".telescope.v1.KubernetesScopeEntryR\aentries\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
+	"\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\x12)\n" +
+	"\x10missing_contexts\x18\x04 \x03(\tR\x0fmissingContexts\"\x92\x02\n" +
+	"\x14KubernetesScopeEntry\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
+	"\acontext\x18\x02 \x01(\tR\acontext\x12\x1c\n" +
+	"\tnamespace\x18\x03 \x01(\tR\tnamespace\x12#\n" +
+	"\rworkload_kind\x18\x04 \x01(\tR\fworkloadKind\x12\x1a\n" +
+	"\bworkload\x18\x05 \x01(\tR\bworkload\x12\x1b\n" +
+	"\tpod_count\x18\x06 \x01(\x05R\bpodCount\x12'\n" +
+	"\x0fcontainer_count\x18\a \x01(\x05R\x0econtainerCount\x12'\n" +
+	"\x0fcontainer_names\x18\b \x03(\tR\x0econtainerNames\"\x98\x02\n" +
 	"\bLogQuery\x12\x1a\n" +
 	"\x05query\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x05query\x12!\n" +
 	"\traw_query\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\brawQuery\x12#\n" +
@@ -2098,7 +2600,12 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\x06others\x18\x03 \x01(\bR\x06others\"\\\n" +
 	"\fQueryWarning\x122\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1e.telescope.v1.QueryWarningCodeR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage*\xe7\x01\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage*\xad\x01\n" +
+	"\x14KubernetesScopeLevel\x12&\n" +
+	"\"KUBERNETES_SCOPE_LEVEL_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eKUBERNETES_SCOPE_LEVEL_CONTEXT\x10\x01\x12$\n" +
+	" KUBERNETES_SCOPE_LEVEL_NAMESPACE\x10\x02\x12#\n" +
+	"\x1fKUBERNETES_SCOPE_LEVEL_WORKLOAD\x10\x03*\xe7\x01\n" +
 	"\tValueType\x12\x1a\n" +
 	"\x16VALUE_TYPE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11VALUE_TYPE_STRING\x10\x01\x12\x12\n" +
@@ -2117,11 +2624,13 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\x17QueryDiagnosticSeverity\x12)\n" +
 	"%QUERY_DIAGNOSTIC_SEVERITY_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fQUERY_DIAGNOSTIC_SEVERITY_ERROR\x10\x01\x12%\n" +
-	"!QUERY_DIAGNOSTIC_SEVERITY_WARNING\x10\x022\xf3\x02\n" +
+	"!QUERY_DIAGNOSTIC_SEVERITY_WARNING\x10\x022\xc5\x04\n" +
 	"\fQueryService\x12L\n" +
 	"\tQueryLogs\x12\x1e.telescope.v1.QueryLogsRequest\x1a\x1f.telescope.v1.QueryLogsResponse\x12[\n" +
 	"\x0eQueryHistogram\x12#.telescope.v1.QueryHistogramRequest\x1a$.telescope.v1.QueryHistogramResponse\x12^\n" +
-	"\x0fQueryColumnKeys\x12$.telescope.v1.QueryColumnKeysRequest\x1a%.telescope.v1.QueryColumnKeysResponse\x12X\n" +
+	"\x0fQueryColumnKeys\x12$.telescope.v1.QueryColumnKeysRequest\x1a%.telescope.v1.QueryColumnKeysResponse\x12a\n" +
+	"\x10QueryScopeValues\x12%.telescope.v1.QueryScopeValuesRequest\x1a&.telescope.v1.QueryScopeValuesResponse\x12m\n" +
+	"\x14QueryKubernetesScope\x12).telescope.v1.QueryKubernetesScopeRequest\x1a*.telescope.v1.QueryKubernetesScopeResponse\x12X\n" +
 	"\rValidateQuery\x12\".telescope.v1.ValidateQueryRequest\x1a#.telescope.v1.ValidateQueryResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
@@ -2136,87 +2645,101 @@ func file_telescope_v1_query_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_query_proto_rawDescData
 }
 
-var file_telescope_v1_query_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_telescope_v1_query_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_telescope_v1_query_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_telescope_v1_query_proto_msgTypes = make([]protoimpl.MessageInfo, 31)
 var file_telescope_v1_query_proto_goTypes = []any{
-	(ValueType)(0),                  // 0: telescope.v1.ValueType
-	(QueryWarningCode)(0),           // 1: telescope.v1.QueryWarningCode
-	(QueryDiagnosticSeverity)(0),    // 2: telescope.v1.QueryDiagnosticSeverity
-	(*ValidateQueryRequest)(nil),    // 3: telescope.v1.ValidateQueryRequest
-	(*ValidateQueryResponse)(nil),   // 4: telescope.v1.ValidateQueryResponse
-	(*QueryDiagnostics)(nil),        // 5: telescope.v1.QueryDiagnostics
-	(*QueryDiagnostic)(nil),         // 6: telescope.v1.QueryDiagnostic
-	(*TextRange)(nil),               // 7: telescope.v1.TextRange
-	(*QueryColumnKeysRequest)(nil),  // 8: telescope.v1.QueryColumnKeysRequest
-	(*QueryColumnKeysResponse)(nil), // 9: telescope.v1.QueryColumnKeysResponse
-	(*ColumnKey)(nil),               // 10: telescope.v1.ColumnKey
-	(*LogQuery)(nil),                // 11: telescope.v1.LogQuery
-	(*QueryLogsRequest)(nil),        // 12: telescope.v1.QueryLogsRequest
-	(*QueryLogsResponse)(nil),       // 13: telescope.v1.QueryLogsResponse
-	(*LogColumn)(nil),               // 14: telescope.v1.LogColumn
-	(*LogRow)(nil),                  // 15: telescope.v1.LogRow
-	(*Value)(nil),                   // 16: telescope.v1.Value
-	(*ValueList)(nil),               // 17: telescope.v1.ValueList
-	(*ValueMap)(nil),                // 18: telescope.v1.ValueMap
-	(*HistogramQuery)(nil),          // 19: telescope.v1.HistogramQuery
-	(*QueryHistogramRequest)(nil),   // 20: telescope.v1.QueryHistogramRequest
-	(*QueryHistogramResponse)(nil),  // 21: telescope.v1.QueryHistogramResponse
-	(*HistogramSeries)(nil),         // 22: telescope.v1.HistogramSeries
-	(*QueryWarning)(nil),            // 23: telescope.v1.QueryWarning
-	nil,                             // 24: telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
-	nil,                             // 25: telescope.v1.LogQuery.ContextColumnsEntry
-	nil,                             // 26: telescope.v1.ValueMap.ValuesEntry
-	nil,                             // 27: telescope.v1.HistogramQuery.ContextColumnsEntry
-	(*timestamppb.Timestamp)(nil),   // 28: google.protobuf.Timestamp
-	(structpb.NullValue)(0),         // 29: google.protobuf.NullValue
-	(*durationpb.Duration)(nil),     // 30: google.protobuf.Duration
+	(KubernetesScopeLevel)(0),            // 0: telescope.v1.KubernetesScopeLevel
+	(ValueType)(0),                       // 1: telescope.v1.ValueType
+	(QueryWarningCode)(0),                // 2: telescope.v1.QueryWarningCode
+	(QueryDiagnosticSeverity)(0),         // 3: telescope.v1.QueryDiagnosticSeverity
+	(*ValidateQueryRequest)(nil),         // 4: telescope.v1.ValidateQueryRequest
+	(*ValidateQueryResponse)(nil),        // 5: telescope.v1.ValidateQueryResponse
+	(*QueryDiagnostics)(nil),             // 6: telescope.v1.QueryDiagnostics
+	(*QueryDiagnostic)(nil),              // 7: telescope.v1.QueryDiagnostic
+	(*TextRange)(nil),                    // 8: telescope.v1.TextRange
+	(*QueryColumnKeysRequest)(nil),       // 9: telescope.v1.QueryColumnKeysRequest
+	(*QueryColumnKeysResponse)(nil),      // 10: telescope.v1.QueryColumnKeysResponse
+	(*ColumnKey)(nil),                    // 11: telescope.v1.ColumnKey
+	(*QueryScopeValuesRequest)(nil),      // 12: telescope.v1.QueryScopeValuesRequest
+	(*QueryScopeValuesResponse)(nil),     // 13: telescope.v1.QueryScopeValuesResponse
+	(*QueryKubernetesScopeRequest)(nil),  // 14: telescope.v1.QueryKubernetesScopeRequest
+	(*QueryKubernetesScopeResponse)(nil), // 15: telescope.v1.QueryKubernetesScopeResponse
+	(*KubernetesScopeEntry)(nil),         // 16: telescope.v1.KubernetesScopeEntry
+	(*LogQuery)(nil),                     // 17: telescope.v1.LogQuery
+	(*QueryLogsRequest)(nil),             // 18: telescope.v1.QueryLogsRequest
+	(*QueryLogsResponse)(nil),            // 19: telescope.v1.QueryLogsResponse
+	(*LogColumn)(nil),                    // 20: telescope.v1.LogColumn
+	(*LogRow)(nil),                       // 21: telescope.v1.LogRow
+	(*Value)(nil),                        // 22: telescope.v1.Value
+	(*ValueList)(nil),                    // 23: telescope.v1.ValueList
+	(*ValueMap)(nil),                     // 24: telescope.v1.ValueMap
+	(*HistogramQuery)(nil),               // 25: telescope.v1.HistogramQuery
+	(*QueryHistogramRequest)(nil),        // 26: telescope.v1.QueryHistogramRequest
+	(*QueryHistogramResponse)(nil),       // 27: telescope.v1.QueryHistogramResponse
+	(*HistogramSeries)(nil),              // 28: telescope.v1.HistogramSeries
+	(*QueryWarning)(nil),                 // 29: telescope.v1.QueryWarning
+	nil,                                  // 30: telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
+	nil,                                  // 31: telescope.v1.QueryScopeValuesRequest.ContextColumnsEntry
+	nil,                                  // 32: telescope.v1.LogQuery.ContextColumnsEntry
+	nil,                                  // 33: telescope.v1.ValueMap.ValuesEntry
+	nil,                                  // 34: telescope.v1.HistogramQuery.ContextColumnsEntry
+	(*timestamppb.Timestamp)(nil),        // 35: google.protobuf.Timestamp
+	(structpb.NullValue)(0),              // 36: google.protobuf.NullValue
+	(*durationpb.Duration)(nil),          // 37: google.protobuf.Duration
 }
 var file_telescope_v1_query_proto_depIdxs = []int32{
-	6,  // 0: telescope.v1.ValidateQueryResponse.diagnostics:type_name -> telescope.v1.QueryDiagnostic
-	6,  // 1: telescope.v1.QueryDiagnostics.diagnostics:type_name -> telescope.v1.QueryDiagnostic
-	2,  // 2: telescope.v1.QueryDiagnostic.severity:type_name -> telescope.v1.QueryDiagnosticSeverity
-	7,  // 3: telescope.v1.QueryDiagnostic.range:type_name -> telescope.v1.TextRange
-	24, // 4: telescope.v1.QueryColumnKeysRequest.context_columns:type_name -> telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
-	10, // 5: telescope.v1.QueryColumnKeysResponse.keys:type_name -> telescope.v1.ColumnKey
-	23, // 6: telescope.v1.QueryColumnKeysResponse.warnings:type_name -> telescope.v1.QueryWarning
-	0,  // 7: telescope.v1.ColumnKey.types:type_name -> telescope.v1.ValueType
-	25, // 8: telescope.v1.LogQuery.context_columns:type_name -> telescope.v1.LogQuery.ContextColumnsEntry
-	11, // 9: telescope.v1.QueryLogsRequest.query:type_name -> telescope.v1.LogQuery
-	14, // 10: telescope.v1.QueryLogsResponse.columns:type_name -> telescope.v1.LogColumn
-	15, // 11: telescope.v1.QueryLogsResponse.rows:type_name -> telescope.v1.LogRow
-	23, // 12: telescope.v1.QueryLogsResponse.warnings:type_name -> telescope.v1.QueryWarning
-	0,  // 13: telescope.v1.LogColumn.type:type_name -> telescope.v1.ValueType
-	28, // 14: telescope.v1.LogRow.log_time:type_name -> google.protobuf.Timestamp
-	16, // 15: telescope.v1.LogRow.values:type_name -> telescope.v1.Value
-	29, // 16: telescope.v1.Value.null_value:type_name -> google.protobuf.NullValue
-	28, // 17: telescope.v1.Value.time_value:type_name -> google.protobuf.Timestamp
-	17, // 18: telescope.v1.Value.list_value:type_name -> telescope.v1.ValueList
-	18, // 19: telescope.v1.Value.map_value:type_name -> telescope.v1.ValueMap
-	16, // 20: telescope.v1.ValueList.values:type_name -> telescope.v1.Value
-	26, // 21: telescope.v1.ValueMap.values:type_name -> telescope.v1.ValueMap.ValuesEntry
-	27, // 22: telescope.v1.HistogramQuery.context_columns:type_name -> telescope.v1.HistogramQuery.ContextColumnsEntry
-	19, // 23: telescope.v1.QueryHistogramRequest.query:type_name -> telescope.v1.HistogramQuery
-	30, // 24: telescope.v1.QueryHistogramRequest.step:type_name -> google.protobuf.Duration
-	30, // 25: telescope.v1.QueryHistogramResponse.step:type_name -> google.protobuf.Duration
-	28, // 26: telescope.v1.QueryHistogramResponse.bucket_times:type_name -> google.protobuf.Timestamp
-	22, // 27: telescope.v1.QueryHistogramResponse.series:type_name -> telescope.v1.HistogramSeries
-	23, // 28: telescope.v1.QueryHistogramResponse.warnings:type_name -> telescope.v1.QueryWarning
-	16, // 29: telescope.v1.HistogramSeries.group:type_name -> telescope.v1.Value
-	1,  // 30: telescope.v1.QueryWarning.code:type_name -> telescope.v1.QueryWarningCode
-	16, // 31: telescope.v1.ValueMap.ValuesEntry.value:type_name -> telescope.v1.Value
-	12, // 32: telescope.v1.QueryService.QueryLogs:input_type -> telescope.v1.QueryLogsRequest
-	20, // 33: telescope.v1.QueryService.QueryHistogram:input_type -> telescope.v1.QueryHistogramRequest
-	8,  // 34: telescope.v1.QueryService.QueryColumnKeys:input_type -> telescope.v1.QueryColumnKeysRequest
-	3,  // 35: telescope.v1.QueryService.ValidateQuery:input_type -> telescope.v1.ValidateQueryRequest
-	13, // 36: telescope.v1.QueryService.QueryLogs:output_type -> telescope.v1.QueryLogsResponse
-	21, // 37: telescope.v1.QueryService.QueryHistogram:output_type -> telescope.v1.QueryHistogramResponse
-	9,  // 38: telescope.v1.QueryService.QueryColumnKeys:output_type -> telescope.v1.QueryColumnKeysResponse
-	4,  // 39: telescope.v1.QueryService.ValidateQuery:output_type -> telescope.v1.ValidateQueryResponse
-	36, // [36:40] is the sub-list for method output_type
-	32, // [32:36] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	7,  // 0: telescope.v1.ValidateQueryResponse.diagnostics:type_name -> telescope.v1.QueryDiagnostic
+	7,  // 1: telescope.v1.QueryDiagnostics.diagnostics:type_name -> telescope.v1.QueryDiagnostic
+	3,  // 2: telescope.v1.QueryDiagnostic.severity:type_name -> telescope.v1.QueryDiagnosticSeverity
+	8,  // 3: telescope.v1.QueryDiagnostic.range:type_name -> telescope.v1.TextRange
+	30, // 4: telescope.v1.QueryColumnKeysRequest.context_columns:type_name -> telescope.v1.QueryColumnKeysRequest.ContextColumnsEntry
+	11, // 5: telescope.v1.QueryColumnKeysResponse.keys:type_name -> telescope.v1.ColumnKey
+	29, // 6: telescope.v1.QueryColumnKeysResponse.warnings:type_name -> telescope.v1.QueryWarning
+	1,  // 7: telescope.v1.ColumnKey.types:type_name -> telescope.v1.ValueType
+	31, // 8: telescope.v1.QueryScopeValuesRequest.context_columns:type_name -> telescope.v1.QueryScopeValuesRequest.ContextColumnsEntry
+	0,  // 9: telescope.v1.QueryKubernetesScopeRequest.level:type_name -> telescope.v1.KubernetesScopeLevel
+	16, // 10: telescope.v1.QueryKubernetesScopeResponse.entries:type_name -> telescope.v1.KubernetesScopeEntry
+	32, // 11: telescope.v1.LogQuery.context_columns:type_name -> telescope.v1.LogQuery.ContextColumnsEntry
+	17, // 12: telescope.v1.QueryLogsRequest.query:type_name -> telescope.v1.LogQuery
+	20, // 13: telescope.v1.QueryLogsResponse.columns:type_name -> telescope.v1.LogColumn
+	21, // 14: telescope.v1.QueryLogsResponse.rows:type_name -> telescope.v1.LogRow
+	29, // 15: telescope.v1.QueryLogsResponse.warnings:type_name -> telescope.v1.QueryWarning
+	1,  // 16: telescope.v1.LogColumn.type:type_name -> telescope.v1.ValueType
+	35, // 17: telescope.v1.LogRow.log_time:type_name -> google.protobuf.Timestamp
+	22, // 18: telescope.v1.LogRow.values:type_name -> telescope.v1.Value
+	36, // 19: telescope.v1.Value.null_value:type_name -> google.protobuf.NullValue
+	35, // 20: telescope.v1.Value.time_value:type_name -> google.protobuf.Timestamp
+	23, // 21: telescope.v1.Value.list_value:type_name -> telescope.v1.ValueList
+	24, // 22: telescope.v1.Value.map_value:type_name -> telescope.v1.ValueMap
+	22, // 23: telescope.v1.ValueList.values:type_name -> telescope.v1.Value
+	33, // 24: telescope.v1.ValueMap.values:type_name -> telescope.v1.ValueMap.ValuesEntry
+	34, // 25: telescope.v1.HistogramQuery.context_columns:type_name -> telescope.v1.HistogramQuery.ContextColumnsEntry
+	25, // 26: telescope.v1.QueryHistogramRequest.query:type_name -> telescope.v1.HistogramQuery
+	37, // 27: telescope.v1.QueryHistogramRequest.step:type_name -> google.protobuf.Duration
+	37, // 28: telescope.v1.QueryHistogramResponse.step:type_name -> google.protobuf.Duration
+	35, // 29: telescope.v1.QueryHistogramResponse.bucket_times:type_name -> google.protobuf.Timestamp
+	28, // 30: telescope.v1.QueryHistogramResponse.series:type_name -> telescope.v1.HistogramSeries
+	29, // 31: telescope.v1.QueryHistogramResponse.warnings:type_name -> telescope.v1.QueryWarning
+	22, // 32: telescope.v1.HistogramSeries.group:type_name -> telescope.v1.Value
+	2,  // 33: telescope.v1.QueryWarning.code:type_name -> telescope.v1.QueryWarningCode
+	22, // 34: telescope.v1.ValueMap.ValuesEntry.value:type_name -> telescope.v1.Value
+	18, // 35: telescope.v1.QueryService.QueryLogs:input_type -> telescope.v1.QueryLogsRequest
+	26, // 36: telescope.v1.QueryService.QueryHistogram:input_type -> telescope.v1.QueryHistogramRequest
+	9,  // 37: telescope.v1.QueryService.QueryColumnKeys:input_type -> telescope.v1.QueryColumnKeysRequest
+	12, // 38: telescope.v1.QueryService.QueryScopeValues:input_type -> telescope.v1.QueryScopeValuesRequest
+	14, // 39: telescope.v1.QueryService.QueryKubernetesScope:input_type -> telescope.v1.QueryKubernetesScopeRequest
+	4,  // 40: telescope.v1.QueryService.ValidateQuery:input_type -> telescope.v1.ValidateQueryRequest
+	19, // 41: telescope.v1.QueryService.QueryLogs:output_type -> telescope.v1.QueryLogsResponse
+	27, // 42: telescope.v1.QueryService.QueryHistogram:output_type -> telescope.v1.QueryHistogramResponse
+	10, // 43: telescope.v1.QueryService.QueryColumnKeys:output_type -> telescope.v1.QueryColumnKeysResponse
+	13, // 44: telescope.v1.QueryService.QueryScopeValues:output_type -> telescope.v1.QueryScopeValuesResponse
+	15, // 45: telescope.v1.QueryService.QueryKubernetesScope:output_type -> telescope.v1.QueryKubernetesScopeResponse
+	5,  // 46: telescope.v1.QueryService.ValidateQuery:output_type -> telescope.v1.ValidateQueryResponse
+	41, // [41:47] is the sub-list for method output_type
+	35, // [35:41] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_query_proto_init() }
@@ -2224,12 +2747,12 @@ func file_telescope_v1_query_proto_init() {
 	if File_telescope_v1_query_proto != nil {
 		return
 	}
-	file_telescope_v1_query_proto_msgTypes[8].OneofWrappers = []any{}
-	file_telescope_v1_query_proto_msgTypes[9].OneofWrappers = []any{
+	file_telescope_v1_query_proto_msgTypes[13].OneofWrappers = []any{}
+	file_telescope_v1_query_proto_msgTypes[14].OneofWrappers = []any{
 		(*QueryLogsRequest_Query)(nil),
 		(*QueryLogsRequest_SavedView)(nil),
 	}
-	file_telescope_v1_query_proto_msgTypes[13].OneofWrappers = []any{
+	file_telescope_v1_query_proto_msgTypes[18].OneofWrappers = []any{
 		(*Value_NullValue)(nil),
 		(*Value_StringValue)(nil),
 		(*Value_BoolValue)(nil),
@@ -2241,7 +2764,7 @@ func file_telescope_v1_query_proto_init() {
 		(*Value_ListValue)(nil),
 		(*Value_MapValue)(nil),
 	}
-	file_telescope_v1_query_proto_msgTypes[17].OneofWrappers = []any{
+	file_telescope_v1_query_proto_msgTypes[22].OneofWrappers = []any{
 		(*QueryHistogramRequest_Query)(nil),
 		(*QueryHistogramRequest_SavedView)(nil),
 	}
@@ -2250,8 +2773,8 @@ func file_telescope_v1_query_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_query_proto_rawDesc), len(file_telescope_v1_query_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   25,
+			NumEnums:      4,
+			NumMessages:   31,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

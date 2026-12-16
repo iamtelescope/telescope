@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Flex, Stepper } from '@gravity-ui/uikit'
+import { Button, Card, Flex, Stepper, useToaster } from '@gravity-ui/uikit'
 import { Check, ChevronLeft, ChevronRight, Xmark } from '@gravity-ui/icons'
 
 import { createSource, updateSource, type Source } from '@/api/sources'
@@ -9,7 +9,7 @@ import { useResponseToast } from '@/app/useResponseToast'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { ColumnsStep } from './steps/ColumnsStep'
 import { ConnectionStep, type ConnectionChoice } from './steps/ConnectionStep'
-import { MappingStep, unknownChosenColumns } from './steps/MappingStep'
+import { SettingsStep, unknownChosenColumns } from './steps/SettingsStep'
 import { NamingStep } from './steps/NamingStep'
 import type { StepErrors } from './steps/types'
 import { SourceSummary } from './SourceSummary'
@@ -18,17 +18,18 @@ import {
     duplicateColumnNames,
     emptyDraft,
     isAgentKind,
+    isTableKind,
     toPayload,
     type SourceDraft,
 } from './sourceDraft'
 import styles from './SourceWizard.module.css'
 
-type StepId = 'connection' | 'columns' | 'mapping' | 'naming' | 'review'
+type StepId = 'connection' | 'columns' | 'settings' | 'naming' | 'review'
 
 const STEPS: { id: StepId; title: string }[] = [
     { id: 'connection', title: 'Connection' },
     { id: 'columns', title: 'Columns' },
-    { id: 'mapping', title: 'Mapping' },
+    { id: 'settings', title: 'Settings' },
     { id: 'naming', title: 'Naming' },
     { id: 'review', title: 'Review' },
 ]
@@ -40,19 +41,24 @@ const STEP_FOR_FIELD: Record<string, StepId> = {
     database: 'connection',
     table: 'connection',
     settings: 'connection',
+    graph_window_seconds: 'connection',
+    graph_parallel_queries: 'connection',
     namespace: 'connection',
     namespace_label_selector: 'connection',
     namespace_field_selector: 'connection',
     pod_label_selector: 'connection',
     pod_field_selector: 'connection',
     max_streams: 'connection',
+    type: 'connection',
     columns: 'columns',
-    time_column: 'mapping',
-    date_column: 'mapping',
-    severity_column: 'mapping',
-    severity_rules: 'mapping',
-    default_chosen_columns: 'mapping',
-    execute_query_on_open: 'mapping',
+    time_column: 'settings',
+    date_column: 'settings',
+    severity_column: 'settings',
+    severity_rules: 'settings',
+    scope: 'settings',
+    order_by: 'settings',
+    default_chosen_columns: 'settings',
+    execute_query_on_open: 'settings',
     slug: 'naming',
     name: 'naming',
     description: 'naming',
@@ -67,7 +73,7 @@ function validateConnection(draft: SourceDraft, hidden: boolean): StepErrors {
     if (draft.kind === 'starrocks' && !draft.catalog.trim()) {
         errors.catalog = 'Catalog is required for StarRocks'
     }
-    if (draft.kind === 'clickhouse' || draft.kind === 'starrocks') {
+    if (isTableKind(draft.kind)) {
         if (!draft.database.trim()) {
             errors.database = 'Database is required'
         }
@@ -78,10 +84,10 @@ function validateConnection(draft: SourceDraft, hidden: boolean): StepErrors {
     return errors
 }
 
-function validateMapping(draft: SourceDraft): StepErrors {
+function validateSettings(draft: SourceDraft): StepErrors {
     const errors: StepErrors = {}
     // Docker and Kubernetes pin the time column to `time`, so it is never blank.
-    if (!isAgentKind(draft.kind) && !draft.timeColumn.trim()) {
+    if (!isAgentKind(draft.kind) && draft.sourceType !== 'generic' && !draft.timeColumn.trim()) {
         errors.time_column = 'Time column is required'
     }
     if (!draft.defaultChosenColumns.trim()) {
@@ -91,6 +97,15 @@ function validateMapping(draft: SourceDraft): StepErrors {
         if (unknown.length > 0) {
             errors.default_chosen_columns = `No such column: ${unknown.join(', ')}`
         }
+    }
+    const open = draft.scope.find(
+        (f) =>
+            !f.column ||
+            (f.values === 'source' && (!f.source || !f.source_column)) ||
+            (f.values === 'list' && !f.list?.length),
+    )
+    if (isTableKind(draft.kind) && draft.sourceType === 'logs' && open) {
+        errors.scope = `${open.column || 'A new field'}: fill in the required settings`
     }
     return errors
 }
@@ -114,6 +129,7 @@ interface SourceWizardProps {
 export function SourceWizard({ source }: SourceWizardProps) {
     const navigate = useNavigate()
     const toast = useResponseToast()
+    const toaster = useToaster()
 
     const [step, setStep] = useState<StepId>('connection')
     const [draft, setDraft] = useState<SourceDraft>(() => (source ? draftFromSource(source) : emptyDraft()))
@@ -196,8 +212,8 @@ export function SourceWizard({ source }: SourceWizardProps) {
                 return
             }
         }
-        if (step === 'mapping') {
-            const found = validateMapping(draft)
+        if (step === 'settings') {
+            const found = validateSettings(draft)
             setErrors(found)
             if (Object.keys(found).length > 0) {
                 return
@@ -245,6 +261,15 @@ export function SourceWizard({ source }: SourceWizardProps) {
 
         toast(response)
         if (response.result) {
+            response.data?.warnings?.forEach((warning, index) =>
+                toaster.add({
+                    name: `source-warning-${Date.now()}-${index}`,
+                    title: 'The source is saved, but check this',
+                    content: warning,
+                    theme: 'warning',
+                    autoHiding: false,
+                }),
+            )
             navigate(`/sources/${response.data?.slug ?? draft.slug}`)
         }
     }
@@ -337,7 +362,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
                         autoloadedRef={autoloaded}
                     />
                 )}
-                {step === 'mapping' && <MappingStep draft={draft} onChange={change} errors={errors} />}
+                {step === 'settings' && <SettingsStep draft={draft} onChange={change} errors={errors} />}
                 {step === 'naming' && <NamingStep draft={draft} onChange={change} errors={errors} editing={editing} />}
                 {step === 'review' && <SourceSummary draft={draft} connectionName={connectionName} />}
             </Flex>

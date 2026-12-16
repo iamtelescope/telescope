@@ -142,6 +142,21 @@ func buildTimeClause(timeCol, dateCol string, r datasources.TimeRange) string {
 	)
 }
 
+func newestFirst(timeCol, dateCol string) string {
+	order := "`" + quoteIdent(timeCol) + "` DESC"
+	if dateCol != "" && dateCol != timeCol {
+		order = "`" + quoteIdent(dateCol) + "` DESC, " + order
+	}
+	return order
+}
+
+func rowOrder(src datasources.SourceContext) string {
+	if order := datasources.SourceOrderBy(src.Data); order != "" {
+		return order
+	}
+	return newestFirst(src.TimeColumn, src.DateColumn)
+}
+
 func settingsClause(sourceData json.RawMessage) string {
 	if len(sourceData) == 0 || string(sourceData) == "null" {
 		return ""

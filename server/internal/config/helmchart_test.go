@@ -61,6 +61,7 @@ func TestHelmChart_DefaultsLoad(t *testing.T) {
 	assert.Empty(t, cfg.Datasources.Kubernetes.Kubeconfig.AllowedPaths)
 	assert.Equal(t, SourcePoolConfig{MaxOpenConns: 100, MaxIdleConns: 2, IdleTimeout: time.Minute}, cfg.Datasources.ClickHouse.Pool)
 	assert.Equal(t, SourcePoolConfig{MaxOpenConns: 100, MaxIdleConns: 2, IdleTimeout: time.Minute}, cfg.Datasources.StarRocks.Pool)
+	assert.False(t, cfg.Datasources.ClickHouse.LogQueries)
 	assert.Zero(t, cfg.Database.Pool.MaxConns, "the chart leaves the size of the Postgres pool to the server")
 	assert.True(t, cfg.MCP.IsEnabled())
 	assert.Empty(t, cfg.MCP.AllowedOrigins)
@@ -124,6 +125,7 @@ func TestHelmChart_EveryKeyReachesTheServer(t *testing.T) {
 		"config.datasources.clickhouse.pool.max_open_conns=40",
 		"config.datasources.clickhouse.pool.max_idle_conns=4",
 		"config.datasources.clickhouse.pool.idle_timeout=5m",
+		"config.datasources.clickhouse.log_queries=true",
 		"config.datasources.starrocks.pool.max_open_conns=20",
 		"config.datasources.starrocks.pool.max_idle_conns=1",
 		"config.datasources.starrocks.pool.idle_timeout=30s",
@@ -186,6 +188,7 @@ func TestHelmChart_EveryKeyReachesTheServer(t *testing.T) {
 	assert.Equal(t, []string{"/etc/telescope/kube/*.yaml"}, cfg.Datasources.Kubernetes.Kubeconfig.AllowedPaths)
 	assert.Equal(t, SourcePoolConfig{MaxOpenConns: 40, MaxIdleConns: 4, IdleTimeout: 5 * time.Minute}, cfg.Datasources.ClickHouse.Pool)
 	assert.Equal(t, SourcePoolConfig{MaxOpenConns: 20, MaxIdleConns: 1, IdleTimeout: 30 * time.Second}, cfg.Datasources.StarRocks.Pool)
+	assert.True(t, cfg.Datasources.ClickHouse.LogQueries)
 	assert.Equal(t, 32, cfg.Database.Pool.MaxConns)
 	assert.True(t, cfg.Audit.Log)
 	assert.True(t, cfg.Audit.Cleaner.Disabled())
@@ -240,6 +243,7 @@ func TestHelmChart_UnknownKeyFails(t *testing.T) {
 		"database.pool.maxConns=10",
 		"config.datasources.clickhouse.pool.max_open_conns=0",
 		"config.datasources.clickhouse.max_open_conns=10",
+		"config.datasources.starrocks.log_queries=true",
 		"podDisruptionBudget.minavailable=1",
 		"initContainers.migrations.enable=false",
 		"inCluster.enable=true",

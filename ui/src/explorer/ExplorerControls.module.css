@@ -12,50 +12,7 @@
     height: 12px;
 }
 
-/*
- * White label and play glyph on the brand fill, in both themes.
- *
- * The light theme already resolves --g-color-text-brand-contrast to white, so
- * this only changes the dark one, where the default is a near-black. That
- * near-black measures better on paper -- 4.88:1 against the dark fill, versus
- * 3.47:1 for white -- but near-black on saturated teal has almost no contrast
- * of HUE, and at this size it reads muddier than the number suggests. Chosen
- * with that trade understood; the fill is deliberately left alone.
- *
- * Scoped to this button rather than to the brand token, so it does not move
- * every action button in the app at once.
- */
-.execute {
-    --g-button-text-color: #ffffff;
-    --g-button-text-color-hover: #ffffff;
-}
-
-/*
- * Dark theme: the fill of the selected item in the sidebar, and a label
- * softened one step off pure white.
- *
- * Reusing that token rather than a step of the brand ramp keeps the two in
- * step -- it is the same "this is the active thing" green, and retuning the
- * aside retunes the button with it. It is also much deeper than the brand fill
- * the button takes by default, which is what makes a light label work: 6.15:1
- * here against 2.88:1 on the default fill.
- *
- * The trade is the button's own edge. This green sits only 1.94:1 above the
- * page, so the block reads softly rather than sharply -- fine on the aside,
- * where it sits on a raised surface, and a deliberate choice here.
- *
- * The light theme keeps Gravity's brand fill: its aside selection is a pale
- * grey, which would leave the primary action indistinguishable from a plain
- * button.
- */
-:global(.g-root_theme_dark) .execute,
-:global(.g-root_theme_dark-hc) .execute {
-    --g-button-background-color: var(--telescope-aside-item-current);
-    --g-button-background-color-hover: var(--telescope-aside-item-current-hover);
-    --g-button-text-color: var(--g-color-private-white-900-solid);
-    --g-button-text-color-hover: var(--g-color-private-white-900-solid);
-}
-
+/* The query was changed and not run yet, in both themes. */
 .dirty {
     --g-button-background-color: #ea580c;
     --g-button-background-color-hover: #c2410c;
@@ -97,4 +54,8 @@
 .filters {
     min-width: 0;
     overflow-x: clip;
+}
+
+.executeWrap {
+    display: inline-flex;
 }

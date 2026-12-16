@@ -5,9 +5,9 @@ description: Learn how to create and configure sources using existing connection
 
 Sources define how to access and interpret data from external systems. To create a source, you reference an existing [Connection](/concepts/connection) and add data-specific configuration on top.
 
-## Source types
+## Source kinds
 
-Telescope supports several types of sources, each with different configuration requirements:
+Telescope supports several kinds of sources, each with different configuration requirements:
 
 - **[ClickHouse source](/ui/source/clickhouse)**
 - **[StarRocks source](/ui/source/starrocks)**
@@ -29,7 +29,7 @@ Docker and Kubernetes sources support **severity rules** to extract and normaliz
 
 **UI overview:**
 
-The severity rules editor is on the **Mapping** step of the source form. It has
+The severity rules editor is on the **Settings** step of the source form. It has
 two sections:
 
 #### Severity extraction
@@ -96,6 +96,45 @@ This configuration:
 
 For detailed examples and patterns, see [Severity rules by example](/howto/severity-rules).
 
+### Setting up a scope
+
+<img src="/_assets/ui/source_scope_light.png" alt="Two scope fields in the form of a source" class="shot-light" />
+<img src="/_assets/ui/source_scope_dark.png" alt="Two scope fields in the form of a source" class="shot-dark" />
+
+A ClickHouse or StarRocks source can have [scope fields](/concepts/source#scope-fields):
+columns whose values people choose before they read the logs. They are on the
+**Settings** step of the source form. Click **Add field** for each column and
+configure:
+
+- **Column** – The column of the logs to filter by. The time and date columns
+  cannot be used
+- **Values** – Where the values to choose from come from:
+  - **From a generic source** – A column of a
+    [generic source](/concepts/source#generic). Create that source first
+  - **A fixed list** – The values you type here, separated by commas. People can
+    choose only these
+  - **Typed by hand** – There is no list, people type the values
+- **Required** – Without a value the logs are not read
+- **Allow other values** – People can type a value that is not among the offered
+  ones. It is there for a generic source and for a fixed list
+  - With a fixed list, Telescope then takes values that are not in the list
+  - With a generic source, this only shows or hides the **Add** button of the
+    explorer. Telescope does not compare a value with the generic source, so a
+    read through a link or the API takes any value with or without the setting
+
+A field with values from a generic source has more settings:
+
+- **Source of the values** – The generic source. You need `read` and `use` on it
+- **Column of that source** – The column that holds the values. Its name can
+  differ from the column of the logs
+- **Case of the values** – **Lower case** or **Upper case**, when the generic
+  source writes the values in another case than the logs do
+- **Depends on** – Another field, above this one and with the same generic
+  source. The values offered here are then only the ones found beside the values
+  chosen there, for example the services of the chosen region
+- **Filter of that source** – A [query](/ui/explorer/query) that limits the rows
+  of the generic source, for example `env = "prod"`
+
 ## Editing sources
 
 To edit a source, open its page and click **Edit**. The form has the same
@@ -120,8 +159,9 @@ In the **Sources** list, click the name of a source. Its page has the buttons
   - **Target** – kind, the connection (a link to its page) and the settings of
     the kind: database and table for ClickHouse and StarRocks, the selectors
     and **Max streams** for Kubernetes
-  - **Mapping** – time, date and severity columns, default chosen columns,
+  - **Settings** – time, date and severity columns, default chosen columns,
     **Execute query on open**; for Docker and Kubernetes, the severity rules
+  - **Scope** – the scope fields, when the source has them
   - **Columns** – the table of configured columns
 
 - **Access control** (needs `grant`)

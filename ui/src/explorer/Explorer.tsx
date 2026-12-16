@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Card, Drawer, Flex, Skeleton, Text } from '@gravity-ui/uikit'
+import { Alert, Card, Drawer, Flex, Skeleton } from '@gravity-ui/uikit'
 
 import {
     fetchData,
     fetchContextColumnsData,
     fetchDataAndGraph,
-    fetchGraphData,
     isCombinedMode,
     type ContextColumnsData,
     type DataResult,
@@ -15,25 +14,51 @@ import {
 import type { SavedView } from '@/api/savedViews'
 import type { Source } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
-import { QuotaButton } from '@/guardrails/QuotaButton'
 import { useQuota } from '@/guardrails/useQuota'
+import { EmptyState } from '@/components/common/EmptyState'
 import { TopProgress } from '@/components/common/TopProgress'
 import { useNotify } from '@/app/useResponseToast'
+import { resolveBound } from '@/sdk/datetimeRanges'
 import { validateFlyqlInputs, type FlyqlDiagnostic } from '@/sdk/flyqlValidator'
+import { executeBlocked } from './executeBlocked'
 import { ExplorerControls } from './ExplorerControls'
 import { FlyqlDiagnostics } from './FlyqlDiagnostics'
+import { graphRun, logsRun, type DiagnosedRun } from './diagnosedRun'
+import {
+    DIAGNOSTICS_CONTROL,
+    DiagnosticsButton,
+    LimitsWarning,
+    QueryDiagnosticsPanel,
+    type DiagnosticsTab,
+} from './QueryDiagnostics'
+import { useOutsidePress } from './useOutsidePress'
+import { WindowProgress } from './WindowProgress'
 import { Histogram } from './Histogram'
 import { CollectorStalled } from './CollectorStalled'
 import { MetadataNotReady } from './MetadataNotReady'
 import { LimitMessage } from './LimitMessage'
 import { LogRowDrawer } from './LogRowDrawer'
 import { LogTable } from './LogTable'
+import { graphParallelQueries, graphWindowSeconds, isTableKind } from '@/pages/sources/sourceDraft'
 import type { ViewChangeHandler } from './SavedViews'
+import { isScopeColumn, joinScopeValues, missingScopeFields, listScopeLabels, splitScopeValues } from './scopeSelection'
 import { useExplorerState } from './useExplorerState'
+import {
+    cancelled,
+    hasCounted,
+    loadWindowedGraph,
+    retryWindow,
+    uncountedSpans,
+    withPrevious,
+    type GraphRequest,
+    type WindowedGraph,
+} from './windowedGraph'
 import styles from './Explorer.module.css'
 
 /** How often a not-yet-ready Kubernetes source rechecks its collection status. */
 const metadataPollMs = 5000
+
+const NO_ROWS: LogRow[] = []
 
 interface ExplorerProps {
     source: Source
@@ -63,24 +88,66 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     )
 
     const [result, setResult] = useState<DataResult | null>(null)
+    /** Docker and Kubernetes only: their graph comes with the rows. The others have `windowed`. */
     const [graph, setGraph] = useState<GraphResult | null>(null)
+    const [windowed, setWindowed] = useState<WindowedGraph | null>(null)
+    // What the chart draws: the bars of the last run stay until the new run counts their part.
+    const [drawn, setDrawn] = useState<WindowedGraph | null>(null)
+    // The whole chart is still a previous run of another shape.
+    const [stale, setStale] = useState(false)
+    const lastWindowed = useRef<{ graph: GraphResult; shape: string } | null>(null)
+    /** What the run in `windowed` asked for, for a retry of one of its windows. */
+    const graphRequest = useRef<(GraphRequest & { shape: string }) | null>(null)
+    /** `shape` is the length of the range and the grouping: bars of another shape do not fit next to new ones. */
+    const showWindowed = (next: WindowedGraph, from: number, to: number, shape: string) => {
+        setWindowed(next)
+        // One query replaces the whole chart at once: until then the old one stays as it is.
+        if (next.running && next.windows.length === 1) {
+            setStale(false)
+            return
+        }
+        const last = lastWindowed.current
+        setStale(next.running && !hasCounted(next) && last?.shape !== shape)
+        if (next.running) {
+            if (last && last.shape === shape) {
+                setDrawn({
+                    ...next,
+                    graph: withPrevious(next.graph, last.graph, uncountedSpans(next.windows), from, to),
+                })
+            } else if (hasCounted(next)) {
+                setDrawn(next)
+            }
+            return
+        }
+        setDrawn(hasCounted(next) ? next : null)
+        lastWindowed.current = hasCounted(next) ? { graph: next.graph, shape } : null
+    }
     const [loading, setLoading] = useState(false)
-    /**
-     * The graph is a request of its own and routinely outlives the rows, so it
-     * carries its own flag: one shared one left the finished half of the pair
-     * looking like it was still running.
-     */
+    /** Falls together with `loading`: only for a graph that comes with the rows. */
     const [graphLoading, setGraphLoading] = useState(false)
     const [error, setError] = useState('')
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
-    /**
-     * The graph request fails independently of the data one — most often on a
-     * `group_by` the source cannot group on. Kept separate so a broken chart
-     * reports itself instead of silently vanishing, and never blanks the rows.
-     */
-    const [graphError, setGraphError] = useState('')
     const [diagnostics, setDiagnostics] = useState<FlyqlDiagnostic[]>([])
     const [selectedRow, setSelectedRow] = useState<LogRow | null>(null)
+    /** How the server read the rows of the last run; the graph keeps its own in `windowed`. */
+    const [logsRead, setLogsRead] = useState<DiagnosedRun | null>(null)
+    /** What the diagnostics show, with the query counted from 1; null when the panel is closed. */
+    const [diagnosed, setDiagnosed] = useState<{ tab: DiagnosticsTab; query: number } | null>(null)
+    const reportsQueries = isTableKind(source.kind)
+    const mainTab: DiagnosticsTab = reportsQueries ? 'logs' : 'limits'
+    // One panel at a time: both stand at the right edge.
+    const openRow = (row: LogRow) => {
+        setDiagnosed(null)
+        setSelectedRow(row)
+    }
+    const diagnose = (tab: DiagnosticsTab, query: number) => {
+        setSelectedRow(null)
+        setDiagnosed({ tab, query })
+        if (tab === 'limits') {
+            peekQuota()
+        }
+    }
+    const toggleDiagnostics = (tab: DiagnosticsTab) => (diagnosed?.tab === tab ? setDiagnosed(null) : diagnose(tab, 1))
     /** The timezone the visible rows were rendered in, not the pending one. */
     const [shownTimeZone, setShownTimeZone] = useState(state.timeZone)
 
@@ -88,7 +155,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const { quota, refresh: refreshQuota, peek: peekQuota } = useQuota(source.slug)
     /** Re-read the limits once a run settles, so the widget says where it left the reader. */
-    const busy = loading || graphLoading
+    const busy = loading || graphLoading || Boolean(windowed?.running)
     const wasBusy = useRef(false)
     useEffect(() => {
         if (wasBusy.current && !busy) {
@@ -157,15 +224,14 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         controller.current = ac
 
         setLoading(true)
-        setGraphLoading(state.showGraph)
         setError('')
         setFieldErrors({})
-        setGraphError('')
         setShownTimeZone(state.timeZone)
 
         // Docker and Kubernetes stream once and derive the histogram from the
         // same pass, so they take one combined request instead of two.
         if (isCombinedMode(source.kind)) {
+            setGraphLoading(state.showGraph)
             const response = await fetchDataAndGraph(
                 source.slug,
                 { ...dataParams, group_by: state.showGraph ? state.graphGroupBy : '' },
@@ -195,18 +261,19 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
         // Everything else takes two concurrent requests, and each settles its own
         // half of the view the moment it lands rather than waiting on the other
-        // one. The graph request is what carries the TOTAL row count, so it is
-        // made even before the histogram is drawn -- without it there is no way
-        // to tell the reader that the result was truncated.
+        // one. The graph is what carries the TOTAL row count, which
+        // tells the reader that the result was truncated.
         //
         // The two are independent in both directions: a failed graph must not
         // blank the rows, and a failed query must not swallow the reason the
         // chart is missing.
+        const dataBegan = performance.now()
         const dataDone = fetchData(source.slug, dataParams, ac.signal).then((dataResponse) => {
             if (dataResponse.aborted) {
                 return
             }
             setLoading(false)
+            setLogsRead(logsRun(dataResponse.data?.windows, performance.now() - dataBegan))
 
             if (dataResponse.result && !dataResponse.validation.result) {
                 setFieldErrors(dataResponse.validation.fields)
@@ -221,32 +288,33 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             setResult(dataResponse.data ?? null)
         })
 
-        if (!state.showGraph) {
-            setGraph(null)
+        // Only ClickHouse is read window by window; StarRocks gets one query. A
+        // range that cannot be resolved is refused by the request for the rows.
+        const now = Date.now()
+        const from = resolveBound(state.from, now)
+        const to = resolveBound(state.to, now)
+        const request =
+            state.showGraph && from !== null && to !== null && from < to
+                ? {
+                      slug: source.slug,
+                      params: graphParams,
+                      from,
+                      to,
+                      parallel: graphParallelQueries(source.data),
+                      shape: `${to - from} ${state.graphGroupBy}`,
+                  }
+                : null
+        graphRequest.current = request
+        if (!request) {
+            setWindowed(null)
+            setDrawn(null)
+            lastWindowed.current = null
         }
-
-        const graphDone = state.showGraph
-            ? fetchGraphData(source.slug, graphParams, ac.signal).then((graphResponse) => {
-                  if (graphResponse.aborted) {
-                      return
-                  }
-                  setGraphLoading(false)
-
-                  if (graphResponse.result && !graphResponse.validation.result) {
-                      const fields = Object.entries(graphResponse.validation.fields).map(
-                          ([field, message]) => `${field}: ${message}`,
-                      )
-                      setGraph(null)
-                      setGraphError(
-                          [...graphResponse.validation.non_field, ...fields].join('; ') || 'invalid parameters given',
-                      )
-                  } else if (!graphResponse.result) {
-                      setGraph(null)
-                      setGraphError(graphResponse.errors.join('; ') || 'Request failed')
-                  } else {
-                      setGraph(graphResponse.data ?? null)
-                  }
-              })
+        const firstWindow = reportsQueries ? graphWindowSeconds(source.data) * 1000 : Infinity
+        const graphDone = request
+            ? loadWindowedGraph(request, firstWindow, ac.signal, (next) =>
+                  showWindowed(next, request.from, request.to, request.shape),
+              )
             : Promise.resolve()
 
         await Promise.all([dataDone, graphDone])
@@ -257,6 +325,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         state.columns,
         dataParams,
         graphParams,
+        state.from,
+        state.to,
         state.timeZone,
         state.showGraph,
         state.graphGroupBy,
@@ -268,6 +338,9 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // keyed on mount alone.
     const runRef = useRef(run)
     runRef.current = run
+
+    const missingScope = missingScopeFields(source, state.contextColumns)
+    const [scopeOpen, setScopeOpen] = useState(false)
 
     // The auto-run owns its own AbortController (`controller`, aborted by the
     // next run and by Cancel), so the effect only has to fire once — which is
@@ -281,7 +354,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // someone else, and running it would execute their SQL with the reader's
     // grants. The SQL stays in the editor until the reader presses Execute.
     useAbortableEffect(() => {
-        if (source.execute_query_on_open && !viewApplied && !holdAutoRun) {
+        if (source.execute_query_on_open && !viewApplied && !holdAutoRun && missingScope.length === 0) {
             void runRef.current()
         }
     }, [source.execute_query_on_open, viewApplied, holdAutoRun])
@@ -309,43 +382,38 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         }
     }, [rangeToken])
 
-    /**
-     * Dismiss the row detail on a click elsewhere.
-     *
-     * The drawer has no veil, so clicks reach the page underneath — which is
-     * what lets another row swap the drawer's contents. That row's own handler
-     * does the swapping, so clicks landing on a row are left alone here;
-     * closing them would fight it and the drawer would flicker shut and open.
-     *
-     * mousedown rather than click: the click that OPENED the drawer has already
-     * finished dispatching by the time this effect attaches, so the drawer
-     * cannot close itself on the very interaction that opened it.
-     */
-    useEffect(() => {
-        if (selectedRow === null) {
-            return
-        }
-        const onMouseDown = (event: globalThis.MouseEvent) => {
-            const target = event.target as Element | null
-            if (!target?.closest) {
-                return
-            }
-            if (target.closest('[data-qa="log-row-drawer"]') || target.closest('.g-drawer')) {
-                return
-            }
-            if (target.closest('[data-qa^="table-row-"]')) {
-                return
-            }
-            setSelectedRow(null)
-        }
-        document.addEventListener('mousedown', onMouseDown)
-        return () => document.removeEventListener('mousedown', onMouseDown)
-    }, [selectedRow])
+    // A click on another row swaps the drawer's contents by itself, and the
+    // controls of the diagnostics open or close their panel by themselves.
+    useOutsidePress(selectedRow !== null, '[data-qa^="table-row-"]', () => setSelectedRow(null))
+    useOutsidePress(diagnosed !== null, `[${DIAGNOSTICS_CONTROL}]`, () => setDiagnosed(null))
 
     const cancel = () => {
         controller.current?.abort()
         setLoading(false)
         setGraphLoading(false)
+        if (windowed?.running) {
+            const stopped = cancelled(windowed)
+            setWindowed(stopped)
+            setStale(false)
+            // Without the old bars: nothing will replace them now.
+            if (hasCounted(stopped)) {
+                setDrawn(stopped)
+            }
+        }
+    }
+
+    const retryGraphQuery = (query: number) => {
+        const request = graphRequest.current
+        if (!request || !windowed || busy) {
+            return
+        }
+        const ac = new AbortController()
+        controller.current = ac
+        // The bars to keep are the ones of this run, not of the one before it.
+        lastWindowed.current = hasCounted(windowed) ? { graph: windowed.graph, shape: request.shape } : null
+        void retryWindow(request, windowed, query - 1, ac.signal, (next) =>
+            showWindowed(next, request.from, request.to, request.shape),
+        )
     }
 
     const share = async () => {
@@ -355,10 +423,22 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const addExpression = useCallback(
         (path: string, operator: string, value: unknown) => {
+            if (isScopeColumn(source, path)) {
+                const chosen = splitScopeValues(state.contextColumns[path])
+                const picked = String(value)
+                if (operator !== '=' && !chosen.includes(picked)) {
+                    notify(`${path} is a scope field: choose its values above the query`)
+                    return
+                }
+                const next = operator === '=' ? [picked] : chosen.filter((v) => v !== picked)
+                setContextColumn(path, joinScopeValues(next))
+                notify('Scope was updated')
+                return
+            }
             addQueryExpression(path, operator, value)
             notify('Query was updated')
         },
-        [addQueryExpression, notify],
+        [source, state.contextColumns, setContextColumn, addQueryExpression, notify],
     )
 
     const download = () => {
@@ -377,6 +457,32 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // a view was just applied and is waiting on Execute. Both leave the card with
     // nothing to show, so both get the prompt rather than an empty box.
     const initial = result === null && !loading && !error
+    const blocked = executeBlocked(source, state, quota)
+    const empty = result !== null && result.rows.length === 0 && !error && Object.keys(fieldErrors).length === 0
+
+    /** Every part of the range is counted, so the total is the total. */
+    const complete = windowed?.windows.every(({ status }) => status === 'done') ?? false
+    const uncounted = useMemo(() => uncountedSpans(drawn?.windows ?? []), [drawn])
+
+    const graphActions = windowed && (
+        <Flex alignItems="center" gap="spacing-3">
+            {windowed.windows.length > 1 && windowed.windows.some(({ status }) => status !== 'done') && (
+                <WindowProgress
+                    windows={windowed.windows}
+                    timeZone={shownTimeZone}
+                    onSelect={(window) => diagnose('graph', windowed.windows.indexOf(window) + 1)}
+                />
+            )}
+            {reportsQueries && (
+                <DiagnosticsButton
+                    tab="graph"
+                    open={diagnosed?.tab === 'graph'}
+                    onToggle={() => toggleDiagnostics('graph')}
+                    run={graphRun(windowed)}
+                />
+            )}
+        </Flex>
+    )
 
     const selectedColumns = (result?.columns ?? []).map((c) => c.name)
 
@@ -396,7 +502,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 source={source}
                 state={state}
                 onChange={patch}
-                loading={loading || graphLoading}
+                loading={busy}
                 dirty={dirty}
                 onExecute={() => void run()}
                 onCancel={cancel}
@@ -405,6 +511,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 downloadDisabled={loading || !result?.rows.length}
                 contextColumnsData={contextColumnsData}
                 onContextColumnChange={setContextColumn}
+                scopeOpen={scopeOpen}
+                onScopeOpenChange={setScopeOpen}
                 currentView={savedView}
                 onViewChange={onViewChange}
                 quota={quota}
@@ -416,12 +524,6 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 <Alert key={field} theme="danger" title={field} message={message} />
             ))}
             {error && <Alert theme="danger" title="Query failed" message={error} />}
-
-            {/* A chart that cannot be drawn says why. Warning rather than
-                danger: the rows below are still valid, only the graph is not. */}
-            {state.showGraph && graphError && (
-                <Alert theme="warning" title="Failed to load graph" message={graphError} />
-            )}
 
             {/* A first load has no chart to keep on screen, so the card stands in
                 as a skeleton — the same treatment the rows below get, and it
@@ -435,7 +537,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
             {/* Only once there is something to draw: an empty chart above the
                 results is a band of dead space that pushes the rows down. */}
-            {state.showGraph && graph && graph.timestamps.length > 0 && (
+            {state.showGraph && graph && graph.total > 0 && (
                 <Card view="outlined" className={styles.graph} qa="explorer-graph">
                     {graphLoading && <TopProgress qa="explorer-graph-progress" />}
                     <Histogram
@@ -448,6 +550,40 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 </Card>
             )}
 
+            {state.showGraph && windowed && !(complete && windowed.graph.total === 0) && (
+                <Card view="outlined" className={styles.graph} qa={drawn ? 'explorer-graph' : 'explorer-graph-loading'}>
+                    {windowed.running && windowed.windows.length === 1 && <TopProgress qa="explorer-graph-progress" />}
+                    <Flex direction="column" gap="spacing-2">
+                        {windowed.error && (
+                            // Warning rather than danger: the rows below are still valid.
+                            <Alert
+                                theme="warning"
+                                title={hasCounted(windowed) ? 'The rest is not counted' : 'Failed to load graph'}
+                                message={windowed.error}
+                            />
+                        )}
+                        {drawn ? (
+                            <div className={stale ? styles.staleGraph : undefined}>
+                                <Histogram
+                                    graph={drawn.graph}
+                                    rows={complete ? (result?.rows ?? NO_ROWS) : NO_ROWS}
+                                    timeZone={shownTimeZone}
+                                    groupByLabel={state.graphGroupBy}
+                                    onRangeSelect={selectRange}
+                                    uncounted={uncounted}
+                                    actions={graphActions}
+                                />
+                            </div>
+                        ) : (
+                            <>
+                                <Flex justifyContent="flex-end">{graphActions}</Flex>
+                                {windowed.running && <Skeleton className={styles.graphSkeleton} />}
+                            </>
+                        )}
+                    </Flex>
+                </Card>
+            )}
+
             <Card view="outlined" className={styles.results} qa="explorer-results">
                 {loading && <TopProgress qa="explorer-progress" />}
                 {/* What the run returned on the left, where the reader stands
@@ -456,34 +592,61 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                     {result && (
                         <LimitMessage
                             rowsCount={result.rows.length}
-                            totalCount={graph?.total}
+                            totalCount={graph?.total ?? (complete ? windowed?.graph.total : undefined)}
                             message={result.message}
                         />
                     )}
-                    {quota && (
-                        <div className={styles.statusEnd}>
-                            <QuotaButton source={source.slug} quota={quota} onPeek={peekQuota} />
-                        </div>
-                    )}
+                    <Flex alignItems="center" gap="spacing-2" className={styles.statusEnd}>
+                        <LimitsWarning quota={quota} onClick={() => diagnose('limits', 1)} />
+                        <DiagnosticsButton
+                            tab="logs"
+                            open={diagnosed?.tab === mainTab}
+                            onToggle={() => toggleDiagnostics(mainTab)}
+                            run={reportsQueries && !loading ? logsRead : null}
+                        />
+                    </Flex>
                 </div>
                 {loading && result === null ? (
                     <Skeleton style={{ height: 400 }} />
+                ) : missingScope.length > 0 && (initial || empty) ? (
+                    <EmptyState
+                        qa="explorer-scope-required"
+                        reason="needs-scope"
+                        title="This source needs a scope"
+                        description={`Choose ${listScopeLabels(source, missingScope)} to run a query.`}
+                        actions={[{ text: 'Define scope', onClick: () => setScopeOpen(true) }]}
+                    />
                 ) : initial ? (
-                    <Flex direction="column" alignItems="center" gap="spacing-2" className={styles.initial}>
-                        <Text variant="subheader-2">Ready to explore</Text>
-                        <Text variant="body-1" color="secondary">
-                            This source is configured not to load data automatically.
-                        </Text>
-                        <Text variant="body-1" color="secondary">
-                            Press Execute to run the query.
-                        </Text>
-                    </Flex>
+                    <EmptyState
+                        qa="explorer-ready"
+                        reason="ready"
+                        title="Ready to explore"
+                        description={blocked || 'Nothing runs until you execute the query.'}
+                        actions={blocked ? undefined : [{ text: 'Execute', onClick: () => void run() }]}
+                    />
+                ) : empty ? (
+                    <EmptyState
+                        qa="explorer-no-rows"
+                        reason="no-match"
+                        title="No logs found"
+                        description={
+                            // With a message the read was cut short, and the line above says how.
+                            result?.message
+                                ? undefined
+                                : `Nothing matches this time range${source.scope?.length ? ', scope' : ''} and query.`
+                        }
+                        actions={
+                            source.scope?.length
+                                ? [{ text: 'Change scope', onClick: () => setScopeOpen(true) }]
+                                : undefined
+                        }
+                    />
                 ) : result ? (
                     <LogTable
                         rows={result.rows}
                         columns={result.columns}
                         timeZone={shownTimeZone}
-                        onRowClick={setSelectedRow}
+                        onRowClick={openRow}
                         descriptions={columnDescriptions}
                     />
                 ) : null}
@@ -505,6 +668,38 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                         selectedColumns={selectedColumns}
                         onAddExpression={addExpression}
                         onClose={() => setSelectedRow(null)}
+                    />
+                )}
+            </Drawer>
+
+            {/* Not modal, or it would close on any focus outside. Clicks
+                outside are handled above, so that its own controls still work. */}
+            <Drawer
+                open={diagnosed !== null}
+                onOpenChange={(open, _event, reason) => !open && reason === 'escape-key' && setDiagnosed(null)}
+                placement="right"
+                hideVeil
+                disableModal
+                disableOutsideClick
+                disableBodyScrollLock
+                className={styles.drawerRoot}
+                contentClassName={styles.diagnosticsDrawer}
+                aria-label="Diagnostics"
+            >
+                {diagnosed && (
+                    <QueryDiagnosticsPanel
+                        runs={reportsQueries ? { logs: logsRead, graph: graphRun(windowed) } : undefined}
+                        reading={loading}
+                        onRetry={retryGraphQuery}
+                        retryDisabled={busy}
+                        source={source.slug}
+                        quota={quota}
+                        tab={diagnosed.tab}
+                        selected={diagnosed.query}
+                        onSelect={diagnose}
+                        timeZone={shownTimeZone}
+                        showQueries={source.permissions.includes('view_request_diagnostics')}
+                        onClose={() => setDiagnosed(null)}
                     />
                 )}
             </Drawer>

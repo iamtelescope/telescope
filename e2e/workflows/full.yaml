@@ -129,6 +129,14 @@ nodes:
       # guardrails sets its limits on a copy of the seeded source, never on the
       # seeded one, which the other specs read, and deletes the copy after.
       #
+      # diagnostics works on a copy of the seeded source as well, with one graph
+      # query at a time and a rate limit of its own, and makes its own reader
+      # with a run-unique name; it deletes the copy and turns the reader off
+      # after.
+      #
+      # scope makes two copies of the seeded source, one generic and one of
+      # logs, and deletes both after.
+      #
       # audit works on a copy of the seeded source too, deleted after; it reads
       # the log of what it did itself, so other specs' records do not matter.
       #
@@ -170,6 +178,8 @@ nodes:
           invite,
           pagination,
           guardrails,
+          diagnostics,
+          scope,
           audit,
           raw-query-link,
           status,

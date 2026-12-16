@@ -9,7 +9,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const sourceColumns = `id, uid, kind, slug, name, description, time_column, date_column,
+const sourceColumns = `id, uid, kind, type, slug, name, description, time_column, date_column,
 	uniq_column, severity_column, severity_rules, columns, transformers, renderers,
 	default_chosen_columns, support_raw_query, execute_query_on_open, context_columns,
 	conn_id, data, query_mode, created_at, updated_at`
@@ -31,6 +31,12 @@ func sourceSortColumn(key store.SourceSort) string {
 		return "s.slug"
 	case store.SourceSortKind:
 		return "s.kind"
+	case store.SourceSortType:
+		return "s.type"
+	case store.SourceSortConnection:
+		return "s.connection_sort"
+	case store.SourceSortDescription:
+		return "lower(s.description)"
 	case store.SourceSortCreatedAt:
 		return "s.created_at"
 	case store.SourceSortUpdatedAt:
@@ -47,12 +53,14 @@ func (s *Store) ListSourcesPage(ctx context.Context, in store.SourceListParams) 
 		connShown = "TRUE"
 	}
 	from := ` FROM (SELECT s.*, c.slug AS connection_slug, c.name AS connection_name,
-			CASE WHEN ` + connShown + ` THEN coalesce(c.slug, '') ELSE '' END AS connection
+			CASE WHEN ` + connShown + ` THEN coalesce(c.slug, '') ELSE '' END AS connection,
+			CASE WHEN ` + connShown + ` THEN lower(coalesce(c.name, '')) ELSE '' END AS connection_sort
 		FROM sources s LEFT JOIN connections c ON c.id = s.conn_id) s`
 	where := whereSQL(
 		visibilityClause(&args, in.Visibility, "s.id", "source_role_bindings", "source_id"),
 		searchClause(&args, in.Search, "s.name", "s.slug", "s.kind", "s.description"),
 		filterClause(in.Where),
+		typeClause(&args, in.Type),
 	)
 
 	var total int
@@ -73,6 +81,13 @@ func (s *Store) ListSourcesPage(ctx context.Context, in store.SourceListParams) 
 		return nil, 0, mapErr(err)
 	}
 	return rows, total, nil
+}
+
+func typeClause(args *sqlArgs, sourceType string) string {
+	if sourceType == "" {
+		return ""
+	}
+	return "s.type = " + args.add(sourceType)
 }
 
 func (s *Store) GetSourceBySlug(ctx context.Context, slug string) (store.Source, error) {
@@ -103,22 +118,22 @@ func (s *Store) CreateSource(ctx context.Context, in store.CreateSourceParams) (
 				kind, slug, name, description, time_column, date_column,
 				uniq_column, severity_column, severity_rules, columns, transformers,
 				renderers, default_chosen_columns, support_raw_query,
-				execute_query_on_open, context_columns, conn_id, data, query_mode
+				execute_query_on_open, context_columns, conn_id, data, query_mode, type
 			) VALUES (
 				$1, $2, $3, $4, $5, $6,
 				$7, $8, $9::jsonb, $10::jsonb, $11::jsonb,
 				$12::jsonb, $13::jsonb, $14,
-				$15, $16::jsonb, $17, $18::jsonb, $19
+				$15, $16::jsonb, $17, $18::jsonb, $19, $20
 			) RETURNING `+sourceColumns+`
 		), limits AS (
 			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms)
-			SELECT id, $20, $21 FROM s
+			SELECT id, $21, $22 FROM s
 		)
 		SELECT * FROM s`,
 		in.Kind, in.Slug, in.Name, in.Description, in.TimeColumn, in.DateColumn,
 		in.UniqColumn, in.SeverityColumn, nullableJSON(in.SeverityRules), string(in.Columns), string(in.Transformers),
 		string(in.Renderers), string(in.DefaultChosenColumns), in.SupportRawQuery,
-		in.ExecuteQueryOnOpen, string(in.ContextColumns), in.ConnectionID, string(in.Data), in.QueryMode,
+		in.ExecuteQueryOnOpen, string(in.ContextColumns), in.ConnectionID, string(in.Data), in.QueryMode, in.Type,
 		store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS)
 	if err != nil {
 		return store.Source{}, mapErr(err)
@@ -134,14 +149,14 @@ func (s *Store) UpdateSource(ctx context.Context, in store.UpdateSourceParams) e
 			severity_column = $7, severity_rules = $8::jsonb,
 			columns = $9::jsonb, default_chosen_columns = $10::jsonb,
 			execute_query_on_open = $11, conn_id = $12,
-			data = $13::jsonb, updated_at = now()
+			data = $13::jsonb, context_columns = $14::jsonb, updated_at = now()
 		WHERE id = $1
 	`, in.ID, in.Slug, in.Name, in.Description,
 		in.TimeColumn, in.DateColumn,
 		in.SeverityColumn, nullableJSON(in.SeverityRules),
 		string(in.Columns), string(in.DefaultChosenColumns),
 		in.ExecuteQueryOnOpen, in.ConnectionID,
-		string(in.Data))
+		string(in.Data), string(in.ContextColumns))
 	if err != nil {
 		return mapErr(err)
 	}
@@ -149,6 +164,19 @@ func (s *Store) UpdateSource(ctx context.Context, in store.UpdateSourceParams) e
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+func (s *Store) CountScopeReferences(ctx context.Context, slug string) (int, error) {
+	var n int
+	err := s.q.QueryRow(ctx, `
+		SELECT count(*) FROM sources
+		WHERE kind IN ('clickhouse', 'starrocks') AND slug <> $1
+			AND context_columns @> jsonb_build_object('scope', jsonb_build_array(jsonb_build_object('source', $1::text)))
+	`, slug).Scan(&n)
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return n, nil
 }
 
 func (s *Store) DeleteSourceBySlug(ctx context.Context, slug string) error {

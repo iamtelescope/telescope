@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Source } from '@/api/sources'
-import { DEFAULT_MAX_STREAMS, draftFromSource, toPayload } from './sourceDraft'
+import { DEFAULT_MAX_STREAMS, draftFromSource, graphWindowText, toPayload } from './sourceDraft'
 
 const k8sSource = (data: Record<string, unknown>): Source =>
     ({
@@ -59,6 +59,51 @@ describe('kubernetes source draft', () => {
 
     it('sends no Kubernetes fields for another kind', () => {
         const draft = { ...draftFromSource(k8sSource({})), kind: 'clickhouse', database: 'logs', table: 'rows' }
-        expect(toPayload(draft).data).toEqual({ database: 'logs', table: 'rows' })
+        expect(toPayload(draft).data).toEqual({
+            database: 'logs',
+            table: 'rows',
+            graph_window_seconds: 3600,
+            graph_parallel_queries: 2,
+        })
+    })
+})
+
+describe('generic source draft', () => {
+    it('sends no severity column, even one picked before the type was switched', () => {
+        const draft = { ...draftFromSource(k8sSource({})), kind: 'clickhouse', severityColumn: 'level' }
+        expect(toPayload({ ...draft, sourceType: 'logs' }).severity_column).toBe('level')
+        expect(toPayload({ ...draft, sourceType: 'generic' }).severity_column).toBe('')
+    })
+})
+
+describe('graph window of a ClickHouse source', () => {
+    const source = (data: Record<string, unknown>) =>
+        ({ ...k8sSource(data), kind: 'clickhouse', type: 'logs' }) as Source
+
+    it('survives an edit, a value that is not on the list too', () => {
+        const draft = draftFromSource(
+            source({ database: 'd', table: 't', graph_window_seconds: 7200, graph_parallel_queries: 4 }),
+        )
+        expect(toPayload(draft).data).toMatchObject({ graph_window_seconds: 7200, graph_parallel_queries: 4 })
+        expect(graphWindowText(7200)).toBe('7200 seconds')
+    })
+
+    it('keeps the order by of the rows, and does not send an empty one', () => {
+        const order = 'toStartOfHour(ts) DESC, ts DESC'
+        const draft = draftFromSource(source({ database: 'd', table: 't', order_by: order }))
+        expect(draft.orderBy).toBe(order)
+        expect(toPayload({ ...draft, orderBy: ` ${order} ` }).data).toMatchObject({ order_by: order })
+        expect(toPayload({ ...draft, orderBy: ' ' }).data).not.toHaveProperty('order_by')
+        expect(toPayload({ ...draft, sourceType: 'generic' }).data).not.toHaveProperty('order_by')
+    })
+
+    it('is an hour for a source saved without it', () => {
+        expect(draftFromSource(source({})).graphWindowSeconds).toBe(3600)
+    })
+
+    it('is not sent for a generic source, which has no graph', () => {
+        const draft = draftFromSource({ ...source({}), type: 'generic' })
+        expect(toPayload(draft).data).not.toHaveProperty('graph_window_seconds')
+        expect(toPayload(draft).data).not.toHaveProperty('graph_parallel_queries')
     })
 })

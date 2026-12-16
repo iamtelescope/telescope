@@ -82,6 +82,7 @@ var exempt = map[string]string{
 	"APITokenSlugExists":                "a read",
 	"ServiceAccountHasActiveOwner":      "a read",
 	"GuardrailQuota":                    "a read",
+	"K8sScopePage":                      "a read",
 	"K8sScopeRows":                      "a read",
 	"DistinctK8sJSONKeys":               "a read",
 	"MatchK8sPodContainers":             "a read",

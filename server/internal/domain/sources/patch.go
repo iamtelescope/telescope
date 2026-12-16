@@ -23,6 +23,7 @@ func inputFromRow(ctx context.Context, tx store.Store, row store.Source) (Input,
 	severity, onOpen := src.SeverityColumn, src.ExecuteQueryOnOpen
 	return Input{
 		Kind:                 src.Kind,
+		Type:                 src.Type,
 		Slug:                 src.Slug,
 		Name:                 src.Name,
 		Description:          src.Description,
@@ -35,6 +36,7 @@ func inputFromRow(ctx context.Context, tx store.Store, row store.Source) (Input,
 		Columns:              src.Columns,
 		Connection:           conn,
 		Data:                 src.Data,
+		Scope:                src.Scope,
 	}, nil
 }
 
@@ -42,7 +44,13 @@ func applyPatch(cur, in Input, m patch.Mask) (Input, FieldErrors) {
 	if in.Kind != "" && in.Kind != cur.Kind {
 		return Input{}, FieldErrors{"kind": "the kind of a source cannot change from " + cur.Kind}
 	}
+	if in.Type != "" && in.Type != cur.Type {
+		return Input{}, FieldErrors{"type": "the type of a source cannot change from " + cur.Type}
+	}
 	out := cur
+	if m.Has("scope") && in.Scope != nil {
+		out.Scope = in.Scope
+	}
 	patch.Set(m, "name", &out.Name, in.Name)
 	patch.Set(m, "description", &out.Description, in.Description)
 	patch.Set(m, "time_column", &out.TimeColumn, in.TimeColumn)
@@ -93,6 +101,9 @@ func patchData(cur, in Data, m patch.Mask) Data {
 		patch.Set(m, "data.database", &out.Database, src.Database)
 		patch.Set(m, "data.table", &out.Table, src.Table)
 		patch.Set(m, "data.settings", &out.Settings, src.Settings)
+		patch.Set(m, "data.order_by", &out.OrderBy, src.OrderBy)
+		patch.Set(m, "data.graph_window_seconds", &out.GraphWindowSeconds, src.GraphWindowSeconds)
+		patch.Set(m, "data.graph_parallel_queries", &out.GraphParallelQueries, src.GraphParallelQueries)
 		return &out
 	case *StarrocksData:
 		src, ok := in.(*StarrocksData)
@@ -104,6 +115,9 @@ func patchData(cur, in Data, m patch.Mask) Data {
 		patch.Set(m, "data.database", &out.Database, src.Database)
 		patch.Set(m, "data.table", &out.Table, src.Table)
 		patch.Set(m, "data.settings", &out.Settings, src.Settings)
+		patch.Set(m, "data.order_by", &out.OrderBy, src.OrderBy)
+		patch.Set(m, "data.graph_window_seconds", &out.GraphWindowSeconds, src.GraphWindowSeconds)
+		patch.Set(m, "data.graph_parallel_queries", &out.GraphParallelQueries, src.GraphParallelQueries)
 		return &out
 	case *KubernetesData:
 		src, ok := in.(*KubernetesData)

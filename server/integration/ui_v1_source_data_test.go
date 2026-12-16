@@ -1,9 +1,11 @@
 package integration
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -248,4 +250,69 @@ func TestUIv1SourceData_RawQueryGate(t *testing.T) {
 	assert.False(t, env.Validation.Result)
 	assert.Contains(t, env.Validation.Columns["raw_query"],
 		"does not support raw queries")
+}
+
+func TestUIv1SourceData_Queries(t *testing.T) {
+	s := requireStore(t)
+	username := testutil.UniqueUsername(t)
+	user := testutil.CreateLocalUser(t, s, username, "p@ssword12")
+	connID := testutil.CreateConnection(t, s, fakeLogsKind, testutil.UniqueGroupName(t), `{}`)
+
+	engine := testutil.NewRouter(t, s)
+	srv, _ := testutil.NewServer(t, engine)
+	client := newCookieClient(t)
+	loginAsUser(t, srv, client, username, "p@ssword12")
+
+	for role, sees := range map[string]bool{
+		"tlsc-owner":          true,
+		"tlsc-raw-query-user": false,
+		"tlsc-user":           false,
+	} {
+		slug := "src-queries-" + role
+		srcID := testutil.CreateSource(t, s, fakeLogsKind, slug, &connID)
+		testutil.SetSourceConfig(t, s, slug, "t", fakeLogsColumns, `{}`)
+		testutil.GrantSourceRoleToUserFixture(t, s, srcID, user.ID, role)
+
+		for query, answered := range map[string]bool{"": true, "data_source_fails": false} {
+			params := map[string]any{
+				"from":  fakeLogsBase.Add(-time.Hour).UnixMilli(),
+				"to":    fakeLogsBase.Add(time.Second).UnixMilli(),
+				"query": query,
+			}
+			resp, err := postJSON(t, srv, client, "/ui/v1/sources/"+slug+"/graph-data", params)
+			require.NoError(t, err)
+			graph := string(readAndClose(t, resp))
+			params["columns"], params["limit"] = "n", 10
+			resp, err = postJSON(t, srv, client, "/ui/v1/sources/"+slug+"/data", params)
+			require.NoError(t, err)
+			logs := string(readAndClose(t, resp))
+
+			type queries []map[string]string
+			var graphData struct {
+				Queries queries `json:"queries"`
+			}
+			var logsData struct {
+				Windows []struct {
+					Failed  bool    `json:"failed"`
+					Queries queries `json:"queries"`
+				} `json:"windows"`
+			}
+			for body, data := range map[string]any{graph: &graphData, logs: &logsData} {
+				env := decodeEnvelope(t, []byte(body))
+				require.Equal(t, answered, env.Result, "%s %q: %s", role, query, body)
+				require.NoError(t, json.Unmarshal(env.Data, data), body)
+			}
+			require.Len(t, logsData.Windows, 1, "everybody sees the windows: %s", logs)
+			assert.Equal(t, !answered, logsData.Windows[0].Failed)
+			if !sees {
+				for _, body := range []string{graph, logs} {
+					assert.NotContains(t, body, "SELECT fake", "%s has no view_request_diagnostics", role)
+					assert.NotContains(t, body, "fake-query-id", "%s has no view_request_diagnostics", role)
+				}
+				continue
+			}
+			assert.Equal(t, queries{{"id": "fake-query-id", "sql": "SELECT fake_graph"}}, graphData.Queries, query)
+			assert.Equal(t, queries{{"id": "fake-query-id", "sql": "SELECT fake_logs"}}, logsData.Windows[0].Queries, query)
+		}
+	}
 }

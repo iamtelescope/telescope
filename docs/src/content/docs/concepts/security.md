@@ -101,6 +101,15 @@ tell a user the names of tables, columns and settings of the database, but only
 those the connection's account can see. If that is too much, give the
 connection an account that sees only the tables of its sources.
 
+## The server log can hold what users search for
+
+By default the server log has no SQL of the queries to a source. With
+`datasources.clickhouse.log_queries: true` it has the SQL of every query to
+ClickHouse, with the values from the filters of all users. The permissions of
+Telescope do not protect the server log. Keep the setting off, except to look
+for a problem. See
+[SQL of ClickHouse queries in the log](/setup/config#sql-of-clickhouse-queries-in-the-log).
+
 ## Secrets at rest
 
 Passwords, tokens, keys and kubeconfig content are encrypted in the database

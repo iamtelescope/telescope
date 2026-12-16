@@ -178,9 +178,28 @@ func TestUIv1Sources_ListPage(t *testing.T) {
 		assert.Nil(t, p.Data.Items[byslug[prefix+"-beta"]].Connection)
 	})
 
+	t.Run("every sort key is accepted", func(t *testing.T) {
+		for _, key := range []string{"name", "slug", "kind", "type", "connection", "description", "created_at", "updated_at"} {
+			p := getSourcesPage(t, srv.URL, admin, url.Values{"q": {prefix}, "sort": {key}, "order": {"desc"}})
+			require.True(t, p.Result, "%s: %v", key, p.Errors)
+			assert.Equal(t, 5, p.Data.Total, key)
+		}
+	})
+
+	t.Run("the sort by connection shows nothing of a connection the caller cannot read", func(t *testing.T) {
+		p := getSourcesPage(t, srv.URL, admin, url.Values{"q": {prefix}, "sort": {"connection"}, "limit": {"200"}})
+		require.True(t, p.Result, p.Errors)
+		assert.Equal(t, []string{prefix + "-beta", prefix + "-alpha"}, p.slugs()[3:], "by the name of the connection")
+
+		p = getSourcesPage(t, srv.URL, member, url.Values{"q": {prefix}, "sort": {"connection"}})
+		require.True(t, p.Result, p.Errors)
+		assert.Equal(t, []string{prefix + "-beta", prefix + "-a-b", prefix + "-alpha"}, p.slugs(),
+			"the hidden connection sorts as no connection")
+	})
+
 	t.Run("invalid parameters fail inside the envelope", func(t *testing.T) {
 		for _, q := range []url.Values{
-			{"sort": {"description"}},
+			{"sort": {"columns"}},
 			{"sort": {"name; DROP TABLE sources"}},
 			{"limit": {"-1"}},
 			{"offset": {"x"}},

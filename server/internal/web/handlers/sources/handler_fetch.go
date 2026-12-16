@@ -30,6 +30,8 @@ type readBody struct {
 	Limit          int             `json:"limit"`
 	GroupBy        string          `json:"group_by"`
 	ContextColumns map[string]any  `json:"context_columns"`
+	StepFrom       int64           `json:"step_from"`
+	StepTo         int64           `json:"step_to"`
 }
 
 func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
@@ -55,6 +57,7 @@ func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, ma
 		Limit:          b.Limit,
 		GroupBy:        b.GroupBy,
 		ContextColumns: b.ContextColumns,
+		Step:           sourcesdomain.StepOf(b.StepFrom, b.StepTo),
 	}, timeErrs, true
 }
 
@@ -69,6 +72,10 @@ func (h *Handler) postFetchData(c *gin.Context) {
 		return
 	}
 	data, fieldErrs, err := h.svc.FetchData(c.Request.Context(), u, slug, in, inputErrs)
+	if err != nil && len(data.Windows) > 0 {
+		h.writeReadErr(c, err, explorerWindowsView(data.Windows))
+		return
+	}
 	h.writeFetch(c, explorerView(data), fieldErrs, err)
 }
 
@@ -83,6 +90,10 @@ func (h *Handler) postFetchGraphData(c *gin.Context) {
 		return
 	}
 	data, fieldErrs, err := h.svc.FetchGraphData(c.Request.Context(), u, slug, in, inputErrs)
+	if err != nil && len(data.Queries) > 0 {
+		h.writeReadErr(c, err, explorerQueriesView(data.Queries))
+		return
+	}
 	h.writeFetch(c, explorerGraphView(data, in.Range), fieldErrs, err)
 }
 
@@ -126,6 +137,33 @@ func (h *Handler) postFetchDataAndGraph(c *gin.Context) {
 	}
 	data, fieldErrs, err := h.svc.FetchDataAndGraph(c.Request.Context(), u, slug, in, inputErrs)
 	h.writeFetch(c, explorerDataAndGraph{explorerData: explorerView(data.Read), Graph: explorerGraphView(data.Graph, in.Range)}, fieldErrs, err)
+}
+
+type scopeValuesBody struct {
+	Field    string         `json:"field"`
+	Search   string         `json:"search"`
+	Selected map[string]any `json:"selected"`
+}
+
+func (h *Handler) postScopeValues(c *gin.Context) {
+	extendWriteDeadline(c)
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug, body, ok := h.readFetchBody(c)
+	if !ok {
+		return
+	}
+	var in scopeValuesBody
+	if err := json.Unmarshal(body, &in); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body: "+err.Error()))
+		return
+	}
+	data, fieldErrs, err := h.svc.ScopeValues(c.Request.Context(), u, slug, sourcesdomain.ScopeValuesRequest{
+		Field: in.Field, Search: in.Search, Selected: in.Selected,
+	})
+	h.writeFetch(c, data, fieldErrs, err)
 }
 
 func (h *Handler) postContextColumnData(c *gin.Context) {
@@ -246,6 +284,10 @@ func extendWriteDeadline(c *gin.Context) {
 }
 
 func (h *Handler) writeFetchErr(c *gin.Context, err error) {
+	h.writeReadErr(c, err, nil)
+}
+
+func (h *Handler) writeReadErr(c *gin.Context, err error, data any) {
 	var quota *guardrails.QuotaError
 	if errors.As(err, &quota) {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage(quota.Error()).WithData(gin.H{"limit": limitReached{
@@ -260,7 +302,7 @@ func (h *Handler) writeFetchErr(c *gin.Context, err error) {
 	}
 	var timeout *guardrails.TimeoutError
 	if errors.As(err, &timeout) {
-		c.JSON(http.StatusOK, response.New().MarkFailedMessage(timeout.Error()))
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage(timeout.Error()).WithData(data))
 		return
 	}
 	if errors.Is(err, sourcesdomain.ErrNotFound) {
@@ -271,6 +313,10 @@ func (h *Handler) writeFetchErr(c *gin.Context, err error) {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
 		return
 	}
+	if errors.Is(err, sourcesdomain.ErrNotLogs) {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage(sourcesdomain.NotLogsMessage))
+		return
+	}
 	var uk *sourcesdomain.UnsupportedKindError
 	if errors.As(err, &uk) {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("Unsupported source kind: "+uk.Kind))
@@ -278,7 +324,7 @@ func (h *Handler) writeFetchErr(c *gin.Context, err error) {
 	}
 	var dsErr *sourcesdomain.DataSourceError
 	if errors.As(err, &dsErr) {
-		c.JSON(http.StatusOK, response.New().MarkFailedMessage(dsErr.Error()))
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage(dsErr.Error()).WithData(data))
 		return
 	}
 	webresp.Internal(c, err)

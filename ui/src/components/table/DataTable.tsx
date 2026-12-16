@@ -46,7 +46,7 @@ interface DataTableProps<T> extends QAProps {
     selectedIds?: readonly string[]
     onSelectionChange?: (ids: string[]) => void
     onRowClick?: (item: T) => void
-    rowClassName?: string
+    rowClassName?: string | ((item: T) => string | undefined)
     className?: string
     emptyMessage?: ReactNode
 }
@@ -197,7 +197,9 @@ export function DataTable<T>({
             size="s"
             qa={qa}
             className={join(styles.table, className)}
-            rowClassName={join(styles.row, rowClassName)}
+            rowClassName={(row) =>
+                join(styles.row, typeof rowClassName === 'function' ? row && rowClassName(row.original) : rowClassName)
+            }
             headerCellClassName={(header) => join(styles.headCell, byId.get(header.column.id)?.className)}
             headerCellAttributes={(header) => ({ style: styleOf(header.column.id) })}
             cellClassName={(cell) => join(styles.cell, cell && byId.get(cell.column.id)?.className)}

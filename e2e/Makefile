@@ -174,8 +174,8 @@ clean:
 # A name is in a list because a docs page shows it. Look at the diff before a
 # commit: the pictures change with the interface.
 DOCS_ASSETS_DIR = ../docs/public/_assets
-DOCS_EXPLORER_SHOTS = controls timerange results visualization detailed saved_views
-DOCS_UI_SHOTS = connection_new connection source source_columns guardrails guardrails_override \
+DOCS_EXPLORER_SHOTS = controls timerange results visualization detailed saved_views scope diagnostics
+DOCS_UI_SHOTS = connection_new connection source source_columns source_scope guardrails guardrails_override \
 	access_control audit_log audit_event service_account mcp_connect mcp_consent \
 	kubernetes_scope kubernetes_status
 

@@ -169,6 +169,23 @@ func narrowing(ctx context.Context, c *client.Client, r *checks, source, pod, se
 		return err
 	}
 
+	tree, err := c.Query.KubernetesScope(ctx, &telescopev1.QueryKubernetesScopeRequest{
+		Source: source, Level: telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_NAMESPACE, Filter: "labels.app = '" + pod + "'",
+	})
+	if err := r.check("the scope of the source has the namespace of the producer",
+		err == nil && len(tree.GetEntries()) == 1 && tree.GetEntries()[0].GetPodCount() == 1 && tree.GetEntries()[0].GetContainerCount() == 2,
+		"got %v, error %v", tree, err); err != nil {
+		return err
+	}
+	byPath, err := readWith(ctx, c, source, marker, "container='writer'", map[string]string{"scope": tree.GetEntries()[0].GetPath()})
+	if err := r.check("the path of an entry works as the scope of a read", err == nil && len(byPath) >= 3, "got %d rows, error %v", len(byPath), err); err != nil {
+		return err
+	}
+	_, err = c.Query.KubernetesScope(ctx, &telescopev1.QueryKubernetesScopeRequest{Source: source, Filter: "no_such_column = 1"})
+	if err := r.check("a filter with an unknown column is refused", status.Code(err) == codes.InvalidArgument, "got %v", err); err != nil {
+		return err
+	}
+
 	const oneStream = "kind-one-stream"
 	if _, err := c.Sources.Create(ctx, &telescopev1.CreateSourceRequest{Source: &telescopev1.Source{
 		Slug: oneStream, Name: "kind one stream", Connection: connectionOf(ctx, c, source),

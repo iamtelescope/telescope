@@ -5,7 +5,7 @@ description: Understanding severity extraction and normalization for Docker and 
 
 Severity rules enable [Docker](/concepts/source#docker-source) and [Kubernetes](/concepts/source#kubernetes-source) sources to extract and normalize severity information from log message bodies. Unlike [ClickHouse](/concepts/source#clickhouse-source) and [StarRocks](/concepts/source#starrocks-source) sources, which can have a dedicated severity column, Docker and Kubernetes logs typically embed severity within the message text itself (e.g., `{"level": "error"}` or `[ERROR] Connection failed`).
 
-:::note[Source type limitation]
+:::note[Source kind limitation]
 Severity rules are **only available for [Docker](/concepts/source#docker-source) and [Kubernetes](/concepts/source#kubernetes-source) sources**. ClickHouse and StarRocks sources use a severity column and do not have extraction rules: the server refuses severity rules for them.
 :::
 
@@ -21,7 +21,7 @@ With severity rules:
 
 - Colored log bars indicate severity at a glance
 - Graph grouping by severity reveals patterns
-- Consistent visualization across all source types
+- Consistent visualization across all source kinds
 
 ## How severity rules work
 
@@ -116,7 +116,7 @@ If no remap rule matches, the extracted value is used as-is. This allows custom 
 
 ## Configuration
 
-Severity rules are configured on the **Mapping** step of the source form, when
+Severity rules are configured on the **Settings** step of the source form, when
 you create or edit a source:
 
 1. **Severity extraction**: Define one or more rules to extract severity from message bodies
@@ -139,7 +139,7 @@ See the [Source Configuration UI](/ui/source#severity-rules-dockerkubernetes-onl
 
 ## Related documentation
 
-- [Data Sources](/concepts/source) – Source types overview
+- [Data Sources](/concepts/source) – Source kinds overview
   - [Docker Source](/concepts/source#docker-source) – Docker source details
   - [Kubernetes Source](/concepts/source#kubernetes-source) – Kubernetes source details
   - [ClickHouse Source](/concepts/source#clickhouse-source) – ClickHouse source details

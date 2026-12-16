@@ -61,6 +61,38 @@ Sources define which columns from the underlying data should be exposed:
 
 ## Source Types
 
+The **type** of a source says what its data is. It is chosen when the source is
+created, and cannot be changed after.
+
+| Type        | Data                       | Kinds                 | Opens in the explorer |
+| ----------- | -------------------------- | --------------------- | --------------------- |
+| **Logs**    | Log rows, each with a time | All                   | Yes                   |
+| **Generic** | A table of any other data  | ClickHouse, StarRocks | No                    |
+
+### Logs
+
+The usual type: rows that people search in the explorer, the API and MCP. A
+logs source needs a time column. It can have a severity column, raw queries,
+saved views and a [scope](#scope).
+
+### Generic
+
+A table that does not hold logs, for example a list of services and their
+regions. It needs no time column, and has no severity and no raw queries.
+
+At this time, a generic source has one use: it gives the values for the
+[scope fields](#scope-fields) of logs sources.
+
+- Who reads the logs needs no rights on the generic source: they see only the
+  values of the column that the scope names.
+- Who sets up the scope needs `read` and `use` on the generic source.
+- A generic source that a scope uses cannot be deleted.
+
+## Source Kinds
+
+The **kind** of a source says where its data is. The kind comes from the
+connection.
+
 ### ClickHouse Source
 
 Uses a ClickHouse connection to query log data from ClickHouse tables.
@@ -73,6 +105,8 @@ Uses a ClickHouse connection to query log data from ClickHouse tables.
 
 For ClickHouse connections, Telescope uses [clickhouse-go](https://github.com/ClickHouse/clickhouse-go) over HTTP(S). The native protocol is not supported.
 
+It can have a [scope](#scope), and its type can be [generic](#generic).
+
 ### StarRocks Source
 
 Uses a StarRocks connection to query log data from StarRocks tables.
@@ -82,6 +116,8 @@ Uses a StarRocks connection to query log data from StarRocks tables.
 - StarRocks connection (MySQL protocol)
 - Catalog, database, and table specification
 - Time column for temporal queries
+
+It can have a [scope](#scope), and its type can be [generic](#generic).
 
 StarRocks sources support the **catalog** concept, allowing queries against both internal (native) tables and external catalogs (Hive, Iceberg, Hudi, etc.). Query hints can be configured to tune performance via StarRocks `SET_VAR()` syntax.
 
@@ -132,6 +168,43 @@ Kubernetes pod logs arrive as plain text strings from the Kubernetes API. Simila
 
 See the [Kubernetes Setup Guide](/howto/kubernetes) for detailed setup instructions.
 
+## Scope
+
+A **scope** is what people choose before they read the logs, apart from the
+query. Use it for data that must not be read whole.
+
+| Kind                  | Scope                                                        |
+| --------------------- | ------------------------------------------------------------ |
+| ClickHouse, StarRocks | The scope fields that the source names                       |
+| Kubernetes            | Built in: the clusters, namespaces, workloads and containers |
+| Docker                | Built in: the containers                                     |
+
+Scope is not access control: a person can choose any value. Access is given on
+the source.
+
+### Scope fields
+
+A **scope field** is a column whose values people choose. An example is the
+region, when the table is split between servers by region. See
+[Setting up a scope](/ui/source#setting-up-a-scope).
+
+- The chosen values are added to every read of the table: the rows, the graph,
+  autocomplete, the keys of JSON columns and raw queries.
+- A **required** field without a value stops the read before it reaches the
+  database. This is the same in the explorer, the API and MCP.
+- The values to choose from come from a fixed list, or from a column of a
+  [generic source](#generic). A field can also take any value, with no list.
+- A field with a list can allow other values: people then type a value that the
+  list does not have.
+- A column of the scope cannot be used in the query: choose its values in the
+  scope. Saved views that use it there stop working, so Telescope shows how many
+  there are when you save the source.
+- If the generic source writes the same names in another case than the logs do,
+  set **Case of the values**: `EU-West` is then offered, and searched for in the
+  logs, as `eu-west`. The column of the logs is compared as it is, so its index
+  still works. For any other difference, make a view in the database and use it
+  as the generic source.
+
 ## Source as RBAC Entity
 
 Sources act as independent RBAC entities, allowing fine-grained access control:
@@ -169,6 +242,25 @@ A user needs:
 1. **`global_create_source`, and `use` on the connection** – To create a
    source using that connection
 2. **`read` and `use` on the source** – To query logs from that source
+
+## Security notes
+
+:::caution[Give the database user the least privileges]
+The roles, the scope and the guardrails of a source limit what a person can do
+through Telescope. They are not the boundary of the database. For a ClickHouse
+or a StarRocks source, some settings and permissions put text into the SQL as
+it is:
+
+- a person with `raw_query` writes a SQL condition, and it can read other
+  tables through a subquery;
+- a person who can edit the source sets the database, the table, the
+  **Order by** expression and the query settings.
+
+The database user of the connection is what limits all of them. Give it
+read-only access, and only to the tables that Telescope must read. Do not use
+an administrator account, and use a separate database user for each connection
+whose data must stay apart.
+:::
 
 ## Relationship Diagram
 

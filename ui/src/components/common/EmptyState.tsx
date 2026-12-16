@@ -1,17 +1,19 @@
 import type { ReactNode } from 'react'
 import { Icon, PlaceholderContainer, type IconData } from '@gravity-ui/uikit'
-import { CircleQuestion, Magnifier, Tray, TriangleExclamation } from '@gravity-ui/icons'
+import { CircleQuestion, Hierarchy, Magnifier, Play, Tray, TriangleExclamation } from '@gravity-ui/icons'
 
 import styles from './EmptyState.module.css'
 
 /** Why there is nothing to show -- which the icon says the same way everywhere. */
-export type EmptyReason = 'empty' | 'no-match' | 'failed' | 'not-found'
+export type EmptyReason = 'empty' | 'no-match' | 'failed' | 'not-found' | 'needs-scope' | 'ready'
 
 const ICONS: Record<EmptyReason, IconData> = {
     empty: Tray,
     'no-match': Magnifier,
     failed: TriangleExclamation,
     'not-found': CircleQuestion,
+    'needs-scope': Hierarchy,
+    ready: Play,
 }
 
 interface EmptyStateProps {

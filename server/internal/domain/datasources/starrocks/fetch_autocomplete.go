@@ -60,7 +60,7 @@ func (c *starrocksDS) Autocomplete(ctx context.Context, src datasources.SourceCo
 	query := buildAutocompleteQuery(
 		in.Column,
 		fromDBTable(catalog, database, table),
-		buildTimeClause(src.TimeColumn, srcCols[src.TimeColumn].Type, src.DateColumn, window),
+		windowClause(src, srcCols[src.TimeColumn].Type, window),
 		queryHints(ctx, src.Data),
 	)
 

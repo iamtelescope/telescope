@@ -21,11 +21,12 @@ type Connection struct {
 type ConnectionSort string
 
 const (
-	ConnectionSortName      ConnectionSort = "name"
-	ConnectionSortSlug      ConnectionSort = "slug"
-	ConnectionSortKind      ConnectionSort = "kind"
-	ConnectionSortCreatedAt ConnectionSort = "created_at"
-	ConnectionSortUpdatedAt ConnectionSort = "updated_at"
+	ConnectionSortName        ConnectionSort = "name"
+	ConnectionSortSlug        ConnectionSort = "slug"
+	ConnectionSortKind        ConnectionSort = "kind"
+	ConnectionSortDescription ConnectionSort = "description"
+	ConnectionSortCreatedAt   ConnectionSort = "created_at"
+	ConnectionSortUpdatedAt   ConnectionSort = "updated_at"
 )
 
 type ConnectionListParams struct {

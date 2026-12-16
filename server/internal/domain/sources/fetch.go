@@ -14,6 +14,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
+	"github.com/iamtelescope/telescope/internal/store"
 )
 
 type UnsupportedKindError struct{ Kind string }
@@ -45,14 +46,27 @@ type Limiter interface {
 }
 
 type fetchTarget struct {
-	src      datasources.SourceContext
-	connData json.RawMessage
-	ds       datasources.DataSource
-	ref      guardrails.SourceRef
+	src                datasources.SourceContext
+	connData           json.RawMessage
+	ds                 datasources.DataSource
+	ref                guardrails.SourceRef
+	scope              []ScopeField
+	requestDiagnostics bool
 }
 
 func (svc *service) prepareFetch(ctx context.Context, u model.Principal, slug string) (fetchTarget, error) {
 	row, conn, perms, err := svc.ResolveForFetch(ctx, u, slug)
+	if err != nil {
+		return fetchTarget{}, err
+	}
+	if row.Type == TypeGeneric {
+		return fetchTarget{}, ErrNotLogs
+	}
+	return svc.target(ctx, row, conn, perms)
+}
+
+func (svc *service) target(ctx context.Context, row store.Source, conn store.Connection, perms []string) (fetchTarget, error) {
+	scope, err := decodeScope(row)
 	if err != nil {
 		return fetchTarget{}, err
 	}
@@ -81,12 +95,16 @@ func (svc *service) prepareFetch(ctx context.Context, u model.Principal, slug st
 		Data:            row.Data,
 		Columns:         row.Columns,
 		ContextColumns:  row.ContextColumns,
+		Scope:           scopeFilters(scope),
 	}
 	if cols, err := decodeStoredStringList(row.DefaultChosenColumns); err == nil {
 		src.DefaultColumns = cols
 	}
 	ref := guardrails.SourceRef{ID: row.ID, Slug: row.Slug, ConnectionID: conn.ID, ConnectionSlug: conn.Slug}
-	return fetchTarget{src: src, connData: connData, ds: ds, ref: ref}, nil
+	return fetchTarget{
+		src: src, connData: connData, ds: ds, ref: ref, scope: scope,
+		requestDiagnostics: slices.Contains(perms, rbac.PermSourceViewRequestDiagnostics),
+	}, nil
 }
 
 type fetchRun struct {
@@ -97,10 +115,12 @@ type fetchRun struct {
 	labels  [3]string
 	began   time.Time
 	outcome string
+	sent    func() int
 }
 
 func newRun(ctx context.Context, t fetchTarget, op datasources.Operation) *fetchRun {
-	return &fetchRun{parent: ctx, labels: [3]string{t.src.Slug, t.src.Kind, string(op)}, began: time.Now(), outcome: outcomeOK}
+	ctx, sent := datasources.CountQueries(ctx)
+	return &fetchRun{parent: ctx, sent: sent, labels: [3]string{t.src.Slug, t.src.Kind, string(op)}, began: time.Now(), outcome: outcomeOK}
 }
 
 func (r *fetchRun) end() {
@@ -110,10 +130,19 @@ func (r *fetchRun) end() {
 	}
 	sourceQueries.WithLabelValues(r.labels[0], r.labels[1], r.labels[2], r.outcome).Inc()
 	sourceQueryDuration.WithLabelValues(r.labels[:]...).Observe(time.Since(r.began).Seconds())
+	if n := r.sent(); n > 0 {
+		sourceSQLQueries.WithLabelValues(r.labels[:]...).Observe(float64(n))
+	}
 }
 
 func (r *fetchRun) invalid() {
 	r.outcome = outcomeInvalid
+}
+
+func (r *fetchRun) stopped(at time.Time) {
+	if !at.IsZero() {
+		r.outcome = outcomePartial
+	}
 }
 
 func (r *fetchRun) fail(err error) error {
@@ -132,7 +161,7 @@ func (r *fetchRun) fail(err error) error {
 func (svc *service) start(ctx context.Context, u model.Principal, t fetchTarget, op datasources.Operation, window time.Duration) (*fetchRun, map[string]string, error) {
 	run := newRun(ctx, t, op)
 	if datasources.IsLocal(t.ds, op) {
-		run.ctx, run.cancel = context.WithCancel(ctx)
+		run.ctx, run.cancel = context.WithCancel(run.parent)
 		return run, nil, nil
 	}
 	grant, err := svc.limiter.Acquire(ctx, u, t.ref, guardrails.Operation(op), window)
@@ -151,11 +180,14 @@ func (svc *service) start(ctx context.Context, u model.Principal, t fetchTarget,
 		return nil, nil, err
 	}
 	run.grant = grant
-	run.ctx, run.cancel = grant.WithTimeout(ctx)
+	run.ctx, run.cancel = grant.WithTimeout(run.parent)
 	return run, nil, nil
 }
 
-func withContextCheck(t fetchTarget, in ReadInput, fe map[string]string) map[string]string {
+func withContextCheck(t *fetchTarget, in ReadInput, fe map[string]string) map[string]string {
+	if len(t.scope) > 0 {
+		return bindScope(t, in.ContextColumns, fe)
+	}
 	msg := datasources.CheckContextColumns(t.src.Kind, in.ContextColumns)
 	if checker, ok := t.ds.(datasources.ContextChecker); ok && msg == "" {
 		msg = checker.CheckContextColumns(in.ContextColumns)
@@ -216,7 +248,7 @@ func (svc *service) FetchData(ctx context.Context, u model.Principal, slug strin
 	if err != nil {
 		return datasources.ReadResult{}, nil, err
 	}
-	if fe := validateReadInput(in, true, inputErrs); fe != nil {
+	if fe := bindScope(&t, in.ContextColumns, validateReadInput(in, true, inputErrs)); fe != nil {
 		return datasources.ReadResult{}, fe, nil
 	}
 	run, fe, err := svc.start(ctx, u, t, datasources.OperationLogs, in.Range.Duration())
@@ -225,14 +257,16 @@ func (svc *service) FetchData(ctx context.Context, u model.Principal, slug strin
 	}
 	defer run.end()
 	in.MaxBytes = datasources.MaxReadBytes
+	in.WithSQL = t.requestDiagnostics
 	res, fieldErrs, err := t.ds.FetchData(run.ctx, t.src, t.connData, in)
 	if err != nil {
-		return datasources.ReadResult{}, nil, run.fail(err)
+		return datasources.ReadResult{Windows: res.Windows}, nil, run.fail(err)
 	}
 	if len(fieldErrs) > 0 {
 		run.invalid()
 		return datasources.ReadResult{}, fieldErrs, nil
 	}
+	run.stopped(res.StoppedAt)
 	return res, nil, nil
 }
 
@@ -241,23 +275,32 @@ func (svc *service) FetchGraphData(ctx context.Context, u model.Principal, slug 
 	if err != nil {
 		return Histogram{}, nil, err
 	}
-	if fe := validateReadInput(in, false, inputErrs); fe != nil {
+	if fe := bindScope(&t, in.ContextColumns, validateReadInput(in, false, inputErrs)); fe != nil {
 		return Histogram{}, fe, nil
+	}
+	if in.Step <= 0 {
+		in.Step = datasources.AutoStep(in.Range)
+	} else if msg := datasources.ValidateStep(in.Range, in.Step); msg != "" {
+		return Histogram{}, map[string]string{"step": msg}, nil
+	}
+	queries := func() []datasources.SentQuery { return nil }
+	if t.requestDiagnostics {
+		ctx, queries = datasources.RecordQueries(ctx)
 	}
 	run, fe, err := svc.start(ctx, u, t, datasources.OperationHistogram, in.Range.Duration())
 	if err != nil || fe != nil {
 		return Histogram{}, fe, err
 	}
 	defer run.end()
-	in.Step = datasources.AutoStep(in.Range)
 	res, fieldErrs, err := t.ds.FetchGraphData(run.ctx, t.src, t.connData, in)
 	if err != nil {
-		return Histogram{}, nil, run.fail(err)
+		return Histogram{Queries: queries()}, nil, run.fail(err)
 	}
 	if len(fieldErrs) > 0 {
 		run.invalid()
 		return Histogram{}, fieldErrs, nil
 	}
+	res.Queries = queries()
 	return res, nil, nil
 }
 
@@ -275,7 +318,7 @@ func (svc *service) ReadHistogram(ctx context.Context, u model.Principal, slug s
 	if strings.TrimSpace(in.RawQuery) != "" && !t.src.HasRawQueryPerm {
 		return Histogram{}, nil, ErrInsufficientPermissions
 	}
-	if fe := withContextCheck(t, in, validateReadInput(in, false, req.InputErrs)); fe != nil {
+	if fe := withContextCheck(&t, in, validateReadInput(in, false, req.InputErrs)); fe != nil {
 		return Histogram{}, fe, nil
 	}
 	if err := precheck(t, datasources.QueryCheck{Query: in.Query, GroupBy: in.GroupBy}); err != nil {
@@ -329,6 +372,9 @@ func (svc *service) Autocomplete(ctx context.Context, u model.Principal, slug st
 	if err != nil {
 		return nil, nil, err
 	}
+	if fe, err := bindBodyScope(&t, body); err != nil || fe != nil {
+		return nil, fe, err
+	}
 	run, fe, err := svc.startBody(ctx, u, t, datasources.OperationAutocomplete, body)
 	if err != nil || fe != nil {
 		return nil, fe, err
@@ -349,6 +395,9 @@ func (svc *service) DiscoverJSONKeys(ctx context.Context, u model.Principal, slu
 	t, err := svc.prepareFetch(ctx, u, slug)
 	if err != nil {
 		return nil, nil, err
+	}
+	if fe, err := bindBodyScope(&t, body); err != nil || fe != nil {
+		return nil, fe, err
 	}
 	run, fe, err := svc.startBody(ctx, u, t, datasources.OperationJSONKeys, body)
 	if err != nil || fe != nil {
@@ -389,6 +438,7 @@ func (svc *service) FetchDataAndGraph(ctx context.Context, u model.Principal, sl
 		run.invalid()
 		return datasources.DataAndGraph{}, fieldErrs, nil
 	}
+	run.stopped(res.Read.StoppedAt)
 	return res, nil, nil
 }
 
@@ -450,7 +500,7 @@ func (svc *service) ReadPage(ctx context.Context, u model.Principal, slug string
 		in.Columns = strings.Join(t.src.DefaultColumns, ", ")
 	}
 	pageSize, fe := validatePageInput(in, req.PageSize, req.InputErrs)
-	if fe = withContextCheck(t, in, fe); fe != nil {
+	if fe = withContextCheck(&t, in, fe); fe != nil {
 		return Page{}, fe, nil
 	}
 	if err := precheck(t, datasources.QueryCheck{Query: in.Query, Columns: in.Columns}); err != nil {
@@ -469,6 +519,7 @@ func (svc *service) ReadPage(ctx context.Context, u model.Principal, slug string
 		run.invalid()
 		return Page{}, fieldErrs, nil
 	}
+	run.stopped(page.StoppedAt)
 	return page, nil, nil
 }
 

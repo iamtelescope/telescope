@@ -93,7 +93,7 @@ func TestUIv1Connections_ListPage(t *testing.T) {
 	})
 
 	t.Run("every sort key is accepted", func(t *testing.T) {
-		for _, key := range []string{"name", "slug", "kind", "created_at", "updated_at"} {
+		for _, key := range []string{"name", "slug", "kind", "description", "created_at", "updated_at"} {
 			p := getConnectionsPage(t, srv.URL, admin, url.Values{"q": {prefix}, "sort": {key}, "order": {"desc"}})
 			require.True(t, p.Result, "%s: %v", key, p.Errors)
 			assert.Equal(t, 5, p.Data.Total, key)
@@ -136,7 +136,7 @@ func TestUIv1Connections_ListPage(t *testing.T) {
 
 	t.Run("invalid parameters fail inside the envelope", func(t *testing.T) {
 		for _, q := range []url.Values{
-			{"sort": {"description"}},
+			{"sort": {"data"}},
 			{"kind": {"mysql"}},
 			{"access": {"grant"}},
 			{"limit": {"-5"}},

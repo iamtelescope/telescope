@@ -11,7 +11,6 @@ import {
     inEffect,
     limitText,
     formatDuration,
-    fullestCounter,
     joinDuration,
     kibFromBytes,
     mcpLogInEffect,
@@ -61,12 +60,6 @@ describe('fill levels', () => {
         expect(fillLevel(9, 10)).toBe('warning')
         expect(fillLevel(10, 10)).toBe('danger')
         expect(fillLevel(0, 1)).toBe('ok')
-    })
-
-    it('picks the counter with the least room left', () => {
-        expect(fullestCounter([])).toBeNull()
-        const tight = counter(1, 2)
-        expect(fullestCounter([counter(4, 10), tight, counter(0, 1)])).toBe(tight)
     })
 
     it('takes the fullest counter', () => {

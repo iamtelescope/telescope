@@ -159,6 +159,8 @@ func TestValidateData_TimeoutComesFromLimits(t *testing.T) {
 	assert.Contains(t, validateData("clickhouse", &ClickhouseData{Database: "d", Table: "t", Settings: "max_threads=4, MAX_EXECUTION_TIME = 10"}), "max_execution_time")
 	assert.Equal(t, "", validateData("starrocks", &StarrocksData{Catalog: "c", Database: "d", Table: "t", Settings: "pipeline_dop=4"}))
 	assert.Contains(t, validateData("starrocks", &StarrocksData{Catalog: "c", Database: "d", Table: "t", Settings: "query_timeout=30"}), "query_timeout")
+	assert.Contains(t, validateData("starrocks", &StarrocksData{Catalog: "c", Database: "d", Table: "t", GraphWindowSeconds: 59}), "graph_window_seconds")
+	assert.Contains(t, validateData("starrocks", &StarrocksData{Catalog: "c", Database: "d", Table: "t", GraphParallelQueries: 17}), "graph_parallel_queries")
 }
 
 func TestValidateCreate_ColumnDescription(t *testing.T) {
@@ -180,4 +182,18 @@ func TestValidateCreate_ColumnDescription(t *testing.T) {
 	in.Columns[2].Description += "!"
 	_, errs = ValidateCreate("starrocks", in)
 	assert.Equal(t, `column "body": description is longer than 1024 characters`, errs["columns"])
+}
+
+func TestValidateData_GraphWindow(t *testing.T) {
+	for seconds, ok := range map[int]bool{0: true, 60: true, 3600: true, 59: false, -1: false, 366*24*3600 + 1: false} {
+		msg := validateData("clickhouse", &ClickhouseData{Database: "d", Table: "t", GraphWindowSeconds: seconds})
+		assert.Equal(t, ok, msg == "", "%d seconds: %s", seconds, msg)
+	}
+}
+
+func TestValidateData_GraphParallelQueries(t *testing.T) {
+	for n, ok := range map[int]bool{0: true, 1: true, 16: true, 17: false, -1: false} {
+		msg := validateData("clickhouse", &ClickhouseData{Database: "d", Table: "t", GraphParallelQueries: n})
+		assert.Equal(t, ok, msg == "", "%d queries: %s", n, msg)
+	}
 }

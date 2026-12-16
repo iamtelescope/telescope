@@ -4,3 +4,7 @@
     gap: var(--g-spacing-5);
     align-items: start;
 }
+
+.scopeField {
+    padding: var(--g-spacing-4);
+}

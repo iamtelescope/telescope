@@ -14,13 +14,13 @@ others follow the same recipe.
 GET /ui/v1/sources?limit=25&offset=50&q=prod&sort=slug&order=desc
 ```
 
-| Parameter | Meaning                                                                                      | Default |
-| --------- | -------------------------------------------------------------------------------------------- | ------- |
-| `limit`   | Page size. `0` means the default; above `200` clamps.                                        | `25`    |
-| `offset`  | Rows to skip. Must not be negative.                                                          | `0`     |
-| `q`       | Quick search, case-insensitive substring. ≤ 256 chars.                                       | none    |
-| `sort`    | Sources accept `name`, `slug`, `kind`, `created_at` or `updated_at`. API names, not columns. | `name`  |
-| `order`   | `asc` or `desc`.                                                                             | `asc`   |
+| Parameter | Meaning                                                                                                                           | Default |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `limit`   | Page size. `0` means the default; above `200` clamps.                                                                             | `25`    |
+| `offset`  | Rows to skip. Must not be negative.                                                                                               | `0`     |
+| `q`       | Quick search, case-insensitive substring. ≤ 256 chars.                                                                            | none    |
+| `sort`    | Sources accept `name`, `slug`, `kind`, `type`, `connection`, `description`, `created_at` or `updated_at`. API names, not columns. | `name`  |
+| `order`   | `asc` or `desc`.                                                                                                                  | `asc`   |
 
 An entity may add its own typed filters:
 
@@ -29,7 +29,8 @@ An entity may add its own typed filters:
 - Connections take `kind=<clickhouse|starrocks|docker|kubernetes>`, validated
   against the registered datasource kinds.
 
-Connections sort by `name`, `slug`, `kind`, `created_at` or `updated_at`.
+Connections sort by `name`, `slug`, `kind`, `description`, `created_at` or
+`updated_at`.
 
 Roles (`/ui/v1/rbac/roles`) are built-in ones from code and custom ones from
 the `roles` table, at most a few hundred per kind, so the page is cut in memory:
@@ -222,8 +223,9 @@ see [Filters](#filters).
   so a 256-character search in any script is accepted.
 - **Only search what the caller can see.** Searching a related object's field
   the caller may not be allowed to read turns the result count into an oracle
-  for it. Sources do not search the connection name for that reason, and the
-  connection column is not sortable.
+  for it. Sources do not search the connection name for that reason. The sort
+  by `connection` uses the name of the connection only when the caller can read
+  it: a connection the caller cannot read sorts as no connection.
 
 ### Ranking
 
@@ -246,8 +248,9 @@ exceed the page size, some still fall on later pages.
   This gives deterministic page boundaries for an unchanged dataset. Inserts,
   deletes and updates between requests can still shift offset-based pages,
   causing a row to be repeated or skipped while browsing.
-- `name` sorts by `lower(s.name)`; `slug` and `kind` sort directly by their
-  columns using the database's text ordering.
+- `name` and `description` sort by the lower-case value (`lower(s.name)`);
+  `slug`, `kind` and `type` sort directly by their columns using the database's
+  text ordering.
 
 ## Filters
 

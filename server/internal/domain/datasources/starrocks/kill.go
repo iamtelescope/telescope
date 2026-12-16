@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
 
 const killTimeout = 5 * time.Second
@@ -40,6 +42,8 @@ func runQuery(ctx context.Context, db *sql.DB, text string, args ...any) (*sql.R
 		mu.Unlock()
 	}
 
+	datasources.QuerySent(ctx)
+	datasources.RecordQuery(ctx, func() datasources.SentQuery { return datasources.SentQuery{SQL: text} })
 	rows, err := conn.QueryContext(ctx, text, args...)
 	if err != nil {
 		finish()

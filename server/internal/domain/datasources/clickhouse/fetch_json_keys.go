@@ -85,7 +85,7 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	}
 
 	col := quoteIdent(in.Column)
-	timeClause := buildTimeClause(src.TimeColumn, src.DateColumn, window)
+	timeClause := windowClause(src, window)
 	settings := settingsClause(src.Data)
 
 	connIn, err := decodeConnData(connData)
@@ -106,10 +106,10 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	if isMap {
 		sql := fmt.Sprintf(
 			"SELECT k, COUNT() AS cnt FROM ("+
-				"SELECT arrayJoin(mapKeys(`%s`)) AS k FROM %s WHERE %s ORDER BY `%s` DESC LIMIT %d"+
+				"SELECT arrayJoin(mapKeys(`%s`)) AS k FROM %s WHERE %s ORDER BY %s LIMIT %d"+
 				") GROUP BY k ORDER BY cnt DESC LIMIT %d%s",
 			col, fromDBTable(database, table), timeClause,
-			quoteIdent(src.TimeColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
+			rowOrder(src), jsonKeysSampleSize, jsonKeysReturnCap, settings,
 		)
 		rows, err := conn.Query(ctx, sql)
 		if err != nil {
@@ -134,10 +134,8 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	}
 
 	pathArgs := ""
-	args := []any{}
 	for _, seg := range in.Segments[1:] {
-		pathArgs += ", ?"
-		args = append(args, seg)
+		pathArgs += ", '" + escapeStringLit(seg) + "'"
 	}
 	nonEmpty := ""
 	if isJSONString {
@@ -145,13 +143,13 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	}
 	sql := fmt.Sprintf(
 		"WITH sample AS ("+
-			"SELECT JSONExtractKeysAndValuesRaw(`%s`%s) AS kv FROM %s WHERE %s%s ORDER BY `%s` DESC LIMIT %d"+
+			"SELECT JSONExtractKeysAndValuesRaw(`%s`%s) AS kv FROM %s WHERE %s%s ORDER BY %s LIMIT %d"+
 			") SELECT pair.1 AS key, groupUniqArray(JSONType(pair.2)) AS types FROM sample ARRAY JOIN kv AS pair GROUP BY key ORDER BY key LIMIT %d%s",
 		col, pathArgs,
 		fromDBTable(database, table), timeClause, nonEmpty,
-		quoteIdent(src.TimeColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
+		rowOrder(src), jsonKeysSampleSize, jsonKeysReturnCap, settings,
 	)
-	rows, err := conn.Query(ctx, sql, args...)
+	rows, err := conn.Query(ctx, sql)
 	if err != nil {
 		return datasources.JSONKeysResult{}, nil, queryErr(err)
 	}

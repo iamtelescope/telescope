@@ -104,6 +104,7 @@ var listSortKeys = []store.ConnectionSort{
 	store.ConnectionSortName,
 	store.ConnectionSortSlug,
 	store.ConnectionSortKind,
+	store.ConnectionSortDescription,
 	store.ConnectionSortCreatedAt,
 	store.ConnectionSortUpdatedAt,
 }

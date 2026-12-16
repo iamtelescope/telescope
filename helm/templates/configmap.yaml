@@ -153,6 +153,7 @@ data:
           max_open_conns: {{ .Values.config.datasources.clickhouse.pool.max_open_conns }}
           max_idle_conns: {{ .Values.config.datasources.clickhouse.pool.max_idle_conns }}
           idle_timeout: {{ .Values.config.datasources.clickhouse.pool.idle_timeout | quote }}
+        log_queries: {{ .Values.config.datasources.clickhouse.log_queries }}
       starrocks:
         pool:
           max_open_conns: {{ .Values.config.datasources.starrocks.pool.max_open_conns }}

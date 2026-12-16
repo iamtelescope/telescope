@@ -53,7 +53,7 @@ takes anything away. To start from one and change it, duplicate it.
 
 ### Global
 
-- **Admin** (`tlsc-admin`): Every global permission: full control of the installation. Gives `global_read_user`, `global_create_user`, `global_edit_user`, `global_reset_user`, `global_read_group`, `global_create_group`, `global_edit_group`, `global_delete_group`, `global_manage_members_group`, `grant_global_role`, `global_read_role`, `global_create_role`, `global_edit_role`, `global_delete_role`, `view_guardrail_usage`, `manage_system_guardrails`, `manage_system_settings`, `use_mcp`, `view_audit_log`, `global_create_source`, `global_read_source`, `global_edit_source`, `global_grant_source`, `global_raw_query_source`, `global_use_source`, `global_delete_source`, `global_manage_guardrails_source`, `global_manage_saved_views_source`, `global_create_connection`, `global_read_connection`, `global_edit_connection`, `global_grant_connection`, `global_use_connection`, `global_delete_connection`, `global_manage_guardrails_connection`, `global_retarget_connection`, `global_create_service_account`, `global_read_service_account`, `global_edit_service_account`, `global_delete_service_account`, `global_grant_service_account`, `global_manage_tokens_service_account`.
+- **Admin** (`tlsc-admin`): Every global permission: full control of the installation. Gives `global_read_user`, `global_create_user`, `global_edit_user`, `global_reset_user`, `global_read_group`, `global_create_group`, `global_edit_group`, `global_delete_group`, `global_manage_members_group`, `grant_global_role`, `global_read_role`, `global_create_role`, `global_edit_role`, `global_delete_role`, `view_guardrail_usage`, `manage_system_guardrails`, `manage_system_settings`, `use_mcp`, `view_audit_log`, `global_create_source`, `global_read_source`, `global_edit_source`, `global_grant_source`, `global_raw_query_source`, `global_view_request_diagnostics_source`, `global_use_source`, `global_delete_source`, `global_manage_guardrails_source`, `global_manage_saved_views_source`, `global_create_connection`, `global_read_connection`, `global_edit_connection`, `global_grant_connection`, `global_use_connection`, `global_delete_connection`, `global_manage_guardrails_connection`, `global_retarget_connection`, `global_create_service_account`, `global_read_service_account`, `global_edit_service_account`, `global_delete_service_account`, `global_grant_service_account`, `global_manage_tokens_service_account`.
 - **Auditor** (`tlsc-auditor`): Reads the whole audit log. Gives `view_audit_log`.
 - **Connection manager** (`tlsc-connection-manager`): Creates connections. Gives `global_create_connection`.
 - **Service account manager** (`tlsc-service-account-manager`): Creates service accounts. Gives `global_create_service_account`.
@@ -63,7 +63,7 @@ takes anything away. To start from one and change it, duplicate it.
 
 - **Auditor** (`tlsc-auditor`): Sees the source and reads its history. Gives `read`, `view_history`.
 - **Editor** (`tlsc-editor`): Changes and deletes the source, its guardrails and its shared saved views; does not query it. Gives `read`, `edit`, `delete`, `manage_guardrails`, `manage_saved_views`.
-- **Owner** (`tlsc-owner`): Everything on the source, including granting roles on it. Gives `read`, `edit`, `delete`, `use`, `grant`, `raw_query`, `manage_guardrails`, `manage_saved_views`, `view_history`.
+- **Owner** (`tlsc-owner`): Everything on the source, including granting roles on it. Gives `read`, `edit`, `delete`, `use`, `grant`, `raw_query`, `view_request_diagnostics`, `manage_guardrails`, `manage_saved_views`, `view_history`.
 - **Raw query user** (`tlsc-raw-query-user`): Queries the source's logs, raw queries included. Gives `read`, `use`, `raw_query`.
 - **User** (`tlsc-user`): Queries the source's logs. Gives `read`, `use`.
 - **Viewer** (`tlsc-viewer`): Sees the source and its settings. Gives `read`.
@@ -157,6 +157,8 @@ becomes its `tlsc-owner`.
   - use on every source, current and future
 - `global_raw_query_source`: Run raw queries on every source.
   - raw_query on every source, current and future
+- `global_view_request_diagnostics_source`: See the details of your own requests to every source.
+  - view_request_diagnostics on every source, current and future
 - `global_edit_source`: Edit every source.
   - edit on every source, current and future
 - `global_delete_source`: Delete every source.
@@ -210,6 +212,8 @@ becomes its `tlsc-owner`.
   - See the limits that apply to you on it
 - `raw_query`: Run raw queries on the source.
   - Run raw queries on it, where its kind supports them
+- `view_request_diagnostics`: See the details of your own requests to the source.
+  - See what Telescope sent to the source for your logs and graph: for ClickHouse, the SQL and the query id
 - `edit`: Edit the source.
   - Change its settings
 - `delete`: Delete the source.
@@ -335,6 +339,7 @@ becomes its `tlsc-owner`.
 - Use MCP when the system setting opens it by permission; it is checked on the owner of the token, so it is not a token scope: `use_mcp`
 - use on every connection, current and future: `global_use_connection`
 - use on every source, current and future: `global_use_source`
+- view_request_diagnostics on every source, current and future: `global_view_request_diagnostics_source`
 
 ### On a source
 
@@ -352,6 +357,7 @@ becomes its `tlsc-owner`.
 - Run raw queries on it, where its kind supports them: `raw_query`
 - See the limits that apply to you on it: `use`
 - See the source in lists and open its page: `read`
+- See what Telescope sent to the source for your logs and graph: for ClickHouse, the SQL and the query id: `view_request_diagnostics`
 - See who holds roles on it: `grant`
 
 ### On a connection

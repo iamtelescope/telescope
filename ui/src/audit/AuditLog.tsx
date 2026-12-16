@@ -273,7 +273,7 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
             <Flex gap="spacing-2" alignItems="center" wrap>
                 <Button
                     view="action"
-                    className={dirty ? `${controls.execute} ${controls.dirty}` : controls.execute}
+                    className={dirty ? controls.dirty : undefined}
                     onClick={execute}
                     qa={`${qa}-execute`}
                 >

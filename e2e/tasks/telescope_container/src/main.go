@@ -259,7 +259,7 @@ func writeConfig(containerName, host string, port int32, pg *postgrescontainerpb
 		cfg = strings.Replace(cfg, "  sslmode: disable\n", "  sslmode: disable\n  pool:\n    max_conns: "+n+"\n", 1)
 	}
 	if keycloak {
-		cfg += fmt.Sprintf(keycloakConfigTmpl, containerName)
+		cfg += logQueriesConfig + fmt.Sprintf(keycloakConfigTmpl, containerName)
 	}
 	if err := os.WriteFile(path, []byte(cfg), 0o644); err != nil {
 		return "", fmt.Errorf("write config: %w", err)
@@ -306,6 +306,13 @@ database:
   user: %s
   name: %s
   sslmode: disable
+`
+
+// Off by default in the server. The query_source task looks for its SQL in the
+// log, so the full pipeline turns it on; the load stand keeps the default.
+const logQueriesConfig = `datasources:
+  clickhouse:
+    log_queries: true
 `
 
 // The provider of the keycloak_container task. The issuer and the redirect

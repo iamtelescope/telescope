@@ -424,6 +424,11 @@
                   "default": "1m"
                 }
               }
+            },
+            "log_queries": {
+              "description": "Write the SQL of every query to a ClickHouse source to the server log. The SQL has the values that users search for, and everybody who reads the log sees them. Turn it on only to look for a problem.",
+              "type": "boolean",
+              "default": false
             }
           }
         },

@@ -286,7 +286,12 @@ config:
         # A pool that no query used for this time is closed. The next query
         # opens it again.
         idle_timeout: 1m
-    # The same for a StarRocks connection.
+      # true writes the SQL of every query to a ClickHouse source to the server
+      # log. WARNING: the SQL has the values that users search for (emails, ids,
+      # tokens), and everybody who reads the server log sees them. Turn it on
+      # only to look for a problem.
+      log_queries: false
+    # The same pool for a StarRocks connection.
     starrocks:
       pool:
         max_open_conns: 100

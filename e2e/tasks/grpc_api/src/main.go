@@ -145,11 +145,12 @@ func runID(prefix string) string {
 }
 
 const (
-	codeInvalidArgument  = 3
-	codeNotFound         = 5
-	codePermissionDenied = 7
-	codeUnauthenticated  = 16
-	codeUnavailable      = 14
+	codeInvalidArgument    = 3
+	codeNotFound           = 5
+	codeFailedPrecondition = 9
+	codePermissionDenied   = 7
+	codeUnauthenticated    = 16
+	codeUnavailable        = 14
 
 	codeResourceExhausted = 8
 )
@@ -233,6 +234,9 @@ func (grpcAPI) Execute(ctx context.Context, in *grpcapipb.Input) (*grpcapipb.Out
 		return nil, err
 	}
 	if err := r.connectionsAndSources(sourceSlug); err != nil {
+		return nil, err
+	}
+	if err := r.scope(sourceSlug); err != nil {
 		return nil, err
 	}
 	if err := r.browse(sourceSlug); err != nil {
@@ -764,6 +768,132 @@ func (r *run) connectionsAndSources(sourceSlug string) error {
 	}
 	connDeleted = true
 	_, err := r.refusedWith("a deleted connection is NOT_FOUND", codeNotFound, true, "ConnectionService/GetConnection", map[string]any{"slug": connSlug})
+	return err
+}
+
+// scope makes two sources over the suite's own table: a generic one that
+// holds the names of the services, and one of logs that takes the values of a
+// required scope field from it. The values, and a read narrowed by one of
+// them, go to the real ClickHouse.
+func (r *run) scope(sourceSlug string) error {
+	var suite struct {
+		Connection string `json:"connection"`
+		Clickhouse struct {
+			Database string `json:"database"`
+			Table    string `json:"table"`
+		} `json:"clickhouse"`
+	}
+	if err := r.call("SourceService/GetSource", map[string]any{"slug": sourceSlug}, &suite); err != nil {
+		return err
+	}
+	generic, logs := runID("e2e-grpc-values-"), runID("e2e-grpc-scoped-")
+	remove := func(slug string) {
+		if err := r.call("SourceService/DeleteSource", map[string]any{"slug": slug}, nil); err != nil {
+			sdk.Logger().Warn("source cleanup failed", "slug", slug, "err", err)
+		}
+	}
+	table := func(more map[string]any) map[string]any {
+		out := map[string]any{
+			"database": suite.Clickhouse.Database, "table": suite.Clickhouse.Table,
+			"columns": []map[string]any{
+				{"name": "Body", "type": "String"},
+				{"name": "ServiceName", "type": "LowCardinality(String)"},
+				{"name": "Timestamp", "type": "DateTime64(9)"},
+			},
+			"default_chosen_columns": []string{"ServiceName"},
+		}
+		for k, v := range more {
+			out[k] = v
+		}
+		return out
+	}
+	if err := r.call("SourceService/CreateSource", map[string]any{"source": map[string]any{
+		"slug": generic, "name": generic, "connection": suite.Connection, "type": "SOURCE_TYPE_GENERIC", "clickhouse": table(nil),
+	}}, nil); err != nil {
+		return err
+	}
+	defer remove(generic)
+
+	var made struct {
+		Type       string `json:"type"`
+		Clickhouse struct {
+			GraphWindow string           `json:"graphWindow"`
+			Scope       []map[string]any `json:"scope"`
+		} `json:"clickhouse"`
+	}
+	if err := r.call("SourceService/CreateSource", map[string]any{"source": map[string]any{
+		"slug": logs, "name": logs, "connection": suite.Connection, "clickhouse": table(map[string]any{
+			"time_column":  "Timestamp",
+			"graph_window": "7200s",
+			"scope": []map[string]any{{
+				"column": "ServiceName", "required": true, "source": map[string]any{"source": generic, "column": "ServiceName"},
+			}},
+		}),
+	}}, &made); err != nil {
+		return err
+	}
+	defer remove(logs)
+	if err := r.check("a source without a type is logs, with the scope and the graph window that were sent",
+		made.Type == "SOURCE_TYPE_LOGS" && made.Clickhouse.GraphWindow == "7200s" && len(made.Clickhouse.Scope) == 1, "got %+v", made); err != nil {
+		return err
+	}
+
+	var values struct {
+		Values []string `json:"values"`
+		Total  string   `json:"total"`
+	}
+	if err := r.call("QueryService/QueryScopeValues", map[string]any{"source": logs, "column": "ServiceName"}, &values); err != nil {
+		return err
+	}
+	if err := r.check("the scope values come from the generic source", len(values.Values) > 1 && values.Total == strconv.Itoa(len(values.Values)), "got %+v", values); err != nil {
+		return err
+	}
+	service := values.Values[0]
+	values.Values = nil
+	if err := r.call("QueryService/QueryScopeValues", map[string]any{"source": logs, "column": "ServiceName", "search": strings.ToUpper(service)}, &values); err != nil {
+		return err
+	}
+	if err := r.check("the search finds a value in any case", slices.Contains(values.Values, service), "no %q in %+v", service, values); err != nil {
+		return err
+	}
+
+	count := func(source string, query map[string]any) (string, error) {
+		var h struct {
+			Total string `json:"total"`
+		}
+		err := r.call("QueryService/QueryHistogram", map[string]any{"source": source, "query": query, "start": "now-3650d", "wholeWindow": true}, &h)
+		return h.Total, err
+	}
+	scoped, err := count(logs, map[string]any{"context_columns": map[string]string{"ServiceName": service}})
+	if err != nil {
+		return err
+	}
+	filtered, err := count(sourceSlug, map[string]any{"query": "ServiceName = '" + service + "'"})
+	if err != nil {
+		return err
+	}
+	whole, err := count(sourceSlug, map[string]any{})
+	if err != nil {
+		return err
+	}
+	if err := r.check("a read takes only the rows of its scope", scoped != "" && scoped == filtered && scoped != whole,
+		"scope %s, filter %s, whole table %s", scoped, filtered, whole); err != nil {
+		return err
+	}
+
+	st, err := r.refusedWith("a read without a required scope field is INVALID_ARGUMENT", codeInvalidArgument, true, "QueryService/QueryLogs",
+		map[string]any{"source": logs, "query": map[string]any{}})
+	if err != nil {
+		return err
+	}
+	if err := r.check("the refusal names context_columns", st.names("context_columns"), "got %+v", st); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a generic source is not read as logs", codeFailedPrecondition, true, "QueryService/QueryLogs",
+		map[string]any{"source": generic, "query": map[string]any{}}); err != nil {
+		return err
+	}
+	_, err = r.refusedWith("a source that a scope uses is not deleted", codeFailedPrecondition, true, "SourceService/DeleteSource", map[string]any{"slug": generic})
 	return err
 }
 

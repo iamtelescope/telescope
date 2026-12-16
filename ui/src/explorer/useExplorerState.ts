@@ -7,6 +7,8 @@ import { canRawQuery, type Source } from '@/api/sources'
 import { availableTimeZones, localTimeZone } from '@/sdk/datetimeRanges'
 import { flyqlValue } from '@/sdk/flyqlSerialize'
 
+import { isScopeColumn, splitScopeValues } from './scopeSelection'
+
 export const LIMITS = [10, 20, 50, 100, 200, 500, 1000]
 
 export interface ExplorerState {
@@ -49,11 +51,12 @@ const MULTI_VALUE_CONTEXT_COLUMNS = new Set(['container', 'scope'])
 // Exported for its own test: a column missing from the set above arrives as one
 // string and silently filters nothing, which is exactly the kind of failure
 // that shows up as "the filter does not work" weeks later.
-export function toRequestContextColumns(columns: Record<string, string>): Record<string, unknown> {
+export function toRequestContextColumns(columns: Record<string, string>, source?: Source): Record<string, unknown> {
     const out: Record<string, unknown> = {}
     for (const [name, value] of Object.entries(columns)) {
-        if (MULTI_VALUE_CONTEXT_COLUMNS.has(name)) {
-            const list = value.split(',').filter(Boolean)
+        const isScope = source !== undefined && isScopeColumn(source, name)
+        if (isScope || MULTI_VALUE_CONTEXT_COLUMNS.has(name)) {
+            const list = isScope ? splitScopeValues(value) : value.split(',').filter(Boolean)
             if (list.length > 0) {
                 out[name] = list
             }
@@ -259,7 +262,10 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
         return JSON.stringify(writeState(state, view?.slug)) !== executed
     }, [state, view?.slug, executed, seededDirty, holdAutoRun])
 
-    const requestContextColumns = useMemo(() => toRequestContextColumns(state.contextColumns), [state.contextColumns])
+    const requestContextColumns = useMemo(
+        () => toRequestContextColumns(state.contextColumns, source),
+        [state.contextColumns, source],
+    )
 
     const dataParams = useMemo<DataParams>(() => {
         const params: DataParams = {

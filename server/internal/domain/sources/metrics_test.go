@@ -51,6 +51,7 @@ func TestMetrics_ARunCountsItsOutcome(t *testing.T) {
 		finish  func(*fetchRun)
 	}{
 		{outcomeOK, func(*fetchRun) {}},
+		{outcomePartial, func(r *fetchRun) { r.stopped(time.Now()) }},
 		{outcomeInvalid, func(r *fetchRun) { r.invalid() }},
 		{outcomeError, func(r *fetchRun) { _ = r.fail(errors.New("boom")) }},
 	} {
@@ -101,5 +102,24 @@ func TestMetrics_ARefusedReadIsCountedButNotTimed(t *testing.T) {
 		assert.Nil(t, run, tc.slug)
 		assert.Equal(t, 1.0, queries(t, tc.slug, tc.want), tc.slug)
 		assert.Zero(t, timed(t, tc.slug), tc.slug)
+	}
+}
+
+func TestMetrics_ARunCountsTheSQLQueriesItSent(t *testing.T) {
+	svc := &service{limiter: fakeLimiter{grant: guardrails.Grant{Timeout: time.Minute}}}
+	observed := func(slug string) *dto.Histogram {
+		var m dto.Metric
+		require.NoError(t, sourceSQLQueries.WithLabelValues(slug, "clickhouse", "logs").(prometheus.Metric).Write(&m))
+		return m.GetHistogram()
+	}
+	for slug, sent := range map[string]int{"metrics-sql-none": 0, "metrics-sql-three": 3} {
+		run, _, err := svc.start(context.Background(), model.Principal{}, target(slug), datasources.OperationLogs, 0)
+		require.NoError(t, err)
+		for range sent {
+			datasources.QuerySent(run.ctx)
+		}
+		run.end()
+		assert.EqualValues(t, min(sent, 1), observed(slug).GetSampleCount(), slug)
+		assert.EqualValues(t, sent, observed(slug).GetSampleSum(), slug)
 	}
 }

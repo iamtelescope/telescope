@@ -97,7 +97,7 @@ func TestUID_IdentifiesTheObjectNotTheSlug(t *testing.T) {
 				require.NoError(t, s.UpdateSource(ctx, store.UpdateSourceParams{
 					ID: id, Slug: row.Slug, Name: "Renamed", TimeColumn: row.TimeColumn,
 					Columns: row.Columns, DefaultChosenColumns: row.DefaultChosenColumns,
-					ConnectionID: row.ConnectionID, Data: row.Data,
+					ContextColumns: row.ContextColumns, ConnectionID: row.ConnectionID, Data: row.Data,
 				}))
 			},
 			remove: func(t *testing.T, id int64) { require.NoError(t, s.DeleteSourceBySlug(ctx, srcSlug)) },

@@ -9,6 +9,7 @@ type Source struct {
 	ID                   int64           `db:"id"`
 	UID                  string          `db:"uid"`
 	Kind                 string          `db:"kind"`
+	Type                 string          `db:"type"`
 	Slug                 string          `db:"slug"`
 	Name                 string          `db:"name"`
 	Description          string          `db:"description"`
@@ -34,17 +35,21 @@ type Source struct {
 type SourceSort string
 
 const (
-	SourceSortName      SourceSort = "name"
-	SourceSortSlug      SourceSort = "slug"
-	SourceSortKind      SourceSort = "kind"
-	SourceSortCreatedAt SourceSort = "created_at"
-	SourceSortUpdatedAt SourceSort = "updated_at"
+	SourceSortName        SourceSort = "name"
+	SourceSortSlug        SourceSort = "slug"
+	SourceSortKind        SourceSort = "kind"
+	SourceSortType        SourceSort = "type"
+	SourceSortConnection  SourceSort = "connection"
+	SourceSortDescription SourceSort = "description"
+	SourceSortCreatedAt   SourceSort = "created_at"
+	SourceSortUpdatedAt   SourceSort = "updated_at"
 )
 
 type SourceListParams struct {
 	Visibility           Visibility
 	ConnectionVisibility Visibility
 	Search               string
+	Type                 string
 	Where                string
 	Sort                 SourceSort
 	OrderColumn          string
@@ -60,6 +65,7 @@ type SourceListRow struct {
 
 type CreateSourceParams struct {
 	Kind                 string
+	Type                 string
 	Slug                 string
 	Name                 string
 	Description          string
@@ -92,6 +98,7 @@ type UpdateSourceParams struct {
 	Columns              json.RawMessage
 	DefaultChosenColumns json.RawMessage
 	ExecuteQueryOnOpen   bool
+	ContextColumns       json.RawMessage
 	ConnectionID         *int64
 	Data                 json.RawMessage
 }

@@ -100,7 +100,7 @@ test('a link with raw SQL waits for Execute', async ({ page }) => {
     expect(reads, 'no read may leave before Execute').toEqual([])
     await expect(page.getByTestId('explorer-table')).toHaveCount(0)
 
-    await page.getByTestId('explorer-execute').click()
+    await page.getByTestId('explorer-ready').getByRole('button', { name: 'Execute' }).click()
     await expect(page.getByTestId('explorer-table')).toBeVisible({ timeout: 30_000 })
     expect(reads.length).toBeGreaterThan(0)
     expect(reads.every((read) => JSON.parse(read.body).raw_query === rawQuery)).toBe(true)
@@ -149,3 +149,29 @@ test('a link without raw SQL still runs on open', async ({ page }) => {
 
     assertNoErrors(errors)
 })
+
+for (const theme of ['light', 'dark'] as const) {
+    test.describe(`${theme} theme`, () => {
+        test.use({ colorScheme: theme })
+
+        test('Execute is orange while the query waits', async ({ page }) => {
+            const orange = 'rgb(234, 88, 12)'
+            // The library paints the button on ::before.
+            const fill = () =>
+                page
+                    .getByTestId('explorer-execute')
+                    .evaluate((button) => window.getComputedStyle(button, '::before').backgroundColor)
+            await login(page)
+
+            await page.goto(`${url}/explore/logs/${source}?from=${fromMs}&to=${toMs}&raw_query=1%3D1`)
+            await expect(page.locator(`.g-root_theme_${theme}`).first()).toBeVisible()
+            await expect(page.getByTestId('explorer-ready')).toBeVisible({ timeout: 30_000 })
+            await expect.poll(fill).toBe(orange)
+
+            await page.getByTestId('explorer-ready').getByRole('button', { name: 'Execute' }).click()
+            await expect(page.getByTestId('explorer-table')).toBeVisible({ timeout: 30_000 })
+            await page.mouse.move(0, 0)
+            await expect.poll(fill).not.toBe(orange)
+        })
+    })
+}

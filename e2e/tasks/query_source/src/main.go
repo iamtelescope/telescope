@@ -941,6 +941,7 @@ func checkGRPC(ctx context.Context, in *querysourcepb.Input, uiRows []map[string
 	}
 
 	checks += checkDistributed(ctx, in, start, end, fail)
+	checks += checkDateColumn(ctx, in, fail)
 	checks += checkLimitTimeout(ctx, c, slug, start, end, fail)
 	return checks, nil
 }

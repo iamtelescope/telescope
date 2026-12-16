@@ -1,10 +1,14 @@
 package grpcapi
 
 import (
-	"google.golang.org/protobuf/types/known/timestamppb"
 	"strings"
+	"time"
+
+	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 )
@@ -16,6 +20,7 @@ var sourceTopPaths = map[string]string{
 	"connection":            "connection",
 	"execute_query_on_open": "execute_query_on_open",
 	"kind":                  "",
+	"type":                  "type",
 }
 
 var sourceBranchPaths = map[string]string{
@@ -27,6 +32,7 @@ var sourceBranchPaths = map[string]string{
 	"severity_rules":         "severity_rules",
 	"default_chosen_columns": "default_chosen_columns",
 	"column_descriptions":    "column_descriptions",
+	"scope":                  "scope",
 }
 
 func sourceFieldPath(field, kind string) func(string) string {
@@ -169,6 +175,95 @@ func severityRulesFromProto(r *telescopev1.SeverityRules) *sourcesdomain.Severit
 	return out
 }
 
+var sourceTypesToProto = map[string]telescopev1.SourceType{
+	sourcesdomain.TypeLogs:    telescopev1.SourceType_SOURCE_TYPE_LOGS,
+	sourcesdomain.TypeGeneric: telescopev1.SourceType_SOURCE_TYPE_GENERIC,
+}
+
+func sourceTypeFromProto(t telescopev1.SourceType) string {
+	if t == telescopev1.SourceType_SOURCE_TYPE_UNSPECIFIED {
+		return ""
+	}
+	for k, v := range sourceTypesToProto {
+		if v == t {
+			return k
+		}
+	}
+	return t.String()
+}
+
+var scopeCasesToProto = map[string]telescopev1.ScopeValueCase{
+	"":                    telescopev1.ScopeValueCase_SCOPE_VALUE_CASE_UNSPECIFIED,
+	datasources.CaseLower: telescopev1.ScopeValueCase_SCOPE_VALUE_CASE_LOWER,
+	datasources.CaseUpper: telescopev1.ScopeValueCase_SCOPE_VALUE_CASE_UPPER,
+}
+
+func scopeCaseFromProto(c telescopev1.ScopeValueCase) string {
+	for k, v := range scopeCasesToProto {
+		if v == c {
+			return k
+		}
+	}
+	return c.String()
+}
+
+func scopeToProto(scope []sourcesdomain.ScopeField) []*telescopev1.ScopeField {
+	out := make([]*telescopev1.ScopeField, 0, len(scope))
+	for _, f := range scope {
+		field := &telescopev1.ScopeField{Column: f.Column, Required: f.Required, DependsOn: f.DependsOn, AllowOtherValues: f.AllowOther}
+		switch f.Values {
+		case sourcesdomain.ScopeValuesList:
+			field.Values = &telescopev1.ScopeField_List{List: &telescopev1.ScopeValueList{Values: f.List}}
+		case sourcesdomain.ScopeValuesSource:
+			field.Values = &telescopev1.ScopeField_Source{Source: &telescopev1.ScopeValueSource{
+				Source: f.Source, Column: f.SourceColumn, Filter: f.SourceFilter,
+				LetterCase: scopeCasesToProto[f.SourceCase],
+			}}
+		}
+		out = append(out, field)
+	}
+	return out
+}
+
+func scopeFromProto(scope []*telescopev1.ScopeField) []sourcesdomain.ScopeField {
+	out := make([]sourcesdomain.ScopeField, 0, len(scope))
+	for _, f := range scope {
+		field := sourcesdomain.ScopeField{
+			Column: f.GetColumn(), Required: f.GetRequired(), DependsOn: f.GetDependsOn(), Values: sourcesdomain.ScopeValuesAny,
+			AllowOther: f.GetAllowOtherValues(),
+		}
+		switch v := f.GetValues().(type) {
+		case *telescopev1.ScopeField_List:
+			field.Values, field.List = sourcesdomain.ScopeValuesList, v.List.GetValues()
+		case *telescopev1.ScopeField_Source:
+			field.Values = sourcesdomain.ScopeValuesSource
+			field.Source, field.SourceColumn, field.SourceFilter = v.Source.GetSource(), v.Source.GetColumn(), v.Source.GetFilter()
+			field.SourceCase = scopeCaseFromProto(v.Source.GetLetterCase())
+		}
+		out = append(out, field)
+	}
+	return out
+}
+
+func checkGraphWindow(s *telescopev1.Source) error {
+	for branch, w := range map[string]*durationpb.Duration{
+		"clickhouse": s.GetClickhouse().GetGraphWindow(),
+		"starrocks":  s.GetStarrocks().GetGraphWindow(),
+	} {
+		if w != nil && (w.CheckValid() != nil || w.AsDuration() <= 0 || w.AsDuration()%time.Second != 0) {
+			return invalidArgument(map[string]string{"source." + branch + ".graph_window": "must be a whole number of seconds, 60 or more"})
+		}
+	}
+	return nil
+}
+
+func graphWindowToProto(seconds int) *durationpb.Duration {
+	if seconds <= 0 {
+		return nil
+	}
+	return durationpb.New(time.Duration(seconds) * time.Second)
+}
+
 func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 	execOnOpen := s.ExecuteQueryOnOpen
 	out := &telescopev1.Source{
@@ -177,6 +272,7 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 		Name:               s.Name,
 		Description:        s.Description,
 		Kind:               kindToProto(s.Kind),
+		Type:               sourceTypesToProto[s.Type],
 		Columns:            columnsToProto(s.Columns),
 		ExecuteQueryOnOpen: &execOnOpen,
 		SupportRawQuery:    s.SupportRawQuery,
@@ -201,6 +297,10 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 			DateColumn:           s.DateColumn,
 			SeverityColumn:       s.SeverityColumn,
 			DefaultChosenColumns: s.DefaultChosenColumns,
+			Scope:                scopeToProto(s.Scope),
+			GraphWindow:          graphWindowToProto(d.GraphWindowSeconds),
+			GraphParallelQueries: int32(d.GraphParallelQueries),
+			OrderBy:              d.OrderBy,
 		}}
 	case *sourcesdomain.StarrocksData:
 		out.Config = &telescopev1.Source_Starrocks{Starrocks: &telescopev1.StarRocksSource{
@@ -213,6 +313,10 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 			DateColumn:           s.DateColumn,
 			SeverityColumn:       s.SeverityColumn,
 			DefaultChosenColumns: s.DefaultChosenColumns,
+			Scope:                scopeToProto(s.Scope),
+			GraphWindow:          graphWindowToProto(d.GraphWindowSeconds),
+			GraphParallelQueries: int32(d.GraphParallelQueries),
+			OrderBy:              d.OrderBy,
 		}}
 	case *sourcesdomain.DockerData:
 		out.Config = &telescopev1.Source_Docker{Docker: &telescopev1.DockerSource{
@@ -252,8 +356,10 @@ func sourceKindOf(s *telescopev1.Source) string {
 
 var sourceBranchTop = map[string]bool{
 	"columns": true, "time_column": true, "date_column": true, "severity_column": true,
-	"default_chosen_columns": true, "severity_rules": true, "column_descriptions": true,
+	"default_chosen_columns": true, "severity_rules": true, "column_descriptions": true, "scope": true,
 }
+
+var sourceDataPaths = map[string]string{"graph_window": "graph_window_seconds"}
 
 func sourcePatchMask(m mask) patch.Mask {
 	var paths []string
@@ -277,6 +383,9 @@ func sourcePatchMask(m mask) patch.Mask {
 			paths = append(paths, field)
 			continue
 		}
+		if renamed, ok := sourceDataPaths[field]; ok {
+			field = renamed
+		}
 		paths = append(paths, "data."+field)
 	}
 	return patch.Of(paths...)
@@ -289,6 +398,7 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 	severityColumn := ""
 	in := sourcesdomain.Input{
 		Kind:               sourceKindOf(s),
+		Type:               sourceTypeFromProto(s.GetType()),
 		Slug:               s.GetSlug(),
 		Name:               s.GetName(),
 		Description:        s.GetDescription(),
@@ -299,7 +409,13 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 	switch cfg := s.GetConfig().(type) {
 	case *telescopev1.Source_Clickhouse:
 		d := cfg.Clickhouse
-		in.Data = &sourcesdomain.ClickhouseData{Database: d.GetDatabase(), Table: d.GetTable(), Settings: d.GetSettings()}
+		in.Data = &sourcesdomain.ClickhouseData{
+			Database: d.GetDatabase(), Table: d.GetTable(), Settings: d.GetSettings(),
+			GraphWindowSeconds:   int(d.GetGraphWindow().AsDuration() / time.Second),
+			GraphParallelQueries: int(d.GetGraphParallelQueries()),
+			OrderBy:              d.GetOrderBy(),
+		}
+		in.Scope = scopeFromProto(d.GetScope())
 		in.Columns = columnsFromProto(d.GetColumns())
 		in.TimeColumn = d.GetTimeColumn()
 		in.DateColumn = d.GetDateColumn()
@@ -309,7 +425,11 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 		d := cfg.Starrocks
 		in.Data = &sourcesdomain.StarrocksData{
 			Catalog: d.GetCatalog(), Database: d.GetDatabase(), Table: d.GetTable(), Settings: d.GetSettings(),
+			GraphWindowSeconds:   int(d.GetGraphWindow().AsDuration() / time.Second),
+			GraphParallelQueries: int(d.GetGraphParallelQueries()),
+			OrderBy:              d.GetOrderBy(),
 		}
+		in.Scope = scopeFromProto(d.GetScope())
 		in.Columns = columnsFromProto(d.GetColumns())
 		in.TimeColumn = d.GetTimeColumn()
 		in.DateColumn = d.GetDateColumn()

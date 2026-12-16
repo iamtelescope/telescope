@@ -183,6 +183,9 @@ func validPermissions(kind string, raw []string) ([]string, string) {
 	if slices.Contains(out, rbac.PermSourceRawQuery) && !slices.Contains(out, rbac.PermSourceUse) {
 		return nil, "raw_query needs use"
 	}
+	if slices.Contains(out, rbac.PermSourceViewRequestDiagnostics) && !slices.Contains(out, rbac.PermSourceUse) {
+		return nil, "view_request_diagnostics needs use"
+	}
 	slices.Sort(out)
 	return out, ""
 }

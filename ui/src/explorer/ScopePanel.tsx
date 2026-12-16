@@ -135,6 +135,14 @@ export function ScopePanel({
     const [containerFilter, setContainerFilter] = useState('')
     const [workloadKinds, setWorkloadKinds] = useState<string[]>([])
     const [mapPopup, setMapPopup] = useState<MapPopup | null>(null)
+    /*
+     * The filter editor measures its height once, as it mounts, and the Drawer
+     * mounts its content under `display: none`: measured there it is zero, and
+     * the field stays flat until someone types. So it waits for the slide-in.
+     */
+    const [shown, setShown] = useState(false)
+    const onShown = useCallback(() => setShown(true), [])
+    const onHidden = useCallback(() => setShown(false), [])
 
     // Seeded on each open, deliberately not on every change to the applied
     // values: a draft must not be overwritten while it is being edited.
@@ -489,6 +497,8 @@ export function ScopePanel({
             hideVeil
             disableBodyScrollLock
             contentClassName={styles.drawer}
+            onTransitionIn={onShown}
+            onTransitionOutComplete={onHidden}
         >
             <div className={styles.panel}>
                 <div className={styles.header}>
@@ -575,16 +585,18 @@ export function ScopePanel({
                         }
                     }}
                 >
-                    <FlyqlEditor
-                        multiline={false}
-                        hasClear
-                        value={draftFilter}
-                        onChange={setDraftFilter}
-                        columns={CONTAINERS_SCHEMA}
-                        registry={transformerRegistry}
-                        dark={theme === 'dark'}
-                        placeholder='container != "istio-proxy" and labels.app = "api"'
-                    />
+                    {shown && (
+                        <FlyqlEditor
+                            multiline={false}
+                            hasClear
+                            value={draftFilter}
+                            onChange={setDraftFilter}
+                            columns={CONTAINERS_SCHEMA}
+                            registry={transformerRegistry}
+                            dark={theme === 'dark'}
+                            placeholder='container != "istio-proxy" and labels.app = "api"'
+                        />
+                    )}
                 </div>
 
                 <div className={styles.result}>

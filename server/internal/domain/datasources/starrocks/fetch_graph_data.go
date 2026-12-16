@@ -28,6 +28,9 @@ func (c *starrocksDS) FetchGraphData(ctx context.Context, src datasources.Source
 		return datasources.Histogram{}, fieldErrs, nil
 	}
 
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
+		return datasources.Histogram{}, fe, nil
+	}
 	filterClause, fieldErrs, err := buildFilterClause(in.Query, flyCols)
 	if err != nil {
 		return datasources.Histogram{}, nil, err
@@ -69,7 +72,7 @@ func (c *starrocksDS) FetchGraphData(ctx context.Context, src datasources.Source
 
 	hints := queryHints(ctx, src.Data)
 	from := fromDBTable(catalog, database, table)
-	where := datasources.Where(buildTimeClause(src.TimeColumn, timeColType, src.DateColumn, in.Range), filterClause, rawWhere)
+	where := datasources.Where(windowClause(src, timeColType, in.Range), filterClause, rawWhere)
 	query := fmt.Sprintf("SELECT %s%s as t, COUNT(*) as Count FROM %s WHERE %s GROUP BY t ORDER BY t", hints, timeSelector, from, where)
 	if groupByExpr != "" {
 		query = groupedGraphQuery(hints, timeSelector, groupByExpr, from, where, in.GroupLimit())
@@ -170,6 +173,9 @@ func (c *starrocksDS) CheckRead(src datasources.SourceContext, in datasources.Re
 		}
 	}
 	if _, fe := parseGroupBy(in.GroupBy, flyqlColumnMap(srcCols)); fe != nil {
+		return fe, nil
+	}
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
 		return fe, nil
 	}
 	_, fe, err := buildFilterClause(in.Query, flyqlColumnMap(srcCols))

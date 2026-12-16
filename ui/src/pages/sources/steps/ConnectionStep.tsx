@@ -1,14 +1,35 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
-import { Alert, Flex, Select, Skeleton, Text, TextArea, TextInput } from '@gravity-ui/uikit'
+import {
+    Alert,
+    Flex,
+    NumberInput,
+    SegmentedRadioGroup,
+    Select,
+    Skeleton,
+    Text,
+    TextArea,
+    TextInput,
+} from '@gravity-ui/uikit'
 
 import { listConnectionDatabases, listConnectionTables, listConnections, type ConnectionKind } from '@/api/connections'
+import type { SourceType } from '@/api/sources'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
 import { FlyqlFilterField } from '@/components/form/FlyqlFilterField'
 import { FormField } from '@/components/form/FormField'
 import { KindBadge } from '@/pages/connections/KindIcon'
-import { DEFAULT_MAX_STREAMS, type SourceDraft } from '../sourceDraft'
+import {
+    DEFAULT_GRAPH_PARALLEL_QUERIES,
+    DEFAULT_GRAPH_WINDOW_SECONDS,
+    DEFAULT_MAX_STREAMS,
+    GRAPH_WINDOWS,
+    graphWindowText,
+    isTableKind,
+    MAX_GRAPH_PARALLEL_QUERIES,
+    type SourceDraft,
+} from '../sourceDraft'
+import { SourceTypeBadge } from '../SourceTypeBadge'
 import { NamePicker } from './NamePicker'
 import type { StepErrors } from './types'
 
@@ -130,10 +151,15 @@ export function ConnectionStep({ draft, onChange, selected, onSelect, errors, ed
                       database: '',
                       table: '',
                       settings: '',
+                      orderBy: '',
+                      graphWindowSeconds: DEFAULT_GRAPH_WINDOW_SECONDS,
+                      graphParallelQueries: DEFAULT_GRAPH_PARALLEL_QUERIES,
                       namespaceLabelSelector: '',
                       namespaceFieldSelector: '',
                       namespace: '',
                       columns: [],
+                      sourceType: 'logs' as const,
+                      scope: [],
                   }
                 : {}),
         })
@@ -198,6 +224,33 @@ export function ConnectionStep({ draft, onChange, selected, onSelect, errors, ed
                 </Text>
             )}
 
+            {isTableKind(draft.kind) && (
+                <Flex direction="column" gap="spacing-1">
+                    <FormField label="Type" error={errors.type} required>
+                        {() => (
+                            <SegmentedRadioGroup<SourceType>
+                                qa="source-type"
+                                value={draft.sourceType}
+                                onUpdate={(v) => onChange({ sourceType: v })}
+                                disabled={editing}
+                            >
+                                <SegmentedRadioGroup.Option value="logs">
+                                    <SourceTypeBadge type="logs" />
+                                </SegmentedRadioGroup.Option>
+                                <SegmentedRadioGroup.Option value="generic">
+                                    <SourceTypeBadge type="generic" />
+                                </SegmentedRadioGroup.Option>
+                            </SegmentedRadioGroup>
+                        )}
+                    </FormField>
+                    <Text variant="body-1" color="secondary">
+                        {draft.sourceType === 'generic'
+                            ? 'A table of any data, the time column is optional. Other sources can take the values of their scope from it.'
+                            : 'A table of logs, with a time column.'}
+                    </Text>
+                </Flex>
+            )}
+
             {draft.kind === 'starrocks' && (
                 <FormField label="Catalog" error={errors.catalog} required>
                     {(id) => (
@@ -211,7 +264,7 @@ export function ConnectionStep({ draft, onChange, selected, onSelect, errors, ed
                 </FormField>
             )}
 
-            {(draft.kind === 'clickhouse' || draft.kind === 'starrocks') && (
+            {isTableKind(draft.kind) && (
                 <>
                     <FormField label="Database" error={errors.database} required>
                         {(id) => (
@@ -287,6 +340,51 @@ export function ConnectionStep({ draft, onChange, selected, onSelect, errors, ed
                         </Text>
                     </Flex>
                 </>
+            )}
+
+            {isTableKind(draft.kind) && draft.sourceType === 'logs' && (
+                <Flex direction="column" gap="spacing-1">
+                    <FormField label="Graph in one query up to" error={errors.graph_window_seconds}>
+                        {() => (
+                            <Select
+                                qa="source-graph-window"
+                                value={[String(draft.graphWindowSeconds)]}
+                                onUpdate={([v]) => onChange({ graphWindowSeconds: Number(v) })}
+                                options={[
+                                    ...new Set([...GRAPH_WINDOWS.map((w) => w.seconds), draft.graphWindowSeconds]),
+                                ]
+                                    .sort((a, b) => a - b)
+                                    .map((seconds) => ({ value: String(seconds), content: graphWindowText(seconds) }))}
+                                width="max"
+                            />
+                        )}
+                    </FormField>
+                    <Text variant="body-1" color="secondary">
+                        A longer time range is split into several queries, and the graph fills in from the newest logs
+                        to the oldest. Choose less for a large table.
+                    </Text>
+                </Flex>
+            )}
+
+            {isTableKind(draft.kind) && draft.sourceType === 'logs' && (
+                <Flex direction="column" gap="spacing-1">
+                    <FormField label="Parallel graph queries" error={errors.graph_parallel_queries}>
+                        {(id) => (
+                            <NumberInput
+                                id={id}
+                                qa="source-graph-parallel"
+                                value={draft.graphParallelQueries}
+                                onUpdate={(v) => onChange({ graphParallelQueries: v })}
+                                placeholder={String(DEFAULT_GRAPH_PARALLEL_QUERIES)}
+                                min={1}
+                                max={MAX_GRAPH_PARALLEL_QUERIES}
+                            />
+                        )}
+                    </FormField>
+                    <Text variant="body-1" color="secondary">
+                        How many queries of one split graph run at the same time. Each counts towards the guardrails.
+                    </Text>
+                </Flex>
             )}
 
             {draft.kind === 'kubernetes' && (

@@ -17,7 +17,7 @@ Open **Connections** and click **New connection**.
 
 ### Step 1: Target
 
-Select **Docker** in **Type** and fill in the connection parameters:
+Select **Docker** in **Kind** and fill in the connection parameters:
 
 **Address** – Docker daemon socket URL
 

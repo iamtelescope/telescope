@@ -10,6 +10,7 @@ import (
 	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	durationpb "google.golang.org/protobuf/types/known/durationpb"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	fieldmaskpb "google.golang.org/protobuf/types/known/fieldmaskpb"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
@@ -78,6 +79,60 @@ func (SeverityExtractRuleType) EnumDescriptor() ([]byte, []int) {
 	return file_telescope_v1_source_proto_rawDescGZIP(), []int{0}
 }
 
+// What the rows of a source are.
+type SourceType int32
+
+const (
+	// Not set. On create the same as SOURCE_TYPE_LOGS.
+	SourceType_SOURCE_TYPE_UNSPECIFIED SourceType = 0
+	// Logs: rows with a time.
+	SourceType_SOURCE_TYPE_LOGS SourceType = 1
+	// Rows of any other table. Only ClickHouse and StarRocks. It gives values
+	// to the scope fields of other sources; QueryService does not read it.
+	SourceType_SOURCE_TYPE_GENERIC SourceType = 2
+)
+
+// Enum value maps for SourceType.
+var (
+	SourceType_name = map[int32]string{
+		0: "SOURCE_TYPE_UNSPECIFIED",
+		1: "SOURCE_TYPE_LOGS",
+		2: "SOURCE_TYPE_GENERIC",
+	}
+	SourceType_value = map[string]int32{
+		"SOURCE_TYPE_UNSPECIFIED": 0,
+		"SOURCE_TYPE_LOGS":        1,
+		"SOURCE_TYPE_GENERIC":     2,
+	}
+)
+
+func (x SourceType) Enum() *SourceType {
+	p := new(SourceType)
+	*p = x
+	return p
+}
+
+func (x SourceType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SourceType) Descriptor() protoreflect.EnumDescriptor {
+	return file_telescope_v1_source_proto_enumTypes[1].Descriptor()
+}
+
+func (SourceType) Type() protoreflect.EnumType {
+	return &file_telescope_v1_source_proto_enumTypes[1]
+}
+
+func (x SourceType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SourceType.Descriptor instead.
+func (SourceType) EnumDescriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{1}
+}
+
 // Which sources ListSources returns.
 type SourceAccess int32
 
@@ -115,11 +170,11 @@ func (x SourceAccess) String() string {
 }
 
 func (SourceAccess) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_source_proto_enumTypes[1].Descriptor()
+	return file_telescope_v1_source_proto_enumTypes[2].Descriptor()
 }
 
 func (SourceAccess) Type() protoreflect.EnumType {
-	return &file_telescope_v1_source_proto_enumTypes[1]
+	return &file_telescope_v1_source_proto_enumTypes[2]
 }
 
 func (x SourceAccess) Number() protoreflect.EnumNumber {
@@ -128,10 +183,63 @@ func (x SourceAccess) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceAccess.Descriptor instead.
 func (SourceAccess) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{1}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{2}
 }
 
-// A source of logs.
+// The case of the values that a scope field offers.
+type ScopeValueCase int32
+
+const (
+	// As they are in the source of the values.
+	ScopeValueCase_SCOPE_VALUE_CASE_UNSPECIFIED ScopeValueCase = 0
+	// In lower case.
+	ScopeValueCase_SCOPE_VALUE_CASE_LOWER ScopeValueCase = 1
+	// In upper case.
+	ScopeValueCase_SCOPE_VALUE_CASE_UPPER ScopeValueCase = 2
+)
+
+// Enum value maps for ScopeValueCase.
+var (
+	ScopeValueCase_name = map[int32]string{
+		0: "SCOPE_VALUE_CASE_UNSPECIFIED",
+		1: "SCOPE_VALUE_CASE_LOWER",
+		2: "SCOPE_VALUE_CASE_UPPER",
+	}
+	ScopeValueCase_value = map[string]int32{
+		"SCOPE_VALUE_CASE_UNSPECIFIED": 0,
+		"SCOPE_VALUE_CASE_LOWER":       1,
+		"SCOPE_VALUE_CASE_UPPER":       2,
+	}
+)
+
+func (x ScopeValueCase) Enum() *ScopeValueCase {
+	p := new(ScopeValueCase)
+	*p = x
+	return p
+}
+
+func (x ScopeValueCase) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScopeValueCase) Descriptor() protoreflect.EnumDescriptor {
+	return file_telescope_v1_source_proto_enumTypes[3].Descriptor()
+}
+
+func (ScopeValueCase) Type() protoreflect.EnumType {
+	return &file_telescope_v1_source_proto_enumTypes[3]
+}
+
+func (x ScopeValueCase) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScopeValueCase.Descriptor instead.
+func (ScopeValueCase) EnumDescriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{3}
+}
+
+// A source.
 type Source struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Identifier: lowercase letters, digits and hyphens, starting with a
@@ -164,6 +272,9 @@ type Source struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the source was last changed.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// What the rows of the source are. Default on create: SOURCE_TYPE_LOGS.
+	// Never changes.
+	Type SourceType `protobuf:"varint,12,opt,name=type,proto3,enum=telescope.v1.SourceType" json:"type,omitempty"`
 	// Where the logs are. Exactly one branch is set, and it must be the kind
 	// of the connection. The branch chosen on create is the source's kind for
 	// good.
@@ -284,6 +395,13 @@ func (x *Source) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Source) GetType() SourceType {
+	if x != nil {
+		return x.Type
+	}
+	return SourceType_SOURCE_TYPE_UNSPECIFIED
 }
 
 func (x *Source) GetConfig() isSource_Config {
@@ -694,17 +812,38 @@ type ClickHouseSource struct {
 	// The columns of the table that the source reads.
 	Columns []*Column `protobuf:"bytes,4,rep,name=columns,proto3" json:"columns,omitempty"`
 	// Column with the time of a record, one of `columns`. Its type must be
-	// DateTime, DateTime64, UInt64 or Int64.
+	// DateTime, DateTime64, UInt64 or Int64. Required for a source of the type
+	// SOURCE_TYPE_LOGS.
 	TimeColumn string `protobuf:"bytes,5,opt,name=time_column,json=timeColumn,proto3" json:"time_column,omitempty"`
 	// Column with the date of a record, when the table has one: Date or Date32.
 	DateColumn string `protobuf:"bytes,6,opt,name=date_column,json=dateColumn,proto3" json:"date_column,omitempty"`
-	// Column with the severity of a record.
+	// Column with the severity of a record. A source of the type
+	// SOURCE_TYPE_GENERIC has none.
 	SeverityColumn string `protobuf:"bytes,7,opt,name=severity_column,json=severityColumn,proto3" json:"severity_column,omitempty"`
 	// Columns shown when the source is opened: at least one, each of them
 	// in `columns`.
 	DefaultChosenColumns []string `protobuf:"bytes,8,rep,name=default_chosen_columns,json=defaultChosenColumns,proto3" json:"default_chosen_columns,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Columns that choose what part of the table is read, at most 10. The
+	// values come with each read, in its `context_columns`. Only for a source
+	// of the type SOURCE_TYPE_LOGS.
+	Scope []*ScopeField `protobuf:"bytes,9,rep,name=scope,proto3" json:"scope,omitempty"`
+	// The explorer reads its graph of a window up to this long in one query,
+	// and splits a longer one into several: whole seconds, from 1 minute to
+	// 366 days. Not set: 1 hour. QueryHistogram always sends one query.
+	GraphWindow *durationpb.Duration `protobuf:"bytes,10,opt,name=graph_window,json=graphWindow,proto3" json:"graph_window,omitempty"`
+	// How many queries of one split graph the explorer runs at the same time:
+	// 1 to 16. 0: the default, 2.
+	GraphParallelQueries int32 `protobuf:"varint,11,opt,name=graph_parallel_queries,json=graphParallelQueries,proto3" json:"graph_parallel_queries,omitempty"`
+	// The ORDER BY expression of the queries that read the rows, for a table
+	// whose sorting key is not the time column alone, for example
+	// `toStartOfHour(ts) DESC, ts DESC`. Not set: the date column and the time
+	// column, newest first.
+	// It must give the rows from the newest to the oldest. Telescope does not
+	// check this, and with another order the row limit, the pages and the
+	// windows of a read return wrong rows.
+	OrderBy       string `protobuf:"bytes,12,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ClickHouseSource) Reset() {
@@ -793,6 +932,288 @@ func (x *ClickHouseSource) GetDefaultChosenColumns() []string {
 	return nil
 }
 
+func (x *ClickHouseSource) GetScope() []*ScopeField {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *ClickHouseSource) GetGraphWindow() *durationpb.Duration {
+	if x != nil {
+		return x.GraphWindow
+	}
+	return nil
+}
+
+func (x *ClickHouseSource) GetGraphParallelQueries() int32 {
+	if x != nil {
+		return x.GraphParallelQueries
+	}
+	return 0
+}
+
+func (x *ClickHouseSource) GetOrderBy() string {
+	if x != nil {
+		return x.OrderBy
+	}
+	return ""
+}
+
+// A column that chooses what part of a source is read.
+type ScopeField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The column, one of the columns of the source. Not the time or the date
+	// column.
+	Column string `protobuf:"bytes,1,opt,name=column,proto3" json:"column,omitempty"`
+	// Refuse a read that gives no value for the column.
+	Required bool `protobuf:"varint,2,opt,name=required,proto3" json:"required,omitempty"`
+	// Where the values to choose from are. Not set: there are none to offer,
+	// and any value is taken.
+	//
+	// Types that are valid to be assigned to Values:
+	//
+	//	*ScopeField_List
+	//	*ScopeField_Source
+	Values isScopeField_Values `protobuf_oneof:"values"`
+	// The column of a field above this one that takes its values from the
+	// same source: what is chosen there narrows the values offered here.
+	DependsOn string `protobuf:"bytes,5,opt,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
+	// People can give a value that is not among the offered ones. With `list`,
+	// a read then takes values that are not in the list. With `source`, the
+	// explorer then lets people type a value; a read takes any value with or
+	// without it. Not used when there are no values to offer.
+	AllowOtherValues bool `protobuf:"varint,6,opt,name=allow_other_values,json=allowOtherValues,proto3" json:"allow_other_values,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *ScopeField) Reset() {
+	*x = ScopeField{}
+	mi := &file_telescope_v1_source_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScopeField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScopeField) ProtoMessage() {}
+
+func (x *ScopeField) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScopeField.ProtoReflect.Descriptor instead.
+func (*ScopeField) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ScopeField) GetColumn() string {
+	if x != nil {
+		return x.Column
+	}
+	return ""
+}
+
+func (x *ScopeField) GetRequired() bool {
+	if x != nil {
+		return x.Required
+	}
+	return false
+}
+
+func (x *ScopeField) GetValues() isScopeField_Values {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+func (x *ScopeField) GetList() *ScopeValueList {
+	if x != nil {
+		if x, ok := x.Values.(*ScopeField_List); ok {
+			return x.List
+		}
+	}
+	return nil
+}
+
+func (x *ScopeField) GetSource() *ScopeValueSource {
+	if x != nil {
+		if x, ok := x.Values.(*ScopeField_Source); ok {
+			return x.Source
+		}
+	}
+	return nil
+}
+
+func (x *ScopeField) GetDependsOn() string {
+	if x != nil {
+		return x.DependsOn
+	}
+	return ""
+}
+
+func (x *ScopeField) GetAllowOtherValues() bool {
+	if x != nil {
+		return x.AllowOtherValues
+	}
+	return false
+}
+
+type isScopeField_Values interface {
+	isScopeField_Values()
+}
+
+type ScopeField_List struct {
+	// A fixed list. Other values are refused, unless `allow_other_values`
+	// is set.
+	List *ScopeValueList `protobuf:"bytes,3,opt,name=list,proto3,oneof"`
+}
+
+type ScopeField_Source struct {
+	// A column of another source. A read takes other values too: they are
+	// not compared with that source.
+	Source *ScopeValueSource `protobuf:"bytes,4,opt,name=source,proto3,oneof"`
+}
+
+func (*ScopeField_List) isScopeField_Values() {}
+
+func (*ScopeField_Source) isScopeField_Values() {}
+
+// A fixed list of scope values.
+type ScopeValueList struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The values: 1 to 1000.
+	Values        []string `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScopeValueList) Reset() {
+	*x = ScopeValueList{}
+	mi := &file_telescope_v1_source_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScopeValueList) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScopeValueList) ProtoMessage() {}
+
+func (x *ScopeValueList) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScopeValueList.ProtoReflect.Descriptor instead.
+func (*ScopeValueList) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ScopeValueList) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
+// Scope values from a column of another source.
+type ScopeValueSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of a source of the type SOURCE_TYPE_GENERIC. To set or change it, the
+	// caller needs `read` and `use` on that source. Who reads the logs does
+	// not.
+	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// The column of that source with the values.
+	Column string `protobuf:"bytes,2,opt,name=column,proto3" json:"column,omitempty"`
+	// FlyQL filter over that source: only the rows that match it give values.
+	Filter string `protobuf:"bytes,3,opt,name=filter,proto3" json:"filter,omitempty"`
+	// Changes the case of the values of that source before they are offered,
+	// for logs that write the same names in another case. The column of the
+	// logs is compared as it is. Not set: the values stay as they are.
+	LetterCase    ScopeValueCase `protobuf:"varint,4,opt,name=letter_case,json=letterCase,proto3,enum=telescope.v1.ScopeValueCase" json:"letter_case,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScopeValueSource) Reset() {
+	*x = ScopeValueSource{}
+	mi := &file_telescope_v1_source_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScopeValueSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScopeValueSource) ProtoMessage() {}
+
+func (x *ScopeValueSource) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScopeValueSource.ProtoReflect.Descriptor instead.
+func (*ScopeValueSource) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ScopeValueSource) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *ScopeValueSource) GetColumn() string {
+	if x != nil {
+		return x.Column
+	}
+	return ""
+}
+
+func (x *ScopeValueSource) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *ScopeValueSource) GetLetterCase() ScopeValueCase {
+	if x != nil {
+		return x.LetterCase
+	}
+	return ScopeValueCase_SCOPE_VALUE_CASE_UNSPECIFIED
+}
+
 // A StarRocks table.
 type StarRocksSource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -807,22 +1228,32 @@ type StarRocksSource struct {
 	// The columns of the table that the source reads.
 	Columns []*Column `protobuf:"bytes,5,rep,name=columns,proto3" json:"columns,omitempty"`
 	// Column with the time of a record, one of `columns`. Its type must be
-	// DATETIME, TIMESTAMP, BIGINT, UInt64 or Int64.
+	// DATETIME, TIMESTAMP, BIGINT, UInt64 or Int64. Required for a source of
+	// the type SOURCE_TYPE_LOGS.
 	TimeColumn string `protobuf:"bytes,6,opt,name=time_column,json=timeColumn,proto3" json:"time_column,omitempty"`
 	// Column with the date of a record, when the table has one: DATE.
 	DateColumn string `protobuf:"bytes,7,opt,name=date_column,json=dateColumn,proto3" json:"date_column,omitempty"`
-	// Column with the severity of a record.
+	// Column with the severity of a record. A source of the type
+	// SOURCE_TYPE_GENERIC has none.
 	SeverityColumn string `protobuf:"bytes,8,opt,name=severity_column,json=severityColumn,proto3" json:"severity_column,omitempty"`
 	// Columns shown when the source is opened: at least one, each of them
 	// in `columns`.
 	DefaultChosenColumns []string `protobuf:"bytes,9,rep,name=default_chosen_columns,json=defaultChosenColumns,proto3" json:"default_chosen_columns,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// Same as in ClickHouseSource.
+	Scope []*ScopeField `protobuf:"bytes,10,rep,name=scope,proto3" json:"scope,omitempty"`
+	// Same as in ClickHouseSource.
+	GraphWindow *durationpb.Duration `protobuf:"bytes,11,opt,name=graph_window,json=graphWindow,proto3" json:"graph_window,omitempty"`
+	// Same as in ClickHouseSource.
+	GraphParallelQueries int32 `protobuf:"varint,12,opt,name=graph_parallel_queries,json=graphParallelQueries,proto3" json:"graph_parallel_queries,omitempty"`
+	// Same as in ClickHouseSource. Not set: the time column, newest first.
+	OrderBy       string `protobuf:"bytes,13,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StarRocksSource) Reset() {
 	*x = StarRocksSource{}
-	mi := &file_telescope_v1_source_proto_msgTypes[6]
+	mi := &file_telescope_v1_source_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +1265,7 @@ func (x *StarRocksSource) String() string {
 func (*StarRocksSource) ProtoMessage() {}
 
 func (x *StarRocksSource) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[6]
+	mi := &file_telescope_v1_source_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +1278,7 @@ func (x *StarRocksSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StarRocksSource.ProtoReflect.Descriptor instead.
 func (*StarRocksSource) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{6}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *StarRocksSource) GetCatalog() string {
@@ -913,6 +1344,34 @@ func (x *StarRocksSource) GetDefaultChosenColumns() []string {
 	return nil
 }
 
+func (x *StarRocksSource) GetScope() []*ScopeField {
+	if x != nil {
+		return x.Scope
+	}
+	return nil
+}
+
+func (x *StarRocksSource) GetGraphWindow() *durationpb.Duration {
+	if x != nil {
+		return x.GraphWindow
+	}
+	return nil
+}
+
+func (x *StarRocksSource) GetGraphParallelQueries() int32 {
+	if x != nil {
+		return x.GraphParallelQueries
+	}
+	return 0
+}
+
+func (x *StarRocksSource) GetOrderBy() string {
+	if x != nil {
+		return x.OrderBy
+	}
+	return ""
+}
+
 // The containers of a Docker daemon. The columns are fixed: see
 // `Source.columns`; the time column is `time`.
 type DockerSource struct {
@@ -932,7 +1391,7 @@ type DockerSource struct {
 
 func (x *DockerSource) Reset() {
 	*x = DockerSource{}
-	mi := &file_telescope_v1_source_proto_msgTypes[7]
+	mi := &file_telescope_v1_source_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -944,7 +1403,7 @@ func (x *DockerSource) String() string {
 func (*DockerSource) ProtoMessage() {}
 
 func (x *DockerSource) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[7]
+	mi := &file_telescope_v1_source_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -957,7 +1416,7 @@ func (x *DockerSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DockerSource.ProtoReflect.Descriptor instead.
 func (*DockerSource) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{7}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DockerSource) GetDefaultChosenColumns() []string {
@@ -1012,7 +1471,7 @@ type KubernetesSource struct {
 
 func (x *KubernetesSource) Reset() {
 	*x = KubernetesSource{}
-	mi := &file_telescope_v1_source_proto_msgTypes[8]
+	mi := &file_telescope_v1_source_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1024,7 +1483,7 @@ func (x *KubernetesSource) String() string {
 func (*KubernetesSource) ProtoMessage() {}
 
 func (x *KubernetesSource) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[8]
+	mi := &file_telescope_v1_source_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1037,7 +1496,7 @@ func (x *KubernetesSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KubernetesSource.ProtoReflect.Descriptor instead.
 func (*KubernetesSource) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{8}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *KubernetesSource) GetNamespace() string {
@@ -1128,7 +1587,7 @@ type ListSourcesRequest struct {
 
 func (x *ListSourcesRequest) Reset() {
 	*x = ListSourcesRequest{}
-	mi := &file_telescope_v1_source_proto_msgTypes[9]
+	mi := &file_telescope_v1_source_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1140,7 +1599,7 @@ func (x *ListSourcesRequest) String() string {
 func (*ListSourcesRequest) ProtoMessage() {}
 
 func (x *ListSourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[9]
+	mi := &file_telescope_v1_source_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1153,7 +1612,7 @@ func (x *ListSourcesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListSourcesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{9}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListSourcesRequest) GetPageSize() int32 {
@@ -1206,7 +1665,7 @@ type ListSourcesResponse struct {
 
 func (x *ListSourcesResponse) Reset() {
 	*x = ListSourcesResponse{}
-	mi := &file_telescope_v1_source_proto_msgTypes[10]
+	mi := &file_telescope_v1_source_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1677,7 @@ func (x *ListSourcesResponse) String() string {
 func (*ListSourcesResponse) ProtoMessage() {}
 
 func (x *ListSourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[10]
+	mi := &file_telescope_v1_source_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1690,7 @@ func (x *ListSourcesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListSourcesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{10}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ListSourcesResponse) GetSources() []*Source {
@@ -1266,7 +1725,7 @@ type GetSourceRequest struct {
 
 func (x *GetSourceRequest) Reset() {
 	*x = GetSourceRequest{}
-	mi := &file_telescope_v1_source_proto_msgTypes[11]
+	mi := &file_telescope_v1_source_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1278,7 +1737,7 @@ func (x *GetSourceRequest) String() string {
 func (*GetSourceRequest) ProtoMessage() {}
 
 func (x *GetSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[11]
+	mi := &file_telescope_v1_source_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1291,7 +1750,7 @@ func (x *GetSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSourceRequest.ProtoReflect.Descriptor instead.
 func (*GetSourceRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{11}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetSourceRequest) GetSlug() string {
@@ -1312,7 +1771,7 @@ type CreateSourceRequest struct {
 
 func (x *CreateSourceRequest) Reset() {
 	*x = CreateSourceRequest{}
-	mi := &file_telescope_v1_source_proto_msgTypes[12]
+	mi := &file_telescope_v1_source_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1324,7 +1783,7 @@ func (x *CreateSourceRequest) String() string {
 func (*CreateSourceRequest) ProtoMessage() {}
 
 func (x *CreateSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[12]
+	mi := &file_telescope_v1_source_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1337,7 +1796,7 @@ func (x *CreateSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateSourceRequest.ProtoReflect.Descriptor instead.
 func (*CreateSourceRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{12}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *CreateSourceRequest) GetSource() *Source {
@@ -1362,7 +1821,7 @@ type UpdateSourceRequest struct {
 
 func (x *UpdateSourceRequest) Reset() {
 	*x = UpdateSourceRequest{}
-	mi := &file_telescope_v1_source_proto_msgTypes[13]
+	mi := &file_telescope_v1_source_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1374,7 +1833,7 @@ func (x *UpdateSourceRequest) String() string {
 func (*UpdateSourceRequest) ProtoMessage() {}
 
 func (x *UpdateSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[13]
+	mi := &file_telescope_v1_source_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1387,7 +1846,7 @@ func (x *UpdateSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSourceRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSourceRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{13}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *UpdateSourceRequest) GetSource() *Source {
@@ -1415,7 +1874,7 @@ type DeleteSourceRequest struct {
 
 func (x *DeleteSourceRequest) Reset() {
 	*x = DeleteSourceRequest{}
-	mi := &file_telescope_v1_source_proto_msgTypes[14]
+	mi := &file_telescope_v1_source_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1427,7 +1886,7 @@ func (x *DeleteSourceRequest) String() string {
 func (*DeleteSourceRequest) ProtoMessage() {}
 
 func (x *DeleteSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_source_proto_msgTypes[14]
+	mi := &file_telescope_v1_source_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1440,7 +1899,7 @@ func (x *DeleteSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteSourceRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSourceRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{14}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *DeleteSourceRequest) GetSlug() string {
@@ -1454,7 +1913,7 @@ var File_telescope_v1_source_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_source_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xa5\x06\n" +
+	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xd9\x06\n" +
 	"\x06Source\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -1471,7 +1930,8 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\x12@\n" +
+	"updateTime\x122\n" +
+	"\x04type\x18\f \x01(\x0e2\x18.telescope.v1.SourceTypeB\x04\xe2A\x01\x05R\x04type\x12@\n" +
 	"\n" +
 	"clickhouse\x18\x14 \x01(\v2\x1e.telescope.v1.ClickHouseSourceH\x00R\n" +
 	"clickhouse\x12=\n" +
@@ -1505,30 +1965,58 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x11SeverityRemapRule\x12\x1e\n" +
 	"\apattern\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\apattern\x12\x1a\n" +
 	"\x05value\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05value\x12/\n" +
-	"\x10case_insensitive\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\x0fcaseInsensitive\"\xe1\x02\n" +
+	"\x10case_insensitive\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\x0fcaseInsensitive\"\xb8\x04\n" +
 	"\x10ClickHouseSource\x12 \n" +
 	"\bdatabase\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\bdatabase\x12\x1a\n" +
 	"\x05table\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05table\x12 \n" +
 	"\bsettings\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\bsettings\x124\n" +
 	"\acolumns\x18\x04 \x03(\v2\x14.telescope.v1.ColumnB\x04\xe2A\x01\x02R\acolumns\x12%\n" +
-	"\vtime_column\x18\x05 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"\vtime_column\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"timeColumn\x12%\n" +
 	"\vdate_column\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"dateColumn\x12-\n" +
 	"\x0fseverity_column\x18\a \x01(\tB\x04\xe2A\x01\x01R\x0eseverityColumn\x12:\n" +
-	"\x16default_chosen_columns\x18\b \x03(\tB\x04\xe2A\x01\x02R\x14defaultChosenColumns\"\x80\x03\n" +
+	"\x16default_chosen_columns\x18\b \x03(\tB\x04\xe2A\x01\x02R\x14defaultChosenColumns\x124\n" +
+	"\x05scope\x18\t \x03(\v2\x18.telescope.v1.ScopeFieldB\x04\xe2A\x01\x01R\x05scope\x12B\n" +
+	"\fgraph_window\x18\n" +
+	" \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x01R\vgraphWindow\x12:\n" +
+	"\x16graph_parallel_queries\x18\v \x01(\x05B\x04\xe2A\x01\x01R\x14graphParallelQueries\x12\x1f\n" +
+	"\border_by\x18\f \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\x9d\x02\n" +
+	"\n" +
+	"ScopeField\x12\x1c\n" +
+	"\x06column\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06column\x12 \n" +
+	"\brequired\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\brequired\x122\n" +
+	"\x04list\x18\x03 \x01(\v2\x1c.telescope.v1.ScopeValueListH\x00R\x04list\x128\n" +
+	"\x06source\x18\x04 \x01(\v2\x1e.telescope.v1.ScopeValueSourceH\x00R\x06source\x12#\n" +
+	"\n" +
+	"depends_on\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\tdependsOn\x122\n" +
+	"\x12allow_other_values\x18\x06 \x01(\bB\x04\xe2A\x01\x01R\x10allowOtherValuesB\b\n" +
+	"\x06values\".\n" +
+	"\x0eScopeValueList\x12\x1c\n" +
+	"\x06values\x18\x01 \x03(\tB\x04\xe2A\x01\x02R\x06values\"\xb1\x01\n" +
+	"\x10ScopeValueSource\x12\x1c\n" +
+	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12\x1c\n" +
+	"\x06column\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06column\x12\x1c\n" +
+	"\x06filter\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12C\n" +
+	"\vletter_case\x18\x04 \x01(\x0e2\x1c.telescope.v1.ScopeValueCaseB\x04\xe2A\x01\x01R\n" +
+	"letterCase\"\xd7\x04\n" +
 	"\x0fStarRocksSource\x12\x1e\n" +
 	"\acatalog\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\acatalog\x12 \n" +
 	"\bdatabase\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\bdatabase\x12\x1a\n" +
 	"\x05table\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x05table\x12 \n" +
 	"\bsettings\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\bsettings\x124\n" +
 	"\acolumns\x18\x05 \x03(\v2\x14.telescope.v1.ColumnB\x04\xe2A\x01\x02R\acolumns\x12%\n" +
-	"\vtime_column\x18\x06 \x01(\tB\x04\xe2A\x01\x02R\n" +
+	"\vtime_column\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"timeColumn\x12%\n" +
 	"\vdate_column\x18\a \x01(\tB\x04\xe2A\x01\x01R\n" +
 	"dateColumn\x12-\n" +
 	"\x0fseverity_column\x18\b \x01(\tB\x04\xe2A\x01\x01R\x0eseverityColumn\x12:\n" +
-	"\x16default_chosen_columns\x18\t \x03(\tB\x04\xe2A\x01\x02R\x14defaultChosenColumns\"\xc6\x02\n" +
+	"\x16default_chosen_columns\x18\t \x03(\tB\x04\xe2A\x01\x02R\x14defaultChosenColumns\x124\n" +
+	"\x05scope\x18\n" +
+	" \x03(\v2\x18.telescope.v1.ScopeFieldB\x04\xe2A\x01\x01R\x05scope\x12B\n" +
+	"\fgraph_window\x18\v \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x01R\vgraphWindow\x12:\n" +
+	"\x16graph_parallel_queries\x18\f \x01(\x05B\x04\xe2A\x01\x01R\x14graphParallelQueries\x12\x1f\n" +
+	"\border_by\x18\r \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\xc6\x02\n" +
 	"\fDockerSource\x12:\n" +
 	"\x16default_chosen_columns\x18\x01 \x03(\tB\x04\xe2A\x01\x01R\x14defaultChosenColumns\x12H\n" +
 	"\x0eseverity_rules\x18\x02 \x01(\v2\x1b.telescope.v1.SeverityRulesB\x04\xe2A\x01\x01R\rseverityRules\x12i\n" +
@@ -1575,11 +2063,20 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x17SeverityExtractRuleType\x12*\n" +
 	"&SEVERITY_EXTRACT_RULE_TYPE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSEVERITY_EXTRACT_RULE_TYPE_JSON\x10\x01\x12$\n" +
-	" SEVERITY_EXTRACT_RULE_TYPE_REGEX\x10\x02*\\\n" +
+	" SEVERITY_EXTRACT_RULE_TYPE_REGEX\x10\x02*X\n" +
+	"\n" +
+	"SourceType\x12\x1b\n" +
+	"\x17SOURCE_TYPE_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10SOURCE_TYPE_LOGS\x10\x01\x12\x17\n" +
+	"\x13SOURCE_TYPE_GENERIC\x10\x02*\\\n" +
 	"\fSourceAccess\x12\x1d\n" +
 	"\x19SOURCE_ACCESS_UNSPECIFIED\x10\x00\x12\x16\n" +
 	"\x12SOURCE_ACCESS_READ\x10\x01\x12\x15\n" +
-	"\x11SOURCE_ACCESS_USE\x10\x022\x83\x03\n" +
+	"\x11SOURCE_ACCESS_USE\x10\x02*j\n" +
+	"\x0eScopeValueCase\x12 \n" +
+	"\x1cSCOPE_VALUE_CASE_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16SCOPE_VALUE_CASE_LOWER\x10\x01\x12\x1a\n" +
+	"\x16SCOPE_VALUE_CASE_UPPER\x10\x022\x83\x03\n" +
 	"\rSourceService\x12R\n" +
 	"\vListSources\x12 .telescope.v1.ListSourcesRequest\x1a!.telescope.v1.ListSourcesResponse\x12A\n" +
 	"\tGetSource\x12\x1e.telescope.v1.GetSourceRequest\x1a\x14.telescope.v1.Source\x12G\n" +
@@ -1599,71 +2096,85 @@ func file_telescope_v1_source_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_source_proto_rawDescData
 }
 
-var file_telescope_v1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_telescope_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_telescope_v1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
+var file_telescope_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_telescope_v1_source_proto_goTypes = []any{
 	(SeverityExtractRuleType)(0),  // 0: telescope.v1.SeverityExtractRuleType
-	(SourceAccess)(0),             // 1: telescope.v1.SourceAccess
-	(*Source)(nil),                // 2: telescope.v1.Source
-	(*Column)(nil),                // 3: telescope.v1.Column
-	(*SeverityRules)(nil),         // 4: telescope.v1.SeverityRules
-	(*SeverityExtractRule)(nil),   // 5: telescope.v1.SeverityExtractRule
-	(*SeverityRemapRule)(nil),     // 6: telescope.v1.SeverityRemapRule
-	(*ClickHouseSource)(nil),      // 7: telescope.v1.ClickHouseSource
-	(*StarRocksSource)(nil),       // 8: telescope.v1.StarRocksSource
-	(*DockerSource)(nil),          // 9: telescope.v1.DockerSource
-	(*KubernetesSource)(nil),      // 10: telescope.v1.KubernetesSource
-	(*ListSourcesRequest)(nil),    // 11: telescope.v1.ListSourcesRequest
-	(*ListSourcesResponse)(nil),   // 12: telescope.v1.ListSourcesResponse
-	(*GetSourceRequest)(nil),      // 13: telescope.v1.GetSourceRequest
-	(*CreateSourceRequest)(nil),   // 14: telescope.v1.CreateSourceRequest
-	(*UpdateSourceRequest)(nil),   // 15: telescope.v1.UpdateSourceRequest
-	(*DeleteSourceRequest)(nil),   // 16: telescope.v1.DeleteSourceRequest
-	nil,                           // 17: telescope.v1.DockerSource.ColumnDescriptionsEntry
-	nil,                           // 18: telescope.v1.KubernetesSource.ColumnDescriptionsEntry
-	(ConnectionKind)(0),           // 19: telescope.v1.ConnectionKind
-	(*timestamppb.Timestamp)(nil), // 20: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil), // 21: google.protobuf.FieldMask
-	(*emptypb.Empty)(nil),         // 22: google.protobuf.Empty
+	(SourceType)(0),               // 1: telescope.v1.SourceType
+	(SourceAccess)(0),             // 2: telescope.v1.SourceAccess
+	(ScopeValueCase)(0),           // 3: telescope.v1.ScopeValueCase
+	(*Source)(nil),                // 4: telescope.v1.Source
+	(*Column)(nil),                // 5: telescope.v1.Column
+	(*SeverityRules)(nil),         // 6: telescope.v1.SeverityRules
+	(*SeverityExtractRule)(nil),   // 7: telescope.v1.SeverityExtractRule
+	(*SeverityRemapRule)(nil),     // 8: telescope.v1.SeverityRemapRule
+	(*ClickHouseSource)(nil),      // 9: telescope.v1.ClickHouseSource
+	(*ScopeField)(nil),            // 10: telescope.v1.ScopeField
+	(*ScopeValueList)(nil),        // 11: telescope.v1.ScopeValueList
+	(*ScopeValueSource)(nil),      // 12: telescope.v1.ScopeValueSource
+	(*StarRocksSource)(nil),       // 13: telescope.v1.StarRocksSource
+	(*DockerSource)(nil),          // 14: telescope.v1.DockerSource
+	(*KubernetesSource)(nil),      // 15: telescope.v1.KubernetesSource
+	(*ListSourcesRequest)(nil),    // 16: telescope.v1.ListSourcesRequest
+	(*ListSourcesResponse)(nil),   // 17: telescope.v1.ListSourcesResponse
+	(*GetSourceRequest)(nil),      // 18: telescope.v1.GetSourceRequest
+	(*CreateSourceRequest)(nil),   // 19: telescope.v1.CreateSourceRequest
+	(*UpdateSourceRequest)(nil),   // 20: telescope.v1.UpdateSourceRequest
+	(*DeleteSourceRequest)(nil),   // 21: telescope.v1.DeleteSourceRequest
+	nil,                           // 22: telescope.v1.DockerSource.ColumnDescriptionsEntry
+	nil,                           // 23: telescope.v1.KubernetesSource.ColumnDescriptionsEntry
+	(ConnectionKind)(0),           // 24: telescope.v1.ConnectionKind
+	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),   // 26: google.protobuf.Duration
+	(*fieldmaskpb.FieldMask)(nil), // 27: google.protobuf.FieldMask
+	(*emptypb.Empty)(nil),         // 28: google.protobuf.Empty
 }
 var file_telescope_v1_source_proto_depIdxs = []int32{
-	19, // 0: telescope.v1.Source.kind:type_name -> telescope.v1.ConnectionKind
-	3,  // 1: telescope.v1.Source.columns:type_name -> telescope.v1.Column
-	20, // 2: telescope.v1.Source.create_time:type_name -> google.protobuf.Timestamp
-	20, // 3: telescope.v1.Source.update_time:type_name -> google.protobuf.Timestamp
-	7,  // 4: telescope.v1.Source.clickhouse:type_name -> telescope.v1.ClickHouseSource
-	8,  // 5: telescope.v1.Source.starrocks:type_name -> telescope.v1.StarRocksSource
-	9,  // 6: telescope.v1.Source.docker:type_name -> telescope.v1.DockerSource
-	10, // 7: telescope.v1.Source.kubernetes:type_name -> telescope.v1.KubernetesSource
-	5,  // 8: telescope.v1.SeverityRules.extract:type_name -> telescope.v1.SeverityExtractRule
-	6,  // 9: telescope.v1.SeverityRules.remap:type_name -> telescope.v1.SeverityRemapRule
-	0,  // 10: telescope.v1.SeverityExtractRule.type:type_name -> telescope.v1.SeverityExtractRuleType
-	3,  // 11: telescope.v1.ClickHouseSource.columns:type_name -> telescope.v1.Column
-	3,  // 12: telescope.v1.StarRocksSource.columns:type_name -> telescope.v1.Column
-	4,  // 13: telescope.v1.DockerSource.severity_rules:type_name -> telescope.v1.SeverityRules
-	17, // 14: telescope.v1.DockerSource.column_descriptions:type_name -> telescope.v1.DockerSource.ColumnDescriptionsEntry
-	4,  // 15: telescope.v1.KubernetesSource.severity_rules:type_name -> telescope.v1.SeverityRules
-	18, // 16: telescope.v1.KubernetesSource.column_descriptions:type_name -> telescope.v1.KubernetesSource.ColumnDescriptionsEntry
-	1,  // 17: telescope.v1.ListSourcesRequest.access:type_name -> telescope.v1.SourceAccess
-	2,  // 18: telescope.v1.ListSourcesResponse.sources:type_name -> telescope.v1.Source
-	2,  // 19: telescope.v1.CreateSourceRequest.source:type_name -> telescope.v1.Source
-	2,  // 20: telescope.v1.UpdateSourceRequest.source:type_name -> telescope.v1.Source
-	21, // 21: telescope.v1.UpdateSourceRequest.update_mask:type_name -> google.protobuf.FieldMask
-	11, // 22: telescope.v1.SourceService.ListSources:input_type -> telescope.v1.ListSourcesRequest
-	13, // 23: telescope.v1.SourceService.GetSource:input_type -> telescope.v1.GetSourceRequest
-	14, // 24: telescope.v1.SourceService.CreateSource:input_type -> telescope.v1.CreateSourceRequest
-	15, // 25: telescope.v1.SourceService.UpdateSource:input_type -> telescope.v1.UpdateSourceRequest
-	16, // 26: telescope.v1.SourceService.DeleteSource:input_type -> telescope.v1.DeleteSourceRequest
-	12, // 27: telescope.v1.SourceService.ListSources:output_type -> telescope.v1.ListSourcesResponse
-	2,  // 28: telescope.v1.SourceService.GetSource:output_type -> telescope.v1.Source
-	2,  // 29: telescope.v1.SourceService.CreateSource:output_type -> telescope.v1.Source
-	2,  // 30: telescope.v1.SourceService.UpdateSource:output_type -> telescope.v1.Source
-	22, // 31: telescope.v1.SourceService.DeleteSource:output_type -> google.protobuf.Empty
-	27, // [27:32] is the sub-list for method output_type
-	22, // [22:27] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	24, // 0: telescope.v1.Source.kind:type_name -> telescope.v1.ConnectionKind
+	5,  // 1: telescope.v1.Source.columns:type_name -> telescope.v1.Column
+	25, // 2: telescope.v1.Source.create_time:type_name -> google.protobuf.Timestamp
+	25, // 3: telescope.v1.Source.update_time:type_name -> google.protobuf.Timestamp
+	1,  // 4: telescope.v1.Source.type:type_name -> telescope.v1.SourceType
+	9,  // 5: telescope.v1.Source.clickhouse:type_name -> telescope.v1.ClickHouseSource
+	13, // 6: telescope.v1.Source.starrocks:type_name -> telescope.v1.StarRocksSource
+	14, // 7: telescope.v1.Source.docker:type_name -> telescope.v1.DockerSource
+	15, // 8: telescope.v1.Source.kubernetes:type_name -> telescope.v1.KubernetesSource
+	7,  // 9: telescope.v1.SeverityRules.extract:type_name -> telescope.v1.SeverityExtractRule
+	8,  // 10: telescope.v1.SeverityRules.remap:type_name -> telescope.v1.SeverityRemapRule
+	0,  // 11: telescope.v1.SeverityExtractRule.type:type_name -> telescope.v1.SeverityExtractRuleType
+	5,  // 12: telescope.v1.ClickHouseSource.columns:type_name -> telescope.v1.Column
+	10, // 13: telescope.v1.ClickHouseSource.scope:type_name -> telescope.v1.ScopeField
+	26, // 14: telescope.v1.ClickHouseSource.graph_window:type_name -> google.protobuf.Duration
+	11, // 15: telescope.v1.ScopeField.list:type_name -> telescope.v1.ScopeValueList
+	12, // 16: telescope.v1.ScopeField.source:type_name -> telescope.v1.ScopeValueSource
+	3,  // 17: telescope.v1.ScopeValueSource.letter_case:type_name -> telescope.v1.ScopeValueCase
+	5,  // 18: telescope.v1.StarRocksSource.columns:type_name -> telescope.v1.Column
+	10, // 19: telescope.v1.StarRocksSource.scope:type_name -> telescope.v1.ScopeField
+	26, // 20: telescope.v1.StarRocksSource.graph_window:type_name -> google.protobuf.Duration
+	6,  // 21: telescope.v1.DockerSource.severity_rules:type_name -> telescope.v1.SeverityRules
+	22, // 22: telescope.v1.DockerSource.column_descriptions:type_name -> telescope.v1.DockerSource.ColumnDescriptionsEntry
+	6,  // 23: telescope.v1.KubernetesSource.severity_rules:type_name -> telescope.v1.SeverityRules
+	23, // 24: telescope.v1.KubernetesSource.column_descriptions:type_name -> telescope.v1.KubernetesSource.ColumnDescriptionsEntry
+	2,  // 25: telescope.v1.ListSourcesRequest.access:type_name -> telescope.v1.SourceAccess
+	4,  // 26: telescope.v1.ListSourcesResponse.sources:type_name -> telescope.v1.Source
+	4,  // 27: telescope.v1.CreateSourceRequest.source:type_name -> telescope.v1.Source
+	4,  // 28: telescope.v1.UpdateSourceRequest.source:type_name -> telescope.v1.Source
+	27, // 29: telescope.v1.UpdateSourceRequest.update_mask:type_name -> google.protobuf.FieldMask
+	16, // 30: telescope.v1.SourceService.ListSources:input_type -> telescope.v1.ListSourcesRequest
+	18, // 31: telescope.v1.SourceService.GetSource:input_type -> telescope.v1.GetSourceRequest
+	19, // 32: telescope.v1.SourceService.CreateSource:input_type -> telescope.v1.CreateSourceRequest
+	20, // 33: telescope.v1.SourceService.UpdateSource:input_type -> telescope.v1.UpdateSourceRequest
+	21, // 34: telescope.v1.SourceService.DeleteSource:input_type -> telescope.v1.DeleteSourceRequest
+	17, // 35: telescope.v1.SourceService.ListSources:output_type -> telescope.v1.ListSourcesResponse
+	4,  // 36: telescope.v1.SourceService.GetSource:output_type -> telescope.v1.Source
+	4,  // 37: telescope.v1.SourceService.CreateSource:output_type -> telescope.v1.Source
+	4,  // 38: telescope.v1.SourceService.UpdateSource:output_type -> telescope.v1.Source
+	28, // 39: telescope.v1.SourceService.DeleteSource:output_type -> google.protobuf.Empty
+	35, // [35:40] is the sub-list for method output_type
+	30, // [30:35] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_source_proto_init() }
@@ -1678,13 +2189,17 @@ func file_telescope_v1_source_proto_init() {
 		(*Source_Docker)(nil),
 		(*Source_Kubernetes)(nil),
 	}
+	file_telescope_v1_source_proto_msgTypes[6].OneofWrappers = []any{
+		(*ScopeField_List)(nil),
+		(*ScopeField_Source)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_source_proto_rawDesc), len(file_telescope_v1_source_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   17,
+			NumEnums:      4,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

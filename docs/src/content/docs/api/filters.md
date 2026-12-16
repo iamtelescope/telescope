@@ -108,6 +108,7 @@ Fields of `Source`:
 - `name`: string
 - `description`: string
 - `kind`: one of `CONNECTION_KIND_CLICKHOUSE`, `CONNECTION_KIND_DOCKER`, `CONNECTION_KIND_KUBERNETES`, `CONNECTION_KIND_STARROCKS`
+- `type`: one of `SOURCE_TYPE_GENERIC`, `SOURCE_TYPE_LOGS`
 - `connection`: string
 - `execute_query_on_open`: `true` or `false`
 - `support_raw_query`: `true` or `false`

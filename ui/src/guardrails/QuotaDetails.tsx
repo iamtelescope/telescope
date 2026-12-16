@@ -1,9 +1,7 @@
-import { Button, Flex, Label, Popover, Progress, Text } from '@gravity-ui/uikit'
-import { Speedometer } from '@gravity-ui/icons'
+import { Flex, Label, Progress, Text } from '@gravity-ui/uikit'
 
 import type { GuardrailResource, Quota } from '@/api/guardrails'
-import { counterLabel, fillLevel, formatDuration, fullestCounter, isRate } from './limitsMath'
-import styles from './QuotaButton.module.css'
+import { counterLabel, fillLevel, formatDuration, isRate } from './limitsMath'
 
 const PROGRESS_THEME = { ok: 'success', warning: 'warning', danger: 'danger' } as const
 
@@ -13,26 +11,10 @@ function where(r: GuardrailResource): string {
 
 const same = (a: GuardrailResource, b: GuardrailResource) => a.kind === b.kind && a.name === b.name
 
-interface QuotaButtonProps {
-    source: string
-    quota: Quota | null
-    /** Reads the quota again, for a hover or a click. */
-    onPeek?: () => void
-}
-
-/**
- * Where the reader stands against the limits of this source. The bar is the
- * rate allowance with the least room left: concurrency is back at zero between
- * runs, so a bar of it would always read empty. The popover lists every limit.
- */
-export function QuotaButton({ source, quota, onPeek }: QuotaButtonProps) {
-    if (!quota) {
-        return null
-    }
-    const fullest = fullestCounter(quota.counters.filter((c) => isRate(c.counter)))
-
-    const content = (
-        <Flex direction="column" gap="spacing-3" className={styles.content} qa="explorer-quota-popup">
+/** Where the reader stands against every limit of this source. */
+export function QuotaDetails({ source, quota }: { source: string; quota: Quota }) {
+    return (
+        <Flex direction="column" gap="spacing-3" qa="explorer-quota">
             <Text variant="subheader-2">Your guardrails on {source}</Text>
             {quota.personal.length > 0 && (
                 <Text color="secondary" qa="explorer-quota-personal">
@@ -89,36 +71,5 @@ export function QuotaButton({ source, quota, onPeek }: QuotaButtonProps) {
                 )}
             </Flex>
         </Flex>
-    )
-
-    return (
-        <Popover content={content} trigger="click" placement="bottom-end">
-            <Button
-                view="flat"
-                qa="explorer-quota"
-                title="Your guardrails on this source"
-                onMouseEnter={onPeek}
-                onClick={onPeek}
-            >
-                <Button.Icon>
-                    <Speedometer />
-                </Button.Icon>
-                <span className={styles.trigger}>
-                    Rate limit:
-                    {fullest ? (
-                        <Progress
-                            className={styles.bar}
-                            size="m"
-                            value={Math.min(100, (fullest.used / Math.max(1, fullest.limit)) * 100)}
-                            theme={PROGRESS_THEME[fillLevel(fullest.used, fullest.limit)]}
-                            text={`${fullest.used} / ${fullest.limit}`}
-                            qa="explorer-quota-bar"
-                        />
-                    ) : (
-                        <Text color="secondary">no rate limit</Text>
-                    )}
-                </span>
-            </Button>
-        </Popover>
     )
 }

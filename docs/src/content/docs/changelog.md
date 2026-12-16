@@ -2,6 +2,88 @@
 title: Changelog
 ---
 
+## Unreleased
+
+### ClickHouse and StarRocks
+
+- The log rows of a busy table come much faster. Telescope now searches from the
+  newest rows back, first 5 minutes and then longer and longer periods, and
+  stops when it has enough rows. Before, one query read the whole time range.
+- When the time limit of a query ends and some rows are found, the explorer shows
+  them and says how far the search went. Before, it showed only the error. In
+  gRPC and MCP the next page goes on from that time.
+- On ClickHouse, the rows are sorted by the **Date column** of the source too,
+  not only by the time column.
+- On ClickHouse, a graph with a **Group by** reads the table once, not twice.
+- The graph of a long time range does not fail as a whole at the query timeout.
+  The explorer splits it into several queries and fills it in from the newest
+  logs to the oldest. If one query fails, the counted part stays, and **Retry**
+  goes on from there. See
+  [A long time range](/ui/explorer#a-long-time-range).
+- A source has two new settings for this: **Graph in one query up to** (1 hour by
+  default) and **Parallel graph queries** (2 by default).
+- A source can have **scope** fields: columns whose values people choose before
+  they read, for a table that must not be read whole. A field can be required.
+  Its values can be offered in lower or upper case, when the logs write them in
+  another case than the source of the values. A field can allow values that
+  are not among the offered ones.
+  See [Scope](/concepts/source#scope).
+- A source has the setting **Order by**: the `ORDER BY` expression of the
+  queries that read the rows, for a table whose sorting key is not the time
+  column alone, for example `toStartOfHour(ts) DESC, ts DESC`. It must give the
+  newest rows first. See
+  [ClickHouse source](/ui/source/clickhouse#step-3-settings). Thanks to
+  [den-crane](https://github.com/den-crane) for the initial idea!
+- A source has a type, **logs** or **generic**. A generic source is a table that
+  holds the values of scope fields. It does not open in the explorer. All
+  sources made before are of the type logs.
+- **Check your rate limits.** Each query of a split graph counts towards the
+  [guardrails](/concepts/guardrails#what-counts). A search over a long range is
+  now about 15 queries, not 2. A source without a rate limit needs no change.
+
+### API and MCP
+
+- In gRPC, `Source` has `type`, and `ClickHouseSource` and `StarRocksSource` have
+  `scope`, `order_by`, `graph_window` and `graph_parallel_queries`. The new method
+  `QueryScopeValues` lists the values of a scope field. The MCP tools for
+  sources have the same fields, and the new tool is `list_scope_values`.
+- The clusters, namespaces and workloads of a Kubernetes source can be listed,
+  with a FlyQL filter: `QueryKubernetesScope` in gRPC, `list_kubernetes_scope` in
+  MCP. Before, an agent had to guess the paths of `scope`.
+- `UpdateSource` with `clickhouse` or `starrocks` in the mask replaces the whole
+  branch, so it resets the new fields that a client does not send. Name single
+  fields, such as `clickhouse.table`, to keep them.
+
+### Explorer
+
+- A new **Diagnostics** panel shows how the rows and the graph of the last search
+  were read: each query, its duration, rows and time window. Its buttons show
+  the number of queries and the time they took. It is for ClickHouse and
+  StarRocks sources. See [Diagnostics](/ui/explorer#diagnostics).
+- A new permission, `view_request_diagnostics`, adds the SQL of your own queries,
+  and their `query_id` on ClickHouse, to the panel. The source role **Owner** and
+  the global role **Admin** have it. A custom role needs it added.
+- The limits of the source moved from the **Rate limit** button to the **Limits**
+  tab of the panel. A warning sign appears above the rows when a rate limit is
+  nearly used up.
+- The dark theme shows **Execute** in orange when the query is changed and not
+  run yet, the same as the light one. All main buttons of the dark theme have a
+  light label.
+- The filter field in the scope panel of a Kubernetes source is no longer cut
+  off when the panel opens.
+
+### Server
+
+- A new setting, `datasources.clickhouse.log_queries`, writes the SQL of each
+  query to a ClickHouse source, and its time, to the server log. It is off by
+  default: the SQL has the values that users search for. See
+  [SQL of ClickHouse queries in the log](/setup/config#sql-of-clickhouse-queries-in-the-log).
+- A new metric, `telescope_source_sql_queries`, shows how many SQL queries one
+  read from a ClickHouse or StarRocks source sends.
+- `telescope_source_queries_total` has a new outcome, `partial`: the time ran out,
+  and the rows found before that were returned. An alert on `timeout` does not
+  count these reads.
+
 ## 2026.12.16
 
 Version: **1.0.2**
