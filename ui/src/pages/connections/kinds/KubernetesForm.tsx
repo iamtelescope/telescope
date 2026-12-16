@@ -12,6 +12,7 @@ import { useAppConfig } from '@/app/BootstrapProvider'
 import { FormField } from '@/components/form/FormField'
 import { RetargetAlert } from '../RetargetAlert'
 import { secretReentry } from '../retarget'
+import { kubeconfigProblem } from '../connectionValidation'
 import { SecretField } from '../SecretField'
 import { ContextFilterField } from './ContextFilterField'
 import { presenceOf, type KindFormProps } from './types'
@@ -357,7 +358,6 @@ function KubeconfigFields({
     const allowedPaths = config.kubeconfig.allowed_paths
     const kubeconfig = presenceOf(connection?.secrets, 'kubeconfig')
     const touched = Object.prototype.hasOwnProperty.call(secrets, 'kubeconfig')
-    const content = touched ? (secrets.kubeconfig ?? '') : ''
     const storedInMode = connection !== undefined && kubernetesAuthMode(connection.data) === 'kubeconfig'
     const storedPath =
         storedInMode && kubeconfigFromPath(connection.data) ? String(connection.data.kubeconfig_path) : ''
@@ -385,13 +385,8 @@ function KubeconfigFields({
 
     const keepingStored = storedContent && kubeconfig.stored && !touched
 
-    const contentError = () => {
-        const entered = content.trim()
-        if (!entered || entered.includes('apiVersion:')) {
-            return undefined
-        }
-        return 'Kubeconfig content must be YAML containing apiVersion'
-    }
+    // An empty path is refused as a missing kubeconfig, whichever way it was to come.
+    const pathError = errors.kubeconfig_path ?? errors.kubeconfig
 
     const docs = config.show_docs_url ? `${config.docs_url.replace(/\/+$/, '')}${kubeconfigDocsPath}` : ''
 
@@ -438,7 +433,7 @@ function KubeconfigFields({
 
             {source === 'path' ? (
                 <Flex direction="column" gap="spacing-1">
-                    <FormField label="Kubeconfig path" error={errors.kubeconfig_path} required>
+                    <FormField label="Kubeconfig path" error={pathError} required>
                         {(id) => (
                             <TextInput
                                 id={id}
@@ -446,7 +441,7 @@ function KubeconfigFields({
                                 onUpdate={(v) => set('kubeconfig_path', v)}
                                 placeholder={allowedPaths[0] ?? '~/.kube/config'}
                                 disabled={disabled}
-                                validationState={errors.kubeconfig_path ? 'invalid' : undefined}
+                                validationState={pathError ? 'invalid' : undefined}
                             />
                         )}
                     </FormField>
@@ -466,7 +461,7 @@ function KubeconfigFields({
                         onSecretsChange={onSecretsChange}
                         stored={storedContent && kubeconfig.stored}
                         unreadable={storedContent && kubeconfig.unreadable}
-                        error={errors.kubeconfig ?? contentError()}
+                        error={errors.kubeconfig ?? kubeconfigProblem(secrets)}
                         required={!keepingStored}
                         control="textarea"
                         placeholder="Paste the complete kubeconfig file content here"

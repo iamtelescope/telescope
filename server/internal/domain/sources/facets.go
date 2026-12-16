@@ -5,24 +5,27 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 )
 
-func sourceFacetColumns(t fetchTarget) ([]string, error) {
+func sourceFacetColumns(t fetchTarget) ([]string, map[string]bool, error) {
 	cols, err := decodeStoredColumns(t.src.Columns)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cols, _ = alignFixedColumns(t.src.Kind, cols, false)
 	out := []string{}
+	byKey := map[string]bool{}
 	for _, c := range cols {
 		if c.Facet && c.Name != t.src.TimeColumn && datasources.Facetable(c.Type, c.JSONString) {
 			out = append(out, c.Name)
+			byKey[c.Name] = datasources.FacetByKey(c.Type)
 		}
 	}
-	return out, nil
+	return out, byKey, nil
 }
 
 func pickFacetColumns(allowed, asked []string) ([]string, string) {
@@ -46,6 +49,17 @@ func validateFacetLimit(limit int) string {
 		return fmt.Sprintf("Ensure this value is between 1 and %d.", datasources.MaxFacetLimit)
 	}
 	return ""
+}
+
+func validateFacetKey(key *string, limit int, picked []string, byKey map[string]bool) (string, string) {
+	one := len(picked) == 1
+	if key != nil && (!one || !byKey[picked[0]]) {
+		return "facet_key", "A key needs one column, and that column must be a Map."
+	}
+	if limit > datasources.MaxManyFacetLimit && limit <= datasources.MaxFacetLimit && (!one || (byKey[picked[0]] && key == nil)) {
+		return "facet_limit", fmt.Sprintf("A limit over %d needs one column, and the key of a Map column.", datasources.MaxManyFacetLimit)
+	}
+	return "", ""
 }
 
 func (svc *service) FetchFacets(ctx context.Context, u model.Principal, slug string, in ReadInput, inputErrs map[string]string) (datasources.Facets, map[string]string, error) {
@@ -74,7 +88,7 @@ func (svc *service) ReadFacets(ctx context.Context, u model.Principal, slug stri
 }
 
 func (svc *service) facets(ctx context.Context, u model.Principal, t fetchTarget, in ReadInput, fe map[string]string, check bool) (datasources.Facets, map[string]string, error) {
-	allowed, err := sourceFacetColumns(t)
+	allowed, byKey, err := sourceFacetColumns(t)
 	if err != nil {
 		return datasources.Facets{}, nil, err
 	}
@@ -84,6 +98,15 @@ func (svc *service) facets(ctx context.Context, u model.Principal, t fetchTarget
 	}
 	if msg := validateFacetLimit(in.FacetLimit); msg != "" {
 		fe = withFieldError(fe, "facet_limit", msg)
+	}
+	if utf8.RuneCountInString(in.FacetSearch) > datasources.MaxFacetSearch {
+		fe = withFieldError(fe, "facet_search", fmt.Sprintf("Ensure this value has at most %d characters.", datasources.MaxFacetSearch))
+	}
+	if field, msg := validateFacetKey(in.FacetKey, in.FacetLimit, picked, byKey); msg != "" && fe["facet_columns"] == "" {
+		fe = withFieldError(fe, field, msg)
+	}
+	if check && in.NarrowQuery != "" && (t.src.Kind == "docker" || t.src.Kind == "kubernetes") {
+		fe = withFieldError(fe, "narrow_query", "A Docker or Kubernetes source has no narrowed counts.")
 	}
 	if fe != nil {
 		return datasources.Facets{}, fe, nil

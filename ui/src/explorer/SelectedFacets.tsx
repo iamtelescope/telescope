@@ -3,7 +3,7 @@ import { Button, Flex, Icon, Label, Tooltip } from '@gravity-ui/uikit'
 import { CodeMerge, TrashBin } from '@gravity-ui/icons'
 
 import { FlyqlHighlight } from '@/components/common/FlyqlHighlight'
-import { selectedFacetCondition, type SelectedFacet } from './facets'
+import { facetPath, selectedFacetCondition, type SelectedFacet } from './facets'
 import styles from './SelectedFacets.module.css'
 
 interface SelectedFacetsProps {
@@ -48,7 +48,7 @@ export function SelectedFacets({ selected, types, onRemove, onMoveToQuery, onCle
                     >
                         {shown.map((s) => (
                             <Label
-                                key={`${s.column}\u0000${s.value ?? '\u0000null'}`}
+                                key={`${facetPath(s)}\u0000${s.value ?? '\u0000null'}`}
                                 size="s"
                                 theme={s.operator === '=' ? 'normal' : 'danger'}
                                 type="close"

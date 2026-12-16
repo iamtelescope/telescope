@@ -78,9 +78,17 @@ Each column has several properties:
 - **Allow in GROUP BY** – Offer this column in **Group by** of the explorer
   graph. Turn it on only for columns with few different values
 - **Allow in Facets** – Show the most frequent values of this column in the
-  [facets panel](/ui/explorer#facets) of the explorer. Off by default; turn it
-  on for columns with few different values. Not allowed on the time column, nor
-  on a column that holds JSON, a `Map`, an array or a struct
+  [facets panel](/ui/explorer#facets) of the explorer. The column
+  loading turns it on, except for dates and times, numbers with a fraction, and
+  columns that hold JSON, an array or a struct. In a `Map` column each key is a
+  facet of its own. The form does not offer it for the time column, nor for a
+  column that holds JSON, an array or a struct
+
+:::tip[Turn facets off where they do not help]
+Each facet column makes the facets query heavier, and it runs on every
+**Execute**. Turn **Allow in Facets** off for a column with a different value in
+almost every row, such as a trace ID or the text of the message.
+:::
 
 ### Step 3: Mapping
 

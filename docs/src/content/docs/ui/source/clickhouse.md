@@ -77,9 +77,17 @@ Each column has several properties:
 - **Allow in GROUP BY** – Offer this column in **Group by** of the explorer
   graph. Turn it on only for columns with few different values
 - **Allow in Facets** – Show the most frequent values of this column in the
-  [facets panel](/ui/explorer#facets) of the explorer. Off by default; turn it
-  on for columns with few different values. Not allowed on the time column, nor
-  on a column that holds JSON, a `Map`, an array or a struct
+  [facets panel](/ui/explorer#facets) of the explorer. The column
+  loading turns it on, except for dates and times, numbers with a fraction, and
+  columns that hold JSON, an array or a struct. In a `Map` column each key is a
+  facet of its own. The form does not offer it for the time column, nor for a
+  column that holds JSON, an array or a struct
+
+:::tip[Turn facets off where they do not help]
+Each facet column makes the facets query heavier, and it runs on every
+**Execute**. Turn **Allow in Facets** off for a column with a different value in
+almost every row, such as a trace ID or the text of the message.
+:::
 
 ### Step 3: Mapping
 
@@ -91,6 +99,12 @@ Configure which columns have special roles:
   - An integer column (`UInt64`, `Int64`) must hold the number of seconds since 1970-01-01 UTC
 - **Date column** – Additional date column if your schema separates date and
   time (optional). Eligible column types: `Date`, `Date32`
+  - Telescope filters and sorts by the date first, then by the time. When the
+    sorting key of the table has the date column and then the time column,
+    ClickHouse reads only the newest rows, not the whole time range.
+  - The time column must be the one right after the date in the sorting key.
+    With the key `(EventDate, EventTime, Timestamp)`, choose `EventTime`: with
+    `Timestamp`, ClickHouse still reads the whole range.
 - **Severity column** – Used for colored log bars and default graph grouping (optional)
   - Configure this if your logs have a dedicated severity/level column
 - **Default chosen columns** – Columns shown by default in the results table (required)

@@ -1622,7 +1622,7 @@ type QueryHistogramRequest struct {
 	// Count the whole window as one interval: one count for each series, for
 	// example to see the values of a column and how often each occurs.
 	WholeWindow bool `protobuf:"varint,8,opt,name=whole_window,json=wholeWindow,proto3" json:"whole_window,omitempty"`
-	// Most series to return when the counts are split, 1 to 100: the values
+	// Most series to return when the counts are split, 1 to 1000: the values
 	// with the most rows in the window. The rows of all other values are in
 	// one more series with `others` set. Not set: 100.
 	MaxGroups     *int32 `protobuf:"varint,9,opt,name=max_groups,json=maxGroups,proto3,oneof" json:"max_groups,omitempty"`
@@ -1858,8 +1858,19 @@ type QueryFacetsRequest struct {
 	// Columns to count, each a column of the source with `facet` set. Empty:
 	// every such column, in the order of the source's columns.
 	Columns []string `protobuf:"bytes,6,rep,name=columns,proto3" json:"columns,omitempty"`
-	// Most values to return for each column, 1 to 1000. Not set: 100.
-	Limit         *int32 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	// Most values to return for each column, 1 to 10000. Not set: 100. Over
+	// 1000: only for one column, and for a Map column only with `key`.
+	Limit *int32 `protobuf:"varint,7,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	// Return only the values that contain this text, in upper or lower case.
+	// `other` then counts only rows with such a value. At most 256 characters.
+	Search string `protobuf:"bytes,8,opt,name=search,proto3" json:"search,omitempty"`
+	// Count only this key of a Map column; `columns` must have that column
+	// alone.
+	Key *string `protobuf:"bytes,9,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	// A second FlyQL filter. The values and their counts stay those of the
+	// query; `narrowed` gives the rows of each that also match this filter.
+	// Not for Docker and Kubernetes sources.
+	NarrowQuery   string `protobuf:"bytes,10,opt,name=narrow_query,json=narrowQuery,proto3" json:"narrow_query,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1954,6 +1965,27 @@ func (x *QueryFacetsRequest) GetLimit() int32 {
 	return 0
 }
 
+func (x *QueryFacetsRequest) GetSearch() string {
+	if x != nil {
+		return x.Search
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetKey() string {
+	if x != nil && x.Key != nil {
+		return *x.Key
+	}
+	return ""
+}
+
+func (x *QueryFacetsRequest) GetNarrowQuery() string {
+	if x != nil {
+		return x.NarrowQuery
+	}
+	return ""
+}
+
 type isQueryFacetsRequest_Spec interface {
 	isQueryFacetsRequest_Spec()
 }
@@ -1978,8 +2010,15 @@ type QueryFacetsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Rows in the window that match the filter.
 	Total int64 `protobuf:"varint,1,opt,name=total,proto3" json:"total,omitempty"`
-	// One for each column asked for, in the same order.
-	Facets        []*Facet `protobuf:"bytes,2,rep,name=facets,proto3" json:"facets,omitempty"`
+	// One for each column asked for, in the same order. A Map column has one
+	// for each of its keys instead, the keys in the most rows first, and none
+	// when no row has a key.
+	Facets []*Facet `protobuf:"bytes,2,rep,name=facets,proto3" json:"facets,omitempty"`
+	// The Map columns with more keys than `facets` holds: 200 of a column at
+	// most.
+	MoreKeys []string `protobuf:"bytes,3,rep,name=more_keys,json=moreKeys,proto3" json:"more_keys,omitempty"`
+	// Rows that also match `narrow_query`. Set only when it was given.
+	NarrowedTotal *int64 `protobuf:"varint,4,opt,name=narrowed_total,json=narrowedTotal,proto3,oneof" json:"narrowed_total,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2028,6 +2067,20 @@ func (x *QueryFacetsResponse) GetFacets() []*Facet {
 	return nil
 }
 
+func (x *QueryFacetsResponse) GetMoreKeys() []string {
+	if x != nil {
+		return x.MoreKeys
+	}
+	return nil
+}
+
+func (x *QueryFacetsResponse) GetNarrowedTotal() int64 {
+	if x != nil && x.NarrowedTotal != nil {
+		return *x.NarrowedTotal
+	}
+	return 0
+}
+
 // The most frequent values of one column.
 type Facet struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2039,7 +2092,13 @@ type Facet struct {
 	// Rows whose value is not in `values`.
 	Other int64 `protobuf:"varint,3,opt,name=other,proto3" json:"other,omitempty"`
 	// The column has more values than `values` holds.
-	Truncated     bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	Truncated bool `protobuf:"varint,4,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	// The key of a Map column whose values these are. `values` and `other` then
+	// count only the rows that have the key. Not set for any other column.
+	Key *string `protobuf:"bytes,5,opt,name=key,proto3,oneof" json:"key,omitempty"`
+	// The part of `other` that also matches `narrow_query`. Set only when it
+	// was given.
+	NarrowedOther *int64 `protobuf:"varint,6,opt,name=narrowed_other,json=narrowedOther,proto3,oneof" json:"narrowed_other,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2102,6 +2161,20 @@ func (x *Facet) GetTruncated() bool {
 	return false
 }
 
+func (x *Facet) GetKey() string {
+	if x != nil && x.Key != nil {
+		return *x.Key
+	}
+	return ""
+}
+
+func (x *Facet) GetNarrowedOther() int64 {
+	if x != nil && x.NarrowedOther != nil {
+		return *x.NarrowedOther
+	}
+	return 0
+}
+
 // One value of a facet column and its rows.
 type FacetValue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2109,7 +2182,10 @@ type FacetValue struct {
 	// missing.
 	Value *Value `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	// Rows with this value.
-	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	Count int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	// The part of `count` that also matches `narrow_query`. Set only when it
+	// was given.
+	Narrowed      *int64 `protobuf:"varint,3,opt,name=narrowed,proto3,oneof" json:"narrowed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2154,6 +2230,13 @@ func (x *FacetValue) GetValue() *Value {
 func (x *FacetValue) GetCount() int64 {
 	if x != nil {
 		return x.Count
+	}
+	return 0
+}
+
+func (x *FacetValue) GetNarrowed() int64 {
+	if x != nil && x.Narrowed != nil {
+		return *x.Narrowed
 	}
 	return 0
 }
@@ -2412,7 +2495,7 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\fbucket_times\x18\x02 \x03(\v2\x1a.google.protobuf.TimestampR\vbucketTimes\x125\n" +
 	"\x06series\x18\x03 \x03(\v2\x1d.telescope.v1.HistogramSeriesR\x06series\x12\x14\n" +
 	"\x05total\x18\x04 \x01(\x03R\x05total\x126\n" +
-	"\bwarnings\x18\x05 \x03(\v2\x1a.telescope.v1.QueryWarningR\bwarnings\"\x90\x02\n" +
+	"\bwarnings\x18\x05 \x03(\v2\x1a.telescope.v1.QueryWarningR\bwarnings\"\xfc\x02\n" +
 	"\x12QueryFacetsRequest\x12\x1c\n" +
 	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x124\n" +
 	"\x05query\x18\x02 \x01(\v2\x1c.telescope.v1.HistogramQueryH\x00R\x05query\x12\x1f\n" +
@@ -2421,21 +2504,35 @@ const file_telescope_v1_query_proto_rawDesc = "" +
 	"\x05start\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x05start\x12\x16\n" +
 	"\x03end\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\x03end\x12\x1e\n" +
 	"\acolumns\x18\x06 \x03(\tB\x04\xe2A\x01\x01R\acolumns\x12\x1f\n" +
-	"\x05limit\x18\a \x01(\x05B\x04\xe2A\x01\x01H\x01R\x05limit\x88\x01\x01B\x06\n" +
+	"\x05limit\x18\a \x01(\x05B\x04\xe2A\x01\x01H\x01R\x05limit\x88\x01\x01\x12\x1c\n" +
+	"\x06search\x18\b \x01(\tB\x04\xe2A\x01\x01R\x06search\x12\x1b\n" +
+	"\x03key\x18\t \x01(\tB\x04\xe2A\x01\x01H\x02R\x03key\x88\x01\x01\x12'\n" +
+	"\fnarrow_query\x18\n" +
+	" \x01(\tB\x04\xe2A\x01\x01R\vnarrowQueryB\x06\n" +
 	"\x04specB\b\n" +
-	"\x06_limit\"X\n" +
+	"\x06_limitB\x06\n" +
+	"\x04_key\"\xb4\x01\n" +
 	"\x13QueryFacetsResponse\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x03R\x05total\x12+\n" +
-	"\x06facets\x18\x02 \x03(\v2\x13.telescope.v1.FacetR\x06facets\"\x85\x01\n" +
+	"\x06facets\x18\x02 \x03(\v2\x13.telescope.v1.FacetR\x06facets\x12\x1b\n" +
+	"\tmore_keys\x18\x03 \x03(\tR\bmoreKeys\x12*\n" +
+	"\x0enarrowed_total\x18\x04 \x01(\x03H\x00R\rnarrowedTotal\x88\x01\x01B\x11\n" +
+	"\x0f_narrowed_total\"\xe3\x01\n" +
 	"\x05Facet\x12\x16\n" +
 	"\x06column\x18\x01 \x01(\tR\x06column\x120\n" +
 	"\x06values\x18\x02 \x03(\v2\x18.telescope.v1.FacetValueR\x06values\x12\x14\n" +
 	"\x05other\x18\x03 \x01(\x03R\x05other\x12\x1c\n" +
-	"\ttruncated\x18\x04 \x01(\bR\ttruncated\"M\n" +
+	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x12\x15\n" +
+	"\x03key\x18\x05 \x01(\tH\x00R\x03key\x88\x01\x01\x12*\n" +
+	"\x0enarrowed_other\x18\x06 \x01(\x03H\x01R\rnarrowedOther\x88\x01\x01B\x06\n" +
+	"\x04_keyB\x11\n" +
+	"\x0f_narrowed_other\"{\n" +
 	"\n" +
 	"FacetValue\x12)\n" +
 	"\x05value\x18\x01 \x01(\v2\x13.telescope.v1.ValueR\x05value\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x03R\x05count\"l\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05count\x12\x1f\n" +
+	"\bnarrowed\x18\x03 \x01(\x03H\x00R\bnarrowed\x88\x01\x01B\v\n" +
+	"\t_narrowed\"l\n" +
 	"\x0fHistogramSeries\x12)\n" +
 	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.ValueR\x05group\x12\x16\n" +
 	"\x06counts\x18\x02 \x03(\x03R\x06counts\x12\x16\n" +
@@ -2604,6 +2701,9 @@ func file_telescope_v1_query_proto_init() {
 		(*QueryFacetsRequest_Query)(nil),
 		(*QueryFacetsRequest_SavedView)(nil),
 	}
+	file_telescope_v1_query_proto_msgTypes[20].OneofWrappers = []any{}
+	file_telescope_v1_query_proto_msgTypes[21].OneofWrappers = []any{}
+	file_telescope_v1_query_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -253,5 +253,18 @@ func facets(ctx context.Context, c *client.Client, r *checks, source, pod string
 	if err := r.check("the container facet has the writer", slices.ContainsFunc(containers, func(v *telescopev1.FacetValue) bool { return v.GetValue().GetStringValue() == "writer" }), "got %v", containers); err != nil {
 		return err
 	}
+	found, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: source, Start: "now-15m", End: "now",
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{Query: "pod='" + pod + "'"}},
+		Columns: []string{"container"}, Search: "WRIT",
+	})
+	if err != nil {
+		return fmt.Errorf("QueryFacets with a search: %w", err)
+	}
+	if err := r.check("a search in the container facet finds the writer alone",
+		len(found.GetFacets()) == 1 && len(found.GetFacets()[0].GetValues()) == 1 && found.GetFacets()[0].GetValues()[0].GetValue().GetStringValue() == "writer" && found.GetFacets()[0].GetOther() == 0,
+		"got %v", found.GetFacets()); err != nil {
+		return err
+	}
 	return r.check("the namespace facet has the one namespace of the pod", len(res.GetFacets()[1].GetValues()) == 1, "got %v", res.GetFacets()[1].GetValues())
 }

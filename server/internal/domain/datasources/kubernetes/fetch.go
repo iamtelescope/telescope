@@ -88,7 +88,7 @@ func countFacets(rows []k8sRow, in datasources.ReadInput) datasources.Facets {
 	for _, r := range rows {
 		counter.Add(r.data)
 	}
-	return counter.Facets(in.FacetValueLimit())
+	return counter.Facets(in)
 }
 
 func (k *kubernetesDS) collectRows(ctx context.Context, src datasources.SourceContext, connData json.RawMessage, in datasources.ReadInput) ([]k8sRow, []datasources.ParsedColumn, datasources.StreamFailures, datasources.FieldErrors, error) {

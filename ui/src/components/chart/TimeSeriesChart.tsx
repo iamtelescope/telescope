@@ -38,7 +38,7 @@ function zoneAligner(timeZone: string) {
 /**
  * A dense time series on a canvas: yagr (uPlot). The one case where the app
  * does not use Chart: `@gravity-ui/charts` draws one SVG node per bar, and the
- * explorer histogram can hold a hundred groups over hundreds of intervals.
+ * explorer histogram can hold a thousand groups over hundreds of intervals.
  *
  * yagr knows nothing about UIKit, so this component is what keeps it in step
  * with Chart: the theme comes from UIKit, and Chart.module.css points yagr's

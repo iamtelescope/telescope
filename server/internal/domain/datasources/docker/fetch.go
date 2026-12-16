@@ -74,7 +74,7 @@ func countFacets(rows []dockerRow, in datasources.ReadInput) datasources.Facets 
 	for _, r := range rows {
 		counter.Add(r.data)
 	}
-	return counter.Facets(in.FacetValueLimit())
+	return counter.Facets(in)
 }
 
 // A container whose log could not be read used to be skipped in silence, and

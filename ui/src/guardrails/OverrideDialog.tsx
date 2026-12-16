@@ -33,6 +33,17 @@ interface OverrideDialogProps {
     onSaved: () => void
 }
 
+/** The server fields whose errors the form shows on a control. */
+const SHOWN_FIELDS = [
+    'max_concurrent_per_user',
+    'rate_per_user.requests',
+    'rate_per_user.period',
+    'timeout',
+    'max_time_range',
+    'mcp_logs_max_rows',
+    'mcp_logs_max_bytes',
+]
+
 const SUBJECT_KINDS: { value: GuardrailSubjectKind; content: string }[] = [
     { value: 'user', content: 'User' },
     { value: 'service_account', content: 'Service account' },
@@ -74,6 +85,7 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
         setSaving(false)
         if (response.result && !response.validation.result) {
             setErrors(response.validation.fields)
+            toast(response, editing ? SHOWN_FIELDS : ['subject', ...SHOWN_FIELDS])
             return
         }
         if (!response.result) {

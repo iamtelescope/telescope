@@ -3,6 +3,7 @@ package query
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -17,12 +18,20 @@ type FacetsRequest struct {
 	End       string
 	Columns   []string
 	Limit     *int
+	MaxKeys   int
+	Key       *string
+	Search    string
+	Narrow    string
 }
 
 type Facets struct {
-	Window  datasources.TimeRange
-	Total   int64
-	Columns []datasources.FacetColumn
+	Window   datasources.TimeRange
+	Total    int64
+	Columns  []datasources.FacetColumn
+	MoreKeys []string
+
+	Narrowed      bool
+	NarrowedTotal int64
 }
 
 func (svc *service) ReadFacets(ctx context.Context, u model.Principal, req FacetsRequest) (Facets, map[string]string, error) {
@@ -53,11 +62,18 @@ func (svc *service) ReadFacets(ctx context.Context, u model.Principal, req Facet
 			ContextColumns: contextColumns(sp.contextColumns),
 			FacetColumns:   req.Columns,
 			FacetLimit:     limit,
+			FacetKeys:      req.MaxKeys,
+			FacetKey:       req.Key,
+			FacetSearch:    req.Search,
+			NarrowQuery:    strings.TrimSpace(req.Narrow),
 		},
 		InputErrs: inputErrs,
 	})
 	if err != nil || fe != nil {
 		return Facets{}, fe, err
 	}
-	return Facets{Window: window, Total: f.Total, Columns: f.Columns}, nil, nil
+	return Facets{
+		Window: window, Total: f.Total, Columns: f.Columns, MoreKeys: f.MoreKeys,
+		Narrowed: f.Narrowed, NarrowedTotal: f.NarrowedTotal,
+	}, nil, nil
 }

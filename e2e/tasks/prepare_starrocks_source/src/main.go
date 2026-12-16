@@ -43,7 +43,8 @@ func tableDDL(name, timeType string) string {
     ts %s NOT NULL,
     level VARCHAR(16),
     service VARCHAR(64),
-    message VARCHAR(1048576)
+    message VARCHAR(1048576),
+    attrs MAP<VARCHAR(64), VARCHAR(64)>
 ) DUPLICATE KEY(ts) DISTRIBUTED BY HASH(ts) BUCKETS 1 PROPERTIES ('replication_num' = '1')`, database, name, timeType)
 }
 
@@ -73,17 +74,19 @@ func (prepareStarRocksSource) Execute(ctx context.Context, in *preparestarrockss
 SELECT %d + generate_series,
        if(generate_series %% 5 = 0, 'ERROR', 'INFO'),
        if(generate_series %% 2 = 1, 'api', 'worker'),
-       concat('line ', generate_series)
+       concat('line ', generate_series),
+       if(generate_series %% 2 = 1, map{'http.method': 'GET', 'seq': cast(generate_series AS VARCHAR)}, map{'http.method': 'POST'})
 FROM TABLE(generate_series(1, %d))`, database, base.Unix(), total),
 		fmt.Sprintf(`INSERT INTO %s.app
 SELECT date_add('%s', INTERVAL generate_series SECOND),
        if(generate_series %% 5 = 0, 'ERROR', 'INFO'),
        if(generate_series %% 2 = 1, 'api', 'worker'),
-       concat('line ', generate_series)
+       concat('line ', generate_series),
+       if(generate_series %% 2 = 1, map{'http.method': 'GET', 'seq': cast(generate_series AS VARCHAR)}, map{'http.method': 'POST'})
 FROM TABLE(generate_series(1, %d))`, database, start, total),
 		fmt.Sprintf(`INSERT INTO %s.app_fat
 SELECT date_add('%s', INTERVAL generate_series SECOND), 'INFO', 'fat',
-       concat(generate_series, '-', repeat('x', %d))
+       concat(generate_series, '-', repeat('x', %d)), NULL
 FROM TABLE(generate_series(1, %d))`, database, start, fatBytes, fatRows),
 		fmt.Sprintf("CREATE USER IF NOT EXISTS '%s' IDENTIFIED BY '%s'", reader, readerPw),
 		fmt.Sprintf("GRANT SELECT ON ALL TABLES IN DATABASE %s TO USER '%s'", database, reader),
@@ -141,6 +144,7 @@ FROM TABLE(generate_series(1, %d))`, database, start, fatBytes, fatRows),
 					{Name: "level", Type: "VARCHAR", Autocomplete: true, Suggest: true, GroupBy: true, Facet: true},
 					{Name: "service", Type: "VARCHAR", Autocomplete: true, Suggest: true, GroupBy: true, Facet: true},
 					{Name: "message", Type: "VARCHAR", Suggest: true},
+					{Name: "attrs", Type: "MAP<VARCHAR(64), VARCHAR(64)>", Facet: true},
 				},
 				TimeColumn:           "ts",
 				SeverityColumn:       "level",

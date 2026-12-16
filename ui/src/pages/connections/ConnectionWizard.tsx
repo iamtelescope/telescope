@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Flex, Select, Stepper, Text, TextArea, TextInput } from '@gravity-ui/uikit'
+import { Alert, Button, Card, Flex, Select, Stepper, Text, TextArea, TextInput } from '@gravity-ui/uikit'
 import { Check, ChevronLeft, ChevronRight, Xmark } from '@gravity-ui/icons'
 
 import {
@@ -12,6 +12,7 @@ import {
     type ConnectionData,
     type SecretPatch,
 } from '@/api/connections'
+import { fieldMessage } from '@/api/refusal'
 import { slugError as slugFormatError, slugify } from '@/api/slug'
 import { useAppConfig } from '@/app/BootstrapProvider'
 import { useResponseToast } from '@/app/useResponseToast'
@@ -22,6 +23,7 @@ import { KubernetesForm, kubernetesDefaults } from './kinds/KubernetesForm'
 import { SqlKindForm, sqlKindDefaults } from './kinds/SqlKindForm'
 import { followHttps } from './defaultPort'
 import type { FieldErrors } from './kinds/types'
+import { stepOfErrors, validateStep, withoutChanged, type StepId } from './connectionValidation'
 import { ConnectionSummary, type SecretState } from './ConnectionSummary'
 import { secretsForKind } from './fieldSpecs'
 import { KindBadge } from './KindIcon'
@@ -30,8 +32,6 @@ import { secretReentry } from './retarget'
 import { TestConnectionPanel } from './TestConnectionPanel'
 import { useConnectionTest } from './useConnectionTest'
 import styles from './ConnectionWizard.module.css'
-
-type StepId = 'target' | 'naming' | 'review'
 
 const STEPS: { id: StepId; title: string }[] = [
     { id: 'target', title: 'Target' },
@@ -107,6 +107,13 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
     const config = useAppConfig()
 
     const [step, setStep] = useState<StepId>('target')
+    const [errors, setErrors] = useState<FieldErrors>({})
+    /**
+     * What the server refused at the last save, shown above the step as well as
+     * on the fields: a field that no control shows must not go unsaid.
+     */
+    const [rejected, setRejected] = useState<string[]>([])
+    const forget = (field: string) => setErrors(({ [field]: _, ...rest }) => rest)
     const [kind, setKind] = useState<string>(connection?.kind ?? '')
     const [data, setData] = useState<ConnectionData>(connection ? { ...connection.data } : {})
     // Starts empty on edit: an untouched secret is absent, so the server keeps it.
@@ -127,19 +134,26 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
 
     const changeName = (next: string) => {
         setName(next)
+        forget('name')
         if (!slugTouched) {
             setSlug(slugify(next))
+            forget('slug')
         }
+    }
+
+    const changeDescription = (next: string) => {
+        setDescription(next)
+        forget('description')
     }
 
     const changeSlug = (next: string) => {
         setSlugTouched(true)
         setSlug(next)
+        forget('slug')
     }
 
     // Silent while empty: an empty slug on create is built by the server.
     const slugError = slugFormatError(slug)
-    const [errors, setErrors] = useState<FieldErrors>({})
     const [saving, setSaving] = useState(false)
 
     const stepIndex = STEPS.findIndex((s) => s.id === step)
@@ -156,7 +170,28 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
         if (next.port !== data.port) {
             portTouched.current = true
         }
-        setData(followHttps(kind, Boolean(connection), portTouched.current, data, next))
+        const followed = followHttps(kind, Boolean(connection), portTouched.current, data, next)
+        setData(followed)
+        setErrors((current) => withoutChanged(current, data, followed))
+    }
+
+    const onSecretsChange = (next: SecretPatch) => {
+        setSecrets(next)
+        setErrors((current) => withoutChanged(current, secrets, next))
+    }
+
+    /** Gate on leaving a step, so nothing invalid is carried forward. */
+    const goNext = () => {
+        const found = validateStep(
+            step,
+            { connection, kind, data, secrets, name, slug },
+            { kubeconfigEnabled: config.kubeconfig.enabled, inCluster: config.in_cluster },
+        )
+        setErrors(found)
+        setRejected([])
+        if (Object.keys(found).length === 0) {
+            setStep(step === 'target' ? 'naming' : 'review')
+        }
     }
 
     const onKindChange = (next: string) => {
@@ -165,6 +200,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
         setData(defaultsFor(next, config.kubeconfig.enabled))
         setSecrets({})
         setErrors({})
+        setRejected([])
     }
 
     const KindForm = useMemo(() => {
@@ -184,6 +220,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
     const submit = async () => {
         setSaving(true)
         setErrors({})
+        setRejected([])
         const payload = { kind, slug: connection ? connection.slug : slug, name, description, data, secrets }
         const response = connection ? await updateConnection(connection.slug, payload) : await createConnection(payload)
         setSaving(false)
@@ -192,9 +229,15 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
         // the user is sent back to the step that owns them.
         if (response.result && !response.validation.result) {
             const fields = response.validation.fields
+            const messages = [
+                ...response.validation.non_field,
+                ...Object.entries(fields).map(([field, message]) => fieldMessage(field, message)),
+            ]
             setErrors(fields)
-            const namingFields = ['name', 'slug', 'description']
-            setStep(Object.keys(fields).some((f) => namingFields.includes(f)) ? 'naming' : 'target')
+            setRejected(messages.length > 0 ? messages : ['The server gave no reason'])
+            if (Object.keys(fields).length > 0) {
+                setStep(stepOfErrors(fields))
+            }
             return
         }
 
@@ -270,13 +313,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                     {connection ? 'Save' : 'Create'}
                                 </SubmitButton>
                             ) : (
-                                <Button
-                                    view="action"
-                                    size="s"
-                                    qa="connection-wizard-next"
-                                    disabled={step === 'target' ? !kind : !name || Boolean(slugError)}
-                                    onClick={() => setStep(step === 'target' ? 'naming' : 'review')}
-                                >
+                                <Button view="action" size="s" qa="connection-wizard-next" onClick={goNext}>
                                     Next
                                     <Button.Icon side="end">
                                         <ChevronRight />
@@ -286,9 +323,24 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                         </Flex>
                     </div>
 
+                    {rejected.length > 0 && (
+                        <Alert
+                            theme="danger"
+                            title="The connection was not saved"
+                            message={
+                                <Flex direction="column" gap="spacing-1">
+                                    {rejected.map((message) => (
+                                        <span key={message}>{message}</span>
+                                    ))}
+                                </Flex>
+                            }
+                            qa="connection-wizard-rejected"
+                        />
+                    )}
+
                     {step === 'target' && (
                         <Flex direction="column" gap="spacing-5">
-                            <FormField label="Type" required>
+                            <FormField label="Type" error={errors.kind} required>
                                 {() => (
                                     <Select
                                         qa="connection-kind"
@@ -299,6 +351,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                         // Kind is immutable once the connection exists.
                                         disabled={Boolean(connection)}
                                         width="max"
+                                        validationState={errors.kind ? 'invalid' : undefined}
                                         renderOption={(option) => <KindBadge kind={option.value} />}
                                         renderSelectedOptions={([option]) =>
                                             option && <KindBadge kind={option.value} />
@@ -313,7 +366,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                     data={data}
                                     onDataChange={onDataChange}
                                     secrets={secrets}
-                                    onSecretsChange={setSecrets}
+                                    onSecretsChange={onSecretsChange}
                                     errors={errors}
                                     testedContexts={test.contexts?.matched}
                                 />
@@ -363,7 +416,7 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                 </Text>
                             </Flex>
                             <FormField label="Description" error={errors.description}>
-                                {(id) => <TextArea id={id} value={description} onUpdate={setDescription} rows={3} />}
+                                {(id) => <TextArea id={id} value={description} onUpdate={changeDescription} rows={3} />}
                             </FormField>
                         </Flex>
                     )}

@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	DefaultKeySample = 1000
-	MaxKeySample     = datasources.MaxPageSize
-	MaxReadBytes     = datasources.MaxReadBytes
+	DefaultKeySample   = 1000
+	MaxKeySample       = datasources.MaxPageSize
+	MaxReadBytes       = datasources.MaxReadBytes
+	MaxHistogramGroups = datasources.MaxHistogramGroups
 )
 
 type ColumnSampleRequest struct {

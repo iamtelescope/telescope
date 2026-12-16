@@ -32,6 +32,7 @@ export function ServiceAccountNew() {
         // checked before treating the response as a success.
         if (response.result && !response.validation.result) {
             setErrors(response.validation.fields)
+            toast(response, ['slug', 'description'])
             return
         }
         toast(response)

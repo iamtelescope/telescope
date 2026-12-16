@@ -115,6 +115,7 @@ func TestTelescopeColumn_DatetimeDisablesAutocomplete(t *testing.T) {
 	col := telescopeColumn("ts", "DateTime64(3)")
 	assert.False(t, col.Autocomplete)
 	assert.False(t, col.GroupBy)
+	assert.False(t, col.Facet)
 	assert.True(t, col.Suggest)
 }
 
@@ -128,6 +129,7 @@ func TestTelescopeColumn_StringDefaults(t *testing.T) {
 	col := telescopeColumn("body", "String")
 	assert.True(t, col.Autocomplete)
 	assert.True(t, col.GroupBy)
+	assert.True(t, col.Facet)
 	assert.Empty(t, col.Values)
 }
 

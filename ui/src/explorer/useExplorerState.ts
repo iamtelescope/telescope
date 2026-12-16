@@ -1,12 +1,18 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
-import type { DataParams, FacetsParams, GraphParams } from '@/api/explorer'
+import { isCombinedMode, type DataParams, type FacetsParams, type GraphParams } from '@/api/explorer'
 import type { SavedView, SavedViewData } from '@/api/savedViews'
 import { canRawQuery, type Source } from '@/api/sources'
 import { availableTimeZones, localTimeZone } from '@/sdk/datetimeRanges'
 import { flyqlValue } from '@/sdk/flyqlSerialize'
-import { readSelectedFacets, withSelectedFacets, writeSelectedFacets, type SelectedFacet } from './facets'
+import {
+    readSelectedFacets,
+    selectedFacetsQuery,
+    withSelectedFacets,
+    writeSelectedFacets,
+    type SelectedFacet,
+} from './facets'
 
 export const LIMITS = [10, 20, 50, 100, 200, 500, 1000]
 
@@ -329,8 +335,22 @@ export function useExplorerState(source: Source, view?: SavedView | null, seeded
         if (state.rawQuery) {
             params.raw_query = state.rawQuery
         }
+        // Docker and Kubernetes count from the logs they read: a new selection
+        // there is not worth reading them all again.
+        if (state.selectedFacets.length > 0 && !isCombinedMode(source.kind)) {
+            params.narrow_query = selectedFacetsQuery(state.selectedFacets, columnTypes)
+        }
         return params
-    }, [state.from, state.to, state.query, state.rawQuery, requestContextColumns])
+    }, [
+        state.from,
+        state.to,
+        state.query,
+        state.rawQuery,
+        state.selectedFacets,
+        requestContextColumns,
+        columnTypes,
+        source.kind,
+    ])
 
     return {
         state,

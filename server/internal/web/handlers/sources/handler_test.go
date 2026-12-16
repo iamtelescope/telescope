@@ -739,6 +739,7 @@ func TestFetchData_DecodesReadInput(t *testing.T) {
 	assert.Equal(t, "1=1", in.RawQuery)
 	assert.Equal(t, 50, in.Limit)
 	assert.Equal(t, "level", in.GroupBy)
+	assert.Equal(t, 1000, in.MaxGroups)
 	assert.Equal(t, map[string]any{"container": []any{"api"}}, in.ContextColumns)
 	assert.Equal(t, time.UnixMilli(1795600800123).UTC(), in.Range.From)
 	assert.False(t, in.Range.To.Before(before.Add(-time.Second)))

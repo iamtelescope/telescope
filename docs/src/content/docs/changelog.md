@@ -13,17 +13,49 @@ title: Changelog
   values to the query filter. The panel can be hidden and made wider; the browser keeps both for
   each source.
 - A column of a source has a new flag, **Allow in Facets** (`facet` in the
-  gRPC `Column`). It is off for the columns of ClickHouse and StarRocks
-  sources. A new Docker source has it on for `severity`, `container_name`,
+  gRPC `Column`). When the columns of a ClickHouse or StarRocks table are
+  loaded, it is on, except for dates and times, numbers with a fraction, JSON,
+  arrays and structs. A new Docker source has it on for `severity`, `container_name`,
   `stream` and `status`; a new Kubernetes source for `severity`, `context`,
   `namespace`, `container`, `node` and `status`. Sources made before keep
   their columns as they are. The flag is refused on the time column and on a
-  column that holds JSON, a `Map`, an array or a struct.
+  column that holds JSON, an array or a struct, and the form of a source does
+  not offer it there.
+- A column of ClickHouse and StarRocks loads 100 values, and more on request, up
+  to 10 000; its search finds the values that are not loaded too. A column of
+  Docker and Kubernetes has every value.
+- A `Map` column of ClickHouse and StarRocks gives one facet for each of its
+  keys, up to 200 of them: in the explorer, in gRPC and in MCP.
 - gRPC: `QueryService.QueryFacets` gives the same counts, for a query or a
-  saved view, up to 1000 values a column.
+  saved view, up to 10 000 values of a column, with a search in the values and
+  a second count under `narrow_query`.
 - MCP: the tool `list_facets` gives the top values of every facet column in
   one call.
 - Guardrails: a read of facets is the operation `facets`.
+- Guardrails: a new source starts with 15 concurrent queries per user, not 10:
+  the explorer now sends three queries at once - the rows, the graph and the
+  facets. Sources made before keep their limit.
+
+### Graph
+
+- A graph with a **Group by** shows up to 1000 values, not 100. The rows of the
+  other values stay in **Others**.
+- gRPC: `max_groups` of `QueryHistogram` takes up to 1000. Not set, it is still 100.
+
+### ClickHouse
+
+- The log rows are sorted by the **Date column** of the source, then by its time
+  column. When the sorting key of the table starts that way, ClickHouse reads
+  only the newest rows, not the whole time range.
+
+### Fixes
+
+- The forms of a source and of a connection check each step on **Next**, and a
+  refused save says what is wrong. Before, some errors - a column that cannot
+  be a facet, a timeout in the query settings - were not shown at all.
+- Every other form now shows an error of the server that has no field in the
+  form. A saved view that could not be saved or deleted no longer says so under
+  the title "Success".
 
 ## 2026.12.16
 

@@ -147,7 +147,7 @@ func TestHistogramCounter_GroupLimit(t *testing.T) {
 }
 
 func TestReadInput_GroupLimit(t *testing.T) {
-	assert.Equal(t, MaxHistogramGroups, ReadInput{}.GroupLimit())
+	assert.Equal(t, DefaultHistogramGroups, ReadInput{}.GroupLimit())
 	assert.Equal(t, 5, ReadInput{MaxGroups: 5}.GroupLimit())
-	assert.Equal(t, MaxHistogramGroups, ReadInput{MaxGroups: 500}.GroupLimit())
+	assert.Equal(t, MaxHistogramGroups, ReadInput{MaxGroups: 5000}.GroupLimit())
 }

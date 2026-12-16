@@ -282,6 +282,7 @@ export function ServiceAccountDetail() {
         setBusy(false)
         if (response.result && !response.validation.result) {
             setDescriptionError(response.validation.fields.description ?? '')
+            toast(response, patch.description === undefined ? [] : ['description'])
             return false
         }
         toast(response)

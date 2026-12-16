@@ -40,11 +40,22 @@ split back in `toRequestContextColumns`.
 The values selected in the facets panel (`selectedFacets`) travel as one
 `facets` parameter, a JSON list of `[column, operator, value]`. They stay out
 of the query text and out of saved views: `dataParams` and `graphParams` join
-them to the query on the wire (`withSelectedFacets`), and `facetsParams` leaves
-them out, so the facet counts follow the query alone. A change of the selection
-runs nothing and marks Execute as dirty; Execute reads the facets again only
+them to the query on the wire (`withSelectedFacets`). `facetsParams` sends them
+apart, as `narrow_query`: the values and their order follow the query alone,
+and each value gets a second count, `narrowed`, under the selection. Docker and
+Kubernetes do not get `narrow_query`, since a count there reads all the logs
+again. A change of the selection marks Execute as dirty and, after a short
+pause, reads the facets alone - under the query and the exact range of the last
+run, which `/facets` returns as `from` and `to`. Only the narrowed counts of
+that answer are used. Execute sends the rows first and the graph and the facets a moment
+later, so that a concurrency limit refuses those before the rows. It reads the facets again only
 when `facetsParams` changed, or the range is relative (`now-5m`), whose window
 moves on every run.
+
+More values of one facet - **Load more**, or a search when some values are not
+loaded - are read by `useFacetValues`, under the query and the range of the run
+on screen. They belong to that run: a new run drops them, and a new selection
+changes only their narrowed counts.
 
 Edits are held in state and written to the URL only when the query runs: typing
 must not add a history entry per keystroke, and the URL should describe the

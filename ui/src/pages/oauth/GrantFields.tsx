@@ -27,6 +27,9 @@ import {
 } from './consent'
 import styles from './ConsentPage.module.css'
 
+/** The server fields whose errors these controls show. */
+export const GRANT_FIELDS = ['name', 'set', 'raw_query', 'sources', 'until']
+
 function PermissionRow({ permission, qa }: { permission: ConsentPermission; qa: string }) {
     return (
         <li className={permission.missing ? styles.missing : undefined} data-qa={`${qa}-permission-${permission.name}`}>

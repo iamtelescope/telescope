@@ -6,18 +6,20 @@ import { flyqlNull, flyqlValue } from '@/sdk/flyqlSerialize'
 import * as sel from './facets'
 import {
     clampFacetPanelWidth,
+    facetEffectiveCount,
     facetFilterValue,
-    facetOtherRows,
+    facetSearchLimit,
     facetPanelDefaultWidth,
     facetPanelMaxWidth,
     isNumericType,
     matchesColumnSearch,
     parseFacetPanelPrefs,
     sourceFacetColumns,
-    visibleFacetValues,
+    matchingFacetValues,
+    nextFacetLimit,
+    withNarrowedCounts,
+    withoutNarrowedCounts,
 } from './facets'
-
-const values = (n: number) => Array.from({ length: n }, (_, i) => ({ value: `v${i}`, count: 100 - i }))
 
 describe('sourceFacetColumns', () => {
     it('keeps the flagged columns in source order, never the time column', () => {
@@ -79,33 +81,69 @@ describe('facetFilterValue', () => {
     })
 })
 
-describe('visibleFacetValues', () => {
-    it('shows ten and hides the rest until expanded', () => {
-        expect(visibleFacetValues(values(25), '', false)).toMatchObject({ hidden: 15 })
-        expect(visibleFacetValues(values(25), '', false).shown).toHaveLength(10)
-        expect(visibleFacetValues(values(25), '', true)).toMatchObject({ hidden: 0 })
-        expect(visibleFacetValues(values(25), '', true).shown).toHaveLength(25)
-        expect(visibleFacetValues(values(4), '', false)).toMatchObject({ hidden: 0 })
-    })
-
+describe('matchingFacetValues', () => {
     it('searches the loaded values, case ignored', () => {
-        const got = visibleFacetValues(
-            [
-                { value: 'Error', count: 2 },
-                { value: 'info', count: 1 },
-                { value: null, count: 1 },
-            ],
-            'ERR',
-            false,
-        )
-        expect(got.shown).toEqual([{ value: 'Error', count: 2 }])
+        const loaded = [
+            { value: 'Error', count: 2 },
+            { value: 'info', count: 1 },
+            { value: null, count: 1 },
+        ]
+        expect(matchingFacetValues(loaded, ' ERR ')).toEqual([{ value: 'Error', count: 2 }])
+        expect(matchingFacetValues(loaded, ' ')).toEqual(loaded)
     })
 })
 
-describe('facetOtherRows', () => {
-    it('adds the rows of the values not on screen to the server other', () => {
-        const all = values(12)
-        expect(facetOtherRows({ name: 'x', values: all, other: 5, truncated: true }, all.slice(10))).toBe(5 + 90 + 89)
+describe('nextFacetLimit', () => {
+    it('goes to a thousand, then to the most the server gives', () => {
+        expect(nextFacetLimit(0)).toBe(1000)
+        expect(nextFacetLimit(facetSearchLimit)).toBe(1000)
+        expect(nextFacetLimit(1000)).toBe(10000)
+        expect(nextFacetLimit(10000)).toBeNull()
+    })
+})
+
+describe('facetEffectiveCount', () => {
+    it('follows the selection when the server counted it, zero included', () => {
+        expect(facetEffectiveCount({ value: 'a', count: 25 })).toBe(25)
+        expect(facetEffectiveCount({ value: 'a', count: 25, narrowed: 0 })).toBe(0)
+        expect(facetEffectiveCount({ value: 'b', count: 30, narrowed: 15 })).toBe(15)
+    })
+})
+
+describe('withoutNarrowedCounts', () => {
+    it('keeps the values and their own counts', () => {
+        const column = { name: 'level', other: 3, truncated: true }
+        expect(
+            withoutNarrowedCounts({
+                total: 33,
+                columns: [{ ...column, narrowed_other: 1, values: [{ value: 'a', count: 30, narrowed: 15 }] }],
+            }),
+        ).toEqual({ total: 33, columns: [{ ...column, values: [{ value: 'a', count: 30 }] }] })
+    })
+})
+
+describe('withNarrowedCounts', () => {
+    const facets = (a: object, b: object, rest: object) => ({
+        total: 33,
+        columns: [{ name: 'level', truncated: false, values: [a, b] as never, other: 3, ...rest }],
+    })
+    it('takes the new counts and leaves the values, their order and their own counts', () => {
+        expect(
+            withNarrowedCounts(
+                facets({ value: 'a', count: 20, narrowed: 1 }, { value: null, count: 10 }, {}),
+                facets(
+                    { value: null, count: 40, narrowed: 12 },
+                    { value: 'a', count: 21, narrowed: 0 },
+                    { narrowed_other: 2 },
+                ),
+            ),
+        ).toEqual(
+            facets(
+                { value: 'a', count: 20, narrowed: 0 },
+                { value: null, count: 10, narrowed: 10 },
+                { narrowed_other: 2 },
+            ),
+        )
     })
 })
 
@@ -135,58 +173,134 @@ describe('parseFacetPanelPrefs', () => {
     })
 })
 
+const at = (column: string, key?: string): sel.FacetRef => (key === undefined ? { column } : { column, key })
+
+describe('the keys of a Map column', () => {
+    const types = { attrs: 'Map(LowCardinality(String), String)', sizes: 'Map(String, UInt64)' }
+    const column = { name: 'attrs', displayName: 'Attributes', type: types.attrs, byKey: true }
+    const facet = (key: string) => ({ name: 'attrs', key, values: [], other: 0, truncated: false })
+
+    it('come after the other columns', () => {
+        const source = {
+            time_column: 'ts',
+            columns: {
+                attrs: { display_name: '', type: types.attrs, facet: true },
+                level: { display_name: '', type: 'String', facet: true },
+            },
+        } as unknown as Source
+        expect(sourceFacetColumns(source)).toEqual([
+            { name: 'level', displayName: 'level', type: 'String' },
+            { name: 'attrs', displayName: 'attrs', type: types.attrs, byKey: true },
+        ])
+    })
+
+    it('knows the type of the values', () => {
+        expect(sel.mapValueType(types.attrs)).toBe('String')
+        expect(sel.mapValueType('Map(FixedString(5), Decimal(10, 2))')).toBe('Decimal(10, 2)')
+        expect(sel.mapValueType('map<varchar(10), int>')).toBe('int')
+    })
+
+    it('filters each key on its own, with a dot in its name too', () => {
+        let s = sel.toggleFacetValue([], at('attrs', 'http.method'), 'GET')
+        s = sel.toggleFacetValue(s, at('attrs', 'http.method'), 'POST')
+        s = sel.excludeFacetValue(s, at('sizes', 'code'), '500')
+        const method = formatKey(['attrs', 'http.method'])
+        expect(sel.selectedFacetsQuery(s, types)).toBe(
+            `(${method} = ${flyqlValue('GET')} or ${method} = ${flyqlValue('POST')}) and sizes.code != 500`,
+        )
+        expect(sel.onlyFacetValue(s, at('attrs', 'other'), 'x')).toHaveLength(4)
+    })
+
+    it('asks for the key when the value is empty: a row without it reads as empty too', () => {
+        const s = sel.toggleFacetValue([], at('attrs', 'user'), '')
+        expect(sel.selectedFacetsQuery(s, types)).toBe(`(attrs.user = ${flyqlValue('')} and attrs.user != null)`)
+    })
+
+    it('goes through the URL', () => {
+        const s = sel.excludeFacetValue(sel.toggleFacetValue([], at('attrs', 'a.b'), 'x'), at('level'), 'info')
+        expect(sel.readSelectedFacets(sel.writeSelectedFacets(s), new Set(['attrs', 'level']))).toEqual(s)
+        expect(sel.readSelectedFacets('[["attrs","=","x",5]]', new Set(['attrs']))).toEqual([])
+    })
+
+    it('takes the new counts of its own key', () => {
+        const result = (a: object, b: object) => ({
+            total: 9,
+            columns: [
+                { ...facet('a'), values: [{ value: 'x', count: 5, ...a }] },
+                { ...facet('b'), values: [{ value: 'x', count: 4, ...b }] },
+            ],
+        })
+        expect(withNarrowedCounts(result({}, {}), result({ narrowed: 1 }, { narrowed: 2 }))).toEqual(
+            result({ narrowed: 1 }, { narrowed: 2 }),
+        )
+    })
+
+    it('are found by the search and kept while a value of them is selected', () => {
+        const loaded = [facet('http.method'), facet('user')]
+        const picked = sel.toggleFacetValue([], at('attrs', 'gone'), 'x')
+        const keys = (search: string) => sel.facetKeys(column, loaded, picked, search).map((k) => k.key)
+        expect(keys('')).toEqual(['http.method', 'user', 'gone'])
+        expect(keys('HTTP')).toEqual(['http.method'])
+        expect(keys('attrib')).toEqual(['http.method', 'user', 'gone'])
+        const many = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}` }))
+        const chosen = sel.toggleFacetValue([], at('attrs', 'k20'), 'x')
+        expect(sel.visibleFacetKeys('attrs', many, chosen, false)).toHaveLength(sel.facetShownKeys + 1)
+        expect(sel.visibleFacetKeys('attrs', many, chosen, true)).toHaveLength(30)
+    })
+})
+
 describe('selected facets', () => {
     const q = (v: string) => flyqlValue(v)
     const types = { level: 'String', status: 'UInt16', 'k8s.pod': 'String' }
 
     it('includes on the first click and lets go on the second', () => {
-        const once = sel.toggleFacetValue([], 'level', 'info')
+        const once = sel.toggleFacetValue([], at('level'), 'info')
         expect(once).toEqual([{ column: 'level', operator: '=', value: 'info' }])
-        expect(sel.facetValueState(once, 'level', 'info')).toBe('included')
-        expect(sel.toggleFacetValue(once, 'level', 'info')).toEqual([])
+        expect(sel.facetValueState(once, at('level'), 'info')).toBe('included')
+        expect(sel.toggleFacetValue(once, at('level'), 'info')).toEqual([])
     })
 
     it('lets go of an excluded value on a click', () => {
-        const excluded = sel.excludeFacetValue([], 'level', 'debug')
-        expect(sel.facetValueState(excluded, 'level', 'debug')).toBe('excluded')
-        expect(sel.toggleFacetValue(excluded, 'level', 'debug')).toEqual([])
+        const excluded = sel.excludeFacetValue([], at('level'), 'debug')
+        expect(sel.facetValueState(excluded, at('level'), 'debug')).toBe('excluded')
+        expect(sel.toggleFacetValue(excluded, at('level'), 'debug')).toEqual([])
     })
 
     it('turns an included value into an excluded one', () => {
-        const next = sel.excludeFacetValue(sel.toggleFacetValue([], 'level', 'info'), 'level', 'info')
+        const next = sel.excludeFacetValue(sel.toggleFacetValue([], at('level'), 'info'), at('level'), 'info')
         expect(next).toEqual([{ column: 'level', operator: '!=', value: 'info' }])
     })
 
     it('keeps only one value of the column and the other columns as they are', () => {
-        let s = sel.toggleFacetValue([], 'level', 'info')
-        s = sel.excludeFacetValue(s, 'level', 'debug')
-        s = sel.toggleFacetValue(s, 'status', '500')
-        expect(sel.onlyFacetValue(s, 'level', 'warn')).toEqual([
+        let s = sel.toggleFacetValue([], at('level'), 'info')
+        s = sel.excludeFacetValue(s, at('level'), 'debug')
+        s = sel.toggleFacetValue(s, at('status'), '500')
+        expect(sel.onlyFacetValue(s, at('level'), 'warn')).toEqual([
             { column: 'status', operator: '=', value: '500' },
             { column: 'level', operator: '=', value: 'warn' },
         ])
     })
 
     it('joins included values with or, excluded ones and columns with and', () => {
-        let s = sel.toggleFacetValue([], 'level', 'info')
-        s = sel.toggleFacetValue(s, 'level', 'warn')
-        s = sel.excludeFacetValue(s, 'status', '500')
-        s = sel.toggleFacetValue(s, 'k8s.pod', null)
+        let s = sel.toggleFacetValue([], at('level'), 'info')
+        s = sel.toggleFacetValue(s, at('level'), 'warn')
+        s = sel.excludeFacetValue(s, at('status'), '500')
+        s = sel.toggleFacetValue(s, at('k8s.pod'), null)
         expect(sel.selectedFacetsQuery(s, types)).toBe(
             `(level = ${q('info')} or level = ${q('warn')}) and status != 500 and ${formatKey(['k8s.pod'])} = null`,
         )
     })
 
     it('puts the main query in parentheses before the selected values', () => {
-        const s = sel.toggleFacetValue([], 'level', 'info')
+        const s = sel.toggleFacetValue([], at('level'), 'info')
         expect(sel.withSelectedFacets('a = 1 or b = 2', s, types)).toBe(`(a = 1 or b = 2) and level = ${q('info')}`)
         expect(sel.withSelectedFacets('', s, types)).toBe(`level = ${q('info')}`)
         expect(sel.withSelectedFacets('a = 1', [], types)).toBe('a = 1')
     })
 
     it('reads back what it writes', () => {
-        let s = sel.toggleFacetValue([], 'level', 'info')
-        s = sel.excludeFacetValue(s, 'k8s.pod', null)
+        let s = sel.toggleFacetValue([], at('level'), 'info')
+        s = sel.excludeFacetValue(s, at('k8s.pod'), null)
         expect(sel.readSelectedFacets(sel.writeSelectedFacets(s), new Set(['level', 'k8s.pod']))).toEqual(s)
     })
 
@@ -207,11 +321,14 @@ describe('selected facets', () => {
     })
 
     it('keeps a selected value in the list when the loaded values lack it', () => {
-        const s = sel.toggleFacetValue([], 'level', 'fatal')
-        expect(sel.selectedValuesMissing(s, 'level', [{ value: 'info', count: 3 }])).toEqual([
+        const s = sel.toggleFacetValue([], at('level'), 'fatal')
+        expect(sel.selectedValuesMissing(s, at('level'), [{ value: 'info', count: 3 }], false)).toEqual([
             { value: 'fatal', count: 0 },
         ])
-        expect(sel.selectedValuesMissing(s, 'level', [{ value: 'fatal', count: 1 }])).toEqual([])
+        expect(sel.selectedValuesMissing(s, at('level'), [], true)).toEqual([
+            { value: 'fatal', count: 0, unknown: true },
+        ])
+        expect(sel.selectedValuesMissing(s, at('level'), [{ value: 'fatal', count: 1 }], true)).toEqual([])
     })
 
     it('shows a selected value as the FlyQL condition it adds', () => {

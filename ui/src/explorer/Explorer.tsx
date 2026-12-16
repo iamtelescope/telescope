@@ -11,10 +11,12 @@ import {
     type ContextColumnsData,
     type DataResult,
     type FacetsParams,
+    type FacetsResponse,
     type FacetsResult,
     type GraphResult,
     type LogRow,
 } from '@/api/explorer'
+import type { UIResponse } from '@/api/http'
 import type { SavedView } from '@/api/savedViews'
 import { severityFromRules, type Source } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
@@ -32,9 +34,12 @@ import {
     readFacetPanelPrefs,
     removeFacetValue,
     sourceFacetColumns,
+    withNarrowedCounts,
+    withoutNarrowedCounts,
     writeFacetPanelPrefs,
     type FacetPanelPrefs,
 } from './facets'
+import type { FacetValuesSource } from './useFacetValues'
 import { Histogram } from './Histogram'
 import { CollectorStalled } from './CollectorStalled'
 import { MetadataNotReady } from './MetadataNotReady'
@@ -47,6 +52,29 @@ import styles from './Explorer.module.css'
 
 /** How often a not-yet-ready Kubernetes source rechecks its collection status. */
 const metadataPollMs = 5000
+
+/** How long a change of the selected facet values waits for one more before it counts them. */
+const recountDelayMs = 600
+
+/**
+ * How much later than the rows the graph and the facets go: with one place left
+ * under a concurrency limit, it is the rows that get it.
+ */
+const rowsHeadStartMs = 50
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
+
+/** Why a read of facets failed, or an empty text. */
+function facetsFailure(response: UIResponse<FacetsResponse>): string {
+    if (!response.result) {
+        return response.errors.join('; ') || 'Request failed'
+    }
+    if (!response.validation.result) {
+        const fields = Object.entries(response.validation.fields).map(([field, message]) => `${field}: ${message}`)
+        return [...response.validation.non_field, ...fields].join('; ') || 'invalid parameters given'
+    }
+    return ''
+}
 
 interface ExplorerProps {
     source: Source
@@ -117,10 +145,21 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     const facetsShown = facetPrefs.open && facetColumns.length > 0
     const [facets, setFacets] = useState<FacetsResult | null>(null)
     const [facetsLoading, setFacetsLoading] = useState(false)
+    /** A new selection waits for its count: the panel says so from the click on. */
+    const [recountPending, setRecountPending] = useState(false)
     const [facetsError, setFacetsError] = useState('')
     const facetsController = useRef<AbortController | null>(null)
     const lastFacetsParams = useRef<string | null>(null)
     const facetsRequest = useRef<FacetsParams | null>(null)
+    /** The range the facets on screen are of; null until those of the last run land. */
+    const facetsRange = useRef<{ from: number; to: number } | null>(null)
+    /** What the facets on screen were read with: more values of one are read the same way. */
+    const [facetsRead, setFacetsRead] = useState<{ run: number; narrow: string; params: FacetsParams | null }>({
+        run: 0,
+        narrow: '',
+        params: null,
+    })
+    const setCountedNarrow = useCallback((narrow: string) => setFacetsRead((current) => ({ ...current, narrow })), [])
     const updateFacetPrefs = useCallback(
         (next: Partial<FacetPanelPrefs>) => {
             setFacetPrefs((current) => {
@@ -133,31 +172,54 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     )
 
     const loadFacets = useCallback(
-        async (params: FacetsParams) => {
+        async (params: FacetsParams, { delay = 0, recount = false } = {}) => {
+            const range = recount ? facetsRange.current : null
+            facetsRange.current = range
             facetsController.current?.abort()
             const ac = new AbortController()
             facetsController.current = ac
             setFacetsLoading(true)
             setFacetsError('')
-            const response = await fetchFacets(source.slug, params, ac.signal)
+            if (delay > 0) {
+                await wait(delay)
+            }
+            const response = await fetchFacets(source.slug, { ...params, ...range }, ac.signal)
             if (response.aborted) {
                 return
             }
             setFacetsLoading(false)
-            if (response.result && !response.validation.result) {
-                const fields = Object.entries(response.validation.fields).map(
-                    ([field, message]) => `${field}: ${message}`,
-                )
-                setFacets(null)
-                setFacetsError([...response.validation.non_field, ...fields].join('; ') || 'invalid parameters given')
-            } else if (!response.result) {
-                setFacets(null)
-                setFacetsError(response.errors.join('; ') || 'Request failed')
+            const fail = () => {
+                if (range) {
+                    lastFacetsParams.current = null
+                    setFacets((current) => current && withoutNarrowedCounts(current))
+                    setCountedNarrow('')
+                } else {
+                    setFacets(null)
+                }
+            }
+            const failure = facetsFailure(response)
+            if (failure || !response.result) {
+                fail()
+                setFacetsError(failure)
             } else {
-                setFacets(response.data?.facets ?? null)
+                const data = response.data
+                if (!data) {
+                    setFacets(null)
+                } else if (range) {
+                    setFacets((current) => (current ? withNarrowedCounts(current, data.facets) : data.facets))
+                    setCountedNarrow(params.narrow_query ?? '')
+                } else {
+                    facetsRange.current = { from: data.from, to: data.to }
+                    setFacets(data.facets)
+                    setFacetsRead((current) => ({
+                        run: current.run + 1,
+                        narrow: params.narrow_query ?? '',
+                        params: { ...params, from: data.from, to: data.to },
+                    }))
+                }
             }
         },
-        [source.slug],
+        [source.slug, setCountedNarrow],
     )
 
     const { quota, refresh: refreshQuota, peek: peekQuota } = useQuota(source.slug)
@@ -170,6 +232,40 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         }
         wasBusy.current = busy
     }, [busy, refreshQuota])
+
+    const facetValuesSource = useMemo<FacetValuesSource>(
+        () => ({
+            run: facetsRead.run,
+            narrow: facetsRead.narrow,
+            load: async ({ column, key, limit, search, narrow }, signal) => {
+                if (!facetsRead.params) {
+                    return { aborted: true }
+                }
+                const response = await fetchFacets(
+                    source.slug,
+                    {
+                        ...facetsRead.params,
+                        narrow_query: narrow || undefined,
+                        facet_columns: [column],
+                        facet_key: key,
+                        facet_limit: limit,
+                        facet_search: search || undefined,
+                    },
+                    signal,
+                )
+                if (response.aborted) {
+                    return { aborted: true }
+                }
+                refreshQuota()
+                return {
+                    aborted: false,
+                    facet: (response.result && response.data?.facets.columns[0]) || null,
+                    error: facetsFailure(response),
+                }
+            },
+        }),
+        [facetsRead, source.slug, refreshQuota],
+    )
 
     const controller = useRef<AbortController | null>(null)
 
@@ -272,7 +368,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             if (ownFacets) {
                 lastFacetsParams.current = facetsKey
                 if (facetsShown) {
-                    void loadFacets(facetsParams)
+                    void loadFacets(facetsParams, { delay: rowsHeadStartMs })
                 } else {
                     setFacets(null)
                 }
@@ -345,27 +441,30 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         }
 
         const graphDone = state.showGraph
-            ? fetchGraphData(source.slug, graphParams, ac.signal).then((graphResponse) => {
-                  if (graphResponse.aborted) {
-                      return
-                  }
-                  setGraphLoading(false)
+            ? wait(rowsHeadStartMs)
+                  .then(() => fetchGraphData(source.slug, graphParams, ac.signal))
+                  .then((graphResponse) => {
+                      if (graphResponse.aborted) {
+                          return
+                      }
+                      setGraphLoading(false)
 
-                  if (graphResponse.result && !graphResponse.validation.result) {
-                      const fields = Object.entries(graphResponse.validation.fields).map(
-                          ([field, message]) => `${field}: ${message}`,
-                      )
-                      setGraph(null)
-                      setGraphError(
-                          [...graphResponse.validation.non_field, ...fields].join('; ') || 'invalid parameters given',
-                      )
-                  } else if (!graphResponse.result) {
-                      setGraph(null)
-                      setGraphError(graphResponse.errors.join('; ') || 'Request failed')
-                  } else {
-                      setGraph(graphResponse.data ?? null)
-                  }
-              })
+                      if (graphResponse.result && !graphResponse.validation.result) {
+                          const fields = Object.entries(graphResponse.validation.fields).map(
+                              ([field, message]) => `${field}: ${message}`,
+                          )
+                          setGraph(null)
+                          setGraphError(
+                              [...graphResponse.validation.non_field, ...fields].join('; ') ||
+                                  'invalid parameters given',
+                          )
+                      } else if (!graphResponse.result) {
+                          setGraph(null)
+                          setGraphError(graphResponse.errors.join('; ') || 'Request failed')
+                      } else {
+                          setGraph(graphResponse.data ?? null)
+                      }
+                  })
             : Promise.resolve()
 
         let facetsDone: Promise<void> = Promise.resolve()
@@ -375,7 +474,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         if (!keepFacets) {
             lastFacetsParams.current = facetsShown ? facetsKey : null
             if (facetsShown) {
-                facetsDone = loadFacets(facetsParams)
+                facetsDone = loadFacets(facetsParams, { delay: rowsHeadStartMs })
             } else {
                 setFacets(null)
             }
@@ -511,6 +610,67 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         }
     }
 
+    /**
+     * A change of the selection counts the values again at once, without
+     * Execute: under the query of the last run, not the one being typed, since
+     * that is what the counts on screen are of.
+     */
+    const narrowQuery = facetsParams.narrow_query ?? ''
+    const canRecount = !isCombinedMode(source.kind) && facetsShown && !failed && facets !== null
+    useEffect(() => {
+        if (!canRecount) {
+            return
+        }
+        const next = () => {
+            if (!facetsRequest.current) {
+                return null
+            }
+            const params: FacetsParams = { ...facetsRequest.current }
+            delete params.narrow_query
+            if (narrowQuery) {
+                params.narrow_query = narrowQuery
+            }
+            const key = JSON.stringify(params)
+            return key === lastFacetsParams.current ? null : { params, key }
+        }
+        const now = next()
+        if (!now) {
+            return
+        }
+        if (!narrowQuery && facetsRange.current) {
+            facetsController.current?.abort()
+            setFacetsLoading(false)
+            setFacetsError('')
+            facetsRequest.current = now.params
+            lastFacetsParams.current = now.key
+            setFacets((current) => current && withoutNarrowedCounts(current))
+            setCountedNarrow('')
+            return
+        }
+        // The count in flight is of a selection that is gone: stopped now, not
+        // when the next one starts. The progress bar stays on until that one lands.
+        if (facetsLoading) {
+            facetsController.current?.abort()
+            lastFacetsParams.current = null
+        }
+        setRecountPending(true)
+        const timer = window.setTimeout(() => {
+            setRecountPending(false)
+            // A run in the meantime has already asked for these counts.
+            const due = next()
+            if (due) {
+                facetsRequest.current = due.params
+                lastFacetsParams.current = due.key
+                void loadFacets(due.params, { recount: true })
+            }
+        }, recountDelayMs)
+        return () => {
+            window.clearTimeout(timer)
+            setRecountPending(false)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [narrowQuery, canRecount, loadFacets, setCountedNarrow])
+
     const changeSelectedFacets = setSelectedFacets
     const moveSelectedFacets = moveFacetsToQuery
 
@@ -545,6 +705,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // a view was just applied and is waiting on Execute. Both leave the card with
     // nothing to show, so both get the prompt rather than an empty box.
     const initial = result === null && !loading && !error
+    // Facets are a part of a result: before the first run there is neither the
+    // panel nor its button, only the prompt.
+    const aboutToAutoRun = source.execute_query_on_open && !viewApplied && !holdAutoRun && !autoRan.current
+    const facetsWaitForRun = initial && facets === null && !facetsLoading && !aboutToAutoRun
+    const facetsPanelOpen = facetsShown && !facetsWaitForRun
 
     const selectedColumns = (result?.columns ?? []).map((c) => c.name)
     const facetsPanelLoading =
@@ -582,9 +747,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                     <SelectedFacets
                         selected={state.selectedFacets}
                         types={facetTypes}
-                        onRemove={(s) =>
-                            changeSelectedFacets(removeFacetValue(state.selectedFacets, s.column, s.value))
-                        }
+                        onRemove={(s) => changeSelectedFacets(removeFacetValue(state.selectedFacets, s, s.value))}
                         onMoveToQuery={moveSelectedFacets}
                         onClear={() => changeSelectedFacets([])}
                     />
@@ -657,10 +820,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 >
                     {facetColumns.length > 0 && (
                         <FacetsPanel
-                            open={facetsShown}
+                            open={facetsPanelOpen}
                             columns={facetColumns}
                             facets={facets}
-                            loading={facetsPanelLoading}
+                            valuesSource={facetValuesSource}
+                            loading={facetsPanelLoading || recountPending}
                             error={facetsError}
                             severityColumn={source.severity_column}
                             severityRulesHref={severityFromRules(source.kind) ? `/sources/${source.slug}` : null}
@@ -671,9 +835,9 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                             onClose={toggleFacets}
                         />
                     )}
-                    <div className={facetsShown ? `${styles.table} ${styles.tableBesidePanel}` : styles.table}>
+                    <div className={facetsPanelOpen ? `${styles.table} ${styles.tableBesidePanel}` : styles.table}>
                         <div className={styles.status}>
-                            {!facetsShown && (
+                            {!facetsShown && !facetsWaitForRun && (
                                 <FacetsToggle
                                     open={false}
                                     onToggle={toggleFacets}

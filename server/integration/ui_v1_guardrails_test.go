@@ -102,7 +102,7 @@ func TestUIv1Limits_ReadEditAndEffective(t *testing.T) {
 	env := u.get(t, u.viewer, srcPath)
 	require.True(t, env.Result, "%v", env.Errors)
 	got := decodeData[sourceLimitsWire](t, env)
-	assert.Equal(t, 10, *got.Limits.MaxConcurrentPerUser)
+	assert.Equal(t, 15, *got.Limits.MaxConcurrentPerUser)
 	assert.Equal(t, int64(60000), got.Limits.TimeoutMS)
 	assert.Equal(t, resourceWire{Kind: "connection"}, got.Effective.Timeout.From,
 		"a tie names the connection, without its name for a caller who cannot see it")
@@ -219,7 +219,7 @@ func TestUIv1Limits_QuotaUsageAndRefusal(t *testing.T) {
 	}](t, u.get(t, u.admin, "/ui/v1/guardrails?kind=source&q="+u.sourceSlug[len(u.sourceSlug)-8:]))
 	require.Equal(t, 1, configured.Total, "every source has a row, idle or not")
 	assert.Equal(t, resourceWire{Kind: "source", Name: u.sourceSlug}, configured.Items[0].Resource)
-	assert.Equal(t, 10, *configured.Items[0].Limits.MaxConcurrentPerUser)
+	assert.Equal(t, 15, *configured.Items[0].Limits.MaxConcurrentPerUser)
 	assert.Equal(t, 1, configured.Items[0].Limits.RatePerUser.Requests)
 }
 

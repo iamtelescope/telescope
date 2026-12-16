@@ -8,6 +8,7 @@ import {
     type SavedViewData,
     type SavedViewScope,
 } from '@/api/savedViews'
+import { unshownRefusals } from '@/api/refusal'
 import { canManageSavedViews, type Source } from '@/api/sources'
 import { useNotify } from '@/app/useResponseToast'
 
@@ -67,7 +68,7 @@ export function SavedViewForm({ open, onClose, source, view, data, onSaved }: Sa
         }
         if (!response.validation.result) {
             setFieldErrors(response.validation.fields)
-            setNonFieldError(response.validation.non_field.join(' '))
+            setNonFieldError(unshownRefusals(response.validation, ['name', 'description']).join('; '))
             return
         }
         if (response.data) {

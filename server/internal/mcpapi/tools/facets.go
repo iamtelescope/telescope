@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -14,9 +15,10 @@ import (
 const (
 	defaultFacetValues = 20
 	maxFacetValues     = 100
+	maxFacetMapKeys    = 30
 )
 
-var facetsFieldNames = map[string]string{"from": "start", "to": "end", "spec": "query", "facet_columns": "columns", "facet_limit": "max_values"}
+var facetsFieldNames = map[string]string{"from": "start", "to": "end", "spec": "query", "facet_columns": "columns", "facet_limit": "max_values", "facet_key": "key", "facet_search": "search", "narrow_query": "narrow_query"}
 
 type listFacetsIn struct {
 	Source         string            `json:"source" jsonschema:"the slug of the source"`
@@ -28,15 +30,20 @@ type listFacetsIn struct {
 	End            string            `json:"end,omitempty" jsonschema:"the end of the time range: now, or an RFC 3339 time; now by default"`
 	ContextColumns map[string]string `json:"context_columns,omitempty" jsonschema:"what part of the source to read, by the names in context_columns of get_source; a source without them takes none"`
 	MaxValues      int               `json:"max_values,omitempty" jsonschema:"how many of the most frequent values of each column to return: 20 by default, 100 at most"`
+	Search         string            `json:"search,omitempty" jsonschema:"return only the values that contain this text, in upper or lower case"`
+	Key            *string           `json:"key,omitempty" jsonschema:"count only this key of a Map column; columns must then have that one column"`
+	NarrowQuery    string            `json:"narrow_query,omitempty" jsonschema:"a second FlyQL filter: narrowed is the part of each count that also matches it; not for Docker and Kubernetes sources"`
 }
 
 type facetValueOut struct {
-	Value *string `json:"value"`
-	Count int64   `json:"count"`
+	Value    *string `json:"value"`
+	Count    int64   `json:"count"`
+	Narrowed *int64  `json:"narrowed,omitempty"`
 }
 
 type facetOut struct {
 	Column    string          `json:"column"`
+	Key       *string         `json:"key,omitempty"`
 	Values    []facetValueOut `json:"values"`
 	Other     int64           `json:"other,omitempty"`
 	Truncated bool            `json:"truncated,omitempty"`
@@ -73,7 +80,7 @@ func (d Deps) listFacets(ctx context.Context, caller model.Principal, in listFac
 
 	req := querydomain.FacetsRequest{
 		Source: in.Source, SavedView: in.SavedView, Start: in.Start, End: in.End,
-		Columns: in.Columns, Limit: &limit,
+		Columns: in.Columns, Limit: &limit, MaxKeys: maxFacetMapKeys, Key: in.Key, Search: in.Search, Narrow: in.NarrowQuery,
 	}
 	if in.SavedView == "" {
 		req.Query = &querydomain.HistogramQuery{Query: in.Query, RawQuery: in.RawQuery, ContextColumns: in.ContextColumns}
@@ -96,14 +103,18 @@ func (d Deps) listFacets(ctx context.Context, caller model.Principal, in listFac
 	cutter := &cellCutter{}
 	truncated := false
 	for _, c := range f.Columns {
-		facet := facetOut{Column: c.Name, Other: c.Other, Truncated: c.Truncated, Values: make([]facetValueOut, 0, len(c.Values))}
+		facet := facetOut{Column: c.Name, Key: c.Key, Other: c.Other, Truncated: c.Truncated, Values: make([]facetValueOut, 0, len(c.Values))}
 		for _, v := range c.Values {
 			value := v.Value
 			if value != nil {
 				cut := cutter.text(strings.ToValidUTF8(*value, "�"))
 				value = &cut
 			}
-			facet.Values = append(facet.Values, facetValueOut{Value: value, Count: v.Count})
+			got := facetValueOut{Value: value, Count: v.Count}
+			if f.Narrowed {
+				got.Narrowed = &v.Narrowed
+			}
+			facet.Values = append(facet.Values, got)
 		}
 		truncated = truncated || c.Truncated
 		out.Facets = append(out.Facets, facet)
@@ -112,7 +123,10 @@ func (d Deps) listFacets(ctx context.Context, caller model.Principal, in listFac
 		out.Notes = append(out.Notes, "The source has no facet columns: get_source shows them with facet: true. count_logs with group_by counts the values of one column.")
 	}
 	if truncated {
-		out.Notes = append(out.Notes, "A column with truncated has more values than max_values; other counts the rows of the rest.")
+		out.Notes = append(out.Notes, "A column with truncated has more values than max_values; other counts the rows of the rest. search finds a value among them.")
+	}
+	if len(f.MoreKeys) > 0 {
+		out.Notes = append(out.Notes, fmt.Sprintf("Only the %d keys in the most rows are listed for: %s. list_column_keys gives the rest.", maxFacetMapKeys, strings.Join(f.MoreKeys, ", ")))
 	}
 	mcpapi.Record(ctx,
 		slog.String("source", in.Source), slog.Int64("rows", f.Total), slog.Int("columns", len(f.Columns)),

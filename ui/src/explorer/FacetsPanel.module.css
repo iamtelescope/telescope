@@ -48,6 +48,19 @@
     padding: var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
 }
 
+/*
+ * At the top of the panel however far it is scrolled. The height of nothing and
+ * the negative margin, with the gap after it, leave the rest where it was.
+ */
+.progress {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    flex: none;
+    height: 0;
+    margin: calc(-1 * var(--g-spacing-2)) calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+}
+
 .toggle {
     display: inline-flex;
 }
@@ -107,13 +120,30 @@
     margin-inline: 5px 3px;
 }
 
-/* At most ten values on screen; the rest scroll inside the column. */
+/*
+ * At most ten values on screen; the rest scroll inside the column. The gutter is
+ * always there, so the counts of a short column line up with those of a long one.
+ */
 .scroll {
     max-height: calc(10 * 26px);
+    scrollbar-gutter: stable;
     margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+/* The keys of a Map column, set in from the column they belong to. */
+.keys {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--g-spacing-1);
+    padding: var(--g-spacing-1) 0 0 var(--g-spacing-3);
+}
+
+.keys[hidden] {
+    display: none;
 }
 
 .arrow {
@@ -174,6 +204,12 @@
 
 .value[data-state='excluded'] .valueText {
     text-decoration: line-through;
+}
+
+/* No row is left under the selected values. */
+.value[data-none='true'] .label,
+.value[data-none='true'] .count {
+    opacity: 0.45;
 }
 
 .count {

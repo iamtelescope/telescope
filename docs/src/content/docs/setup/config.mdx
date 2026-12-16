@@ -446,6 +446,11 @@ key starts the address counters afresh.
 | `log.level`  | Least severe level written: `debug`, `info`, `warn` or `error`. Default: `info`.                                     |
 | `log.format` | `json`, one object per line, for a log collector; or `text`, `key=value` pairs, for reading by eye. Default: `json`. |
 
+With `debug` the server writes the SQL of each query to ClickHouse for a source,
+and its time. The `query_id` in these lines finds the query in
+`system.query_log`. The SQL has the filters that users type, so turn `debug` on
+only to look for a problem.
+
 The server writes its log to standard output. A line written while a request is
 being served carries its `request_id`, the same one returned in the
 `X-Request-ID` header (HTTP) or the `x-request-id` header (gRPC) and stored in

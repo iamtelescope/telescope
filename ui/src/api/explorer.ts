@@ -60,9 +60,13 @@ export interface DataAndGraphResult extends DataResult {
 export interface FacetValueResult {
     value: string | null
     count: number
+    /** Rows left under the values selected in the panel; only when `narrow_query` was sent. */
+    narrowed?: number
 }
 
 export interface FacetColumnResult {
+    /** The key of a Map column that the values are of: such a column has one result for each key. */
+    key?: string
     name: string
     /** Most rows first. */
     values: FacetValueResult[]
@@ -70,11 +74,14 @@ export interface FacetColumnResult {
     other: number
     /** The column has more values than the server returned. */
     truncated: boolean
+    narrowed_other?: number
 }
 
 export interface FacetsResult {
     total: number
     columns: FacetColumnResult[]
+    /** The Map columns with more keys than `columns` holds. */
+    more_keys?: string[]
 }
 
 export interface FacetsParams {
@@ -83,14 +90,30 @@ export interface FacetsParams {
     context_columns: Record<string, unknown>
     query?: string
     raw_query?: string
+    /** The values selected in the panel: counted apart, the values and their order follow `query` alone. */
+    narrow_query?: string
+    /** All the facet columns of the source when left out. */
+    facet_columns?: string[]
+    /** One key of a Map column; `facet_columns` then has that column alone. */
+    facet_key?: string
+    facet_limit?: number
+    /** Only the values with this text in them. */
+    facet_search?: string
+}
+
+/** `from` and `to` are the range the counts are of, in millis: a relative one as the server resolved it. */
+export interface FacetsResponse {
+    facets: FacetsResult
+    from: number
+    to: number
 }
 
 export function fetchFacets(
     slug: string,
     params: FacetsParams,
     signal?: AbortSignal,
-): Promise<UIResponse<{ facets: FacetsResult }>> {
-    return http.post<{ facets: FacetsResult }>(`/ui/v1/sources/${encodeURIComponent(slug)}/facets`, params, signal)
+): Promise<UIResponse<FacetsResponse>> {
+    return http.post<FacetsResponse>(`/ui/v1/sources/${encodeURIComponent(slug)}/facets`, params, signal)
 }
 
 /** What the controls send; `from`/`to` are millis or relative like `now-5m`. */

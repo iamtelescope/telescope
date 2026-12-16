@@ -4,7 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -13,6 +17,7 @@ import (
 	"github.com/iamtelescope/telescope/api/client"
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 
+	"github.com/iamtelescope/telescope-e2e/internal/ch"
 	"github.com/iamtelescope/telescope-e2e/internal/tele"
 	querysourcepb "github.com/iamtelescope/telescope-e2e/tasks/query_source"
 )
@@ -23,10 +28,12 @@ type facetsEnvelope struct {
 		Facets struct {
 			Total   int64 `json:"total"`
 			Columns []struct {
-				Name   string `json:"name"`
+				Name   string  `json:"name"`
+				Key    *string `json:"key"`
 				Values []struct {
-					Value *string `json:"value"`
-					Count int64   `json:"count"`
+					Value    *string `json:"value"`
+					Count    int64   `json:"count"`
+					Narrowed *int64  `json:"narrowed"`
 				} `json:"values"`
 				Other     int64 `json:"other"`
 				Truncated bool  `json:"truncated"`
@@ -75,7 +82,17 @@ func checkUIFacets(ctx context.Context, in *querysourcepb.Input, sess *tele.Sess
 		fail("facets total is %d, want %d", f.Total, seed.GetTotal())
 	}
 	names := []string{}
+	browsers := map[string]int64{}
 	for _, c := range f.Columns {
+		if c.Key != nil {
+			names = append(names, c.Name+"."+*c.Key)
+			for _, v := range c.Values {
+				if *c.Key == "browser" && v.Value != nil {
+					browsers[*v.Value] = v.Count
+				}
+			}
+			continue
+		}
 		names = append(names, c.Name)
 		var sum int64
 		for _, v := range c.Values {
@@ -83,6 +100,9 @@ func checkUIFacets(ctx context.Context, in *querysourcepb.Input, sess *tele.Sess
 		}
 		if sum+c.Other != f.Total {
 			fail("facet %s: values %d and other %d do not add up to the total %d", c.Name, sum, c.Other, f.Total)
+		}
+		if c.Name == "TraceId" {
+			continue
 		}
 		want, value := map[string]int32{"SeverityText": seed.GetSeverityCount(), "ServiceName": seed.GetServiceCount()}[c.Name], map[string]string{"SeverityText": seed.GetSeverity(), "ServiceName": seed.GetService()}[c.Name]
 		found := false
@@ -98,8 +118,48 @@ func checkUIFacets(ctx context.Context, in *querysourcepb.Input, sess *tele.Sess
 			fail("facet %s has no value %s: %+v", c.Name, value, c.Values)
 		}
 	}
-	if strings.Join(names, ",") != "ServiceName,SeverityText" && strings.Join(names, ",") != "SeverityText,ServiceName" {
-		fail("facets are %v, want the two facet columns of the source", names)
+	slices.Sort(names)
+	if want := []string{"LogAttributes.browser", "LogAttributes.username", "ServiceName", "SeverityText", "TraceId"}; !slices.Equal(names, want) {
+		fail("facets are %v, want %v: the Map column gives one for each key", names, want)
+	}
+
+	// The values of a Map key, against the counts of ClickHouse itself.
+	want, err := browsersOf(ctx, in)
+	if err != nil {
+		fail("count the browsers in ClickHouse: %v", err)
+		return checks
+	}
+	if len(want) < 2 || !maps.Equal(browsers, want) {
+		fail("facet LogAttributes.browser is %v, want %v", browsers, want)
+	}
+
+	// One of them as the panel selects it: every value keeps its count, and
+	// only the selected one has rows left.
+	picked := slices.Sorted(maps.Keys(want))[0]
+	env, ok = post(map[string]any{"query": "", "facet_columns": []string{"LogAttributes"}, "narrow_query": fmt.Sprintf("LogAttributes.browser = '%s'", picked)})
+	if ok {
+		checks++
+		if !env.Result || len(env.Data.Facets.Columns) != 2 {
+			fail("facets of the Map column alone are its two keys: %+v", env)
+		}
+		for _, c := range env.Data.Facets.Columns {
+			if c.Key == nil || *c.Key != "browser" {
+				continue
+			}
+			for _, v := range c.Values {
+				if v.Value == nil || v.Narrowed == nil {
+					fail("a value of browser has no narrowed count: %+v", v)
+					continue
+				}
+				left := int64(0)
+				if *v.Value == picked {
+					left = want[picked]
+				}
+				if *v.Narrowed != left || v.Count != want[*v.Value] {
+					fail("under %s, browser %s counts %d / %d, want %d / %d", picked, *v.Value, *v.Narrowed, v.Count, left, want[*v.Value])
+				}
+			}
+		}
 	}
 
 	env, ok = post(map[string]any{"query": fmt.Sprintf("SeverityText='%s'", seed.GetSeverity()), "facet_columns": []string{"SeverityText"}})
@@ -128,6 +188,36 @@ func checkUIFacets(ctx context.Context, in *querysourcepb.Input, sess *tele.Sess
 		}
 	}
 	return checks
+}
+
+func browsersOf(ctx context.Context, in *querysourcepb.Input) (map[string]int64, error) {
+	c, err := tele.Dial(in.GetTelescope().GetHost(), in.GetTelescope().GetGrpcPort(), in.GetAuth().GetApiToken())
+	if err != nil {
+		return nil, err
+	}
+	defer c.Close()
+	src, err := c.Sources.Get(ctx, &telescopev1.GetSourceRequest{Slug: in.GetSource().GetSlug()})
+	if err != nil {
+		return nil, err
+	}
+	rows, err := ch.QueryRows(ctx, in.GetClickhouse().GetHost(), int(in.GetClickhouse().GetHttpPort()), "default", "", fmt.Sprintf(
+		"SELECT LogAttributes['browser'] AS b, count() FROM %s.%s WHERE mapContains(LogAttributes, 'browser') AND Timestamp >= fromUnixTimestamp64Milli(toInt64(%d)) AND Timestamp <= fromUnixTimestamp64Milli(toInt64(%d)) GROUP BY b FORMAT TabSeparated",
+		src.GetClickhouse().GetDatabase(), src.GetClickhouse().GetTable(), in.GetSeed().GetFromMs(), in.GetSeed().GetToMs()))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, r := range rows {
+		if len(r) != 2 {
+			return nil, fmt.Errorf("unexpected row %q", r)
+		}
+		n, err := strconv.ParseInt(r[1], 10, 64)
+		if err != nil {
+			return nil, err
+		}
+		out[r[0]] = n
+	}
+	return out, nil
 }
 
 func checkGRPCFacets(ctx context.Context, c *client.Client, in *querysourcepb.Input, start, end string, fail func(string, ...any)) int {
@@ -181,7 +271,95 @@ func checkGRPCFacets(ctx context.Context, c *client.Client, in *querysourcepb.In
 	})
 	checks++
 	if status.Code(err) != codes.InvalidArgument {
-		fail("QueryFacets with limit 1001 is INVALID_ARGUMENT: %v", err)
+		fail("QueryFacets with limit 1001 for every column is INVALID_ARGUMENT: %v", err)
+	}
+	_, err = c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: slug, Start: start, End: end,
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+		Columns: []string{"TraceId"}, Limit: proto.Int32(10001),
+	})
+	checks++
+	if status.Code(err) != codes.InvalidArgument {
+		fail("QueryFacets with limit 10001 is INVALID_ARGUMENT: %v", err)
+	}
+	return checks + checkManyValues(ctx, c, in, fail)
+}
+
+func checkManyValues(ctx context.Context, c *client.Client, in *querysourcepb.Input, fail func(string, ...any)) int {
+	const sixHours = 6 * 3_600_000
+	seed := in.GetSeed()
+	start := time.UnixMilli(seed.GetFromMs() - sixHours).UTC().Format(time.RFC3339Nano)
+	end := time.UnixMilli(seed.GetToMs() + sixHours).UTC().Format(time.RFC3339Nano)
+	ask := func(req *telescopev1.QueryFacetsRequest) (*telescopev1.Facet, *telescopev1.QueryFacetsResponse) {
+		req.Source, req.Start, req.End = in.GetSource().GetSlug(), start, end
+		req.Spec = &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}}
+		res, err := c.Query.Facets(ctx, req)
+		if err != nil {
+			fail("QueryFacets %v: %v", req, err)
+			return nil, nil
+		}
+		if len(res.GetFacets()) != 1 {
+			fail("QueryFacets %v gives %d facets, want 1", req, len(res.GetFacets()))
+			return nil, nil
+		}
+		return res.GetFacets()[0], res
+	}
+	sum := func(f *telescopev1.Facet) (rows, narrowed int64) {
+		for _, v := range f.GetValues() {
+			rows += v.GetCount()
+			narrowed += v.GetNarrowed()
+		}
+		return rows + f.GetOther(), narrowed + f.GetNarrowedOther()
+	}
+	checks := 0
+
+	all, res := ask(&telescopev1.QueryFacetsRequest{
+		Columns: []string{"TraceId"}, Limit: proto.Int32(10000),
+		NarrowQuery: fmt.Sprintf("SeverityText = '%s'", seed.GetSeverity()),
+	})
+	if all == nil {
+		return checks
+	}
+	checks++
+	rows, narrowed := sum(all)
+	if len(all.GetValues()) <= 1000 || all.GetTruncated() || rows != res.GetTotal() {
+		fail("limit 10000 gives %d values of TraceId, truncated %v, %d of %d rows; want all of them, over 1000", len(all.GetValues()), all.GetTruncated(), rows, res.GetTotal())
+	}
+	if res.NarrowedTotal == nil || narrowed != res.GetNarrowedTotal() || narrowed == 0 || narrowed >= rows {
+		fail("narrow_query: TraceId has %d narrowed rows, total %v of %d", narrowed, res.NarrowedTotal, rows)
+	}
+
+	const text = "47"
+	matching, matchingRows := 0, int64(0)
+	for _, v := range all.GetValues() {
+		if strings.Contains(v.GetValue().GetStringValue(), text) {
+			matching++
+			matchingRows += v.GetCount()
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"TraceId"}, Search: text, Limit: proto.Int32(10)}); found != nil {
+		checks++
+		rows, _ := sum(found)
+		if matching <= 10 || len(found.GetValues()) != 10 || !found.GetTruncated() || rows != matchingRows {
+			fail("search %q gives %d values and %d rows with other, want 10 of %d and %d", text, len(found.GetValues()), rows, matching, matchingRows)
+		}
+		for _, v := range found.GetValues() {
+			if !strings.Contains(v.GetValue().GetStringValue(), text) {
+				fail("search %q gives the value %v", text, v)
+			}
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"TraceId"}, Search: "it's \\ %_"}); found != nil {
+		checks++
+		if len(found.GetValues()) != 0 || found.GetOther() != 0 {
+			fail("a search with no match gives %v", found)
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"LogAttributes"}, Key: proto.String("browser"), Search: "CHRO"}); found != nil {
+		checks++
+		if found.GetKey() != "browser" || len(found.GetValues()) != 1 || found.GetValues()[0].GetValue().GetStringValue() != "Chrome" || found.GetOther() != 0 {
+			fail("search CHRO in the key browser gives %v, want Chrome alone", found)
+		}
 	}
 	return checks
 }

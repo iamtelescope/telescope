@@ -9,7 +9,8 @@ import (
 const (
 	HistogramTargetBuckets = 150
 	MaxHistogramBuckets    = 1000
-	MaxHistogramGroups     = 100
+	MaxHistogramGroups     = 1000
+	DefaultHistogramGroups = 100
 )
 
 type Histogram struct {
@@ -168,10 +169,10 @@ func (in ReadInput) HistogramStep() time.Duration {
 }
 
 func (in ReadInput) GroupLimit() int {
-	if in.MaxGroups <= 0 || in.MaxGroups > MaxHistogramGroups {
-		return MaxHistogramGroups
+	if in.MaxGroups <= 0 {
+		return DefaultHistogramGroups
 	}
-	return in.MaxGroups
+	return min(in.MaxGroups, MaxHistogramGroups)
 }
 
 func (in ReadInput) BucketMillis(t time.Time) int64 {

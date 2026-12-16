@@ -137,6 +137,7 @@ func TestTelescopeColumn_DatetimeDisablesAutocomplete(t *testing.T) {
 	col := telescopeColumn("ts", "datetime")
 	assert.False(t, col.Autocomplete)
 	assert.False(t, col.GroupBy)
+	assert.False(t, col.Facet)
 	assert.True(t, col.Suggest)
 }
 
@@ -144,6 +145,7 @@ func TestTelescopeColumn_StringDefaults(t *testing.T) {
 	col := telescopeColumn("body", "varchar(65533)")
 	assert.True(t, col.Autocomplete)
 	assert.True(t, col.GroupBy)
+	assert.True(t, col.Facet)
 	assert.Empty(t, col.Values)
 }
 

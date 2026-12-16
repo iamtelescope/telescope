@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from 'react'
-import { Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
+import { Alert, Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
 
 import { ColumnListField } from '@/components/form/ColumnListField'
 import { FormField } from '@/components/form/FormField'
 import { isDateColumnType, isTimeColumnType } from '../columnTypes'
 import { severityFromRules } from '@/api/sources'
-import { hasFixedSchema, splitColumnList, type SourceDraft } from '../sourceDraft'
+import { hasFixedSchema, type SourceDraft } from '../sourceDraft'
+import { FIXED_TIME_COLUMN } from '../sourceValidation'
 import { SeverityRulesEditor } from './SeverityRulesEditor'
 import type { StepErrors } from './types'
 import styles from './MappingStep.module.css'
@@ -29,15 +30,6 @@ function bucketColumns(draft: SourceDraft) {
     }
     return { time, date, severity }
 }
-
-/** Names in the default-chosen list that no column actually provides. */
-export function unknownChosenColumns(draft: SourceDraft): string[] {
-    const known = new Set(draft.columns.map((c) => c.name))
-    return splitColumnList(draft.defaultChosenColumns).filter((name) => !known.has(name))
-}
-
-/** Docker and Kubernetes always name their timestamp column `time`. */
-const FIXED_TIME_COLUMN = 'time'
 
 const DEFAULT_CHOSEN_BY_KIND: Record<string, string[]> = {
     docker: ['stream', 'container_name', 'body'],
@@ -130,10 +122,13 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
                 {chosenField}
 
                 {severityFromRules(draft.kind) && (
-                    <SeverityRulesEditor
-                        value={draft.severityRules}
-                        onChange={(rules) => onChange({ severityRules: rules })}
-                    />
+                    <Flex direction="column" gap="spacing-2">
+                        {errors.severity_rules && <Alert theme="danger" message={errors.severity_rules} />}
+                        <SeverityRulesEditor
+                            value={draft.severityRules}
+                            onChange={(rules) => onChange({ severityRules: rules })}
+                        />
+                    </Flex>
                 )}
 
                 {executeToggle}

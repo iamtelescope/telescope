@@ -928,6 +928,10 @@ func (r *run) agentListsFacets(tool func(string, map[string]any) (map[string]any
 	for _, f := range facets {
 		m, _ := f.(map[string]any)
 		name, _ := m["column"].(string)
+		key, byKey := m["key"].(string)
+		if byKey {
+			name += "." + key
+		}
 		names = append(names, name)
 		values, _ := m["values"].([]any)
 		other, _ := m["other"].(float64)
@@ -937,12 +941,32 @@ func (r *run) agentListsFacets(tool func(string, map[string]any) (map[string]any
 			n, _ := vm["count"].(float64)
 			sum += n
 		}
-		sumsMatch = sumsMatch && len(values) == 1 && sum == total
+		sumsMatch = sumsMatch && len(values) == 1 && (sum == total || byKey && sum > 0 && sum < total)
 	}
 	slices.Sort(names)
 	if err := r.check("the agent lists the top values of every facet column, and each adds up to the total",
-		!isError && obj["total"] == total && slices.Equal(names, []string{"ServiceName", "SeverityText"}) && sumsMatch && strings.Contains(text, "truncated"),
+		!isError && obj["total"] == total && slices.Equal(names, []string{"LogAttributes.browser", "LogAttributes.username", "ServiceName", "SeverityText", "TraceId"}) && sumsMatch && strings.Contains(text, "truncated"),
 		"total %v, got %.600q", total, text); err != nil {
+		return err
+	}
+	obj, text, isError, err = tool("list_facets", args(map[string]any{
+		"columns": []string{"LogAttributes"}, "key": "browser", "search": "CHRO", "narrow_query": "LogAttributes.browser = 'Firefox'",
+	}))
+	if err != nil {
+		return err
+	}
+	found, _ := obj["facets"].([]any)
+	var values []any
+	if len(found) == 1 {
+		m, _ := found[0].(map[string]any)
+		values, _ = m["values"].([]any)
+	}
+	var chrome map[string]any
+	if len(values) == 1 {
+		chrome, _ = values[0].(map[string]any)
+	}
+	if err := r.check("the agent finds a value of one key, with none of its rows under another value",
+		!isError && chrome["value"] == "Chrome" && chrome["count"] != float64(0) && chrome["narrowed"] == float64(0), "got %.400q", text); err != nil {
 		return err
 	}
 	_, text, isError, err = tool("list_facets", args(map[string]any{"columns": []string{"Body"}}))

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useToaster } from '@gravity-ui/uikit'
 
 import type { UIResponse } from '@/api/http'
+import { unshownRefusals } from '@/api/refusal'
 
 /**
  * A plain success toast for things that happen entirely client-side and so
@@ -25,11 +26,34 @@ export function useNotify() {
     )
 }
 
+/** The same for a failure that has no place of its own on the page. */
+export function useErrorToast() {
+    const toaster = useToaster()
+
+    return useCallback(
+        (message: string) => {
+            toaster.add({
+                name: `error-${Date.now()}`,
+                title: 'Error',
+                content: message,
+                theme: 'danger',
+                autoHiding: 6000,
+            })
+        },
+        [toaster],
+    )
+}
+
+/**
+ * Says what the server answered. A refused save belongs on the fields of the
+ * form, so a form names the fields it shows in `shown`; the rest of the refusal
+ * is said here, and nothing the server refused goes unsaid.
+ */
 export function useResponseToast() {
     const toaster = useToaster()
 
     return useCallback(
-        (response: UIResponse<unknown>) => {
+        (response: UIResponse<unknown>, shown: readonly string[] = []) => {
             // A system guardrail refusal has its own notice, shown once.
             if (response.aborted || response.systemLimit) {
                 return
@@ -43,7 +67,8 @@ export function useResponseToast() {
                     autoHiding: 3000,
                 })
             })
-            response.errors.forEach((error, index) => {
+            const refusals = response.result ? unshownRefusals(response.validation, shown) : []
+            ;[...response.errors, ...refusals].forEach((error, index) => {
                 toaster.add({
                     name: `error-${Date.now()}-${index}`,
                     title: 'Error',

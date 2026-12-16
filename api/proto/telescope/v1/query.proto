@@ -339,7 +339,7 @@ message QueryHistogramRequest {
   // Count the whole window as one interval: one count for each series, for
   // example to see the values of a column and how often each occurs.
   bool whole_window = 8 [(google.api.field_behavior) = OPTIONAL];
-  // Most series to return when the counts are split, 1 to 100: the values
+  // Most series to return when the counts are split, 1 to 1000: the values
   // with the most rows in the window. The rows of all other values are in
   // one more series with `others` set. Not set: 100.
   optional int32 max_groups = 9 [(google.api.field_behavior) = OPTIONAL];
@@ -382,16 +382,34 @@ message QueryFacetsRequest {
   // Columns to count, each a column of the source with `facet` set. Empty:
   // every such column, in the order of the source's columns.
   repeated string columns = 6 [(google.api.field_behavior) = OPTIONAL];
-  // Most values to return for each column, 1 to 1000. Not set: 100.
+  // Most values to return for each column, 1 to 10000. Not set: 100. Over
+  // 1000: only for one column, and for a Map column only with `key`.
   optional int32 limit = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Return only the values that contain this text, in upper or lower case.
+  // `other` then counts only rows with such a value. At most 256 characters.
+  string search = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Count only this key of a Map column; `columns` must have that column
+  // alone.
+  optional string key = 9 [(google.api.field_behavior) = OPTIONAL];
+  // A second FlyQL filter. The values and their counts stay those of the
+  // query; `narrowed` gives the rows of each that also match this filter.
+  // Not for Docker and Kubernetes sources.
+  string narrow_query = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response of QueryService.QueryFacets.
 message QueryFacetsResponse {
   // Rows in the window that match the filter.
   int64 total = 1;
-  // One for each column asked for, in the same order.
+  // One for each column asked for, in the same order. A Map column has one
+  // for each of its keys instead, the keys in the most rows first, and none
+  // when no row has a key.
   repeated Facet facets = 2;
+  // The Map columns with more keys than `facets` holds: 200 of a column at
+  // most.
+  repeated string more_keys = 3;
+  // Rows that also match `narrow_query`. Set only when it was given.
+  optional int64 narrowed_total = 4;
 }
 
 // The most frequent values of one column.
@@ -405,6 +423,12 @@ message Facet {
   int64 other = 3;
   // The column has more values than `values` holds.
   bool truncated = 4;
+  // The key of a Map column whose values these are. `values` and `other` then
+  // count only the rows that have the key. Not set for any other column.
+  optional string key = 5;
+  // The part of `other` that also matches `narrow_query`. Set only when it
+  // was given.
+  optional int64 narrowed_other = 6;
 }
 
 // One value of a facet column and its rows.
@@ -414,6 +438,9 @@ message FacetValue {
   Value value = 1;
   // Rows with this value.
   int64 count = 2;
+  // The part of `count` that also matches `narrow_query`. Set only when it
+  // was given.
+  optional int64 narrowed = 3;
 }
 
 // Counts of one value of the group column.

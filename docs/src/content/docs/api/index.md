@@ -482,7 +482,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   one the source allows: its `group_by` is set, or it is the severity column.
   Another column is refused with `INVALID_ARGUMENT`
   (`group_column_not_allowed`).
-- **`max_groups`**, 1 to 100, 100 when not set: the most series a split
+- **`max_groups`**, 1 to 1000, 100 when not set: the most series a split
   returns. They are the values with the most rows in the range, ties broken
   by value. The rows of every other value go to one more series with
   `others: true` and no `group`.
@@ -533,13 +533,26 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 - **`columns`**: the columns to count, in the order of the answer. Empty: every
   facet column of the source, in the order of its columns. A column without
   `facet` is refused with `INVALID_ARGUMENT`.
-- **`limit`**, 1 to 1000, 100 when not set: the most values for each column.
+- **`limit`**, 1 to 10000, 100 when not set: the most values for each column.
+  Over 1000 it needs one column in `columns`, and `key` when that is a `Map`.
   They are the values with the most rows, ties broken by value, and the
   `null_value` (rows where the column is empty or missing) last among equal
   counts. `truncated` says the column has more values; `other` counts their
   rows.
 - **One filter for every column**, its own condition included: with
   `level = "error"` in the query, the `level` facet has only `error`.
+- **A `Map` column** gives one facet for each of its keys, with the name of the
+  key in `key`, the keys in the most rows first. `values` and `other` then count
+  only the rows that have the key. 200 keys of a column at most; `more_keys`
+  names the columns that have more.
+- **`key`** counts one key of a `Map` column; `columns` must have that column
+  alone.
+- **`search`** returns only the values with this text in them, in upper or lower
+  case, 256 characters at most. `other` then counts only the rows of such values.
+- **`narrow_query`** is a second filter. The values, their order and `count`
+  stay those of the query; `narrowed`, `narrowed_other` and `narrowed_total`
+  give the part that also matches this filter. A Docker or Kubernetes source
+  refuses it with `INVALID_ARGUMENT`.
 - `total` is the rows that match the filter in the range. A source without
   facet columns gives `total` 0 and no facets, and reads nothing.
 
@@ -738,7 +751,7 @@ to pass both:
 | `mcp_logs_max_bytes`      | Largest answer, in bytes, of one log query through MCP                          |
 
 A limit that is not set does not apply. A new source starts with
-`max_concurrent_per_user` = 10 and a 60s timeout, a new connection with a 60s
+`max_concurrent_per_user` = 15 and a 60s timeout, a new connection with a 60s
 timeout. A rate can be spent all at once and comes back evenly over its
 period: 60 per `1m` allows 60 queries in a row, then one a second. The two
 `mcp_logs_*` limits can only lower the server's own maximum; see

@@ -106,10 +106,10 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	if isMap {
 		sql := fmt.Sprintf(
 			"SELECT k, COUNT() AS cnt FROM ("+
-				"SELECT arrayJoin(mapKeys(`%s`)) AS k FROM %s WHERE %s ORDER BY `%s` DESC LIMIT %d"+
+				"SELECT arrayJoin(mapKeys(`%s`)) AS k FROM %s WHERE %s ORDER BY %s LIMIT %d"+
 				") GROUP BY k ORDER BY cnt DESC LIMIT %d%s",
 			col, fromDBTable(database, table), timeClause,
-			quoteIdent(src.TimeColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
+			newestFirst(src.TimeColumn, src.DateColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
 		)
 		rows, err := conn.Query(ctx, sql)
 		if err != nil {
@@ -145,11 +145,11 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	}
 	sql := fmt.Sprintf(
 		"WITH sample AS ("+
-			"SELECT JSONExtractKeysAndValuesRaw(`%s`%s) AS kv FROM %s WHERE %s%s ORDER BY `%s` DESC LIMIT %d"+
+			"SELECT JSONExtractKeysAndValuesRaw(`%s`%s) AS kv FROM %s WHERE %s%s ORDER BY %s LIMIT %d"+
 			") SELECT pair.1 AS key, groupUniqArray(JSONType(pair.2)) AS types FROM sample ARRAY JOIN kv AS pair GROUP BY key ORDER BY key LIMIT %d%s",
 		col, pathArgs,
 		fromDBTable(database, table), timeClause, nonEmpty,
-		quoteIdent(src.TimeColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
+		newestFirst(src.TimeColumn, src.DateColumn), jsonKeysSampleSize, jsonKeysReturnCap, settings,
 	)
 	rows, err := conn.Query(ctx, sql, args...)
 	if err != nil {

@@ -275,6 +275,21 @@ async function api(page: Page, method: string, path: string, data?: unknown) {
     return body.data
 }
 
+/*
+ * Six workers share one user, and an open explorer sends three queries at once:
+ * more than the default limit of a source.
+ */
+test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage()
+    await login(page)
+    const current = await api(page, 'GET', `/ui/v1/sources/${source}/guardrails`)
+    await api(page, 'PATCH', `/ui/v1/sources/${source}/guardrails`, {
+        ...current.guardrails,
+        max_concurrent_per_user: 50,
+    })
+    await page.close()
+})
+
 /** One line of the consent screen, in the shape /ui/v1/oauth gives it. */
 const permission = (kind: string, name: string, description: string, dangerous = false) => ({
     kind,

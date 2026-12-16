@@ -300,10 +300,7 @@ function BindingsCard({
         // A refused grant or revoke comes back as result:true with a failed
         // validation; with no field here to put it on, it is said as an error.
         if (response.result && !response.validation.result) {
-            toast({
-                ...response,
-                errors: [...Object.values(response.validation.fields), ...response.validation.non_field],
-            })
+            toast(response)
             return
         }
         toast(response)

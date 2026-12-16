@@ -65,6 +65,11 @@ type ReadInput struct {
 	ContextColumns map[string]any
 	FacetColumns   []string
 	FacetLimit     int
+	FacetKeys      int
+	NarrowQuery    string
+	FacetKey       *string
+	FacetSearch    string
+	AllFacetValues bool
 }
 
 var RelativeTimeRe = regexp.MustCompile(`^now(?:-(\d+)([dhms]))?$`)

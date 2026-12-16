@@ -531,7 +531,7 @@ func TestGRPCQueryHistogram_WholeWindowAndOthers(t *testing.T) {
 	}{
 		{"whole window with a step", &telescopev1.QueryHistogramRequest{WholeWindow: true, Step: durationpb.New(time.Second)}, "step"},
 		{"no groups", &telescopev1.QueryHistogramRequest{MaxGroups: proto.Int32(0)}, "max_groups"},
-		{"too many groups", &telescopev1.QueryHistogramRequest{MaxGroups: proto.Int32(101)}, "max_groups"},
+		{"too many groups", &telescopev1.QueryHistogramRequest{MaxGroups: proto.Int32(1001)}, "max_groups"},
 	}
 	for _, c := range bad {
 		c.req.Source, c.req.Start, c.req.End = f.src, start, end

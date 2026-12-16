@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
@@ -301,7 +302,7 @@ func clientKey(in *testInput) string {
 }
 
 func (c *clickhouseDS) client(ctx context.Context, in *testInput) (clickhouse.Conn, func(), error) {
-	return c.clients.Acquire(clientKey(in), func() (clickhouse.Conn, error) {
+	conn, release, err := c.clients.Acquire(clientKey(in), func() (clickhouse.Conn, error) {
 		openCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), testConnectionTimeout)
 		defer cancel()
 		return openClientWith(openCtx, in, func(opts *clickhouse.Options) {
@@ -316,6 +317,10 @@ func (c *clickhouseDS) client(ctx context.Context, in *testInput) (clickhouse.Co
 			}
 		})
 	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return withQueryLog(ctx, conn, slog.Default()), release, nil
 }
 
 func openClient(ctx context.Context, in *testInput) (clickhouse.Conn, error) {
@@ -378,6 +383,7 @@ func telescopeColumn(name, typ string) datasources.SchemaColumn {
 		Autocomplete: true,
 		Suggest:      true,
 		GroupBy:      true,
+		Facet:        datasources.FacetByDefault(typ),
 	}
 	low := strings.ToLower(typ)
 	switch {

@@ -148,7 +148,7 @@ func facetError(cols []Column, timeColumn string) string {
 			return fmt.Sprintf("column %q: the time column cannot be a facet", c.Name)
 		}
 		if !datasources.Facetable(c.Type, c.JSONString) {
-			return fmt.Sprintf("column %q: a column that holds JSON, a Map, an array or a struct cannot be a facet", c.Name)
+			return fmt.Sprintf("column %q: a column that holds JSON, an array or a struct cannot be a facet", c.Name)
 		}
 	}
 	return ""

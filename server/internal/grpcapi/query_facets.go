@@ -16,6 +16,9 @@ var facetsFieldPaths = map[string]string{
 	"columns":       "columns",
 	"facet_columns": "columns",
 	"facet_limit":   "limit",
+	"facet_search":  "search",
+	"facet_key":     "key",
+	"narrow_query":  "narrow_query",
 }
 
 func (s *queryService) QueryFacets(ctx context.Context, req *telescopev1.QueryFacetsRequest) (*telescopev1.QueryFacetsResponse, error) {
@@ -29,6 +32,9 @@ func (s *queryService) QueryFacets(ctx context.Context, req *telescopev1.QueryFa
 		Start:     req.GetStart(),
 		End:       req.GetEnd(),
 		Columns:   req.GetColumns(),
+		Key:       req.Key,
+		Search:    req.GetSearch(),
+		Narrow:    req.GetNarrowQuery(),
 	}
 	if req.Limit != nil {
 		n := int(req.GetLimit())
@@ -51,11 +57,18 @@ func (s *queryService) QueryFacets(ctx context.Context, req *telescopev1.QueryFa
 		return nil, fieldViolations(fieldErrs, func(k string) string { return pathOr(paths, k) })
 	}
 
-	out := &telescopev1.QueryFacetsResponse{Total: f.Total, Facets: make([]*telescopev1.Facet, 0, len(f.Columns))}
+	out := &telescopev1.QueryFacetsResponse{Total: f.Total, MoreKeys: f.MoreKeys, Facets: make([]*telescopev1.Facet, 0, len(f.Columns))}
+	narrowed := func(n int64) *int64 {
+		if !f.Narrowed {
+			return nil
+		}
+		return &n
+	}
+	out.NarrowedTotal = narrowed(f.NarrowedTotal)
 	for _, c := range f.Columns {
-		facet := &telescopev1.Facet{Column: c.Name, Other: c.Other, Truncated: c.Truncated, Values: make([]*telescopev1.FacetValue, 0, len(c.Values))}
+		facet := &telescopev1.Facet{Column: c.Name, Key: c.Key, Other: c.Other, Truncated: c.Truncated, NarrowedOther: narrowed(c.NarrowedOther), Values: make([]*telescopev1.FacetValue, 0, len(c.Values))}
 		for _, v := range c.Values {
-			facet.Values = append(facet.Values, &telescopev1.FacetValue{Value: groupValue(v.Value), Count: v.Count})
+			facet.Values = append(facet.Values, &telescopev1.FacetValue{Value: groupValue(v.Value), Count: v.Count, Narrowed: narrowed(v.Narrowed)})
 		}
 		out.Facets = append(out.Facets, facet)
 	}

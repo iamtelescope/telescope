@@ -20,6 +20,16 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 	if err != nil || fieldErrs != nil {
 		return datasources.Facets{}, fieldErrs, err
 	}
+	narrowClause := ""
+	if strings.TrimSpace(in.NarrowQuery) != "" {
+		narrowClause, fieldErrs, err = buildFilterClause(in.NarrowQuery, flyqlColumnMap(srcCols))
+		if err != nil {
+			return datasources.Facets{}, nil, err
+		}
+		if fieldErrs != nil {
+			return datasources.Facets{}, datasources.FieldErrors{"narrow_query": fieldErrs["query"]}, nil
+		}
+	}
 	rawWhere := "true"
 	if in.RawQuery != "" {
 		if !src.SupportRawQuery {
@@ -39,14 +49,14 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 			return datasources.Facets{}, datasources.FieldErrors{"columns": fmt.Sprintf("column %q is not a column of the source", name)}, nil
 		}
 	}
+	byKey := func(name string) bool { return datasources.FacetByKey(srcCols[name].Type) }
 
 	timeColType := ""
 	if tc, ok := srcCols[src.TimeColumn]; ok {
 		timeColType = tc.Type
 	}
-	limit := in.FacetValueLimit()
 	where := datasources.Where(buildTimeClause(src.TimeColumn, timeColType, src.DateColumn, in.Range), filterClause, rawWhere)
-	query := facetsQuery(queryHints(ctx, src.Data), fromDBTable(catalog, database, table), where, in.FacetColumns, limit)
+	query := facetsQuery(queryHints(ctx, src.Data), fromDBTable(catalog, database, table), where, narrowClause, in, byKey)
 
 	connIn, err := decodeConnData(connData)
 	if err != nil {
@@ -64,50 +74,82 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 	}
 	defer done()
 
-	var total int64
-	byColumn := make(map[string][]datasources.FacetValue, len(in.FacetColumns))
+	facets := datasources.NewFacetCollector(in)
+	text := func(v sql.NullString) *string {
+		if !v.Valid {
+			return nil
+		}
+		return &v.String
+	}
 	for rows.Next() {
 		var (
-			idx   int64
-			value sql.NullString
-			count int64
+			idx                                  int64
+			key, value                           sql.NullString
+			count, narrowed, keyRows, keyNarrows int64
 		)
-		if err := rows.Scan(&idx, &value, &count); err != nil {
+		if err := rows.Scan(&idx, &key, &value, &count, &narrowed, &keyRows, &keyNarrows); err != nil {
 			return datasources.Facets{}, nil, err
 		}
-		if idx < 0 {
-			total = count
-			continue
-		}
-		if int(idx) >= len(in.FacetColumns) {
-			continue
-		}
-		fv := datasources.FacetValue{Count: count}
-		if value.Valid {
-			s := value.String
-			fv.Value = &s
-		}
-		name := in.FacetColumns[idx]
-		byColumn[name] = append(byColumn[name], fv)
+		facets.Add(datasources.FacetRow{
+			Index:       int(idx),
+			Key:         text(key),
+			Value:       datasources.FacetValue{Value: text(value), Count: count, Narrowed: narrowed},
+			KeyRows:     keyRows,
+			KeyNarrowed: keyNarrows,
+		})
 	}
 	if err := rows.Err(); err != nil {
 		return datasources.Facets{}, nil, queryErr(err)
 	}
-	out := datasources.Facets{Total: total, Columns: make([]datasources.FacetColumn, 0, len(in.FacetColumns))}
-	for _, name := range in.FacetColumns {
-		out.Columns = append(out.Columns, datasources.FinishFacet(name, byColumn[name], total, limit))
-	}
-	return out, nil, nil
+	return facets.Facets(byKey, narrowClause != ""), nil, nil
 }
 
-func facetsQuery(hints, from, where string, columns []string, limit int) string {
-	parts := make([]string, 0, len(columns)+1)
-	parts = append(parts, fmt.Sprintf(
-		"SELECT -1 AS tlsc_f, CAST(NULL AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n FROM %s WHERE %s", from, where))
-	for i, name := range columns {
-		parts = append(parts, fmt.Sprintf(
-			"SELECT tlsc_f, tlsc_v, tlsc_n FROM (SELECT %d AS tlsc_f, CAST(`%s` AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n FROM %s WHERE %s GROUP BY tlsc_v ORDER BY tlsc_n DESC, tlsc_v LIMIT %d) tlsc_facet_%d",
-			i, quoteIdent(name), from, where, limit+1, i))
+const facetFields = "tlsc_f, tlsc_k, tlsc_v, tlsc_n, tlsc_m, tlsc_kn, tlsc_km"
+
+func facetsQuery(hints, from, where, narrow string, in datasources.ReadInput, byKey func(string) bool) string {
+	narrowed := "0"
+	if narrow != "" {
+		narrowed = "COUNT(IF(" + narrow + ", 1, NULL))"
 	}
-	return "SELECT " + hints + "tlsc_f, tlsc_v, tlsc_n FROM (" + strings.Join(parts, " UNION ALL ") + ") tlsc_facets"
+	const noKey = "CAST(NULL AS VARCHAR) AS tlsc_k"
+	const noKeyRows = "0 AS tlsc_kn, 0 AS tlsc_km"
+	limit := in.FacetValueLimit() + 1
+	found := ""
+	if in.FacetSearch != "" {
+		found = " WHERE LOCATE(LOWER('" + escapeStringLit(in.FacetSearch) + "'), LOWER(tlsc_v)) > 0"
+	}
+	keyWhere := where
+	if in.FacetKey != nil {
+		keyWhere = "(" + where + ") AND CAST(tlsc_uk AS VARCHAR) = '" + escapeStringLit(*in.FacetKey) + "'"
+	}
+	parts := make([]string, 0, len(in.FacetColumns)+1)
+	parts = append(parts, fmt.Sprintf(
+		"SELECT -1 AS tlsc_f, %s, CAST(NULL AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n, %s AS tlsc_m, %s FROM %s WHERE %s",
+		noKey, narrowed, noKeyRows, from, where))
+	for i, name := range in.FacetColumns {
+		col := quoteIdent(name)
+		if byKey(name) {
+			parts = append(parts, fmt.Sprintf(
+				"SELECT %[1]s FROM (SELECT %[1]s, DENSE_RANK() OVER (ORDER BY tlsc_kn DESC, tlsc_k) AS tlsc_kr FROM ("+
+					"SELECT tlsc_f, tlsc_k, tlsc_v, tlsc_n, tlsc_m, SUM(tlsc_n) OVER (PARTITION BY tlsc_k) AS tlsc_kn, SUM(tlsc_m) OVER (PARTITION BY tlsc_k) AS tlsc_km, "+
+					"ROW_NUMBER() OVER (PARTITION BY tlsc_k ORDER BY tlsc_n DESC, tlsc_v) AS tlsc_r FROM ("+
+					"SELECT %[2]d AS tlsc_f, CAST(tlsc_uk AS VARCHAR) AS tlsc_k, CAST(tlsc_uv AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n, %[3]s AS tlsc_m "+
+					"FROM %[4]s, UNNEST(MAP_KEYS(`%[5]s`), MAP_VALUES(`%[5]s`)) AS tlsc_u(tlsc_uk, tlsc_uv) WHERE %[6]s AND tlsc_uk IS NOT NULL GROUP BY tlsc_k, tlsc_v"+
+					") tlsc_a%[2]d%[9]s) tlsc_b%[2]d WHERE tlsc_r <= %[7]d) tlsc_c%[2]d WHERE tlsc_kr <= %[8]d",
+				facetFields, i, narrowed, from, col, keyWhere, limit, in.FacetKeyLimit()+1, found))
+			continue
+		}
+		if found != "" {
+			parts = append(parts, fmt.Sprintf(
+				"SELECT %[1]s FROM (SELECT tlsc_f, tlsc_k, tlsc_v, tlsc_n, tlsc_m, SUM(tlsc_n) OVER () AS tlsc_kn, SUM(tlsc_m) OVER () AS tlsc_km FROM ("+
+					"SELECT %[2]d AS tlsc_f, %[3]s, CAST(`%[4]s` AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n, %[5]s AS tlsc_m FROM %[6]s WHERE %[7]s GROUP BY tlsc_v"+
+					") tlsc_g%[2]d%[8]s ORDER BY tlsc_n DESC, tlsc_v LIMIT %[9]d) tlsc_facet_%[2]d",
+				facetFields, i, noKey, col, narrowed, from, where, found, limit))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf(
+			"SELECT %s FROM (SELECT %d AS tlsc_f, %s, CAST(`%s` AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n, %s AS tlsc_m, %s FROM %s WHERE %s GROUP BY tlsc_v ORDER BY tlsc_n DESC, tlsc_v LIMIT %d) tlsc_facet_%d",
+			facetFields, i, noKey, col, narrowed, noKeyRows, from, where, limit, i))
+	}
+	return "SELECT " + hints + facetFields + " FROM (" + strings.Join(parts, " UNION ALL ") + ") tlsc_facets"
 }

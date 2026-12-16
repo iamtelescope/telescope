@@ -41,17 +41,17 @@ func TestValidateCreate_FacetRefused(t *testing.T) {
 
 	for _, c := range []Column{
 		{Name: "c", Type: "JSON"},
-		{Name: "c", Type: "Map(String, String)"},
+		{Name: "c", Type: "Map(String, Array(String))"},
 		{Name: "c", Type: "Array(String)"},
 		{Name: "c", Type: "Object('json')"},
-		{Name: "c", Type: "MAP<VARCHAR, VARCHAR>"},
+		{Name: "c", Type: "MAP<VARCHAR, JSON>"},
 		{Name: "c", Type: "ARRAY<INT>"},
 		{Name: "c", Type: "STRUCT<a INT>"},
 		{Name: "c", Type: "String", JSONString: true},
 	} {
 		c.Facet = true
 		_, errs := ValidateCreate("clickhouse", clickhouseFacetInput(c))
-		assert.Equal(t, `column "c": a column that holds JSON, a Map, an array or a struct cannot be a facet`, errs["columns"],
+		assert.Equal(t, `column "c": a column that holds JSON, an array or a struct cannot be a facet`, errs["columns"],
 			"%s (jsonstring %v)", c.Type, c.JSONString)
 	}
 }
@@ -113,17 +113,19 @@ func TestFixedColumns_ASourceSavedBeforeFacetsHasNone(t *testing.T) {
 	assert.NotContains(t, got, "stream")
 }
 
-func TestSourceFacetColumns_OnlyFlaggedScalarColumns(t *testing.T) {
+func TestSourceFacetColumns_OnlyFlaggedColumnsThatCanBeOne(t *testing.T) {
 	cols, err := encodeColumns([]Column{
 		{Name: "ts", Type: "DateTime", Facet: true},
 		{Name: "level", Type: "String", Facet: true},
 		{Name: "attrs", Type: "Map(String, String)", Facet: true},
+		{Name: "tags", Type: "Array(String)", Facet: true},
 		{Name: "body", Type: "String"},
 	})
 	require.NoError(t, err)
-	got, err := sourceFacetColumns(fetchTarget{src: datasources.SourceContext{Kind: "clickhouse", TimeColumn: "ts", Columns: cols}})
+	got, byKey, err := sourceFacetColumns(fetchTarget{src: datasources.SourceContext{Kind: "clickhouse", TimeColumn: "ts", Columns: cols}})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"level"}, got, "a flag stored before the rule, on the time column or a Map, is not used")
+	assert.ElementsMatch(t, []string{"level", "attrs"}, got, "a flag stored before the rule, on the time column or an array, is not used")
+	assert.Equal(t, map[string]bool{"level": false, "attrs": true}, byKey)
 }
 
 func TestPickFacetColumns(t *testing.T) {
@@ -145,4 +147,20 @@ func TestValidateFacetLimit(t *testing.T) {
 	assert.Empty(t, validateFacetLimit(datasources.MaxFacetLimit))
 	assert.NotEmpty(t, validateFacetLimit(-1))
 	assert.NotEmpty(t, validateFacetLimit(datasources.MaxFacetLimit+1))
+}
+
+func TestValidateFacetKey(t *testing.T) {
+	byKey := map[string]bool{"level": false, "attrs": true}
+	key := "http.method"
+	field := func(key *string, limit int, picked ...string) string {
+		f, _ := validateFacetKey(key, limit, picked, byKey)
+		return f
+	}
+	assert.Empty(t, field(nil, 1000, "level", "attrs"))
+	assert.Empty(t, field(nil, datasources.MaxFacetLimit, "level"))
+	assert.Empty(t, field(&key, datasources.MaxFacetLimit, "attrs"))
+	assert.Equal(t, "facet_key", field(&key, 0, "level"), "not a Map")
+	assert.Equal(t, "facet_key", field(&key, 0, "attrs", "level"))
+	assert.Equal(t, "facet_limit", field(nil, 1001, "level", "attrs"))
+	assert.Equal(t, "facet_limit", field(nil, 1001, "attrs"), "every key of a Map would have that many")
 }

@@ -117,7 +117,7 @@ func fetchColumns(ctx context.Context, host string, port int, readUser, readPass
 			// The text of a log row has a value for each row: a group
 			// for each is what the setting exists to stop.
 			GroupBy: r[0] != "Body",
-			Facet:   r[0] == "SeverityText" || r[0] == "ServiceName",
+			Facet:   r[0] == "SeverityText" || r[0] == "ServiceName" || r[0] == "TraceId" || r[0] == "LogAttributes",
 		})
 	}
 	return columns, nil

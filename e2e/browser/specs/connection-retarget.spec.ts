@@ -196,9 +196,24 @@ test("the server refuses the editor's save and test without the password", async
     await expect(verdict).toBeVisible({ timeout: 30_000 })
     await expect(verdict).toContainText('password must be supplied again')
 
-    await save(page)
-    await expect(page.getByText(/password must be supplied again/).first()).toBeVisible()
-    await expect(page.getByTestId('connection-wizard'), 'sent back to the fields').toBeVisible()
+    await page.getByTestId('connection-wizard-next').click()
+    await expect(page.getByText('The address changed: enter it again or clear it')).toBeVisible()
+    await expect(host(page), 'the form does not leave the step').toBeVisible()
+
+    const csrf = (await page.context().cookies()).find((cookie) => cookie.name === 'csrftoken')?.value ?? ''
+    const response = await page.request.patch(`${url}/ui/v1/connections/${connection}`, {
+        headers: { 'X-CSRFToken': csrf },
+        data: {
+            kind: 'clickhouse',
+            slug: connection,
+            name: `Retarget spec ${run}`,
+            description: '',
+            data: { host: 'retarget-b.invalid', port: 8123, user: 'default', ssl: false, verify: true },
+        },
+    })
+    const body = await response.json()
+    expect(body.validation.result, 'the server refuses without the form').toBe(false)
+    expect(body.validation.fields.password).toContain('password must be supplied again')
     expect(await storedHost(browser), 'nothing was saved').toBe('retarget-a.invalid')
 
     assertNoErrors(errors)

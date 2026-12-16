@@ -87,3 +87,16 @@ func TestQuoteIdent_IsIdentityForOrdinaryNames(t *testing.T) {
 		}
 	}
 }
+
+func TestNewestFirst_DateColumnGoesBeforeTime(t *testing.T) {
+	for _, tc := range []struct{ time, date, want string }{
+		{"Timestamp", "EventDate", "`EventDate` DESC, `Timestamp` DESC"},
+		{"Timestamp", "", "`Timestamp` DESC"},
+		{"EventDate", "EventDate", "`EventDate` DESC"},
+	} {
+		if got := newestFirst(tc.time, tc.date); got != tc.want {
+			t.Fatalf("newestFirst(%q, %q) = %q, want %q", tc.time, tc.date, got, tc.want)
+		}
+	}
+	assertIdentifiersClosed(t, "newestFirst", newestFirst(evilColumn, evilColumn+"x"), 2)
+}

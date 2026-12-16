@@ -30,7 +30,7 @@ Telescope itself, not to a data source.
 | Longest time range          | The widest time window a query may cover                    | 1 m to 365 d |
 
 Every limit except the timeout can be left unset: it then does not apply. A
-query always has a timeout. A new source starts with 10 concurrent queries per
+query always has a timeout. A new source starts with 15 concurrent queries per
 user and a 60 s timeout; a new connection with a 60 s timeout and nothing else.
 
 A rate is so many queries per period - 1 to 1 000 000 per 1 s to 24 h. The

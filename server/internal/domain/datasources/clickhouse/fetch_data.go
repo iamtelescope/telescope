@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flycols "github.com/iamtelescope/flyql/golang/v2/columns"
@@ -77,16 +79,16 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 		}
 	}
 
-	timeClause := buildTimeClause(src.TimeColumn, src.DateColumn, in.Range)
 	settings := settingsClause(src.Data)
-
-	query := fmt.Sprintf(
-		"SELECT %s FROM %s WHERE %s ORDER BY `%s` DESC LIMIT %d%s",
-		strings.Join(selectExprs, ", "),
-		fromDBTable(database, table),
-		datasources.Where(timeClause, filterClause, rawWhere),
-		quoteIdent(src.TimeColumn), in.Limit, settings,
-	)
+	queryOf := func(window datasources.TimeRange, limit int) string {
+		return fmt.Sprintf(
+			"SELECT %s FROM %s WHERE %s ORDER BY %s LIMIT %d%s",
+			strings.Join(selectExprs, ", "),
+			fromDBTable(database, table),
+			datasources.Where(buildTimeClause(src.TimeColumn, src.DateColumn, window), filterClause, rawWhere),
+			newestFirst(src.TimeColumn, src.DateColumn), limit, settings,
+		)
+	}
 
 	connIn, err := decodeConnData(connData)
 	if err != nil {
@@ -95,21 +97,11 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 	connIn.Database = database
 	connIn.Table = table
 
-	ctx = withQuerySettings(ctx, database)
-
 	conn, release, err := c.client(ctx, connIn)
 	if err != nil {
 		return datasources.ReadResult{}, nil, err
 	}
 	defer release()
-
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	rows, err := conn.Query(ctx, query)
-	if err != nil {
-		return datasources.ReadResult{}, nil, queryErr(err)
-	}
-	defer rows.Close()
 
 	result := datasources.ReadResult{
 		Columns:        make([]datasources.Column, len(colNames)),
@@ -127,26 +119,60 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 	}
 
 	budget := datasources.NewReadBudget(in.MaxBytes)
-	for rows.Next() {
-		values, err := scanRowDynamic(rows, len(colNames))
+	read := func(window datasources.TimeRange) error {
+		ctx, stop := context.WithCancel(withQuerySettings(ctx, database))
+		defer stop()
+		rows, err := conn.Query(ctx, queryOf(window, in.Limit-len(result.Rows)))
 		if err != nil {
+			return queryErr(err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			values, err := scanRowDynamic(rows, len(colNames))
+			if err != nil {
+				return err
+			}
+			if !budget.Take(values) {
+				result.Cut = true
+				stop()
+				return nil
+			}
+			row := datasources.Row{Values: values}
+			if timeIdx >= 0 {
+				row.Time = datasources.TimeOf(values[timeIdx])
+			}
+			result.Rows = append(result.Rows, row)
+		}
+		return queryErr(rows.Err())
+	}
+	for _, window := range newestWindows(in.Range) {
+		if err := read(window); err != nil {
 			return datasources.ReadResult{}, nil, err
 		}
-		if !budget.Take(values) {
-			result.Cut = true
-			stop()
-			return result, nil, nil
+		if result.Cut || len(result.Rows) >= in.Limit {
+			break
 		}
-		row := datasources.Row{Values: values}
-		if timeIdx >= 0 {
-			row.Time = datasources.TimeOf(values[timeIdx])
-		}
-		result.Rows = append(result.Rows, row)
-	}
-	if err := rows.Err(); err != nil {
-		return datasources.ReadResult{}, nil, queryErr(err)
 	}
 	return result, nil, nil
+}
+
+const (
+	firstWindow  = 15 * time.Minute
+	windowGrowth = 4
+)
+
+func newestWindows(r datasources.TimeRange) []datasources.TimeRange {
+	out := []datasources.TimeRange{}
+	end, size := r.To, firstWindow
+	for end.Sub(r.From) > size {
+		start := end.Add(-size)
+		out = append(out, datasources.TimeRange{From: start, To: end})
+		end = start
+		if size <= math.MaxInt64/windowGrowth {
+			size *= windowGrowth
+		}
+	}
+	return append(out, datasources.TimeRange{From: r.From, To: end})
 }
 
 func parseColumnsAgainstSource(text string, srcCols map[string]sourceColumn) ([]datasources.ParsedColumn, datasources.FieldErrors, error) {

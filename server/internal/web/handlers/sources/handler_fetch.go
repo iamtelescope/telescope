@@ -32,6 +32,9 @@ type readBody struct {
 	ContextColumns map[string]any  `json:"context_columns"`
 	FacetColumns   []string        `json:"facet_columns"`
 	FacetLimit     int             `json:"facet_limit"`
+	NarrowQuery    string          `json:"narrow_query"`
+	FacetKey       *string         `json:"facet_key"`
+	FacetSearch    string          `json:"facet_search"`
 }
 
 func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
@@ -56,9 +59,14 @@ func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, ma
 		Range:          window,
 		Limit:          b.Limit,
 		GroupBy:        b.GroupBy,
+		MaxGroups:      sourcesdomain.MaxHistogramGroups,
 		ContextColumns: b.ContextColumns,
 		FacetColumns:   b.FacetColumns,
 		FacetLimit:     b.FacetLimit,
+		NarrowQuery:    b.NarrowQuery,
+		FacetKey:       b.FacetKey,
+		FacetSearch:    b.FacetSearch,
+		AllFacetValues: true,
 	}, timeErrs, true
 }
 

@@ -255,17 +255,28 @@ empty value, a missing key and SQL `NULL` are all `nil`.
 `FetchFacets` returns a `datasources.Facets` (`facets.go`): the rows that match
 (`Total`) and, for each column in `ReadInput.FacetColumns`, its values with the
 most rows. The domain chooses the columns - only the source's columns with
-`facet` set, never the time column, never JSON, a Map, an array or a struct
-(`Facetable`) - and the limit (`FacetValueLimit`, 100 by default, 1000 at
-most). Every column is counted under the whole filter.
+`facet` set, never the time column, never JSON, an array or a struct
+(`Facetable`) - and the limit (`FacetValueLimit`, 100 by default, 10 000 at
+most; over 1000 only for one column, or one key of a `Map`). Every column is counted under the whole filter.
 
 - SQL sources run one `UNION ALL` query: a first branch for the total, then
   one `GROUP BY` branch per column that asks for `limit + 1` values, so the
   extra row says the column has more. The value is cast to text in SQL.
+- A `Map` column (`FacetByKey`) is one branch for all its keys: the pairs are
+  unfolded and grouped by key and value, and window functions over the groups
+  cut the values of each key and the number of keys (`FacetKeyLimit`, 200). It
+  gives a `FacetColumn` for each key, with `Key` set and `Other` of the rows
+  that have the key; `Facets.MoreKeys` names a column with more keys. Rows go
+  through `FacetCollector`, which both SQL adapters share.
 - Stream sources count the rows they read with `FacetCounter`, before the
   limit of the page. `FetchDataAndGraph` fills `DataAndGraph.Facets` from the
   same pass when the source has facet columns, so the explorer needs no second
   read for Docker and Kubernetes.
+- `FacetSearch` keeps the values with a text in them, case ignored, and
+  `FacetKey` one key of a `Map` column. Under a search `Other` is the rows of
+  the matches alone: the branch sums them with a window function before the cut.
+- `AllFacetValues`, which `/ui/v1` sets, lifts the default limit for stream
+  sources: they have every value in memory already. An SQL source ignores it.
 - Every adapter ends a column with `FinishFacet`: values ordered by count, then
   by value, `nil` last; cut to the limit with `Truncated`; `Other` is the rows
   not shown.

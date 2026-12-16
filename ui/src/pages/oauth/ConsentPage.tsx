@@ -5,6 +5,7 @@ import { Check, Xmark } from '@gravity-ui/icons'
 
 import { approveConsent, denyConsent, getConsent, type Consent, type Decision } from '@/api/oauth'
 import type { UIResponse } from '@/api/http'
+import { unshownRefusals } from '@/api/refusal'
 import markDark from '@/assets/site-mark-dark.svg'
 import markLight from '@/assets/site-mark-light.svg'
 import { useThemeControl } from '@/app/theme'
@@ -14,7 +15,7 @@ import { useResponseToast } from '@/app/useResponseToast'
 import { EmptyState } from '@/components/common/EmptyState'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { clientHost, isFramed, defaultUntil, draftProblem, grantFor, type GrantDraft } from './consent'
-import { GrantFields, GrantFieldsSkeleton } from './GrantFields'
+import { GRANT_FIELDS, GrantFields, GrantFieldsSkeleton } from './GrantFields'
 import styles from './ConsentPage.module.css'
 
 type Status =
@@ -207,7 +208,10 @@ function ConsentForm({ consent, onClosed }: ConsentFormProps) {
     const finish = (response: UIResponse<Decision>) => {
         setBusy(null)
         if (response.result && !response.validation.result) {
-            setErrors({ ...response.validation.fields, form: response.validation.non_field.join(', ') })
+            setErrors({
+                ...response.validation.fields,
+                form: unshownRefusals(response.validation, GRANT_FIELDS).join(', '),
+            })
             return
         }
         if (response.result && response.data?.redirect) {

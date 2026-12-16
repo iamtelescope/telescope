@@ -175,6 +175,8 @@ nodes:
           guardrails,
           audit,
           raw-query-link,
+          source-form,
+          connection-form,
           facets,
           status,
           connection-retarget,

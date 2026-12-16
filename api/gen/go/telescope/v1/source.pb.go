@@ -384,8 +384,8 @@ type Column struct {
 	// Read from the column comment of the table when the columns are loaded.
 	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
 	// The explorer shows the most frequent values of the column in its facets
-	// panel. Not allowed on the time column, nor on a column that holds JSON,
-	// a Map, an array or a struct.
+	// panel; of a Map column, those of each key. Not allowed on the time
+	// column, nor on a column that holds JSON, an array or a struct.
 	Facet         bool `protobuf:"varint,10,opt,name=facet,proto3" json:"facet,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

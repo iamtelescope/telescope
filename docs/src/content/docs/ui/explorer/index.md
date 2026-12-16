@@ -78,7 +78,7 @@ A detailed description of the `saved views` is located on a separate [page](/ui/
 
 ### Graph Representation
 
-The graph shows the number of rows over time. In [Settings](#settings), **Group by** splits it by a column: any column of the source that is marked as one to group by, and the severity column. The server refuses any other column: a column with a value for each row would make a group for each row. Without a group column the graph is one series. A graph grouped by the severity column takes the severity colors, the same as the rows of the table.
+The graph shows the number of rows over time. In [Settings](#settings), **Group by** splits it by a column: any column of the source that is marked as one to group by, and the severity column. The server refuses any other column: a column with a value for each row would make a group for each row. Without a group column the graph is one series. The graph shows the 1000 values with the most rows; the rows of all other values are in one series, **Others**. A graph grouped by the severity column takes the severity colors, the same as the rows of the table.
 
 :::tip[Severity for Docker/Kubernetes sources]
 For Docker and Kubernetes sources, severity can be extracted from log message bodies using **severity rules**. This enables the same rich visualization as ClickHouse sources with dedicated severity columns. See [Severity Rules](/concepts/severity-rules) for details.
@@ -96,23 +96,45 @@ This visualization mechanism improves data navigation, especially when dealing w
 The facets panel, at the left of the table, shows the most frequent values of
 each column of the source with **Allow in Facets** on, and the number of rows
 with each value. The counts are for the whole time range and the query filter,
-not only for the rows on the page. Values you select in the panel do not change
-the counts: they narrow the rows and the graph, and the panel keeps all the
-values, so you can select one more.
+not only for the rows on the page. On a source that does not run the query when
+the explorer opens, the panel appears after the first **Execute**.
+
+Values you select in the panel narrow the rows and the graph. In ClickHouse and
+StarRocks the panel counts again as soon as you select a value, without
+**Execute**: each value then shows two numbers, such as `15 / 30` - its rows
+under the selection and all its rows. A value with none left is dimmed. The
+values and their order stay as they are, so you can select one more. Each new
+count is a query, and the [guardrails](/concepts/guardrails) of the source
+apply to it. In Docker and Kubernetes a
+selection does not change the counts, because a new count would read all the
+logs again.
 
 - Click a value to select it, then click **Execute**: the rows then have that
   value. When you select more than one value of a column, the rows have one of
   them. You can select a number of values before you click **Execute**.
 - Point at a value and click **Exclude** to leave out the rows with it, or
   **Only** to select this value and no other value of the column.
+  **Exclude** is the same as `!=` in the query: in ClickHouse and StarRocks it
+  also leaves out the rows where the column is `NULL`. To keep them, write
+  `(level != "error" or level = null)` in the query.
 - Click a selected value again to release it. A column with selected values
   shows their number in its header, with a cross that releases them all.
-- A column shows the values that the server sent, up to 100, most frequent
-  first. Ten are on screen at a time; scroll inside the column for the rest.
-  **+N other** counts the rows of the values that the server did not send.
-  The panel scrolls on its own, apart from the rows.
-- A column with more than 10 values has a search field for its values. The
-  field at the top of the panel finds a column by its name.
+- A column shows its values most frequent first. Ten are on screen at a time;
+  scroll inside the column for the rest. The panel scrolls on its own, apart
+  from the rows.
+- In ClickHouse and StarRocks a column starts with 100 values. **+N other**
+  counts the rows of the values that are not loaded. **Load more** loads up to
+  1000 values, then up to 10 000. Each time is a query. In Docker and
+  Kubernetes a column has every value from the start.
+- A `Map` column (ClickHouse, StarRocks) has a facet for each of its keys, such
+  as `http.method` in `LogAttributes`: up to 200 keys, those in the most rows
+  first. Ten are shown, **Show all** opens the rest. A key is closed until you
+  click it. Its counts are of the rows that have the key.
+- A column with more than 10 values has a search field for its values, in upper
+  or lower case. When some values are not loaded, the search is a query, and it
+  finds those values too. The
+  field at the top of the panel finds a column, or a key of a `Map` column, by its
+  name.
 - The values of the severity column have the severity colors. On Docker and
   Kubernetes the severity comes from the severity rules of the source; when no
   line has one, the column says so and links to the source.
