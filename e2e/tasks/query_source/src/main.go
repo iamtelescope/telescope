@@ -940,6 +940,7 @@ func checkGRPC(ctx context.Context, in *querysourcepb.Input, uiRows []map[string
 		fail("QueryHistogram series %q has %d rows, want %d", seed.GetSeverity(), severityRows, seed.GetSeverityCount())
 	}
 
+	checks += checkDistributed(ctx, in, start, end, fail)
 	checks += checkLimitTimeout(ctx, c, slug, start, end, fail)
 	return checks, nil
 }
