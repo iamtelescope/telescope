@@ -126,10 +126,11 @@ func (c *clickhouseDS) FetchGraphData(ctx context.Context, src datasources.Sourc
 
 func groupedGraphQuery(timeSelector, groupExpr, from, where string, limit int, settings string) string {
 	value := "ifNull(" + groupExpr + ", '')"
-	top := fmt.Sprintf("SELECT %s as telescope_group_key FROM %s WHERE %s GROUP BY telescope_group_key ORDER BY COUNT() DESC, telescope_group_key LIMIT %d", value, from, where, limit)
+	counts := fmt.Sprintf("SELECT %s as tlsc_t, %s as tlsc_v, COUNT() as tlsc_n FROM %s WHERE %s GROUP BY tlsc_t, tlsc_v", timeSelector, value, from, where)
+	top := fmt.Sprintf("SELECT %s as tlsc_k FROM %s WHERE %s GROUP BY tlsc_k ORDER BY COUNT() DESC, tlsc_k LIMIT %d", value, from, where, limit)
 	return fmt.Sprintf(
-		"SELECT %s as t, COUNT() as Count, if((%s as telescope_group_value) IN (%s) as telescope_group_top, telescope_group_value, '') as `%s`, telescope_group_top FROM %s WHERE %s GROUP BY t, `%s`, telescope_group_top ORDER BY t%s",
-		timeSelector, value, top, datasources.GroupAlias, from, where, datasources.GroupAlias, settings,
+		"SELECT tlsc_t as t, sum(tlsc_n) as Count, if(tlsc_top, tlsc_v, '') as `%s`, tlsc_top FROM (SELECT tlsc_t, tlsc_v, tlsc_n, tlsc_v IN (%s) as tlsc_top FROM (%s)) GROUP BY t, `%s`, tlsc_top ORDER BY t%s",
+		datasources.GroupAlias, top, counts, datasources.GroupAlias, settings,
 	)
 }
 

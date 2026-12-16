@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/iamtelescope/axon/sdk"
@@ -43,6 +45,11 @@ func (clickHouseContainer) Execute(ctx context.Context, in *clickhousecontainerp
 
 	log := sdk.Logger()
 
+	clusterPath, err := writeCluster(containerName)
+	if err != nil {
+		return nil, err
+	}
+
 	if dock.ContainerExists(ctx, containerName) {
 		log.Info("removing existing container", "container", containerName)
 		if err := dock.ContainerRemove(ctx, containerName); err != nil {
@@ -65,6 +72,7 @@ func (clickHouseContainer) Execute(ctx context.Context, in *clickhousecontainerp
 			"CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT": "1",
 			"CLICKHOUSE_PASSWORD":                  "",
 		},
+		Volumes: map[string]string{clusterPath: "/etc/clickhouse-server/config.d/telescope-e2e-cluster.xml"},
 	}); err != nil {
 		return nil, err
 	}
@@ -79,6 +87,38 @@ func (clickHouseContainer) Execute(ctx context.Context, in *clickhousecontainerp
 		Host:          host,
 		HttpPort:      httpPort,
 	}, nil
+}
+
+// Two shards, both this server. The second one has another port, so ClickHouse
+// takes it for a remote server and sends it the query over the network; an
+// address of this server with its main port is read in the same process.
+const clusterConfig = `<clickhouse>
+    <protocols>
+        <tcp_shard><type>tcp</type><host>127.0.0.1</host><port>9001</port></tcp_shard>
+    </protocols>
+    <remote_servers>
+        <telescope_e2e>
+            <shard><replica><host>127.0.0.1</host><port>9000</port></replica></shard>
+            <shard><replica><host>127.0.0.1</host><port>9001</port></replica></shard>
+        </telescope_e2e>
+    </remote_servers>
+</clickhouse>
+`
+
+func writeCluster(containerName string) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(cwd, "output")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, containerName+"-cluster.xml")
+	if err := os.WriteFile(path, []byte(clusterConfig), 0o644); err != nil {
+		return "", fmt.Errorf("write the cluster config: %w", err)
+	}
+	return path, nil
 }
 
 func awaitReady(ctx context.Context, host string, httpPort int, timeoutSec int32) error {

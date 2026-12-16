@@ -2,6 +2,17 @@
 title: Changelog
 ---
 
+## 2026.12.16
+
+Version: **1.0.2**
+
+### Fixes
+
+- ClickHouse: the graph with a **Group by** works on a `Distributed` table of
+  more than one shard. Before, ClickHouse refused its query with
+  `Double-distributed IN/JOIN subqueries is denied`. `QueryHistogram` in gRPC
+  and `count_logs` in MCP had the same error.
+
 ## 2026.12.15
 
 Version: **1.0.1**
