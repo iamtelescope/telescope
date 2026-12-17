@@ -135,6 +135,8 @@ func (in sourceRequest) toDomain(kind string) (sourcesdomain.Input, sourcesdomai
 	}
 	return sourcesdomain.Input{
 		Kind:                 in.Kind,
+		Type:                 in.Type,
+		Scope:                in.Scope,
 		Slug:                 in.Slug,
 		Name:                 in.Name,
 		Description:          in.Description,
@@ -177,7 +179,13 @@ func toSourceResponse(s sourcesdomain.Source) sourceResponse {
 	if chosen == nil {
 		chosen = []string{}
 	}
+	scope := s.Scope
+	if scope == nil {
+		scope = []sourcesdomain.ScopeField{}
+	}
 	return sourceResponse{
+		Type:                 s.Type,
+		Scope:                scope,
 		Kind:                 s.Kind,
 		Slug:                 s.Slug,
 		Name:                 s.Name,

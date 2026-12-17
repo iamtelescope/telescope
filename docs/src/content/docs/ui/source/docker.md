@@ -35,7 +35,7 @@ Review the predefined column list:
   column's **Description** field; leave the field empty to get the default
   back. The explorer shows it when you point at the column header
 
-### Step 3: Mapping
+### Step 3: Settings
 
 Configure source settings:
 

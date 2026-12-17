@@ -107,6 +107,17 @@ func (s *Store) CountSavedViewsByUser(ctx context.Context, userID int64) (int, e
 	return n, nil
 }
 
+func (s *Store) ListSavedViewQueries(ctx context.Context, sourceID int64) ([]string, error) {
+	queries := []string{}
+	if err := pgxscan.Select(ctx, s.q, &queries, `
+		SELECT data->>'query' FROM saved_views
+		WHERE source_id = $1 AND coalesce(data->>'query', '') <> ''
+	`, sourceID); err != nil {
+		return nil, mapErr(err)
+	}
+	return queries, nil
+}
+
 // Counting and then inserting in two separate statements let concurrent
 // creates pass the same check, so the limit is held across the pair: the lock
 // is taken on the user, not the table, so two people saving a view at once

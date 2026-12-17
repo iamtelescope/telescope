@@ -92,6 +92,14 @@ type K8sScopeRow struct {
 	ContainerNames []string `db:"container_names"`
 }
 
+type K8sScopeLevel int
+
+const (
+	K8sScopeWorkload K8sScopeLevel = iota
+	K8sScopeNamespace
+	K8sScopeContext
+)
+
 type K8sMatchParams struct {
 	SourceID   int64
 	Contexts   []string

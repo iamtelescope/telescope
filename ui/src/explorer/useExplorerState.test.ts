@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SavedView } from '@/api/savedViews'
+import type { Source } from '@/api/sources'
 
 import { rawQueryFromLink, toRequestContextColumns } from './useExplorerState'
 
@@ -18,6 +19,11 @@ describe('toRequestContextColumns', () => {
         expect(toRequestContextColumns({ container: 'api,worker' })).toEqual({
             container: ['api', 'worker'],
         })
+    })
+
+    it('reads a scope field by its own rules, also one named like a container', () => {
+        const source = { scope: [{ column: 'container' }] } as unknown as Source
+        expect(toRequestContextColumns({ container: 'a\\,b,c' }, source)).toEqual({ container: ['a,b', 'c'] })
     })
 
     it('sends everything else as the string it is', () => {

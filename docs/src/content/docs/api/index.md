@@ -52,7 +52,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 | `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`                                                                                                                                                                                                                                                    |
 | `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`                                                                                                                                                                                                                                                                                                                                                                   |
 | `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                    |
-| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `ValidateQuery`                                                                                                                                                                                                                                                                                                                                                                            |
+| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`                                                                                                                                                                                                                                                                                                                                |
 | `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`                                                                                                                                                                                                                                                                                                                                                                                                |
 | `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                          |
 | `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                    |
@@ -173,6 +173,39 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 `Source.columns` is output only: the columns a source works with, whatever its
 kind - for ClickHouse and StarRocks the ones set in the branch, for Docker and
 Kubernetes the fixed ones.
+
+A ClickHouse or StarRocks source can have more. The fields are the same in
+both branches; here they are in `clickhouse`:
+
+- `type`: `SOURCE_TYPE_LOGS` (the default) or `SOURCE_TYPE_GENERIC`, a table
+  that only holds values for the [scope](/concepts/source#scope) of other
+  sources. It needs no `time_column`, and `QueryService` refuses to read it
+  with `FAILED_PRECONDITION`. The type never changes.
+- `clickhouse.scope`: the columns that choose what part of the table is read.
+  The values of a field come from a `list`, from a `source` (a generic source
+  and its `column`, with an optional `filter` and `letter_case`), or from
+  neither: then any value is taken. With `letter_case`, `QueryScopeValues`
+  returns the values already in that case. A read refuses a value that is not
+  in a `list`, unless the field has `allow_other_values`. It does not compare
+  a value with a `source`.
+- `clickhouse.order_by`: the `ORDER BY` expression of the queries that read
+  the rows, for a table whose sorting key is not the time column alone. It
+  must give the newest rows first: see the
+  [warning](/ui/source/clickhouse#step-3-settings).
+- `clickhouse.graph_window` and `clickhouse.graph_parallel_queries`: how the
+  explorer [splits its graph](/ui/explorer#a-long-time-range). They do not
+  change `QueryHistogram`.
+
+```json
+"scope": [
+  {"column": "level", "list": {"values": ["info", "error"]}},
+  {
+    "column": "region",
+    "required": true,
+    "source": {"source": "log-filters", "column": "value", "filter": "key = 'region'"}
+  }
+]
+```
 
 Creating a source needs the global `global_create_source` permission and `use`
 on the connection. In a response, `connection` is empty when the caller cannot
@@ -323,7 +356,12 @@ read in one of two ways:
 `context_columns` choose what part of the source is read. A Docker source has
 `container`: names of containers separated by commas. A Kubernetes source has
 `scope`, paths `context:namespace:workload:container` separated by commas with
-`*` for any value, and `containers_flyql_filter`. A name the source does not
+`*` for any value, and `containers_flyql_filter`;
+[`QueryKubernetesScope`](#scope-of-a-kubernetes-source) lists the paths. A ClickHouse source has its
+scope fields, by column, with the values separated by commas: a read without a
+`required` one is refused. In such a value, write a comma as `\,` and a
+backslash as `\\`. [`QueryScopeValues`](#values-of-a-scope-field) lists
+the values. A name the source does not
 have is refused with `INVALID_ARGUMENT` on `context_columns`, and so is a
 scope path that does not have four parts.
 
@@ -557,6 +595,79 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   `QueryLogs`.
 
 Rights and errors are the same as for `QueryLogs`.
+
+### Values of a scope field
+
+`QueryService.QueryScopeValues` lists the values to choose from for a
+[scope field](/concepts/source#scope-fields) of a source:
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "app-logs",
+  "column": "region",
+  "search": "us-"
+}' localhost:9900 telescope.v1.QueryService/QueryScopeValues
+```
+
+```json
+{ "values": ["us-east-1", "us-west-2"], "total": "2" }
+```
+
+- The response has the first 100 values by name. `total` says how many there
+  are: use `search` to find the others.
+- For a field with `depends_on`, send what is chosen in the other fields in
+  `context_columns`: it narrows the values.
+- A field that takes any value has an empty response.
+- `use` on the source is enough, also when the values are in another source.
+  The read counts against the [guardrails](#guardrails) of the source it goes
+  to.
+
+### Scope of a Kubernetes source
+
+`QueryService.QueryKubernetesScope` lists the clusters, namespaces or workloads
+that a Kubernetes source can read:
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "k8s-logs",
+  "level": "KUBERNETES_SCOPE_LEVEL_WORKLOAD",
+  "filter": "namespace ~ \"pay\" and labels.team = \"billing\""
+}' localhost:9900 telescope.v1.QueryService/QueryKubernetesScope
+```
+
+```json
+{
+  "entries": [
+    {
+      "path": "prod-eu:payments:api:*",
+      "context": "prod-eu",
+      "namespace": "payments",
+      "workloadKind": "Deployment",
+      "workload": "api",
+      "podCount": 3,
+      "containerCount": 6,
+      "containerNames": ["app", "proxy"]
+    }
+  ],
+  "totalSize": 1
+}
+```
+
+- Send `path` as `scope` in `context_columns` of a read. Pods that no workload
+  owns are one entry with no `path`: choose them with `containers_flyql_filter`,
+  by `pod`.
+- `level` is a cluster (`..._CONTEXT`), a namespace or a workload. Without it, a
+  workload.
+- `filter` is a FlyQL filter over containers, with the same columns as
+  `containers_flyql_filter`: `context`, `namespace`, `workload`,
+  `workload_kind`, `pod`, `container`, `node`, `status`, `labels` and
+  `annotations`.
+- The entries come from the pods the server knows, so no cluster is asked and
+  no [guardrail](#guardrails) is used. `missing_contexts` names the clusters that
+  are not in the entries, because they are not collected yet or cannot be
+  reached.
+- `use` on the source is enough. A source of another kind is
+  `FAILED_PRECONDITION`.
 
 ### Checking a query
 

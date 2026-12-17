@@ -135,7 +135,10 @@ default columns of the source, because each column costs context.
 [Exploring logs with an agent](/concepts/mcp-explore-logs).
 
 The server log line of a call of `query_logs` has the source, the number of
-rows and the names of the columns. It has no query text and no log content.
+rows and the names of the columns. It has no query text and no log content. Only
+the setting
+[`datasources.clickhouse.log_queries`](/setup/config#sql-of-clickhouse-queries-in-the-log),
+off by default, writes the SQL, in lines of its own.
 
 ## The tools
 
@@ -149,10 +152,10 @@ schema. The token count is an estimate (four bytes for one token).
 
 - `whoami` (reads): Who am I. Needs nothing. Context: 339 bytes, ~84 tokens.
 - `get_version` (reads): Server version. Needs nothing. Context: 115 bytes, ~28 tokens.
-- `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1134 bytes, ~283 tokens.
+- `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1282 bytes, ~320 tokens.
 - `get_source` (reads): Get a source. Needs `read` on a source. Context: 533 bytes, ~133 tokens.
-- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 4625 bytes, ~1156 tokens.
-- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 3853 bytes, ~963 tokens.
+- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7054 bytes, ~1763 tokens.
+- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6123 bytes, ~1530 tokens.
 - `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 303 bytes, ~75 tokens.
 - `list_saved_views` (reads): List saved views. Needs `read` or `use` on a source. Context: 892 bytes, ~223 tokens.
 - `get_saved_view` (reads): Get a saved view. Needs `read` or `use` on a source. Context: 396 bytes, ~99 tokens.
@@ -221,10 +224,12 @@ schema. The token count is an estimate (four bytes for one token).
 - `get_flyql_reference` (reads): FlyQL reference. Needs `read` or `use` on a source. Context: 435 bytes, ~108 tokens.
 - `validate_query` (reads): Check a query. Needs `read` on a source. Context: 741 bytes, ~185 tokens.
 - `list_column_keys` (reads): List the keys inside a column. Needs `use` on a source. Context: 1160 bytes, ~290 tokens.
+- `list_scope_values` (reads): List the values of a scope field. Needs `use` on a source. Context: 841 bytes, ~210 tokens.
+- `list_kubernetes_scope` (reads): List what a Kubernetes source can read. Needs `use` on a source. Context: 1078 bytes, ~269 tokens.
 - `query_logs` (reads): Read log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2253 bytes, ~563 tokens.
 - `count_logs` (reads): Count log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2598 bytes, ~649 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 77 tools together: 65141 bytes, ~16285 tokens.
+All 79 tools together: 71907 bytes, ~17976 tokens.
 
 <!-- end of generated mcp tools -->

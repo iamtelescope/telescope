@@ -26,6 +26,9 @@ func (c *clickhouseDS) FetchGraphData(ctx context.Context, src datasources.Sourc
 		return datasources.Histogram{}, fieldErrs, nil
 	}
 
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
+		return datasources.Histogram{}, fe, nil
+	}
 	filterClause, fieldErrs, err := buildFilterClause(in.Query, flyCols)
 	if err != nil {
 		return datasources.Histogram{}, nil, err
@@ -66,7 +69,7 @@ func (c *clickhouseDS) FetchGraphData(ctx context.Context, src datasources.Sourc
 	}
 
 	from := fromDBTable(database, table)
-	where := datasources.Where(buildTimeClause(src.TimeColumn, src.DateColumn, in.Range), filterClause, rawWhere)
+	where := datasources.Where(windowClause(src, in.Range), filterClause, rawWhere)
 	settings := settingsClause(src.Data)
 	query := fmt.Sprintf("SELECT %s as t, COUNT() as Count FROM %s WHERE %s GROUP BY t ORDER BY t%s", timeSelector, from, where, settings)
 	if groupByExpr != "" {
@@ -127,10 +130,11 @@ func (c *clickhouseDS) FetchGraphData(ctx context.Context, src datasources.Sourc
 func groupedGraphQuery(timeSelector, groupExpr, from, where string, limit int, settings string) string {
 	value := "ifNull(" + groupExpr + ", '')"
 	counts := fmt.Sprintf("SELECT %s as tlsc_t, %s as tlsc_v, COUNT() as tlsc_n FROM %s WHERE %s GROUP BY tlsc_t, tlsc_v", timeSelector, value, from, where)
-	top := fmt.Sprintf("SELECT %s as tlsc_k FROM %s WHERE %s GROUP BY tlsc_k ORDER BY COUNT() DESC, tlsc_k LIMIT %d", value, from, where, limit)
 	return fmt.Sprintf(
-		"SELECT tlsc_t as t, sum(tlsc_n) as Count, if(tlsc_top, tlsc_v, '') as `%s`, tlsc_top FROM (SELECT tlsc_t, tlsc_v, tlsc_n, tlsc_v IN (%s) as tlsc_top FROM (%s)) GROUP BY t, `%s`, tlsc_top ORDER BY t%s",
-		datasources.GroupAlias, top, counts, datasources.GroupAlias, settings,
+		"SELECT tlsc_t as t, sum(tlsc_n) as Count, if(tlsc_top, tlsc_v, '') as `%s`, tlsc_top FROM ("+
+			"SELECT tlsc_t, tlsc_v, tlsc_n, dense_rank() OVER (ORDER BY tlsc_vn DESC, tlsc_v) <= %d as tlsc_top FROM ("+
+			"SELECT tlsc_t, tlsc_v, tlsc_n, sum(tlsc_n) OVER (PARTITION BY tlsc_v) as tlsc_vn FROM (%s))) GROUP BY t, `%s`, tlsc_top ORDER BY t%s",
+		datasources.GroupAlias, limit, counts, datasources.GroupAlias, settings,
 	)
 }
 
@@ -199,6 +203,9 @@ func (c *clickhouseDS) CheckRead(src datasources.SourceContext, in datasources.R
 		}
 	}
 	if _, fe := parseGroupBy(in.GroupBy, flyqlColumnMap(srcCols)); fe != nil {
+		return fe, nil
+	}
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
 		return fe, nil
 	}
 	_, fe, err := buildFilterClause(in.Query, flyqlColumnMap(srcCols))

@@ -7,6 +7,8 @@ import (
 )
 
 type sourceResponse struct {
+	Type                 string                       `json:"type"`
+	Scope                []sourcesdomain.ScopeField   `json:"scope"`
 	Kind                 string                       `json:"kind"`
 	Slug                 string                       `json:"slug"`
 	Name                 string                       `json:"name"`
@@ -46,20 +48,27 @@ type newSlugResponse struct {
 	Slug string `json:"slug"`
 }
 
+type updatedResponse struct {
+	Slug     string   `json:"slug"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
 type sourceRequest struct {
-	Kind                 string          `json:"kind"`
-	Slug                 string          `json:"slug"`
-	Name                 string          `json:"name"`
-	Description          string          `json:"description"`
-	TimeColumn           string          `json:"time_column"`
-	DateColumn           string          `json:"date_column"`
-	SeverityColumn       *string         `json:"severity_column"`
-	SeverityRules        json.RawMessage `json:"severity_rules"`
-	DefaultChosenColumns json.RawMessage `json:"default_chosen_columns"`
-	ExecuteQueryOnOpen   *bool           `json:"execute_query_on_open"`
-	Columns              json.RawMessage `json:"columns"`
-	Connection           string          `json:"connection"`
-	Data                 json.RawMessage `json:"data"`
+	Type                 string                     `json:"type"`
+	Scope                []sourcesdomain.ScopeField `json:"scope"`
+	Kind                 string                     `json:"kind"`
+	Slug                 string                     `json:"slug"`
+	Name                 string                     `json:"name"`
+	Description          string                     `json:"description"`
+	TimeColumn           string                     `json:"time_column"`
+	DateColumn           string                     `json:"date_column"`
+	SeverityColumn       *string                    `json:"severity_column"`
+	SeverityRules        json.RawMessage            `json:"severity_rules"`
+	DefaultChosenColumns json.RawMessage            `json:"default_chosen_columns"`
+	ExecuteQueryOnOpen   *bool                      `json:"execute_query_on_open"`
+	Columns              json.RawMessage            `json:"columns"`
+	Connection           string                     `json:"connection"`
+	Data                 json.RawMessage            `json:"data"`
 }
 
 type roleBindingResponse struct {

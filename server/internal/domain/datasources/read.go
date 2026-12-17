@@ -40,6 +40,16 @@ type ReadResult struct {
 	Failures       StreamFailures
 	Matched        int
 	Cut            bool
+	StoppedAt      time.Time
+	Windows        []ReadWindow
+}
+
+type ReadWindow struct {
+	Range   TimeRange
+	Took    time.Duration
+	Rows    int
+	Failed  bool
+	Queries []SentQuery
 }
 
 func (r ReadResult) ColumnIndex(name string) int {

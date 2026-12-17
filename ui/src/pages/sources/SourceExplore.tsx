@@ -19,7 +19,10 @@ async function loadUsableSources(
     offset: number,
     signal: AbortSignal,
 ): Promise<ListPage<CrumbItem> | null> {
-    const response = await listSources({ q: search, offset, limit: CRUMB_SWITCHER_LIMIT, access: 'use' }, signal)
+    const response = await listSources(
+        { q: search, offset, limit: CRUMB_SWITCHER_LIMIT, access: 'use', type: 'logs' },
+        signal,
+    )
     if (!response.result || !response.data) {
         return null
     }
@@ -164,6 +167,22 @@ export function SourceExplore() {
         return (
             <Page crumbs={crumbs}>
                 <AccessDenied message="You don't have permission to query this source." />
+            </Page>
+        )
+    }
+
+    if (source.type === 'generic') {
+        return (
+            <Page crumbs={crumbs}>
+                <Flex direction="column" gap="spacing-3" alignItems="flex-start" qa="explore-not-logs">
+                    <Text variant="body-2">
+                        This is a generic source: it gives values to the scope of other sources and has no logs to
+                        explore.
+                    </Text>
+                    <Button view="outlined" onClick={() => navigate(`/sources/${source.slug}`)}>
+                        Open the source
+                    </Button>
+                </Flex>
             </Page>
         )
     }

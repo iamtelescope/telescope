@@ -1,5 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState, type Ref } from 'react'
-import { Button, Flex, Select, Skeleton, Spin, Text } from '@gravity-ui/uikit'
+import { Button, Flex, Select, Skeleton, Spin, Text, Tooltip } from '@gravity-ui/uikit'
 import { ArrowShapeDownToLine, Eye, EyeSlash, Link, PlayFill } from '@gravity-ui/icons'
 
 import type { ContextColumnsData } from '@/api/explorer'
@@ -12,7 +12,7 @@ import { DatetimePicker } from './DatetimePicker'
 import { ExplorerSettings } from './ExplorerSettings'
 import { QueryEditor } from './QueryEditor'
 import { PageActions } from '@/components/layout/Page'
-import { formatDuration, windowMs } from '@/guardrails/limitsMath'
+import { executeBlocked, rangeRefusal } from './executeBlocked'
 import { SavedViews, type ViewChangeHandler } from './SavedViews'
 import { LIMITS, toViewData, type ExplorerState } from './useExplorerState'
 import styles from './ExplorerControls.module.css'
@@ -39,6 +39,8 @@ interface ExplorerControlsProps {
     /** Per-kind scope options; null until fetched, or for kinds with none. */
     contextColumnsData: ContextColumnsData | null
     onContextColumnChange: (name: string, value: string) => void
+    scopeOpen: boolean
+    onScopeOpenChange: (open: boolean) => void
     /** The saved view in effect, or null for the default view. */
     currentView: SavedView | null
     onViewChange: ViewChangeHandler
@@ -59,6 +61,8 @@ export function ExplorerControls({
     downloadDisabled,
     contextColumnsData,
     onContextColumnChange,
+    scopeOpen,
+    onScopeOpenChange,
     currentView,
     onViewChange,
     quota,
@@ -84,16 +88,9 @@ export function ExplorerControls({
      */
     const stashedRawQuery = useRef('')
 
-    /**
-     * A window the limits would refuse is stopped here rather than sent: the
-     * server checks it too, but saying so next to the picker is the point.
-     */
-    const span = windowMs(state.from, state.to, Date.now())
-    const rangeError =
-        quota?.max_time_range_ms != null && quota.max_time_range_from && span !== null && span > quota.max_time_range_ms
-            ? `The time range is longer than the ${formatDuration(quota.max_time_range_ms)} allowed on ${quota.max_time_range_from.kind}${quota.max_time_range_from.name ? ` ${quota.max_time_range_from.name}` : ''}.`
-            : ''
-    const execute = rangeError ? () => {} : onExecute
+    const rangeError = rangeRefusal(state, quota)
+    const blocked = executeBlocked(source, state, quota)
+    const execute = blocked ? () => {} : onExecute
 
     const toggleRawQuery = (next: boolean) => {
         setShowRawQuery(next)
@@ -125,19 +122,30 @@ export function ExplorerControls({
             <Flex gap="spacing-2" alignItems="center" wrap>
                 {/* One button that flips to Cancel, so a running query is always
                     stoppable from the same place it was started. */}
-                <Button
-                    view="action"
-                    className={dirty ? `${styles.execute} ${styles.dirty}` : styles.execute}
-                    onClick={loading ? onCancel : execute}
-                    disabled={!loading && Boolean(rangeError)}
-                    title={!loading && rangeError ? rangeError : undefined}
-                    qa="explorer-execute"
-                >
-                    <Button.Icon>
-                        {loading ? <Spin size="xs" className={styles.spinIcon} /> : <PlayFill width={12} height={12} />}
-                    </Button.Icon>
-                    {loading ? 'Cancel' : 'Execute'}
-                </Button>
+                {/* A disabled button takes no pointer events, so the tooltip hangs on
+                    a wrapper around it. */}
+                <Tooltip content={blocked} disabled={loading || !blocked} openDelay={150}>
+                    <span className={styles.executeWrap} data-qa="explorer-execute-wrap">
+                        <Button
+                            view="action"
+                            // Orange only while it can be pressed: it would override
+                            // the grey of a disabled button.
+                            className={dirty && !blocked ? styles.dirty : undefined}
+                            onClick={loading ? onCancel : execute}
+                            disabled={!loading && Boolean(blocked)}
+                            qa="explorer-execute"
+                        >
+                            <Button.Icon>
+                                {loading ? (
+                                    <Spin size="xs" className={styles.spinIcon} />
+                                ) : (
+                                    <PlayFill width={12} height={12} />
+                                )}
+                            </Button.Icon>
+                            {loading ? 'Cancel' : 'Execute'}
+                        </Button>
+                    </span>
+                </Tooltip>
 
                 {/*
                  * Rendered as a Button so it matches the two controls beside
@@ -184,6 +192,12 @@ export function ExplorerControls({
                     value={state.contextColumns}
                     onChange={onContextColumnChange}
                     data={contextColumnsData}
+                    scopeOpen={scopeOpen}
+                    onScopeOpenChange={onScopeOpenChange}
+                    onScopeApply={() => {
+                        onScopeOpenChange(false)
+                        execute()
+                    }}
                 />
 
                 {/* Takes the slack, so Settings sits at the far end of the
@@ -260,6 +274,7 @@ export function ExplorerControls({
                     onSubmit={execute}
                     from={state.from}
                     to={state.to}
+                    contextColumns={state.contextColumns}
                 />
 
                 <QueryEditor
@@ -269,6 +284,7 @@ export function ExplorerControls({
                     onSubmit={execute}
                     from={state.from}
                     to={state.to}
+                    contextColumns={state.contextColumns}
                 />
 
                 {/* Additional to the FlyQL editors, not a replacement — a raw

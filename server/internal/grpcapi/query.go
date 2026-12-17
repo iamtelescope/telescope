@@ -34,6 +34,7 @@ var queryErrors = errorTable{
 	{match: is(sourcesdomain.ErrNotFound), code: codes.NotFound, message: "source not found"},
 	{match: is(svdomain.ErrNotFound), code: codes.NotFound, message: "saved view not found"},
 	{match: is(sourcesdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
+	{match: is(sourcesdomain.ErrNotLogs), code: codes.FailedPrecondition, message: sourcesdomain.NotLogsMessage},
 	{match: is(querydomain.ErrViewChanged), code: codes.Aborted, message: "the saved view changed after the first page; start again without page_token"},
 	{match: is(context.DeadlineExceeded), code: codes.DeadlineExceeded, message: "the query ran out of time"},
 	{match: as[*sourcesdomain.UnsupportedKindError](), code: codes.FailedPrecondition, errText: true},
@@ -239,6 +240,80 @@ func (s *queryService) QueryColumnKeys(ctx context.Context, req *telescopev1.Que
 		out.Warnings = append(out.Warnings, &telescopev1.QueryWarning{Code: warningCodeToProto(w.Code), Message: w.Message})
 	}
 	return out, fitsClient(out, "set a smaller sample_size")
+}
+
+var scopeValuesFieldPaths = map[string]string{
+	"field":    "column",
+	"selected": "context_columns",
+}
+
+func (s *queryService) QueryScopeValues(ctx context.Context, req *telescopev1.QueryScopeValuesRequest) (*telescopev1.QueryScopeValuesResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	values, fieldErrs, err := s.query.ReadScopeValues(ctx, caller, querydomain.ScopeValuesRequest{
+		Source:         req.GetSource(),
+		Column:         req.GetColumn(),
+		Search:         req.GetSearch(),
+		ContextColumns: req.GetContextColumns(),
+	})
+	if err != nil {
+		return nil, s.readError(ctx, err, scopeValuesFieldPaths)
+	}
+	if len(fieldErrs) > 0 {
+		return nil, fieldViolations(fieldErrs, func(k string) string { return pathOr(scopeValuesFieldPaths, k) })
+	}
+	out := &telescopev1.QueryScopeValuesResponse{Total: int64(values.Total)}
+	for _, v := range values.Values {
+		out.Values = append(out.Values, validUTF8(v))
+	}
+	return out, fitsClient(out, "use search to get fewer values")
+}
+
+var scopeLevels = map[telescopev1.KubernetesScopeLevel]datasources.ScopeLevel{
+	telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_UNSPECIFIED: datasources.ScopeLevelWorkload,
+	telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_CONTEXT:     datasources.ScopeLevelContext,
+	telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_NAMESPACE:   datasources.ScopeLevelNamespace,
+	telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_WORKLOAD:    datasources.ScopeLevelWorkload,
+}
+
+func (s *queryService) QueryKubernetesScope(ctx context.Context, req *telescopev1.QueryKubernetesScopeRequest) (*telescopev1.QueryKubernetesScopeResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	level, ok := scopeLevels[req.GetLevel()]
+	if !ok {
+		return nil, invalidArgument(map[string]string{"level": "unknown value"})
+	}
+	plan, err := planList(listRequest{
+		method: "QueryKubernetesScope",
+		size:   req.GetPageSize(),
+		token:  req.GetPageToken(),
+		params: []string{req.GetSource(), string(level), req.GetFilter()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, fieldErrs, err := s.query.ReadKubernetesScope(ctx, caller, req.GetSource(), datasources.ScopeListQuery{
+		Level: level, Filter: req.GetFilter(), Limit: plan.Page.Limit, Offset: plan.Page.Offset,
+	})
+	if err != nil {
+		return nil, s.readError(ctx, err, nil)
+	}
+	if len(fieldErrs) > 0 {
+		return nil, fieldViolations(fieldErrs, func(k string) string { return k })
+	}
+	out := &telescopev1.QueryKubernetesScopeResponse{MissingContexts: res.MissingContexts}
+	for _, e := range res.Entries {
+		out.Entries = append(out.Entries, &telescopev1.KubernetesScopeEntry{
+			Path: e.Path, Context: e.Context, Namespace: e.Namespace, WorkloadKind: e.WorkloadKind, Workload: e.Workload,
+			PodCount: int32(e.Pods), ContainerCount: int32(e.Containers), ContainerNames: e.ContainerNames,
+		})
+	}
+	out.NextPageToken, out.TotalSize = plan.next(len(res.Entries), res.Total)
+	return out, fitsClient(out, "set a smaller page_size")
 }
 
 var validateFieldPaths = map[string]string{

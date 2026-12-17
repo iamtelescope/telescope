@@ -1,0 +1,144 @@
+/* The rules of the facets panel, in a popup instead of beside the table. */
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    box-sizing: border-box;
+    width: 340px;
+    max-height: 70vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
+    /* The page's surface, not the popup's: in the dark theme the headers would blend into the latter. */
+    border-radius: inherit;
+    background: var(--g-color-base-background);
+}
+
+.dependency {
+    margin: var(--g-spacing-1) 0 var(--g-spacing-2) var(--g-spacing-3);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-height: 32px;
+    padding-right: var(--g-spacing-1);
+    border-radius: var(--g-border-radius-m);
+    /* The side menu's own surface, in either theme. */
+    background: var(--telescope-aside-bg);
+}
+
+.header:hover {
+    background: linear-gradient(var(--g-color-base-simple-hover), var(--g-color-base-simple-hover)),
+        var(--telescope-aside-bg);
+}
+
+.headerToggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: calc(var(--g-spacing-2) + var(--g-spacing-half));
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 var(--g-spacing-1) 0 var(--g-spacing-3);
+    border: none;
+    background: none;
+    color: var(--g-color-text-primary);
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+}
+
+.arrow {
+    flex: none;
+    color: var(--g-color-text-secondary);
+}
+
+.counter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 var(--g-spacing-1);
+    box-sizing: border-box;
+    border-radius: var(--g-border-radius-xs);
+    background: var(--telescope-aside-item-current);
+    color: var(--g-color-text-primary);
+    font-size: var(--g-text-body-1-font-size);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.valueSearch {
+    width: auto;
+    /* The magnifier sits 5px into the input (border and margin), right over the 14px checkboxes 12px in. */
+    margin-left: 7px;
+    margin-bottom: var(--g-spacing-1);
+}
+
+.scroll {
+    max-height: calc(10 * 26px);
+    scrollbar-gutter: stable;
+    margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.value {
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-height: 26px;
+    padding: 0 var(--g-spacing-3) 0 calc(var(--g-spacing-2) + var(--g-spacing-3));
+}
+
+.value:hover,
+.value:focus-within,
+.value:focus {
+    outline: none;
+    background: var(--telescope-color-log-cell-hover);
+}
+
+.label {
+    display: flex;
+    flex: 1;
+    margin-left: var(--g-spacing-1);
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.valueText {
+    min-width: 0;
+}
+
+.actions {
+    display: none;
+    flex: none;
+}
+
+.value:hover .actions {
+    display: inline-flex;
+}
+
+.values {
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--g-spacing-1);
+}
+
+.searchIcon {
+    margin-inline: 4px 2px;
+    color: var(--g-color-text-hint);
+}
+
+.note {
+    padding: var(--g-spacing-1);
+}

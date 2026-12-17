@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Flex, SegmentedRadioGroup, Text } from '@gravity-ui/uikit'
 import { ChartAreaStacked, ChartColumn, ChartLine } from '@gravity-ui/icons'
 import type { MinimalValidConfig, TooltipRenderOptions } from '@gravity-ui/yagr'
@@ -29,6 +29,10 @@ interface HistogramProps {
     groupByLabel: string
     /** Drag-select on the chart re-runs the query over that span. */
     onRangeSelect: (from: number, to: number) => void
+    /** The spans that are not counted yet, shaded so they do not read as "no logs". */
+    uncounted?: [number, number][]
+    /** Right end of the row with the chart type. */
+    actions?: ReactNode
 }
 
 /**
@@ -74,7 +78,7 @@ function visibleRangePlotLines(rows: LogRow[], graph: GraphResult) {
     ]
 }
 
-export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect }: HistogramProps) {
+export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect, uncounted, actions }: HistogramProps) {
     const [chartType, setChartType] = useState<ChartType>('column')
     const containerRef = useRef<HTMLDivElement>(null)
 
@@ -138,7 +142,10 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect }
             },
             axes: {
                 x: {
-                    plotLines: visibleRangePlotLines(rows, graph),
+                    plotLines: [
+                        ...visibleRangePlotLines(rows, graph),
+                        ...(uncounted ?? []).map((value) => ({ value, color: '--g-color-base-generic-medium' })),
+                    ],
                     // tick incr, format, then uPlot's per-unit overrides
                     values: [
                         [3600 * 24 * 365 * 1000, '{YYYY} {MMM}', null, null, null, null, null, null, 1],
@@ -152,7 +159,7 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect }
                 },
             },
         }
-    }, [graph, rows, chartType, chartWidth, renderTitle])
+    }, [graph, rows, chartType, chartWidth, renderTitle, uncounted])
 
     return (
         <Flex direction="column" gap="spacing-2">
@@ -180,6 +187,7 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect }
                     </Text>
                     <Text variant="body-1">{groupByLabel || '–'}</Text>
                 </Flex>
+                {actions && <div className={styles.actions}>{actions}</div>}
             </Flex>
 
             {/* The chart waits one frame for the measurement above, rather

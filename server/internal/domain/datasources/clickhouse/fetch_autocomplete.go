@@ -58,11 +58,11 @@ func (c *clickhouseDS) Autocomplete(ctx context.Context, src datasources.SourceC
 	}
 
 	col := quoteIdent(in.Column)
-	timeClause := buildTimeClause(src.TimeColumn, src.DateColumn, window)
+	timeClause := windowClause(src, window)
 	settings := settingsClause(src.Data)
 	query := fmt.Sprintf(
-		"SELECT DISTINCT `%s` FROM %s WHERE %s AND `%s` LIKE ? ORDER BY `%s` LIMIT %d%s",
-		col, fromDBTable(database, table), timeClause, col, col, autocompleteLimit, settings,
+		"SELECT DISTINCT `%s` FROM %s WHERE %s AND `%s` LIKE '%s' ORDER BY `%s` LIMIT %d%s",
+		col, fromDBTable(database, table), timeClause, col, escapeStringLit("%"+in.Value+"%"), col, autocompleteLimit, settings,
 	)
 
 	connIn, err := decodeConnData(connData)
@@ -80,7 +80,7 @@ func (c *clickhouseDS) Autocomplete(ctx context.Context, src datasources.SourceC
 	}
 	defer release()
 
-	rows, err := conn.Query(ctx, query, "%"+in.Value+"%")
+	rows, err := conn.Query(ctx, query)
 	if err != nil {
 		return datasources.AutocompleteResult{}, nil, queryErr(err)
 	}

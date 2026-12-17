@@ -2,7 +2,7 @@
  * The summary is a stack: the configuration blocks, then the column table.
  *
  * `split` (the detail page) puts the configuration blocks in two columns once
- * there is room -- Common and Mapping down one, Target and Severity rules down
+ * there is room -- Common and Settings down one, Target and Severity rules down
  * the other -- while the table keeps the full width underneath. That division
  * follows the content: the blocks are definition lists that stop gaining
  * anything past a reading width, and the table is the only part that turns

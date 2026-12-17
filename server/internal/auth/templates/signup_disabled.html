@@ -2109,6 +2109,18 @@ body.g-root {
     --g-color-base-brand-hover: var(--telescope-brand-600);
 }
 
+/* Every primary button of the dark theme is a light label on the deep green of
+   the selected aside item. Only the tokens of
+   the button itself move, so checkboxes, switches and spinners keep the
+   brighter fill. :where() keeps this weak: a button with its own colours (the
+   danger dialog, the orange Execute) still wins. */
+:where(.g-root_theme_dark, .g-root_theme_dark-hc) .g-button_view_action {
+    --g-color-base-brand: color-mix(in srgb, var(--telescope-brand-500) 22%, var(--telescope-surface-700));
+    --g-color-base-brand-hover: color-mix(in srgb, var(--telescope-brand-500) 30%, var(--telescope-surface-700));
+    --g-color-text-brand-contrast: var(--g-color-private-white-900-solid);
+    --g-button-focus-outline-color: var(--telescope-brand-300);
+}
+
 /*
  * The app's reset, restated: index.css declares it below the BRAND-TOKENS
  * markers, so the generator does not inline it. Without it, padding widens

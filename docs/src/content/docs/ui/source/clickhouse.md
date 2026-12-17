@@ -20,6 +20,9 @@ Open **Sources** and click **New source**.
 
 Choose an existing ClickHouse connection from the dropdown and configure:
 
+- **Type** – **Logs**, or **Generic** for a table that holds the values of a
+  scope. See [Generic source](/concepts/source#generic)
+  - Cannot be changed after creation
 - **Database** – Database name in ClickHouse, picked from the databases the
   connection lists
 - **Table** – Table name containing your logs, picked from the tables of that
@@ -35,6 +38,14 @@ Choose an existing ClickHouse connection from the dropdown and configure:
   - Useful for performance tuning
   - `max_execution_time` is not allowed here: the query timeout comes from the source and connection limits, and Telescope sends it with every query
   - See [ClickHouse SETTINGS documentation](https://clickhouse.com/docs/en/operations/settings/settings) for available options
+- **Graph in one query up to** – The longest time range that the explorer graph
+  reads in one query, 1 hour by default. A longer range is split into
+  [several queries](/ui/explorer#a-long-time-range)
+  - Choose less for a large table, where one query would reach the timeout
+  - Choose more for a small table: the graph then needs fewer queries
+- **Parallel graph queries** – How many queries of one split graph run at the
+  same time, from 1 to 16, 2 by default
+  - Each of them counts towards the [guardrails](/concepts/guardrails#what-counts)
 
 :::tip
 The list has only the connections you can use. If the one you need is not
@@ -77,9 +88,9 @@ Each column has several properties:
 - **Allow in GROUP BY** – Offer this column in **Group by** of the explorer
   graph. Turn it on only for columns with few different values
 
-### Step 3: Mapping
+### Step 3: Settings
 
-Configure which columns have special roles:
+Configure which columns have special roles, and how the source is read:
 
 - **Time column** – Used for filtering logs by time range (required)
   - Should match your ClickHouse table's partition key for optimal performance
@@ -87,6 +98,15 @@ Configure which columns have special roles:
   - An integer column (`UInt64`, `Int64`) must hold the number of seconds since 1970-01-01 UTC
 - **Date column** – Additional date column if your schema separates date and
   time (optional). Eligible column types: `Date`, `Date32`
+  - Telescope filters and sorts by the date first, then by the time
+  - When the sorting key of the table has both, choose as the time column the
+    one right after the date. With the key `(EventDate, EventTime, Timestamp)`
+    it is `EventTime`
+- **Order by** – The `ORDER BY` expression of the queries that read the rows
+  (optional). Use it when the sorting key of the table is not the time column
+  alone. With the key `(toStartOfHour(Timestamp), Timestamp)` it is
+  `toStartOfHour(Timestamp) DESC, Timestamp DESC`
+  - Empty: the date column and the time column, newest first
 - **Severity column** – Used for colored log bars and default graph grouping (optional)
   - Configure this if your logs have a dedicated severity/level column
 - **Default chosen columns** – Columns shown by default in the results table (required)
@@ -94,6 +114,26 @@ Configure which columns have special roles:
   - A link or a saved view that carries a raw SQL clause never runs on open:
     the clause is shown in the editor and waits for **Execute**, because the
     link or the view may come from someone else
+- **Scope** – Columns whose values people choose before they read (optional). See
+  [Setting up a scope](/ui/source#setting-up-a-scope)
+
+For a **Generic** source the time column is optional, and there is no severity
+column, no order and no scope.
+
+:::caution[Order by must give the newest rows first]
+Telescope does not check the expression. It reads the rows from the newest to
+the oldest, and these parts depend on that order:
+
+- the row limit: the rows shown are the newest that match;
+- a long search, which goes back in time and stops when it has enough rows;
+- the next page in the API and in MCP, which goes on from the time of the last
+  row.
+
+An expression with another order, for example by a service name, gives rows
+that are not the newest, and pages that repeat rows or lose them. The setting
+is SQL that goes into the query as it is, so only a person who can edit the
+source can set it. See [Security notes](/concepts/source#security-notes).
+:::
 
 ### Step 4: Naming
 

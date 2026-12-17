@@ -52,6 +52,34 @@ when you execute the query again.
   column that splits the graph. The list has the columns of the source with
   **Allow in GROUP BY** on, and the severity column.
 
+### Scope
+
+<img src="/_assets/explorer/scope_light.png" alt="Choosing the scope" class="shot-light" />
+<img src="/_assets/explorer/scope_dark.png" alt="Choosing the scope" class="shot-dark" />
+
+The **Scope** button is there when the source has
+[scope fields](/concepts/source#scope-fields). It opens a list of values for each
+field, and you choose one or more. The choice takes effect when you press
+**Execute**.
+
+- While a required field has no value, a warning beside the button names it, and
+  **Execute** is disabled.
+- The list shows the first 100 values. Search finds the rest.
+- If the source allows other values for the field, you can add your own: type
+  it in the search and press **Add**. When the search finds nothing, **Enter**
+  adds it too. The value goes into the list, selected.
+- **Filter by** shows only the values that belong to what you chose in another
+  field. Switch it off to see all values.
+- A shared URL and a saved view keep the chosen values.
+- From the keyboard: **Tab** goes from one search to the next, the **Up** and
+  **Down** arrows go through the values, and **Space** selects a value or clears
+  it. **Enter** on a value or in an empty search closes the list and runs the
+  query. **Enter** after you type in a search selects the value that matches,
+  or adds what you typed when nothing matches and the field allows it.
+
+For Kubernetes sources the scope is the clusters, namespaces, workloads and
+containers to read.
+
 ### Columns Input
 
 A detailed description of the `columns input` is located on a separate [page](/ui/explorer/columns).
@@ -91,6 +119,22 @@ This visualization mechanism improves data navigation, especially when dealing w
 <img src="/_assets/explorer/visualization_light.png" alt="Graph" class="shot-light" />
 <img src="/_assets/explorer/visualization_dark.png" alt="Graph" class="shot-dark" />
 
+#### A long time range
+
+On a ClickHouse or StarRocks source, the graph of a long time range is split
+into several queries. The graph fills in from the newest logs to the oldest, and
+the progress blocks show the state of each query. The source sets the range that
+one query may read, and how many queries run at the same time: see
+[ClickHouse](/ui/source/clickhouse#step-1-connection) and
+[StarRocks](/ui/source/starrocks#step-1-connection).
+
+If a query fails, for example at the timeout, no more queries start. The part
+that is already counted stays on the page. To go on from there, press **Retry**
+in [Diagnostics](#diagnostics).
+
+With **Group by**, each query finds its own 100 largest groups. If the column
+has more values than that, the counts of the smaller groups are approximate.
+
 ### Result Table
 
 The resulting table **always contains a time column**, which is defined in the source. Row colors are determined based on the severity column from the source. This ensures that rows with the same severity have the same color. Also, row colors match graph colors.
@@ -104,6 +148,33 @@ More rows match than the page shows. To see them, narrow the filter or raise
 the limit. The total comes from the graph, so the message does not appear when
 the graph is hidden.
 :::
+
+### Diagnostics
+
+<img src="/_assets/explorer/diagnostics_light.png" alt="The queries of a graph in the Diagnostics panel" class="shot-light" />
+<img src="/_assets/explorer/diagnostics_dark.png" alt="The queries of a graph in the Diagnostics panel" class="shot-dark" />
+
+The pulse buttons beside the graph and above the rows open the **Diagnostics**
+panel. It describes your last search only, and Telescope does not store it.
+
+When the search ends, each button shows the number of queries and how long you
+waited, for example **4 queries, 1.2 s**. If a query failed, it shows the number
+of failed queries instead of the time.
+
+- **Logs** – The queries that read the rows: their state, duration, number of
+  rows and time window.
+- **Graph** – The same for each query of the graph. **Retry** runs a failed query
+  again. If it succeeds, the queries that did not start run too.
+- **Limits** – The [guardrails](/concepts/guardrails#where-you-stand) of the
+  source, and how much of each is used.
+
+**Logs** and **Graph** are there for ClickHouse and StarRocks sources only. The
+other kinds have only **Limits**, and a button without text.
+
+With the `view_request_diagnostics` permission on the source, you also see the
+SQL of each query. A ClickHouse query has its `query_id` too, to find it in
+`system.query_log`. The **Owner** role of a source has this permission. See
+[Roles](/concepts/roles).
 
 ### Detailed View
 

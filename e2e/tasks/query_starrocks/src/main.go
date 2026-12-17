@@ -32,6 +32,13 @@ type dataEnvelope struct {
 	Data   struct {
 		Rows    []json.RawMessage `json:"rows"`
 		Message *string           `json:"message"`
+		Windows []struct {
+			Rows    int  `json:"rows"`
+			Failed  bool `json:"failed"`
+			Queries []struct {
+				SQL string `json:"sql"`
+			} `json:"queries"`
+		} `json:"windows"`
 	} `json:"data"`
 	Errors []string `json:"errors"`
 }
@@ -393,6 +400,122 @@ func (r *run) checkReadBudget() int {
 	return 1
 }
 
+// 6. The rows are looked for from the newest back, in windows that grow: the
+// rows lie just under an hour before the end of the range, so the first
+// windows are empty. Each window comes back with the SQL that read it.
+func (r *run) checkWindows() int {
+	slug := r.in.GetSource().GetSlug()
+	env, _, err := r.uiRows(slug, map[string]any{"limit": 5})
+	if err != nil {
+		r.fail("windowed read: %v", err)
+		return 1
+	}
+	if len(env.Data.Rows) != 5 {
+		r.fail("windowed read returned %d rows, want 5", len(env.Data.Rows))
+	}
+	if n := len(env.Data.Windows); n < 2 {
+		r.fail("the read was done in %d window(s), want several", n)
+	}
+	for i, w := range env.Data.Windows {
+		last := i == len(env.Data.Windows)-1
+		if w.Failed || (w.Rows > 0) != last {
+			r.fail("window %d: failed=%t with %d rows; only the last one has rows", i+1, w.Failed, w.Rows)
+		}
+		if len(w.Queries) != 1 || !strings.Contains(w.Queries[0].SQL, "SELECT") {
+			r.fail("window %d came without its SQL: %+v", i+1, w.Queries)
+		}
+	}
+	return 1
+}
+
+// 7. Scope fields over a generic source, both on the same table as the logs:
+// the values, their case, a field that depends on another, and the reads.
+func (r *run) checkScope() int {
+	src := r.in.GetSource()
+	logs, err := r.c.Sources.Get(r.ctx, &telescopev1.GetSourceRequest{Slug: src.GetSlug()})
+	if err != nil {
+		r.fail("GetSource %s: %v", src.GetSlug(), err)
+		return 0
+	}
+	generic := proto.Clone(logs).(*telescopev1.Source)
+	generic.Slug, generic.Name = src.GetSlug()+"-values", logs.GetName()+" (values)"
+	generic.Type = telescopev1.SourceType_SOURCE_TYPE_GENERIC
+	generic.GetStarrocks().TimeColumn, generic.GetStarrocks().SeverityColumn = "", ""
+
+	scoped := proto.Clone(logs).(*telescopev1.Source)
+	scoped.Slug, scoped.Name = src.GetSlug()+"-scoped", logs.GetName()+" (scoped)"
+	scoped.GetStarrocks().Scope = []*telescopev1.ScopeField{
+		{Column: "service", Required: true, Values: &telescopev1.ScopeField_Source{Source: &telescopev1.ScopeValueSource{
+			Source: generic.Slug, Column: "service",
+		}}},
+		{Column: "message", DependsOn: "service", Values: &telescopev1.ScopeField_Source{Source: &telescopev1.ScopeValueSource{
+			Source: generic.Slug, Column: "message", Filter: "level = 'ERROR'", LetterCase: telescopev1.ScopeValueCase_SCOPE_VALUE_CASE_UPPER,
+		}}},
+	}
+	timeColumn := logs.GetStarrocks().GetTimeColumn()
+	scoped.GetStarrocks().OrderBy = "`" + timeColumn + "` DESC, `service` DESC"
+	for _, s := range []*telescopev1.Source{generic, scoped} {
+		if _, err := r.c.Sources.Create(r.ctx, &telescopev1.CreateSourceRequest{Source: s}); err != nil {
+			r.fail("CreateSource %s: %v", s.GetSlug(), err)
+			return 0
+		}
+		defer func() {
+			_ = r.c.Sources.Delete(context.WithoutCancel(r.ctx), &telescopev1.DeleteSourceRequest{Slug: s.GetSlug()})
+		}()
+	}
+
+	values := func(column, search string, chosen map[string]string) (string, int32) {
+		res, err := r.c.Query.ScopeValues(r.ctx, &telescopev1.QueryScopeValuesRequest{
+			Source: scoped.GetSlug(), Column: column, Search: search, ContextColumns: chosen,
+		})
+		if err != nil {
+			r.fail("QueryScopeValues %s: %v", column, err)
+			return "", 0
+		}
+		return strings.Join(res.GetValues(), ","), int32(res.GetTotal())
+	}
+	if got, total := values("service", "", nil); got != "api,worker" || total != 2 {
+		r.fail("values of service are %q (%d), want api,worker", got, total)
+	}
+	if _, total := values("message", "", nil); total != src.GetErrorCount() {
+		r.fail("message has %d values, want the %d of the filter", total, src.GetErrorCount())
+	}
+	api := map[string]string{"service": "api"}
+	if _, total := values("message", "", api); total != src.GetErrorCount()/2 {
+		r.fail("message has %d values under service=api, want %d", total, src.GetErrorCount()/2)
+	}
+	if got, total := values("message", "line 1", api); got != "LINE 15" || total != 1 {
+		r.fail("search in upper case values gave %q (%d), want LINE 15", got, total)
+	}
+
+	logsOf := func(query string, scope map[string]string) (int, error) {
+		res, err := r.c.Query.Logs(r.ctx, &telescopev1.QueryLogsRequest{
+			Source: scoped.GetSlug(), Start: r.start, End: r.end, PageSize: 1000,
+			Spec: &telescopev1.QueryLogsRequest_Query{Query: &telescopev1.LogQuery{
+				Columns: proto.String(columns), Query: query, ContextColumns: scope,
+			}},
+		})
+		return len(res.GetRows()), err
+	}
+	if _, err := logsOf("", nil); !errors.Is(err, client.ErrInvalidArgument) {
+		r.fail("a read without the required scope field: want INVALID_ARGUMENT, got %v", err)
+	}
+	if _, err := logsOf("service = 'worker'", api); !errors.Is(err, client.ErrInvalidArgument) {
+		r.fail("a query on a scope column: want INVALID_ARGUMENT, got %v", err)
+	}
+	if n, err := logsOf("", api); err != nil || n != int(src.GetApiCount()) {
+		r.fail("the scope service=api returned %d rows (%v), want %d", n, err, src.GetApiCount())
+	}
+	hist, err := r.c.Query.Histogram(r.ctx, &telescopev1.QueryHistogramRequest{
+		Source: scoped.GetSlug(), Start: r.start, End: r.end,
+		Spec: &telescopev1.QueryHistogramRequest_Query{Query: &telescopev1.HistogramQuery{ContextColumns: api}},
+	})
+	if err != nil || hist.GetTotal() != int64(src.GetApiCount()) {
+		r.fail("the histogram of the scope counts %d (%v), want %d", hist.GetTotal(), err, src.GetApiCount())
+	}
+	return 1
+}
+
 type queryStarRocks struct{}
 
 func (queryStarRocks) Execute(ctx context.Context, in *querystarrockspb.Input) (*querystarrockspb.Output, error) {
@@ -437,6 +560,8 @@ func (queryStarRocks) Execute(ctx context.Context, in *querystarrockspb.Input) (
 		checks += r.checkUI(slug)
 		checks += r.checkGRPC(slug)
 	}
+	checks += r.checkWindows()
+	checks += r.checkScope()
 	checks += r.checkTimeout()
 	checks += r.checkClientGone()
 	checks += r.checkReadBudget()

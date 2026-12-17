@@ -21,6 +21,7 @@ var sourceErrors = errorTable{
 	{match: is(sourcesdomain.ErrNotFound), code: codes.NotFound, message: sourcesdomain.NotFoundMessage},
 	{match: is(sourcesdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
 	{match: is(sourcesdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a source with this slug already exists"},
+	{match: is(sourcesdomain.ErrUsedByScope), code: codes.FailedPrecondition, message: sourcesdomain.UsedByScopeMessage},
 }
 
 var sourceAccess = map[telescopev1.SourceAccess]sourcesdomain.ListAccess{
@@ -86,6 +87,9 @@ func (s *sourceService) CreateSource(ctx context.Context, req *telescopev1.Creat
 	if err != nil {
 		return nil, err
 	}
+	if err := checkGraphWindow(req.GetSource()); err != nil {
+		return nil, err
+	}
 	in := fromProtoSource(req.GetSource(), nil)
 	src, fieldErrs, err := s.sources.Create(ctx, caller, in)
 	if err != nil {
@@ -105,6 +109,9 @@ func (s *sourceService) UpdateSource(ctx context.Context, req *telescopev1.Updat
 	sent := req.GetSource()
 	m, err := requestMask(sent, req.GetUpdateMask(), "source")
 	if err != nil {
+		return nil, err
+	}
+	if err := checkGraphWindow(sent); err != nil {
 		return nil, err
 	}
 	in := fromProtoSource(withMaskedBranches(sent, m), nil)

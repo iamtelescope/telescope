@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -85,5 +86,29 @@ func TestQuoteIdent_IsIdentityForOrdinaryNames(t *testing.T) {
 		if got := quoteIdent(name); got != name {
 			t.Fatalf("quoteIdent(%q) = %q, want it unchanged", name, got)
 		}
+	}
+}
+
+func TestNewestFirst_DateColumnGoesBeforeTime(t *testing.T) {
+	for _, tc := range []struct{ time, date, want string }{
+		{"Timestamp", "EventDate", "`EventDate` DESC, `Timestamp` DESC"},
+		{"Timestamp", "", "`Timestamp` DESC"},
+		{"EventDate", "EventDate", "`EventDate` DESC"},
+	} {
+		if got := newestFirst(tc.time, tc.date); got != tc.want {
+			t.Fatalf("newestFirst(%q, %q) = %q, want %q", tc.time, tc.date, got, tc.want)
+		}
+	}
+	assertIdentifiersClosed(t, "newestFirst", newestFirst(evilColumn, evilColumn+"x"), 2)
+}
+
+func TestRowOrder_TheSourceCanSetItsOwn(t *testing.T) {
+	src := datasources.SourceContext{TimeColumn: "ts", DateColumn: "day", Data: json.RawMessage(`{"database":"d","table":"t"}`)}
+	if got := rowOrder(src); got != "`day` DESC, `ts` DESC" {
+		t.Fatalf("without a setting: %q", got)
+	}
+	src.Data = json.RawMessage(`{"database":"d","table":"t","order_by":"toStartOfHour(ts) DESC, ts DESC"}`)
+	if got := rowOrder(src); got != "toStartOfHour(ts) DESC, ts DESC" {
+		t.Fatalf("with a setting: %q", got)
 	}
 }

@@ -96,14 +96,3 @@
     white-space: pre-wrap;
     word-break: break-all;
 }
-
-.empty {
-    padding: var(--g-spacing-8) 0;
-    color: var(--g-color-text-secondary);
-}
-
-.emptyTitle {
-    font-weight: var(--g-text-body-2-font-weight);
-    color: var(--g-color-text-primary);
-    margin-bottom: var(--g-spacing-1);
-}

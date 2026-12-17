@@ -53,10 +53,12 @@ var grpcCoverage = map[string]coverage{
 	"SavedViewService.UpdateSavedView": {tool: "update_saved_view"},
 	"SavedViewService.DeleteSavedView": {tool: "delete_saved_view"},
 
-	"QueryService.QueryLogs":       {tool: "query_logs"},
-	"QueryService.QueryHistogram":  {tool: "count_logs"},
-	"QueryService.QueryColumnKeys": {tool: "list_column_keys"},
-	"QueryService.ValidateQuery":   {tool: "validate_query"},
+	"QueryService.QueryLogs":            {tool: "query_logs"},
+	"QueryService.QueryHistogram":       {tool: "count_logs"},
+	"QueryService.QueryColumnKeys":      {tool: "list_column_keys"},
+	"QueryService.QueryScopeValues":     {tool: "list_scope_values"},
+	"QueryService.QueryKubernetesScope": {tool: "list_kubernetes_scope"},
+	"QueryService.ValidateQuery":        {tool: "validate_query"},
 
 	"RoleService.ListRoles":       {tool: "list_roles"},
 	"RoleService.GetRole":         {tool: "get_role"},

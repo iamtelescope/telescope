@@ -6,8 +6,16 @@ import type { ColumnDraft } from '@/api/sources'
 import { Section } from '@/components/layout/Section'
 import { KindBadge } from '@/pages/connections/KindIcon'
 import { severityColor } from './severityColors'
+import { SourceTypeBadge } from './SourceTypeBadge'
 import { FlyqlHighlight } from '@/components/common/FlyqlHighlight'
-import { isAgentKind, splitColumnList, type SourceDraft } from './sourceDraft'
+import {
+    DEFAULT_GRAPH_PARALLEL_QUERIES,
+    graphWindowText,
+    isAgentKind,
+    isTableKind,
+    splitColumnList,
+    type SourceDraft,
+} from './sourceDraft'
 import styles from './SourceSummary.module.css'
 
 function NotSet() {
@@ -62,6 +70,17 @@ const COLUMN_TABLE: DataTableColumn<ColumnDraft>[] = [
     { id: 'values', name: 'Values', meta: { sort: true }, template: (c) => c.values || '—' },
 ]
 
+const graphRows = (draft: SourceDraft) =>
+    draft.sourceType === 'logs'
+        ? [
+              { name: 'Graph in one query up to', value: graphWindowText(draft.graphWindowSeconds) },
+              {
+                  name: 'Parallel graph queries',
+                  value: String(draft.graphParallelQueries ?? DEFAULT_GRAPH_PARALLEL_QUERIES),
+              },
+          ]
+        : []
+
 /**
  * Human labels for the target fields each kind actually uses.
  *
@@ -75,6 +94,7 @@ function targetRows(draft: SourceDraft): { name: string; value: string; flyql?: 
                 { name: 'Database', value: draft.database },
                 { name: 'Table', value: draft.table },
                 { name: 'Query settings', value: draft.settings },
+                ...graphRows(draft),
             ]
         case 'starrocks':
             return [
@@ -82,6 +102,7 @@ function targetRows(draft: SourceDraft): { name: string; value: string; flyql?: 
                 { name: 'Database', value: draft.database },
                 { name: 'Table', value: draft.table },
                 { name: 'Query hints', value: draft.settings },
+                ...graphRows(draft),
             ]
         case 'kubernetes':
             return [
@@ -150,6 +171,11 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                             <DefinitionList.Item name="Kind">
                                 {draft.kind ? <KindBadge kind={draft.kind} /> : <NotSet />}
                             </DefinitionList.Item>
+                            {isTableKind(draft.kind) && (
+                                <DefinitionList.Item name="Type">
+                                    <SourceTypeBadge type={draft.sourceType} />
+                                </DefinitionList.Item>
+                            )}
                             <DefinitionList.Item name="Connection">
                                 {connectionNode ?? connectionName ?? <NotSet />}
                             </DefinitionList.Item>
@@ -169,7 +195,7 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                 </div>
 
                 <div className={styles.column}>
-                    <Section title="Mapping">
+                    <Section title="Settings">
                         <DefinitionList responsive>
                             <DefinitionList.Item name="Time column">
                                 {draft.timeColumn || <NotSet />}
@@ -179,9 +205,14 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                                     {draft.dateColumn || <NotSet />}
                                 </DefinitionList.Item>
                             )}
-                            {!agent && (
+                            {!agent && draft.sourceType !== 'generic' && (
                                 <DefinitionList.Item name="Severity column">
                                     {draft.severityColumn || <NotSet />}
+                                </DefinitionList.Item>
+                            )}
+                            {!agent && draft.sourceType !== 'generic' && (
+                                <DefinitionList.Item name="Order by">
+                                    {draft.orderBy ? <Text variant="code-1">{draft.orderBy}</Text> : 'Newest first'}
                                 </DefinitionList.Item>
                             )}
                             <DefinitionList.Item name="Default chosen columns">
@@ -203,6 +234,31 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                             </DefinitionList.Item>
                         </DefinitionList>
                     </Section>
+
+                    {draft.scope.length > 0 && (
+                        <Section title="Scope">
+                            <DefinitionList responsive>
+                                {draft.scope.map((field) => (
+                                    <DefinitionList.Item key={field.column} name={field.column}>
+                                        {[
+                                            field.required ? 'required' : 'optional',
+                                            field.values === 'source'
+                                                ? `values from ${field.source}.${field.source_column}`
+                                                : field.values === 'list'
+                                                  ? (field.list ?? []).join(', ')
+                                                  : 'typed by hand',
+                                            field.source_case && `in ${field.source_case} case`,
+                                            field.source_filter && `where ${field.source_filter}`,
+                                            field.depends_on && `depends on ${field.depends_on}`,
+                                            field.allow_other && 'other values allowed',
+                                        ]
+                                            .filter(Boolean)
+                                            .join('; ')}
+                                    </DefinitionList.Item>
+                                ))}
+                            </DefinitionList>
+                        </Section>
+                    )}
 
                     {agent && (
                         <Section title="Severity rules">

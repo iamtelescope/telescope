@@ -219,9 +219,14 @@
     overflow-wrap: anywhere;
 }
 
-/* Sits between the pickers and the table it narrows. */
+/*
+ * Sits between the pickers and the table it narrows. The height is the one of
+ * the field with its padding and line, held while the field is not there yet.
+ */
 .filter {
     flex: none;
+    min-height: calc(28px + 2 * var(--g-spacing-2) + 1px);
+    box-sizing: border-box;
     padding: var(--g-spacing-2) var(--g-spacing-3);
     border-top: 1px solid var(--g-color-line-generic);
     min-width: 0;

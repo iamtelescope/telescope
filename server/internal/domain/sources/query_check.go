@@ -32,6 +32,10 @@ func (svc *service) ValidateQuery(ctx context.Context, u model.Principal, slug s
 		}
 		return nil, err
 	}
+	scope, err := decodeScope(row)
+	if err != nil {
+		return nil, err
+	}
 	src := datasources.SourceContext{
 		ID:              row.ID,
 		Slug:            row.Slug,
@@ -39,6 +43,7 @@ func (svc *service) ValidateQuery(ctx context.Context, u model.Principal, slug s
 		SupportRawQuery: row.SupportRawQuery,
 		HasRawQueryPerm: contains(perms, rbac.PermSourceRawQuery),
 		Columns:         row.Columns,
+		Scope:           scopeFilters(scope),
 	}
 	return datasources.Diagnose(ds, src, in), nil
 }

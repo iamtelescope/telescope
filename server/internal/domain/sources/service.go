@@ -30,6 +30,8 @@ var (
 	ErrSlugTaken = errors.New("sources: slug taken")
 
 	ErrInsufficientPermissions = errors.New("sources: insufficient permissions")
+
+	ErrUsedByScope = errors.New("sources: used by the scope of another source")
 )
 
 type Service interface {
@@ -55,6 +57,8 @@ type Service interface {
 	ReadHistogram(ctx context.Context, u model.Principal, slug string, req HistogramRequest) (Histogram, map[string]string, error)
 	SampleColumn(ctx context.Context, u model.Principal, slug string, req ColumnSampleRequest) (ColumnSample, map[string]string, error)
 	ValidateQuery(ctx context.Context, u model.Principal, slug string, in datasources.QueryCheck) ([]datasources.Diagnostic, error)
+	ScopeValues(ctx context.Context, u model.Principal, slug string, req ScopeValuesRequest) (datasources.DistinctResult, map[string]string, error)
+	ListScope(ctx context.Context, u model.Principal, slug string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error)
 	GetContextColumnData(ctx context.Context, u model.Principal, slug string, body []byte) (data any, fieldErrs map[string]string, err error)
 	GetAllContextColumnsData(ctx context.Context, u model.Principal, slug string) (data any, err error)
 	GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (data any, err error)
@@ -111,6 +115,9 @@ var listSortKeys = []store.SourceSort{
 	store.SourceSortName,
 	store.SourceSortSlug,
 	store.SourceSortKind,
+	store.SourceSortType,
+	store.SourceSortConnection,
+	store.SourceSortDescription,
 	store.SourceSortCreatedAt,
 	store.SourceSortUpdatedAt,
 }
@@ -139,6 +146,9 @@ func (svc *service) ListPage(ctx context.Context, u model.Principal, q ListQuery
 	if err != nil {
 		return listing.Result[Source]{}, err
 	}
+	if q.Type != "" && q.Type != TypeLogs && q.Type != TypeGeneric {
+		return listing.Result[Source]{}, listing.Invalid("type", "unknown value %q", q.Type)
+	}
 	perm, err := listAccessPerm(q.Access)
 	if err != nil {
 		return listing.Result[Source]{}, err
@@ -152,7 +162,7 @@ func (svc *service) ListPage(ctx context.Context, u model.Principal, q ListQuery
 		return listing.Result[Source]{}, err
 	}
 	var connVis store.Visibility
-	if fq.Where != "" || fq.Ordered {
+	if fq.Where != "" || fq.Ordered || sortKey == store.SourceSortConnection {
 		if connVis, err = rbac.ConnectionVisibility(ctx, svc.store, u, rbac.PermConnectionRead); err != nil {
 			return listing.Result[Source]{}, err
 		}
@@ -162,6 +172,7 @@ func (svc *service) ListPage(ctx context.Context, u model.Principal, q ListQuery
 		Visibility:           vis,
 		ConnectionVisibility: connVis,
 		Search:               search,
+		Type:                 q.Type,
 		Where:                fq.Where,
 		Sort:                 sortKey,
 		OrderColumn:          fq.OrderColumn,
@@ -333,6 +344,9 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 	}
 
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		if fieldErrs, err = svc.checkScopeLinks(ctx, tx, u, validated.Scope, nil); err != nil || len(fieldErrs) > 0 {
+			return err
+		}
 		params, err := createParams(*validated, connectionID)
 		if err != nil {
 			return err
@@ -366,6 +380,9 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 			return Source{}, nil, ErrSlugTaken
 		}
 		return Source{}, nil, err
+	}
+	if len(fieldErrs) > 0 {
+		return Source{}, fieldErrs, nil
 	}
 	datasources.NotifyConfigChanged()
 	return svc.load(ctx, u, validated.Slug)
@@ -402,6 +419,7 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	}
 
 	var fieldErrs FieldErrors
+	var warnings []string
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		existing, err := tx.GetSourceForUpdate(ctx, row.ID)
 		if err != nil {
@@ -433,6 +451,15 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		} else if len(errs) > 0 {
 			fieldErrs = errs
 			return nil
+		}
+		if errs, err = svc.checkScopeLinks(ctx, tx, u, validated.Scope, current.Scope); err != nil {
+			return err
+		} else if len(errs) > 0 {
+			fieldErrs = errs
+			return nil
+		}
+		if warnings, err = savedViewWarnings(ctx, tx, existing.ID, validated.Scope, current.Scope); err != nil {
+			return err
 		}
 		params, err := updateParams(existing.ID, *validated, connectionID)
 		if err != nil {
@@ -466,7 +493,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		return Source{}, fieldErrs, nil
 	}
 	datasources.NotifyConfigChanged()
-	return svc.load(ctx, u, slug)
+	out, fieldErrs, err := svc.load(ctx, u, slug)
+	out.Warnings = warnings
+	return out, fieldErrs, err
 }
 
 func (svc *service) load(ctx context.Context, u model.Principal, slug string) (Source, FieldErrors, error) {
@@ -513,6 +542,11 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 		existing, err := tx.GetSourceForUpdate(ctx, row.ID)
 		if err != nil {
 			return err
+		}
+		if used, err := tx.CountScopeReferences(ctx, existing.Slug); err != nil {
+			return err
+		} else if used > 0 {
+			return ErrUsedByScope
 		}
 		before, err := projectSource(ctx, tx, existing)
 		if err != nil {

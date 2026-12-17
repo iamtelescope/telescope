@@ -45,8 +45,13 @@ func (w WorkerConfig) Disabled() bool { return w.Mode == WorkerModeDisabled }
 
 type DatasourcesConfig struct {
 	Kubernetes KubernetesConfig `yaml:"kubernetes"`
-	ClickHouse SQLSourceConfig  `yaml:"clickhouse"`
+	ClickHouse ClickHouseConfig `yaml:"clickhouse"`
 	StarRocks  SQLSourceConfig  `yaml:"starrocks"`
+}
+
+type ClickHouseConfig struct {
+	Pool       SourcePoolConfig `yaml:"pool"`
+	LogQueries bool             `yaml:"log_queries"`
 }
 
 type SQLSourceConfig struct {

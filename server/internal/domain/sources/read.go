@@ -16,6 +16,8 @@ type (
 	ParsedColumn   = datasources.ParsedColumn
 	Histogram      = datasources.Histogram
 	Bucket         = datasources.Bucket
+	SentQuery      = datasources.SentQuery
+	ReadWindow     = datasources.ReadWindow
 	ReadInput      = datasources.ReadInput
 	TimeRange      = datasources.TimeRange
 	Page           = datasources.Page
@@ -23,6 +25,14 @@ type (
 	Warning        = datasources.Warning
 	WarningCode    = datasources.WarningCode
 )
+
+func StepOf(fromMilli, toMilli int64) time.Duration {
+	r := TimeRange{From: time.UnixMilli(fromMilli), To: time.UnixMilli(toMilli)}
+	if fromMilli <= 0 || !datasources.WithinTimeBounds(r.To) || !r.From.Before(r.To) {
+		return 0
+	}
+	return datasources.AutoStep(r)
+}
 
 func ParseJSONExact(v any) any {
 	return datasources.ParseJSONExact(v)

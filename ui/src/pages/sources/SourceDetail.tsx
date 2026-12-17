@@ -256,7 +256,7 @@ export function SourceDetail() {
                             <div className={summaryStyles.blocks}>
                                 <div className={summaryStyles.column}>
                                     <SectionSkeleton title="Common" rows={3} />
-                                    <SectionSkeleton title="Mapping" rows={3} />
+                                    <SectionSkeleton title="Settings" rows={3} />
                                 </div>
                                 <div className={summaryStyles.column}>
                                     <SectionSkeleton title="Target" rows={4} />
@@ -391,8 +391,14 @@ export function SourceDetail() {
                         editor roles carry. */}
                     <Button
                         view="outlined"
-                        disabled={!canUseSource(source)}
-                        title={canUseSource(source) ? undefined : 'You do not have permission to query this source.'}
+                        disabled={!canUseSource(source) || source.type === 'generic'}
+                        title={
+                            !canUseSource(source)
+                                ? 'You do not have permission to query this source.'
+                                : source.type === 'generic'
+                                  ? 'A generic source gives values to the scope of other sources and has no logs to explore.'
+                                  : undefined
+                        }
                         onClick={() => navigate(`/explore/logs/${source.slug}`)}
                         qa="source-explore"
                     >

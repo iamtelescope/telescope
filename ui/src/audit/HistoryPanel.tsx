@@ -19,7 +19,7 @@ export function HistoryPanelSkeleton() {
     return (
         <Flex direction="column" gap="spacing-2">
             <Flex gap="spacing-2" alignItems="center">
-                <Button view="action" className={controls.execute} disabled>
+                <Button view="action" disabled>
                     <Button.Icon>
                         <PlayFill width={12} height={12} />
                     </Button.Icon>

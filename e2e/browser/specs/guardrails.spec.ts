@@ -4,7 +4,7 @@ import { assertNoErrors, login, watchForErrors, pickRemoteOption } from './suppo
 
 /*
  * Query limits through the browser: the Limits tab saves what is typed, the
- * explorer refuses a query over the limit and its quota button says so, a
+ * explorer refuses a query over the limit and its diagnostics say so, a
  * window longer than the limit is stopped at the picker, and the admin's
  * limits page lists the counter.
  *
@@ -123,10 +123,8 @@ test('the explorer refuses a query over the limit and the quota says so', async 
     await page.getByTestId('explorer-execute').click()
     await expect(page.getByText(`Limit reached on source ${source}`).first()).toBeVisible({ timeout: 30_000 })
 
-    await page.getByTestId('explorer-quota').click()
-    const popup = page.getByTestId('explorer-quota-popup')
-    await expect(popup).toBeVisible()
-    await expect(popup.getByText('2 / 2')).toBeVisible()
+    await page.getByTestId('limits-warning').click()
+    await expect(page.getByTestId('explorer-quota').getByText('2 / 2')).toBeVisible()
 
     assertNoErrors(errors)
 })
@@ -202,7 +200,8 @@ test('an override gives the reader a fresh, larger allowance', async ({ page }) 
     await expect(page.getByTestId('explorer-table')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByText(`Limit reached on source ${source}`)).toHaveCount(0)
 
-    await page.getByTestId('explorer-quota').click()
+    await page.getByTestId('logs-diagnostics').click()
+    await page.getByTestId('diagnostics-limits').click()
     await expect(page.getByTestId('explorer-quota-personal')).toBeVisible()
 
     assertNoErrors(errors)

@@ -64,17 +64,6 @@ export function fillLevel(used: number, limit: number): FillLevel {
     return (limit - used) / limit < 0.2 ? 'warning' : 'ok'
 }
 
-/** The counter with the least room left, the one that decides whether the next query passes. */
-export function fullestCounter(counters: readonly QuotaCounter[]): QuotaCounter | null {
-    let best: QuotaCounter | null = null
-    for (const c of counters) {
-        if (!best || c.used / Math.max(1, c.limit) > best.used / Math.max(1, best.limit)) {
-            best = c
-        }
-    }
-    return best
-}
-
 /** The fullest of the counters, which is what decides whether the next query passes. */
 export function quotaLevel(counters: readonly QuotaCounter[]): FillLevel {
     let level: FillLevel = 'ok'

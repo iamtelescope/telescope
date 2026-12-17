@@ -127,6 +127,11 @@ func (opsMetrics) Execute(ctx context.Context, in *opsmetricspb.Input) (*opsmetr
 			"no %s series for %s", op, slug); err != nil {
 			return nil, err
 		}
+		if err := r.check("the SQL queries of one read are counted: "+op,
+			hasSeries(body, "telescope_source_sql_queries_count", `source="`+slug+`"`, `kind="clickhouse"`, `operation="`+op+`"`),
+			"no %s series for %s", op, slug); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.check("local sign-ins are counted",
 		hasSeries(body, "telescope_logins_total", `provider="local"`, `outcome="ok"`), "no local sign-in series"); err != nil {

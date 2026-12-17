@@ -12,6 +12,31 @@ type explorerData struct {
 	Columns []sourcesdomain.ParsedColumn `json:"columns"`
 	Rows    []map[string]any             `json:"rows"`
 	Message *string                      `json:"message"`
+	explorerWindows
+}
+
+type explorerWindows struct {
+	Windows []explorerWindow `json:"windows,omitempty"`
+}
+
+type explorerWindow struct {
+	From   int64 `json:"from"`
+	To     int64 `json:"to"`
+	TookMS int64 `json:"took_ms"`
+	Rows   int   `json:"rows"`
+	Failed bool  `json:"failed"`
+	explorerQueries
+}
+
+func explorerWindowsView(windows []sourcesdomain.ReadWindow) explorerWindows {
+	out := explorerWindows{}
+	for _, w := range windows {
+		out.Windows = append(out.Windows, explorerWindow{
+			From: w.Range.From.UnixMilli(), To: w.Range.To.UnixMilli(), TookMS: w.Took.Milliseconds(),
+			Rows: w.Rows, Failed: w.Failed, explorerQueries: explorerQueriesView(w.Queries),
+		})
+	}
+	return out
 }
 
 type explorerDataAndGraph struct {
@@ -23,6 +48,24 @@ type explorerGraph struct {
 	Timestamps []int64            `json:"timestamps"`
 	Data       map[string][]int64 `json:"data"`
 	Total      int64              `json:"total"`
+	explorerQueries
+}
+
+type explorerQueries struct {
+	Queries []explorerQuery `json:"queries,omitempty"`
+}
+
+type explorerQuery struct {
+	ID  string `json:"id"`
+	SQL string `json:"sql"`
+}
+
+func explorerQueriesView(sent []sourcesdomain.SentQuery) explorerQueries {
+	out := explorerQueries{}
+	for _, q := range sent {
+		out.Queries = append(out.Queries, explorerQuery{ID: q.ID, SQL: q.SQL})
+	}
+	return out
 }
 
 func explorerGraphView(h sourcesdomain.Histogram, r sourcesdomain.TimeRange) explorerGraph {
@@ -60,7 +103,7 @@ func explorerGraphView(h sourcesdomain.Histogram, r sourcesdomain.TimeRange) exp
 		}
 		data[name] = series
 	}
-	return explorerGraph{Timestamps: timestamps, Data: data, Total: h.Total}
+	return explorerGraph{Timestamps: timestamps, Data: data, Total: h.Total, explorerQueries: explorerQueriesView(h.Queries)}
 }
 
 func explorerView(r sourcesdomain.ReadResult) explorerData {
@@ -95,7 +138,7 @@ func explorerView(r sourcesdomain.ReadResult) explorerData {
 			"data":     data,
 		}
 	}
-	return explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r)}
+	return explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r), explorerWindows: explorerWindowsView(r.Windows)}
 }
 
 func timeBlock(t time.Time) map[string]any {
@@ -130,6 +173,14 @@ func explorerMessage(r sourcesdomain.ReadResult) *string {
 			msg = cut
 		} else {
 			msg += " " + cut
+		}
+	}
+	if !r.StoppedAt.IsZero() {
+		stopped := fmt.Sprintf("Only %d rows are shown: the time ran out. Rows before %s UTC were not searched.", len(r.Rows), r.StoppedAt.UTC().Format("2006-01-02 15:04:05"))
+		if msg == "" {
+			msg = stopped
+		} else {
+			msg += " " + stopped
 		}
 	}
 	if msg == "" {

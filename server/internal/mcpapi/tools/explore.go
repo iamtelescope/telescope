@@ -22,6 +22,7 @@ var exploreErrors = []mcpapi.ErrorRule{
 	{Match: mcpapi.Is(sourcesdomain.ErrNotFound), Message: "There is no source with this slug, or this connection may not see it. Use list_sources to see the sources in reach."},
 	{Match: mcpapi.Is(sourcesdomain.ErrInsufficientPermissions), Message: "This connection may not read the logs of this source. Use list_sources with access use to see the sources it may query."},
 	{Match: mcpapi.Is(savedviewsdomain.ErrNotFound), Message: "There is no saved view with this slug on this source. Use list_saved_views to see them."},
+	{Match: mcpapi.Is(sourcesdomain.ErrNotLogs), Message: "This source has the type generic: it holds values for the scope of other sources and no logs. Use list_sources to find one of the type logs."},
 	{Match: mcpapi.Is(querydomain.ErrViewChanged), Message: "The saved view changed after the first page. Start again without cursor."},
 	{Match: mcpapi.As[*sourcesdomain.UnsupportedKindError](), ErrText: true},
 	{Match: mcpapi.As[*sourcesdomain.DataSourceError](), ErrText: true},
@@ -185,10 +186,48 @@ type columnKeysOut struct {
 	Warnings    []string       `json:"warnings,omitempty"`
 }
 
+type scopeValuesIn struct {
+	Source         string            `json:"source" jsonschema:"the slug of the source of the logs"`
+	Column         string            `json:"column" jsonschema:"a name in context_columns of get_source"`
+	Search         string            `json:"search,omitempty" jsonschema:"only values that contain this text"`
+	ContextColumns map[string]string `json:"context_columns,omitempty" jsonschema:"what is chosen in the other context columns; it narrows the values of a field that depends on them"`
+}
+
+type scopeValuesOut struct {
+	Values []string `json:"values"`
+	Total  int      `json:"total"`
+	Note   string   `json:"note,omitempty"`
+}
+
 var valueTypeNames = map[querydomain.ValueType]string{
 	querydomain.TypeString: "string", querydomain.TypeInt: "int", querydomain.TypeUint: "uint",
 	querydomain.TypeDouble: "double", querydomain.TypeBool: "bool", querydomain.TypeTime: "time",
 	querydomain.TypeBytes: "bytes", querydomain.TypeList: "list", querydomain.TypeMap: "map",
+}
+
+type kubernetesScopeIn struct {
+	Source string `json:"source" jsonschema:"the slug of the source"`
+	Level  string `json:"level,omitempty" jsonschema:"what one item is: context (a cluster), namespace, or workload (default)"`
+	Filter string `json:"filter,omitempty" jsonschema:"a FlyQL filter over containers, with the columns context, namespace, workload, workload_kind, pod, container, node, status, labels and annotations, for example: namespace~'prod' and labels.app='api'"`
+	Limit  int    `json:"limit,omitempty" jsonschema:"how many items to return: 50 by default, 200 at most"`
+	Offset int    `json:"offset,omitempty" jsonschema:"how many items to skip; pass next_offset of the last answer to get the next page"`
+}
+
+type kubernetesScopeItem struct {
+	Path           string   `json:"path,omitempty"`
+	Context        string   `json:"context"`
+	Namespace      string   `json:"namespace,omitempty"`
+	WorkloadKind   string   `json:"workload_kind,omitempty"`
+	Workload       string   `json:"workload,omitempty"`
+	Pods           int      `json:"pods"`
+	Containers     int      `json:"containers"`
+	ContainerNames []string `json:"container_names,omitempty"`
+}
+
+type kubernetesScopeOut struct {
+	listOut[kubernetesScopeItem]
+	MissingContexts []string `json:"missing_contexts,omitempty"`
+	Note            string   `json:"note,omitempty"`
 }
 
 func (d Deps) exploreTools() []mcpapi.Tool {
@@ -278,6 +317,73 @@ func (d Deps) exploreTools() []mcpapi.Tool {
 			}
 			for _, w := range keys.Warnings {
 				out.Warnings = append(out.Warnings, w.Message)
+			}
+			return asJSON(out)
+		}),
+		mcpapi.NewTool(mcpapi.ToolSpec{
+			Name:  "list_scope_values",
+			Title: "List the values of a scope field",
+			Description: "Lists the values to choose from for one of the context_columns of a ClickHouse or StarRocks source, by name, " +
+				"the first 100: use search to find the others. Give the chosen ones in context_columns of the log tools, " +
+				"separated by commas; write a comma inside a value as \\,.",
+			ReadOnly: true,
+			Needs:    needs(rbac.RoleKindSource, rbac.PermSourceUse),
+			Visible:  uses,
+			Errors:   exploreErrors,
+		}, func(ctx context.Context, caller model.Principal, in scopeValuesIn) (string, error) {
+			values, fieldErrs, err := d.Query.ReadScopeValues(ctx, caller, querydomain.ScopeValuesRequest{
+				Source: in.Source, Column: in.Column, Search: in.Search, ContextColumns: in.ContextColumns,
+			})
+			if err != nil {
+				return "", refuseQuery(err)
+			}
+			if len(fieldErrs) > 0 {
+				return "", refuseFields(fieldErrs, map[string]string{"field": "column", "selected": "context_columns"})
+			}
+			out := scopeValuesOut{Values: values.Values, Total: values.Total}
+			switch {
+			case out.Total > len(out.Values):
+				out.Note = "Not all values are here: use search to find the others."
+			case out.Total == 0 && in.Search == "":
+				out.Note = "There are no values to choose from. The field may take any value."
+			}
+			return asJSON(out)
+		}),
+		mcpapi.NewTool(mcpapi.ToolSpec{
+			Name:  "list_kubernetes_scope",
+			Title: "List what a Kubernetes source can read",
+			Description: "Lists the clusters, namespaces or workloads of a Kubernetes source, with the numbers of their pods and " +
+				"containers. Give the path of an item as scope in context_columns of the log tools. It reads no logs and uses no " +
+				"limit. On a source with many clusters start with level namespace and a filter.",
+			ReadOnly: true,
+			Needs:    needs(rbac.RoleKindSource, rbac.PermSourceUse),
+			Visible:  uses,
+			Errors:   exploreErrors,
+		}, func(ctx context.Context, caller model.Principal, in kubernetesScopeIn) (string, error) {
+			page, err := pageOf(in.Limit, in.Offset)
+			if err != nil {
+				return "", err
+			}
+			level := datasources.ScopeLevel(in.Level)
+			if level == "" {
+				level = datasources.ScopeLevelWorkload
+			}
+			res, fieldErrs, err := d.Query.ReadKubernetesScope(ctx, caller, in.Source, datasources.ScopeListQuery{
+				Level: level, Filter: in.Filter, Limit: page.Limit, Offset: page.Offset,
+			})
+			if err != nil {
+				return "", refuseQuery(err)
+			}
+			if len(fieldErrs) > 0 {
+				return "", refuseFields(fieldErrs, nil)
+			}
+			items := make([]kubernetesScopeItem, 0, len(res.Entries))
+			for _, e := range res.Entries {
+				items = append(items, kubernetesScopeItem(e))
+			}
+			out := kubernetesScopeOut{listOut: listOf(items, res.Total, page), MissingContexts: res.MissingContexts}
+			if len(out.MissingContexts) > 0 {
+				out.Note = "Telescope has no pods of missing_contexts yet, or cannot reach them: they are not in the items."
 			}
 			return asJSON(out)
 		}),

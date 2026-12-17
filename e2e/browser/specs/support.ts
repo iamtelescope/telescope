@@ -120,7 +120,8 @@ export async function pickRemoteOption(page: Page, text: string) {
         (response) =>
             response.request().method() === 'GET' && new URL(response.url()).search.includes(encodeURIComponent(text)),
     )
-    await page.locator('.g-select-filter input').fill(text)
+    // Only the open list: the one before it can still be on its way out.
+    await page.locator('.g-select-filter input[aria-expanded="true"]').fill(text)
     await answered
     await page.getByRole('option', { name: text, exact: true }).click()
 }

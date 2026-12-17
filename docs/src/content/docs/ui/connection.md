@@ -10,7 +10,7 @@ Connections are reusable objects that store technical connectivity details for e
 <img src="/_assets/ui/connection_new_light.png" alt="The first step of the connection form, with ClickHouse picked" class="shot-light" />
 <img src="/_assets/ui/connection_new_dark.png" alt="The first step of the connection form, with ClickHouse picked" class="shot-dark" />
 
-Telescope supports several types of connections, each with different configuration requirements:
+Telescope supports several kinds of connections, each with different configuration requirements:
 
 - **[ClickHouse connection](/ui/connection/clickhouse)**
 - **[StarRocks connection](/ui/connection/starrocks)**

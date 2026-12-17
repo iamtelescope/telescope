@@ -14,12 +14,13 @@ const (
 )
 
 const (
-	PermSourceUse      = "use"
-	PermSourceRead     = "read"
-	PermSourceEdit     = "edit"
-	PermSourceGrant    = "grant"
-	PermSourceDelete   = "delete"
-	PermSourceRawQuery = "raw_query"
+	PermSourceUse                    = "use"
+	PermSourceRead                   = "read"
+	PermSourceEdit                   = "edit"
+	PermSourceGrant                  = "grant"
+	PermSourceDelete                 = "delete"
+	PermSourceRawQuery               = "raw_query"
+	PermSourceViewRequestDiagnostics = "view_request_diagnostics"
 
 	PermSourceManageGuardrails = "manage_guardrails"
 	PermSourceManageSavedViews = "manage_saved_views"
@@ -112,6 +113,7 @@ var Roles = map[string]map[string]Role{
 			PermGlobalEditSource,
 			PermGlobalGrantSource,
 			PermGlobalRawQuerySource,
+			PermGlobalViewRequestDiagnosticsSource,
 			PermGlobalUseSource,
 			PermGlobalDeleteSource,
 			PermGlobalManageGuardrailsSource,
@@ -152,6 +154,7 @@ var Roles = map[string]map[string]Role{
 			PermSourceUse,
 			PermSourceGrant,
 			PermSourceRawQuery,
+			PermSourceViewRequestDiagnostics,
 			PermSourceManageGuardrails,
 			PermSourceManageSavedViews,
 			PermViewHistory,

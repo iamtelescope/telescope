@@ -157,6 +157,7 @@ func normalizeColumnList(in []string) ([]string, string) {
 
 type ValidatedInput struct {
 	Kind                 string
+	Type                 string
 	Slug                 string
 	Name                 string
 	Description          string
@@ -169,6 +170,7 @@ type ValidatedInput struct {
 	ExecuteQueryOnOpen   bool
 	Connection           string
 	Data                 Data
+	Scope                []ScopeField
 }
 
 func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
@@ -201,8 +203,22 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 		}
 	}
 
+	sourceType := in.Type
+	if sourceType == "" {
+		sourceType = TypeLogs
+	}
+	if msg := validateType(kind, sourceType); msg != "" {
+		errs["type"] = msg
+	}
+	scope, scopeErr := validateScope(kind, sourceType, in, columns)
+	if scopeErr != "" {
+		errs["scope"] = scopeErr
+	}
+
 	if in.TimeColumn == "" {
-		errs["time_column"] = "This field may not be blank"
+		if sourceType != TypeGeneric {
+			errs["time_column"] = "This field may not be blank"
+		}
 	} else if columns != nil {
 		col, ok := columns[in.TimeColumn]
 		if !ok {
@@ -245,7 +261,11 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 	if in.SeverityColumn != nil {
 		severityCol = *in.SeverityColumn
 	}
-	if in.SeverityColumn == nil {
+	if sourceType == TypeGeneric {
+		if severityCol != "" {
+			errs["severity_column"] = "A source of the type generic has no severity"
+		}
+	} else if in.SeverityColumn == nil {
 		errs["severity_column"] = "This field may not be blank"
 	} else if severityCol != "" && columns != nil {
 		if _, ok := columns[severityCol]; !ok {
@@ -272,6 +292,7 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 
 	return &ValidatedInput{
 		Kind:                 kind,
+		Type:                 sourceType,
 		Slug:                 in.Slug,
 		Name:                 in.Name,
 		Description:          in.Description,
@@ -284,6 +305,7 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 		ExecuteQueryOnOpen:   execOnOpen,
 		Connection:           in.Connection,
 		Data:                 in.Data,
+		Scope:                scope,
 	}, nil
 }
 
@@ -341,6 +363,12 @@ func validateSeverityRules(kind string, r *SeverityRules) string {
 
 const maxStreamsCeiling = 100000
 
+const (
+	minGraphWindowSeconds   = 60
+	maxGraphWindowSeconds   = 366 * 24 * 3600
+	maxGraphParallelQueries = 16
+)
+
 func validateData(kind string, d Data) string {
 	if dataIsNil(d) {
 		if kind == "docker" {
@@ -362,6 +390,7 @@ func validateData(kind string, d Data) string {
 		if msg := forbidTimeoutSetting(v.Settings, "max_execution_time"); msg != "" {
 			return msg
 		}
+		return validateGraph(v.GraphWindowSeconds, v.GraphParallelQueries)
 	case *StarrocksData:
 		if msg := forbidTimeoutSetting(v.Settings, "query_timeout"); msg != "" {
 			return msg
@@ -375,6 +404,7 @@ func validateData(kind string, d Data) string {
 		if v.Table == "" {
 			return "data.table is required"
 		}
+		return validateGraph(v.GraphWindowSeconds, v.GraphParallelQueries)
 	case *KubernetesData:
 		if v.MaxStreams < 0 {
 			return "data.max_streams must be a positive number"
@@ -382,6 +412,16 @@ func validateData(kind string, d Data) string {
 		if v.MaxStreams > maxStreamsCeiling {
 			return fmt.Sprintf("data.max_streams must not exceed %d", maxStreamsCeiling)
 		}
+	}
+	return ""
+}
+
+func validateGraph(windowSeconds, parallelQueries int) string {
+	if windowSeconds != 0 && (windowSeconds < minGraphWindowSeconds || windowSeconds > maxGraphWindowSeconds) {
+		return fmt.Sprintf("data.graph_window_seconds must be between %d and %d", minGraphWindowSeconds, maxGraphWindowSeconds)
+	}
+	if parallelQueries < 0 || parallelQueries > maxGraphParallelQueries {
+		return fmt.Sprintf("data.graph_parallel_queries must be between 1 and %d", maxGraphParallelQueries)
 	}
 	return ""
 }
