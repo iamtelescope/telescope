@@ -2,7 +2,9 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.18
+
+Version: **1.0.3**
 
 ### ClickHouse and StarRocks
 
