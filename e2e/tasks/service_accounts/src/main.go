@@ -14,9 +14,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 
+	"github.com/iamtelescope/telescope-e2e/internal/dock"
 	"github.com/iamtelescope/telescope-e2e/internal/tele"
 	serviceaccountspb "github.com/iamtelescope/telescope-e2e/tasks/service_accounts"
 )
@@ -131,6 +133,11 @@ func (serviceAccounts) Execute(ctx context.Context, in *serviceaccountspb.Input)
 		created = append(created, name)
 	}
 
+	robot := "e2e-robot-" + suffix
+	created = append(created, robot)
+	if err := r.commandLineMakesAnAdminToken(in.GetTelescope().GetContainerName(), robot); err != nil {
+		return nil, err
+	}
 	if err := r.scopedTokenReachesOnlyItsSource(reader, slug); err != nil {
 		return nil, err
 	}
@@ -149,6 +156,52 @@ func (serviceAccounts) Execute(ctx context.Context, in *serviceaccountspb.Input)
 
 	sdk.Logger().Info("service accounts checked", "checks", r.passed)
 	return &serviceaccountspb.Output{ChecksPassed: int32(r.passed)}, nil
+}
+
+func (r *run) commandLineMakesAnAdminToken(container, account string) error {
+	if container == "" {
+		return fmt.Errorf("telescope dependency missing (no container to run the command in)")
+	}
+	tokens := make([]string, 0, 2)
+	for range 2 {
+		out, err := dock.Exec(r.ctx, container, nil, "telescope", "service-account", "token", account, "--role", "tlsc-admin")
+		if err != nil {
+			return fmt.Errorf("service-account token: %w", err)
+		}
+		tokens = append(tokens, out)
+	}
+	if err := r.check("the command prints only a token, and a new one on each run",
+		strings.HasPrefix(tokens[0], "tlsc_") && !strings.ContainsAny(tokens[0], " \n") && tokens[0] != tokens[1],
+		"got %.12q and %.12q", tokens[0], tokens[1]); err != nil {
+		return err
+	}
+	for _, token := range tokens {
+		client, err := tele.Dial(r.host, r.grpcPort, token)
+		if err != nil {
+			return err
+		}
+		who, err := client.Identity.WhoAmI(r.ctx, &telescopev1.WhoAmiRequest{})
+		if err != nil {
+			client.Close()
+			return fmt.Errorf("WhoAmi with the token of the command: %w", err)
+		}
+		if err := r.check("the token of the command works on gRPC as the account",
+			who.GetKind() == telescopev1.SubjectKind_SUBJECT_KIND_SERVICE_ACCOUNT && who.GetName() == account,
+			"got %s %q", who.GetKind(), who.GetName()); err != nil {
+			client.Close()
+			return err
+		}
+		_, err = client.Audit.List(r.ctx, &telescopev1.ListAuditEventsRequest{
+			StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
+			EndTime:   timestamppb.New(time.Now().Add(time.Minute)),
+		})
+		client.Close()
+		if err := r.check("the account holds the global role of the command", err == nil, "got %v", err); err != nil {
+			return err
+		}
+	}
+	_, err := dock.Exec(r.ctx, container, nil, "telescope", "service-account", "token", account, "--role", "no-such-role")
+	return r.check("the command refuses a role that does not exist", err != nil && strings.Contains(err.Error(), "unknown global role"), "got %v", err)
 }
 
 func (r *run) scopedTokenReachesOnlyItsSource(account, slug string) error {

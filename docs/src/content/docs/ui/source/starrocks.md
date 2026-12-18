@@ -76,7 +76,7 @@ Click **Add column** to add columns one by one if autoloading is not available o
 Each column has several properties:
 
 - **Name** – Column name in the database table
-- **Display name** – Column name shown in the data explorer
+- **Display name** – Column name shown in the logs explorer
 - **Description** – What the column holds, in plain text, up to 1024
   characters. Autoload fills it from the column comment in StarRocks; a column
   that is already in the list keeps its own. The explorer shows it when you

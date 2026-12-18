@@ -115,6 +115,7 @@ cmd/telescope/
   worker.go       # `telescope worker {run,list}`
   migrate.go      # `telescope migrate {up,down,status}`
   user.go         # `telescope user {create,set-password,grant-admin,deactivate}`
+  serviceaccount.go # `telescope service-account token`
   secrets.go      # `telescope secrets {generate-key,rotate}`
   auth.go         # `telescope auth rebind-issuer`
   config.go       # `telescope config schema`

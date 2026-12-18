@@ -232,32 +232,13 @@ func (svc *service) CreateFor(ctx context.Context, actor, owner model.Principal,
 	if err != nil {
 		return Token{}, nil, err
 	}
-	var row store.APIToken
-	var scoped []store.APITokenScope
+	var out Token
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		var err error
-		row, err = tx.CreateAPIToken(ctx, store.CreateAPITokenParams{
-			UserID:    owner.ID,
-			Slug:      slug,
-			Name:      name,
-			TokenHash: common.HashSecret(secret),
-			Prefix:    common.APITokenDisplayPrefix(secret),
-			Mode:      mode,
-			ExpiresAt: in.ExpiresAt,
-			Scopes:    scopes,
-		})
-		if err != nil {
-			return err
-		}
-		stored, err := tx.ListAPITokenScopes(ctx, []int64{row.ID})
-		if err != nil {
-			return err
-		}
-		scoped = stored[row.ID]
-		action, _, target := tokenAudit(owner)
-		return svc.audit.Change(ctx, tx, audit.Event{
-			Action: action, Actor: audit.ActorFrom(actor), Target: target, Details: tokenDetails(row),
-		}, nil, projectToken(row, scoped))
+		out, err = insert(ctx, svc.audit, tx, audit.ActorFrom(actor), "", owner, store.CreateAPITokenParams{
+			Slug: slug, Name: name, Mode: mode, ExpiresAt: in.ExpiresAt, Scopes: scopes,
+		}, secret)
+		return err
 	})
 	if errors.Is(err, store.ErrAPITokenSlugTaken) {
 		return Token{}, nil, ErrSlugTaken
@@ -265,10 +246,48 @@ func (svc *service) CreateFor(ctx context.Context, actor, owner model.Principal,
 	if err != nil {
 		return Token{}, nil, err
 	}
-	stored := map[int64][]store.APITokenScope{row.ID: scoped}
-	out := tokenFromStore(row, stored[row.ID])
-	out.Secret = secret
 	return out, nil, nil
+}
+
+func CreateFullBySystem(ctx context.Context, rec *audit.Recorder, tx store.Store, owner model.Principal, name, reason string) (Token, error) {
+	owner = model.Principal{ID: owner.ID, Username: owner.Username, Kind: owner.Kind}
+	slug, err := common.GenerateSlug(ctx, name, "tok", func(ctx context.Context, candidate string) (bool, error) {
+		return tx.APITokenSlugExists(ctx, owner.ID, candidate)
+	})
+	if err != nil {
+		return Token{}, err
+	}
+	secret, err := defaultGenerator()
+	if err != nil {
+		return Token{}, err
+	}
+	return insert(ctx, rec, tx, audit.SystemActor(), reason, owner, store.CreateAPITokenParams{
+		Slug: slug, Name: name, Mode: ModeFull,
+	}, secret)
+}
+
+func insert(ctx context.Context, rec *audit.Recorder, tx store.Store, actor audit.Actor, reason string, owner model.Principal, in store.CreateAPITokenParams, secret string) (Token, error) {
+	in.UserID = owner.ID
+	in.TokenHash = common.HashSecret(secret)
+	in.Prefix = common.APITokenDisplayPrefix(secret)
+	row, err := tx.CreateAPIToken(ctx, in)
+	if err != nil {
+		return Token{}, err
+	}
+	stored, err := tx.ListAPITokenScopes(ctx, []int64{row.ID})
+	if err != nil {
+		return Token{}, err
+	}
+	scoped := stored[row.ID]
+	action, _, target := tokenAudit(owner)
+	if err := rec.Change(ctx, tx, audit.Event{
+		Action: action, Reason: reason, Actor: actor, Target: target, Details: tokenDetails(row),
+	}, nil, projectToken(row, scoped)); err != nil {
+		return Token{}, err
+	}
+	out := tokenFromStore(row, scoped)
+	out.Secret = secret
+	return out, nil
 }
 
 func (svc *service) resolveScopes(ctx context.Context, owner model.Principal, in []ScopeInput) ([]store.APITokenScope, string, error) {

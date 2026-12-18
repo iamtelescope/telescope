@@ -17,7 +17,7 @@ func (s *Store) CreateServiceAccount(ctx context.Context, in store.CreateService
 	err := pgxscan.Get(ctx, s.q, &out, `
 		WITH u AS (
 			INSERT INTO users (username, kind, is_active, description, created_by)
-			VALUES ($1, 'service_account', TRUE, $2, $3)
+			VALUES ($1, 'service_account', TRUE, $2, NULLIF($3::bigint, 0))
 			RETURNING `+serviceAccountColumns+`
 		), owner AS (
 			INSERT INTO service_account_role_bindings (user_id, user_kind, service_account_id, role)

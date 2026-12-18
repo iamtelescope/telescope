@@ -83,6 +83,11 @@ title: Changelog
 - `telescope_source_queries_total` has a new outcome, `partial`: the time ran out,
   and the rows found before that were returned. An alert on `timeout` does not
   count these reads.
+- A new command, `telescope service-account token <slug> --role <role>`,
+  prints a new API token of a service account, and makes the account with the
+  global role if it is missing. A new Telescope gets its first token this way,
+  with no person and no UI. See
+  [The first token, from the command line](/concepts/service-accounts#the-first-token-from-the-command-line).
 
 ### Facets
 

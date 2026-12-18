@@ -130,6 +130,27 @@ before granting it something.
 Either way, an automation account can own the accounts it provisions: a
 `terraform` account created by a team, owning the accounts it creates.
 
+### The first token, from the command line
+
+A new Telescope has no token, and every gRPC call needs one. A provisioning job
+that sets up Telescope with no person gets the first token from the server
+binary, which works straight against the database:
+
+```sh
+telescope service-account token provisioner --role tlsc-admin
+```
+
+The command makes the account `provisioner` if it does not exist, binds the
+global role to it if it is not bound yet, and prints a new full token on
+standard output - the token and nothing else. Each run makes one more token;
+the earlier ones keep working until they are revoked. Everything else - people,
+connections, sources, more accounts - the job does through the API with that
+token.
+
+The command needs the same configuration as `telescope migrate`: the config
+file and `TELESCOPE_DB_PASSWORD`. An account made this way has no owner; its
+changes are in the audit log with the actor `system`.
+
 ### Ownership, and accounts left without it
 
 **Prefer a group as owner.** A group outlives any one person in it: someone

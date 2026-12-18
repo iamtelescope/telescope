@@ -1,6 +1,6 @@
 ---
-title: Data Explorer
-description: Comprehensive guide to using the data explorer interface with controls and results sections.
+title: Logs Explorer
+description: Comprehensive guide to using the logs explorer interface with controls and results sections.
 ---
 
 The explorer page has two sections: [Controls](#controls) and [Results](#results).
