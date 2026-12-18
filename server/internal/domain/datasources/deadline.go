@@ -13,6 +13,7 @@ const (
 	OperationAutocomplete Operation = "autocomplete"
 	OperationJSONKeys     Operation = "json_keys"
 	OperationScope        Operation = "scope"
+	OperationFacets       Operation = "facets"
 )
 
 type LocalOperations interface {

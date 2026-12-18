@@ -90,6 +90,7 @@ type LogsPage struct {
 type Service interface {
 	ReadLogs(ctx context.Context, u model.Principal, req LogsRequest) (LogsPage, map[string]string, error)
 	ReadHistogram(ctx context.Context, u model.Principal, req HistogramRequest) (Histogram, map[string]string, error)
+	ReadFacets(ctx context.Context, u model.Principal, req FacetsRequest) (Facets, map[string]string, error)
 	ReadColumnKeys(ctx context.Context, u model.Principal, req ColumnKeysRequest) (ColumnKeys, map[string]string, error)
 	ReadScopeValues(ctx context.Context, u model.Principal, req ScopeValuesRequest) (ScopeValues, map[string]string, error)
 	ReadKubernetesScope(ctx context.Context, u model.Principal, source string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error)

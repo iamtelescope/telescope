@@ -73,11 +73,8 @@ export function GroupForm({
         // A validation failure comes back with result:true, so check it before
         // treating the response as a success.
         if (response.result && !response.validation.result) {
-            const fields = { ...response.validation.fields }
-            if (!fields.name && !fields.slug && response.validation.non_field.length > 0) {
-                fields.name = response.validation.non_field.join(', ')
-            }
-            setErrors(fields)
+            setErrors(response.validation.fields)
+            toast(response, ['name', 'slug'])
             return
         }
 

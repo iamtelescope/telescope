@@ -141,7 +141,7 @@ func (GuardrailCounter) EnumDescriptor() ([]byte, []int) {
 }
 
 // The guardrails of one connection or source: its limits. A limit that is not set does not
-// apply. A new source starts with `max_concurrent_per_user` = 10 and a
+// apply. A new source starts with `max_concurrent_per_user` = 15 and a
 // timeout of 60s; a new connection with a timeout of 60s.
 type Guardrails struct {
 	state protoimpl.MessageState `protogen:"open.v1"`

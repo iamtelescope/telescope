@@ -1,0 +1,366 @@
+.root {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    min-width: 0;
+    margin: calc(-1 * var(--g-spacing-2)) 0 calc(-1 * var(--g-spacing-2)) calc(-1 * var(--g-spacing-2));
+    overflow: clip;
+    border-right: 1px solid var(--g-color-line-generic);
+    transition:
+        width 0.2s ease,
+        border-right-width 0.2s ease;
+}
+
+.root[data-open='false'] {
+    width: var(--g-spacing-2);
+    border-right-width: 0;
+    visibility: hidden;
+    transition:
+        width 0.2s ease,
+        border-right-width 0.2s ease,
+        visibility 0s linear 0.2s;
+}
+
+.root[data-resizing='true'] {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .root {
+        transition: none;
+    }
+}
+
+/*
+ * The panel stays on screen while the rows scroll the page. `clip` on the root,
+ * not `hidden`, is what lets this stick to the page's scroll. The top row, the
+ * search and the line of the count stay in place; the list under them has the
+ * scroll.
+ */
+.body {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    min-width: 0;
+    max-height: 100vh;
+    overflow: hidden;
+    background: var(--g-color-base-background);
+    padding: var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
+}
+
+.spanText {
+    min-width: 0;
+}
+
+/*
+ * A long list of facets scrolls without moving the rows. As wide as the panel,
+ * with the padding of the body inside it, so the values still reach both edges
+ * and the scrollbar stands at the edge of the panel.
+ */
+.list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    min-height: 0;
+    margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+    padding: 0 var(--g-spacing-3) 0 var(--g-spacing-2);
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.toggle {
+    display: inline-flex;
+}
+
+.columns {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-height: 32px;
+    padding-right: var(--g-spacing-1);
+    border-radius: var(--g-border-radius-m);
+    /* The side menu's own surface, in either theme. */
+    background: var(--telescope-aside-bg);
+}
+
+.header:hover {
+    background: linear-gradient(var(--g-color-base-simple-hover), var(--g-color-base-simple-hover)),
+        var(--telescope-aside-bg);
+}
+
+.headerToggle {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: calc(var(--g-spacing-2) + var(--g-spacing-half));
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 var(--g-spacing-1) 0 var(--g-spacing-3);
+    border: none;
+    background: none;
+    color: var(--g-color-text-primary);
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+}
+
+/*
+ * The same space on all four sides of the magnifier: what is left of the
+ * input's height around the icon. Gravity already keeps 2px before the text.
+ */
+.searchIcon,
+.searchIconM {
+    color: var(--g-color-text-hint);
+}
+
+.searchIcon {
+    margin-inline: 4px 2px;
+}
+
+.searchIconM {
+    margin-inline: 5px 3px;
+}
+
+/*
+ * At most ten values on screen; the rest scroll inside the column. The gutter is
+ * always there, so the counts of a short column line up with those of a long one.
+ */
+.scroll {
+    max-height: calc(10 * 26px);
+    scrollbar-gutter: stable;
+    margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* The keys of a Map column, set in from the column they belong to. */
+.keys {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--g-spacing-1);
+    padding: var(--g-spacing-1) 0 0 var(--g-spacing-3);
+}
+
+.keys[hidden] {
+    display: none;
+}
+
+.arrow {
+    flex: none;
+    color: var(--g-color-text-secondary);
+}
+
+.values {
+    padding-top: var(--g-spacing-1);
+}
+
+.valueSearch {
+    width: auto;
+    /* The magnifier sits 5px into the input (border and margin), right over the 14px checkboxes 12px in. */
+    margin-left: 7px;
+    margin-bottom: var(--g-spacing-1);
+}
+
+.value {
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-height: 26px;
+    padding: 0 var(--g-spacing-3) 0 calc(var(--g-spacing-2) + var(--g-spacing-3));
+}
+
+.value:hover {
+    background: var(--telescope-color-log-cell-hover);
+}
+
+.label {
+    display: flex;
+    flex: 1;
+    margin-left: var(--g-spacing-1);
+    align-items: center;
+    gap: var(--g-spacing-1);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.swatch {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+}
+
+.valueText,
+.emptyValue {
+    min-width: 0;
+}
+
+.emptyValue {
+    font-style: italic;
+    color: var(--g-color-text-hint);
+}
+
+.value[data-state='excluded'] .valueText {
+    text-decoration: line-through;
+}
+
+/* No row is left under the selected values. */
+.value[data-none='true'] .label,
+.value[data-none='true'] .count {
+    opacity: 0.45;
+}
+
+.count {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    transition: opacity 0.3s ease;
+}
+
+/* The counts of the rows on the page, while the range is being counted: not the final ones yet. */
+.list[data-of-rows='true'] .count {
+    opacity: 0.45;
+}
+
+/* A value or a key that the count of the range added to the ones on screen. */
+.value[data-fresh='true'],
+.facet[data-fresh='true'] {
+    animation: facet-appear 0.4s ease-out;
+}
+
+@keyframes facet-appear {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .count {
+        transition: none;
+    }
+
+    .value[data-fresh='true'],
+    .facet[data-fresh='true'] {
+        animation: none;
+    }
+}
+
+.actions {
+    display: none;
+    flex: none;
+}
+
+.value:hover .count {
+    display: none;
+}
+
+.value:hover .actions {
+    display: inline-flex;
+}
+
+.other {
+    padding: var(--g-spacing-1);
+}
+
+.empty {
+    padding: var(--g-spacing-1);
+}
+
+.skeleton {
+    flex: 1;
+    min-height: 400px;
+}
+
+.resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.resizer:hover {
+    background: var(--g-color-line-brand);
+}
+
+/*
+ * The row of the toggle ends in a line across the whole panel, at the height of
+ * the line under the status row beside it, so the two read as one.
+ */
+.top {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 28px;
+    margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+    padding: 0 var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
+    border-bottom: 1px solid var(--g-color-line-generic);
+}
+
+/* Skeleton is `width: 100%`, so a margin alone would not widen it. */
+:global([data-skeletons='true']) .skeleton {
+    width: calc(100% + var(--g-spacing-3) - 6px);
+}
+
+/* Down to the bottom of the card, level with the table's skeleton beside it. */
+:global([data-skeletons='true']) .body {
+    min-height: 100%;
+}
+
+/* The fill of the current item of the side menu, so a selection reads as "this one is on". */
+.counter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 var(--g-spacing-1);
+    box-sizing: border-box;
+    border-radius: var(--g-border-radius-xs);
+    background: var(--telescope-aside-item-current);
+    color: var(--g-color-text-primary);
+    font-size: var(--g-text-body-1-font-size);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* How far back the counts go, and the button that takes them further. */
+.span {
+    flex: none;
+    min-height: 24px;
+}
+
+/* How many keys a Map column has: quieter than the number of the selected ones beside it. */
+.total {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 var(--g-spacing-1);
+    box-sizing: border-box;
+    border-radius: var(--g-border-radius-xs);
+    background: var(--g-color-base-generic);
+    color: var(--g-color-text-secondary);
+    font-size: var(--g-text-caption-2-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings {
+    width: 280px;
+    padding: var(--g-spacing-3);
+}

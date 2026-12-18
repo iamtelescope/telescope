@@ -5,14 +5,17 @@ import {
     fetchData,
     fetchContextColumnsData,
     fetchDataAndGraph,
+    fetchFacets,
     isCombinedMode,
     type ContextColumnsData,
     type DataResult,
+    type FacetsParams,
+    type FacetsResult,
     type GraphResult,
     type LogRow,
 } from '@/api/explorer'
 import type { SavedView } from '@/api/savedViews'
-import type { Source } from '@/api/sources'
+import { severityFromRules, type Source } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useQuota } from '@/guardrails/useQuota'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -23,7 +26,18 @@ import { validateFlyqlInputs, type FlyqlDiagnostic } from '@/sdk/flyqlValidator'
 import { executeBlocked } from './executeBlocked'
 import { ExplorerControls } from './ExplorerControls'
 import { FlyqlDiagnostics } from './FlyqlDiagnostics'
-import { graphRun, logsRun, type DiagnosedRun } from './diagnosedRun'
+import { FacetsPanel } from './FacetsPanel'
+import { FacetsToggle } from './FacetsToggle'
+import { SelectedFacets } from './SelectedFacets'
+import {
+    readFacetPanelPrefs,
+    removeFacetValue,
+    sourceFacetColumns,
+    writeFacetPanelPrefs,
+    type FacetPanelPrefs,
+} from './facets'
+import type { FacetValuesSource } from './useFacetValues'
+import { facetsRun, graphRun, logsRun, type DiagnosedRun } from './diagnosedRun'
 import {
     DIAGNOSTICS_CONTROL,
     DiagnosticsButton,
@@ -53,10 +67,31 @@ import {
     type GraphRequest,
     type WindowedGraph,
 } from './windowedGraph'
+import {
+    countFacetsOnServer,
+    facetsCounted,
+    facetsFailure,
+    haltedFacetsCount,
+    newFacetsCount,
+    withRangeCounts,
+    shownRowsStart,
+    type FacetsCount,
+    type FacetsCountRequest,
+} from './windowedFacets'
 import styles from './Explorer.module.css'
 
 /** How often a not-yet-ready Kubernetes source rechecks its collection status. */
 const metadataPollMs = 5000
+
+/** How long a change of the selected facet values waits for one more before it counts them. */
+
+/**
+ * How much later than the rows the graph and the facets go: with one place left
+ * under a concurrency limit, it is the rows that get it.
+ */
+const rowsHeadStartMs = 50
+
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
 const NO_ROWS: LogRow[] = []
 
@@ -77,8 +112,20 @@ interface ExplorerProps {
 
 export function Explorer({ source, savedView, onViewChange, viewApplied = false }: ExplorerProps) {
     const notify = useNotify()
-    const { state, patch, setContextColumn, addQueryExpression, commit, dirty, dataParams, graphParams, holdAutoRun } =
-        useExplorerState(source, savedView, viewApplied)
+    const {
+        state,
+        patch,
+        setContextColumn,
+        addQueryExpression,
+        setSelectedFacets,
+        moveFacetsToQuery,
+        commit,
+        dirty,
+        dataParams,
+        graphParams,
+        facetsParams,
+        holdAutoRun,
+    } = useExplorerState(source, savedView, viewApplied)
     const columnDescriptions = useMemo(
         () =>
             Object.fromEntries(
@@ -126,6 +173,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     /** Falls together with `loading`: only for a graph that comes with the rows. */
     const [graphLoading, setGraphLoading] = useState(false)
     const [error, setError] = useState('')
+    const [failed, setFailed] = useState(false)
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
     const [diagnostics, setDiagnostics] = useState<FlyqlDiagnostic[]>([])
     const [selectedRow, setSelectedRow] = useState<LogRow | null>(null)
@@ -153,9 +201,149 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const [contextColumnsData, setContextColumnsData] = useState<ContextColumnsData | null>(null)
 
+    const facetColumns = useMemo(() => sourceFacetColumns(source), [source])
+    const [facetPrefs, setFacetPrefs] = useState<FacetPanelPrefs>(() => readFacetPanelPrefs(source.slug))
+    const facetsShown = facetPrefs.open && facetColumns.length > 0
+    const [facets, setFacets] = useState<FacetsResult | null>(null)
+    const [facetsLoading, setFacetsLoading] = useState(false)
+    const [facetsError, setFacetsError] = useState('')
+    const facetsController = useRef<AbortController | null>(null)
+    const lastFacetsParams = useRef<string | null>(null)
+    const facetsRequest = useRef<FacetsParams | null>(null)
+    /** What the facets on screen were read with: more values of one are read the same way. */
+    const [facetsRead, setFacetsRead] = useState<{ run: number; narrow: string; params: FacetsParams | null }>({
+        run: 0,
+        narrow: '',
+        params: null,
+    })
+    const facetsOnScreen = useRef(facets)
+    facetsOnScreen.current = facets
+    /**
+     * ClickHouse and StarRocks: the facets on screen are of the rows on screen
+     * alone, until the count of the range lands. The number of those rows, or null.
+     */
+    const [facetsOfRows, setFacetsOfRows] = useState<number | null>(null)
+    const facetsOfRowsNow = useRef(false)
+    const showFacetsOfRows = (rows: number | null) => {
+        facetsOfRowsNow.current = rows !== null
+        setFacetsOfRows(rows)
+    }
+    /**
+     * ClickHouse and StarRocks: the server counts the facets back from the rows
+     * on screen and stops at a time budget. Null for the other kinds.
+     */
+    const [facetsCount, setFacetsCount] = useState<FacetsCount | null>(null)
+    const facetsCountNow = useRef<FacetsCount | null>(null)
+    const facetsCountRequest = useRef<FacetsCountRequest | null>(null)
+    /** The range of the last run and the time of its oldest row: where a count starts. */
+    const facetsSpan = useRef<{ from: number; to: number; anchor: number | null } | null>(null)
+    const showFacetsCount = (next: FacetsCount | null) => {
+        facetsCountNow.current = next
+        setFacetsCount(next)
+    }
+    /** A count in flight is stopped where it is; what it has counted stays. */
+    const haltFacetsCount = () => {
+        if (facetsCountNow.current?.running) {
+            showFacetsCount(haltedFacetsCount(facetsCountNow.current))
+        }
+    }
+    const updateFacetPrefs = useCallback(
+        (next: Partial<FacetPanelPrefs>) => {
+            setFacetPrefs((current) => {
+                const merged = { ...current, ...next }
+                writeFacetPanelPrefs(source.slug, merged)
+                return merged
+            })
+        },
+        [source.slug],
+    )
+
+    const loadFacets = useCallback(
+        async (params: FacetsParams, { delay = 0 } = {}) => {
+            showFacetsCount(null)
+            facetsController.current?.abort()
+            const ac = new AbortController()
+            facetsController.current = ac
+            setFacetsLoading(true)
+            setFacetsError('')
+            if (delay > 0) {
+                await wait(delay)
+            }
+            const response = await fetchFacets(source.slug, params, ac.signal)
+            if (response.aborted) {
+                return
+            }
+            setFacetsLoading(false)
+            const failure = facetsFailure(response)
+            const data = response.result ? response.data : undefined
+            if (failure || !data) {
+                setFacets(null)
+                setFacetsError(failure)
+                return
+            }
+            setFacets(data.facets)
+            setFacetsRead((current) => ({
+                run: current.run + 1,
+                narrow: params.narrow_query ?? '',
+                params: { ...params, from: data.from, to: data.to },
+            }))
+        },
+        [source.slug],
+    )
+
+    /**
+     * Asks the server to count back from where `before` stopped. The facets on
+     * screen stay until the answer lands: it replaces them on a first count, and
+     * adds to them on a later one.
+     */
+    const countFacets = useCallback(async (request: FacetsCountRequest, before: FacetsCount) => {
+        facetsController.current?.abort()
+        const ac = new AbortController()
+        facetsController.current = ac
+        facetsCountRequest.current = request
+        showFacetsCount({ ...before, running: true, error: '' })
+        setFacetsLoading(true)
+        setFacetsError('')
+        const next = await countFacetsOnServer(request, before, ac.signal)
+        if (!next) {
+            return
+        }
+        showFacetsCount(next)
+        setFacetsLoading(false)
+        setFacetsError(next.error)
+        if (next.facets && facetsCounted(next)) {
+            const { from, to } = next
+            // Over the facets of the rows on screen the counts land in place.
+            const inPlace = facetsOfRowsNow.current && !facetsCounted(before)
+            const counted = next.facets
+            showFacetsOfRows(null)
+            setFacets((current) => (inPlace && current ? withRangeCounts(current, counted) : counted))
+            setFacetsRead((current) => ({
+                run: current.run + 1,
+                narrow: request.params.narrow_query ?? '',
+                params: { ...request.params, from, to },
+            }))
+        } else if (!facetsOfRowsNow.current) {
+            // Those of the rows on screen stay under the failure: they are still true.
+            setFacets(null)
+        }
+    }, [])
+
+    /** A count from the start, over the range and the rows of the last run. */
+    const startFacetsCount = useCallback(
+        (params: FacetsParams) => {
+            const span = facetsSpan.current
+            if (!span) {
+                return Promise.resolve()
+            }
+            return countFacets({ slug: source.slug, params, anchor: span.anchor }, newFacetsCount(span.from, span.to))
+        },
+        [source.slug, countFacets],
+    )
+
     const { quota, refresh: refreshQuota, peek: peekQuota } = useQuota(source.slug)
     /** Re-read the limits once a run settles, so the widget says where it left the reader. */
-    const busy = loading || graphLoading || Boolean(windowed?.running)
+    const busy = loading || graphLoading || Boolean(windowed?.running) || facetsLoading
     const wasBusy = useRef(false)
     useEffect(() => {
         if (wasBusy.current && !busy) {
@@ -163,6 +351,42 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         }
         wasBusy.current = busy
     }, [busy, refreshQuota])
+
+    const facetValuesSource = useMemo<FacetValuesSource>(
+        () => ({
+            run: facetsRead.run,
+            narrow: facetsRead.narrow,
+            mode: facetPrefs.search,
+            load: async ({ column, key, limit, search, narrow }, signal) => {
+                if (!facetsRead.params) {
+                    return { aborted: true }
+                }
+                const response = await fetchFacets(
+                    source.slug,
+                    {
+                        ...facetsRead.params,
+                        narrow_query: narrow || undefined,
+                        facet_columns: [column],
+                        facet_key: key,
+                        facet_limit: limit,
+                        facet_search: search || undefined,
+                        facet_search_mode: search && facetPrefs.search === 'like' ? 'like' : undefined,
+                    },
+                    signal,
+                )
+                if (response.aborted) {
+                    return { aborted: true }
+                }
+                refreshQuota()
+                return {
+                    aborted: false,
+                    facet: (response.result && response.data?.facets.columns[0]) || null,
+                    error: facetsFailure(response),
+                }
+            },
+        }),
+        [facetsRead, facetPrefs.search, source.slug, refreshQuota],
+    )
 
     const controller = useRef<AbortController | null>(null)
 
@@ -172,6 +396,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
      * instead of making someone reload the page.
      */
     const [scopeReloads, setScopeReloads] = useState(0)
+    const [scopeRead, setScopeRead] = useState(false)
 
     /**
      * What this source can be scoped by — Docker's containers, and later the
@@ -182,7 +407,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     useAbortableEffect(
         (signal) => {
             void fetchContextColumnsData(source.slug, signal).then((response) => {
-                if (!response.aborted && response.result && response.data) {
+                if (response.aborted) {
+                    return
+                }
+                setScopeRead(true)
+                if (response.result && response.data) {
                     setContextColumnsData(response.data)
                 }
             })
@@ -212,25 +441,57 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         // reproduces it — it just does not spend a round-trip proving it.
         const check = validateFlyqlInputs(source, { query: state.query, columns: state.columns })
         setDiagnostics(check.diagnostics)
+        // A failed run shows its reason and nothing else: rows, graph and facets
+        // of an earlier run under a failure would read as this run's result.
+        const fail = () => {
+            setFailed(true)
+            setResult(null)
+            setGraph(null)
+        }
         if (!check.valid) {
             // A run that was in flight has just been aborted, and its handler
             // returns early without clearing this.
             setLoading(false)
             setGraphLoading(false)
+            fail()
             return
         }
 
         const ac = new AbortController()
         controller.current = ac
+        const facetsKey = JSON.stringify(facetsParams)
+        // Kept only when nothing they depend on moved. A relative range (`now-5m`)
+        // reads the same in the params on every run, yet the window has moved.
+        const absoluteRange = typeof facetsParams.from === 'number' && typeof facetsParams.to === 'number'
+        const keepFacets = absoluteRange && facets !== null && lastFacetsParams.current === facetsKey
+        if (!keepFacets) {
+            facetsController.current?.abort()
+            setFacetsLoading(false)
+            setFacetsError('')
+        }
+        facetsRequest.current = facetsParams
 
         setLoading(true)
         setError('')
+        setFailed(false)
         setFieldErrors({})
         setShownTimeZone(state.timeZone)
 
         // Docker and Kubernetes stream once and derive the histogram from the
         // same pass, so they take one combined request instead of two.
         if (isCombinedMode(source.kind)) {
+            // With values selected the rows are narrowed by them, so the facets
+            // come from a request of their own -- sent now, beside the rows, not
+            // after them.
+            const ownFacets = state.selectedFacets.length > 0 && !keepFacets
+            if (ownFacets) {
+                lastFacetsParams.current = facetsKey
+                if (facetsShown) {
+                    void loadFacets(facetsParams, { delay: rowsHeadStartMs })
+                } else {
+                    setFacets(null)
+                }
+            }
             setGraphLoading(state.showGraph)
             const response = await fetchDataAndGraph(
                 source.slug,
@@ -244,13 +505,19 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             // together.
             setLoading(false)
             setGraphLoading(false)
+            if (state.selectedFacets.length === 0) {
+                lastFacetsParams.current = facetsKey
+                setFacets(response.result ? (response.data?.facets ?? null) : null)
+            }
             if (response.result && !response.validation.result) {
                 setFieldErrors(response.validation.fields)
                 setError(response.validation.non_field.join('; '))
+                fail()
                 return
             }
             if (!response.result) {
                 setError(response.errors.join('; ') || 'Request failed')
+                fail()
                 return
             }
             const combined = response.data
@@ -268,9 +535,16 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         // blank the rows, and a failed query must not swallow the reason the
         // chart is missing.
         const dataBegan = performance.now()
-        const dataDone = fetchData(source.slug, dataParams, ac.signal).then((dataResponse) => {
+        // With nothing selected the rows carry their own facets: the panel has
+        // them at once, and the count of the range replaces them when it lands.
+        const rowFacets = facetsShown && !keepFacets && state.selectedFacets.length === 0
+        const dataDone = fetchData(
+            source.slug,
+            rowFacets ? { ...dataParams, row_facets: true } : dataParams,
+            ac.signal,
+        ).then((dataResponse): DataResult | null => {
             if (dataResponse.aborted) {
-                return
+                return null
             }
             setLoading(false)
             setLogsRead(logsRun(dataResponse.data?.windows, performance.now() - dataBegan))
@@ -278,14 +552,17 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             if (dataResponse.result && !dataResponse.validation.result) {
                 setFieldErrors(dataResponse.validation.fields)
                 setError(dataResponse.validation.non_field.join('; '))
-                return
+                fail()
+                return null
             }
             if (!dataResponse.result) {
                 setError(dataResponse.errors.join('; ') || 'Request failed')
-                return
+                fail()
+                return null
             }
 
             setResult(dataResponse.data ?? null)
+            return dataResponse.data ?? null
         })
 
         // Only ClickHouse is read window by window; StarRocks gets one query. A
@@ -317,7 +594,56 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
               )
             : Promise.resolve()
 
-        await Promise.all([dataDone, graphDone])
+        // The facets are counted after the rows: the count starts with the span
+        // of the rows on screen. With nothing selected, fewer rows than the
+        // limit are all the rows of the range, and one window counts it.
+        const facetsDone = dataDone.then((data) => {
+            if (ac.signal.aborted) {
+                return
+            }
+            if (!data || from === null || to === null || from >= to) {
+                facetsSpan.current = null
+                if (!keepFacets) {
+                    lastFacetsParams.current = null
+                    showFacetsCount(null)
+                    showFacetsOfRows(null)
+                    setFacetsLoading(false)
+                    setFacets(null)
+                }
+                return
+            }
+            if (rowFacets && data.facets) {
+                // More values of one are not read before the range is counted.
+                const columns = data.facets.columns.map((column) => ({ ...column, truncated: false }))
+                showFacetsCount(null)
+                showFacetsOfRows(data.rows.length)
+                setFacets({ ...data.facets, columns })
+                setFacetsRead((current) => ({ run: current.run + 1, narrow: '', params: null }))
+            }
+            const whole = data.rows.length < state.limit && !facetsParams.narrow_query && !data.message
+            facetsSpan.current = { from, to, anchor: whole ? from : shownRowsStart(data.rows) }
+            if (!keepFacets && facetsShown) {
+                return startFacetsCount(facetsParams)
+            }
+        })
+        // The facets on screen stay until the new ones land, under a progress
+        // bar, as the rows do. Hidden ones are dropped: opening the panel later
+        // must read them afresh.
+        if (!keepFacets) {
+            lastFacetsParams.current = facetsShown ? facetsKey : null
+            if (!rowFacets) {
+                showFacetsOfRows(null)
+            }
+            if (facetsShown) {
+                haltFacetsCount()
+                setFacetsLoading(true)
+            } else {
+                showFacetsCount(null)
+                setFacets(null)
+            }
+        }
+
+        await Promise.all([dataDone, graphDone, facetsDone])
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         source,
@@ -325,12 +651,19 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         state.columns,
         dataParams,
         graphParams,
+        facetsParams,
+        facets,
+        state.selectedFacets.length,
         state.from,
         state.to,
         state.timeZone,
         state.showGraph,
         state.graphGroupBy,
+        state.limit,
         commit,
+        facetsShown,
+        loadFacets,
+        startFacetsCount,
     ])
 
     // `run` changes identity whenever the controls change, which must NOT
@@ -353,11 +686,21 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // Nor does a page opened with raw SQL in its URL: the link may come from
     // someone else, and running it would execute their SQL with the reader's
     // grants. The SQL stays in the editor until the reader presses Execute.
+    //
+    // A Kubernetes source waits for its metadata: a run made while it is still
+    // being collected can only fail, and its error would greet the reader the
+    // moment the explorer appears.
+    const autoRan = useRef(false)
+    const waitForMetadata = source.kind === 'kubernetes' && (!scopeRead || metadataPending)
     useAbortableEffect(() => {
+        if (autoRan.current || waitForMetadata) {
+            return
+        }
+        autoRan.current = true
         if (source.execute_query_on_open && !viewApplied && !holdAutoRun && missingScope.length === 0) {
             void runRef.current()
         }
-    }, [source.execute_query_on_open, viewApplied, holdAutoRun])
+    }, [source.execute_query_on_open, viewApplied, holdAutoRun, waitForMetadata])
 
     /**
      * Dragging a span on the histogram narrows the range and re-runs.
@@ -389,8 +732,16 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const cancel = () => {
         controller.current?.abort()
+        facetsController.current?.abort()
+        // The facets on screen are still those of an earlier run, so the next
+        // run must not take them for its own.
+        if (facetsLoading) {
+            lastFacetsParams.current = null
+        }
         setLoading(false)
         setGraphLoading(false)
+        setFacetsLoading(false)
+        haltFacetsCount()
         if (windowed?.running) {
             const stopped = cancelled(windowed)
             setWindowed(stopped)
@@ -415,6 +766,34 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             showWindowed(next, request.from, request.to, request.shape),
         )
     }
+
+    const toggleFacets = () => {
+        const open = !facetPrefs.open
+        updateFacetPrefs({ open })
+        if (open && facets === null && !facetsLoading && !loading && facetsRequest.current) {
+            lastFacetsParams.current = JSON.stringify(facetsRequest.current)
+            if (isCombinedMode(source.kind)) {
+                void loadFacets(facetsRequest.current)
+            } else {
+                void startFacetsCount(facetsRequest.current)
+            }
+        }
+    }
+
+    /** Goes on from where the count stopped, with a new budget, under the query and selection of its run. */
+    const countMoreFacets = () => {
+        const count = facetsCountNow.current
+        const request = facetsCountRequest.current
+        if (!count || !request || count.running || facetsLoading) {
+            return
+        }
+        void countFacets(request, { ...count, facets: facetsOnScreen.current })
+    }
+
+    const changeSelectedFacets = setSelectedFacets
+    const moveSelectedFacets = moveFacetsToQuery
+
+    const facetTypes = useMemo(() => Object.fromEntries(facetColumns.map((c) => [c.name, c.type])), [facetColumns])
 
     const share = async () => {
         await navigator.clipboard.writeText(window.location.href)
@@ -457,6 +836,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     // a view was just applied and is waiting on Execute. Both leave the card with
     // nothing to show, so both get the prompt rather than an empty box.
     const initial = result === null && !loading && !error
+    // Facets are a part of a result: before the first run there is neither the
+    // panel nor its button, only the prompt.
+    const aboutToAutoRun = source.execute_query_on_open && !viewApplied && !holdAutoRun && !autoRan.current
+    const facetsWaitForRun = initial && facets === null && !facetsLoading && !aboutToAutoRun
+    const facetsPanelOpen = facetsShown && !facetsWaitForRun
     const blocked = executeBlocked(source, state, quota)
     const empty = result !== null && result.rows.length === 0 && !error && Object.keys(fieldErrors).length === 0
 
@@ -485,6 +869,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     )
 
     const selectedColumns = (result?.columns ?? []).map((c) => c.name)
+    const facetsPanelLoading =
+        facetsLoading || (loading && isCombinedMode(source.kind) && state.selectedFacets.length === 0)
 
     // Nothing on this screen can be answered until the first collection lands,
     // so the explorer is replaced rather than rendered over empty selectors.
@@ -516,6 +902,15 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 currentView={savedView}
                 onViewChange={onViewChange}
                 quota={quota}
+                belowQuery={
+                    <SelectedFacets
+                        selected={state.selectedFacets}
+                        types={facetTypes}
+                        onRemove={(s) => changeSelectedFacets(removeFacetValue(state.selectedFacets, s, s.value))}
+                        onMoveToQuery={moveSelectedFacets}
+                        onClear={() => changeSelectedFacets([])}
+                    />
+                }
             />
 
             <FlyqlDiagnostics diagnostics={diagnostics} />
@@ -523,12 +918,35 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             {Object.entries(fieldErrors).map(([field, message]) => (
                 <Alert key={field} theme="danger" title={field} message={message} />
             ))}
-            {error && <Alert theme="danger" title="Query failed" message={error} />}
+            {/* The results card is hidden after a failure, and the quota with it,
+                just when a limit may be the reason. */}
+            {error && (
+                <Alert
+                    theme="danger"
+                    title="Query failed"
+                    message={error}
+                    layout="horizontal"
+                    align="center"
+                    actions={
+                        failed ? (
+                            <Flex alignItems="center" gap="spacing-2">
+                                <LimitsWarning quota={quota} onClick={() => diagnose('limits', 1)} />
+                                <DiagnosticsButton
+                                    tab="logs"
+                                    open={diagnosed?.tab === mainTab}
+                                    onToggle={() => toggleDiagnostics(mainTab)}
+                                    run={null}
+                                />
+                            </Flex>
+                        ) : undefined
+                    }
+                />
+            )}
 
             {/* A first load has no chart to keep on screen, so the card stands in
                 as a skeleton — the same treatment the rows below get, and it
                 keeps the histogram from shoving them down when it lands. */}
-            {state.showGraph && graphLoading && graph === null && (
+            {!failed && state.showGraph && graphLoading && graph === null && (
                 <Card view="outlined" className={styles.graph} qa="explorer-graph-loading">
                     <TopProgress qa="explorer-graph-progress" />
                     <Skeleton className={styles.graphSkeleton} />
@@ -537,7 +955,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
             {/* Only once there is something to draw: an empty chart above the
                 results is a band of dead space that pushes the rows down. */}
-            {state.showGraph && graph && graph.total > 0 && (
+            {!failed && state.showGraph && graph && graph.total > 0 && (
                 <Card view="outlined" className={styles.graph} qa="explorer-graph">
                     {graphLoading && <TopProgress qa="explorer-graph-progress" />}
                     <Histogram
@@ -550,7 +968,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 </Card>
             )}
 
-            {state.showGraph && windowed && !(complete && windowed.graph.total === 0) && (
+            {!failed && state.showGraph && windowed && !(complete && windowed.graph.total === 0) && (
                 <Card view="outlined" className={styles.graph} qa={drawn ? 'explorer-graph' : 'explorer-graph-loading'}>
                     {windowed.running && windowed.windows.length === 1 && <TopProgress qa="explorer-graph-progress" />}
                     <Flex direction="column" gap="spacing-2">
@@ -584,72 +1002,126 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 </Card>
             )}
 
-            <Card view="outlined" className={styles.results} qa="explorer-results">
+            <Card
+                view="outlined"
+                className={failed ? `${styles.results} ${styles.gone}` : styles.results}
+                qa="explorer-results"
+            >
                 {loading && <TopProgress qa="explorer-progress" />}
-                {/* What the run returned on the left, where the reader stands
-                    against the limits on the right: state, not parameters. */}
-                <div className={styles.status}>
-                    {result && (
-                        <LimitMessage
-                            rowsCount={result.rows.length}
-                            totalCount={graph?.total ?? (complete ? windowed?.graph.total : undefined)}
-                            message={result.message}
+                <div
+                    className={styles.split}
+                    data-facets-split
+                    data-skeletons={facetsShown && facetsPanelLoading && facets === null && loading && result === null}
+                >
+                    {facetColumns.length > 0 && (
+                        <FacetsPanel
+                            open={facetsPanelOpen}
+                            columns={facetColumns}
+                            facets={facets}
+                            valuesSource={facetValuesSource}
+                            loading={facetsPanelLoading}
+                            error={facetsError}
+                            count={facetsCount}
+                            ofRows={facetsOfRows}
+                            searchMode={facetPrefs.search}
+                            onSearchModeChange={(search) => updateFacetPrefs({ search })}
+                            onCountMore={countMoreFacets}
+                            diagnostics={
+                                reportsQueries && (
+                                    <DiagnosticsButton
+                                        tab="facets"
+                                        compact
+                                        open={diagnosed?.tab === 'facets'}
+                                        onToggle={() => toggleDiagnostics('facets')}
+                                        run={facetsRun(facetsCount)}
+                                    />
+                                )
+                            }
+                            severityColumn={source.severity_column}
+                            severityRulesHref={severityFromRules(source.kind) ? `/sources/${source.slug}` : null}
+                            width={facetPrefs.width}
+                            onWidthChange={(width) => updateFacetPrefs({ width })}
+                            selected={state.selectedFacets}
+                            onSelectedChange={changeSelectedFacets}
+                            onClose={toggleFacets}
                         />
                     )}
-                    <Flex alignItems="center" gap="spacing-2" className={styles.statusEnd}>
-                        <LimitsWarning quota={quota} onClick={() => diagnose('limits', 1)} />
-                        <DiagnosticsButton
-                            tab="logs"
-                            open={diagnosed?.tab === mainTab}
-                            onToggle={() => toggleDiagnostics(mainTab)}
-                            run={reportsQueries && !loading ? logsRead : null}
-                        />
-                    </Flex>
+                    <div className={facetsPanelOpen ? `${styles.table} ${styles.tableBesidePanel}` : styles.table}>
+                        {/* What the run returned on the left, where the reader stands
+                    against the limits on the right: state, not parameters. */}
+                        <div className={styles.status}>
+                            {!facetsShown && !facetsWaitForRun && (
+                                <FacetsToggle
+                                    open={false}
+                                    onToggle={toggleFacets}
+                                    disabled={facetColumns.length === 0}
+                                />
+                            )}
+                            {result && (
+                                <LimitMessage
+                                    rowsCount={result.rows.length}
+                                    totalCount={graph?.total ?? (complete ? windowed?.graph.total : undefined)}
+                                    message={result.message}
+                                />
+                            )}
+                            {!failed && (
+                                <Flex alignItems="center" gap="spacing-2" className={styles.statusEnd}>
+                                    <LimitsWarning quota={quota} onClick={() => diagnose('limits', 1)} />
+                                    <DiagnosticsButton
+                                        tab="logs"
+                                        open={diagnosed?.tab === mainTab}
+                                        onToggle={() => toggleDiagnostics(mainTab)}
+                                        run={reportsQueries && !loading ? logsRead : null}
+                                    />
+                                </Flex>
+                            )}
+                        </div>
+                        {loading && result === null ? (
+                            <Skeleton className={styles.tableSkeleton} />
+                        ) : missingScope.length > 0 && (initial || empty) ? (
+                            <EmptyState
+                                qa="explorer-scope-required"
+                                reason="needs-scope"
+                                title="This source needs a scope"
+                                description={`Choose ${listScopeLabels(source, missingScope)} to run a query.`}
+                                actions={[{ text: 'Define scope', onClick: () => setScopeOpen(true) }]}
+                            />
+                        ) : initial ? (
+                            <EmptyState
+                                qa="explorer-ready"
+                                reason="ready"
+                                title="Ready to explore"
+                                description={blocked || 'Nothing runs until you execute the query.'}
+                                actions={blocked ? undefined : [{ text: 'Execute', onClick: () => void run() }]}
+                            />
+                        ) : empty ? (
+                            <EmptyState
+                                qa="explorer-no-rows"
+                                reason="no-match"
+                                title="No logs found"
+                                description={
+                                    // With a message the read was cut short, and the line above says how.
+                                    result?.message
+                                        ? undefined
+                                        : `Nothing matches this time range${source.scope?.length ? ', scope' : ''} and query.`
+                                }
+                                actions={
+                                    source.scope?.length
+                                        ? [{ text: 'Change scope', onClick: () => setScopeOpen(true) }]
+                                        : undefined
+                                }
+                            />
+                        ) : result ? (
+                            <LogTable
+                                rows={result.rows}
+                                columns={result.columns}
+                                timeZone={shownTimeZone}
+                                onRowClick={openRow}
+                                descriptions={columnDescriptions}
+                            />
+                        ) : null}
+                    </div>
                 </div>
-                {loading && result === null ? (
-                    <Skeleton style={{ height: 400 }} />
-                ) : missingScope.length > 0 && (initial || empty) ? (
-                    <EmptyState
-                        qa="explorer-scope-required"
-                        reason="needs-scope"
-                        title="This source needs a scope"
-                        description={`Choose ${listScopeLabels(source, missingScope)} to run a query.`}
-                        actions={[{ text: 'Define scope', onClick: () => setScopeOpen(true) }]}
-                    />
-                ) : initial ? (
-                    <EmptyState
-                        qa="explorer-ready"
-                        reason="ready"
-                        title="Ready to explore"
-                        description={blocked || 'Nothing runs until you execute the query.'}
-                        actions={blocked ? undefined : [{ text: 'Execute', onClick: () => void run() }]}
-                    />
-                ) : empty ? (
-                    <EmptyState
-                        qa="explorer-no-rows"
-                        reason="no-match"
-                        title="No logs found"
-                        description={
-                            // With a message the read was cut short, and the line above says how.
-                            result?.message
-                                ? undefined
-                                : `Nothing matches this time range${source.scope?.length ? ', scope' : ''} and query.`
-                        }
-                        actions={
-                            source.scope?.length
-                                ? [{ text: 'Change scope', onClick: () => setScopeOpen(true) }]
-                                : undefined
-                        }
-                    />
-                ) : result ? (
-                    <LogTable
-                        rows={result.rows}
-                        columns={result.columns}
-                        timeZone={shownTimeZone}
-                        onRowClick={openRow}
-                        descriptions={columnDescriptions}
-                    />
-                ) : null}
             </Card>
 
             <Drawer
@@ -688,9 +1160,14 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             >
                 {diagnosed && (
                     <QueryDiagnosticsPanel
-                        runs={reportsQueries ? { logs: logsRead, graph: graphRun(windowed) } : undefined}
+                        runs={
+                            reportsQueries
+                                ? { logs: logsRead, graph: graphRun(windowed), facets: facetsRun(facetsCount) }
+                                : undefined
+                        }
+                        facets={facetColumns.length > 0}
                         reading={loading}
-                        onRetry={retryGraphQuery}
+                        onRetry={(tab, query) => (tab === 'facets' ? countMoreFacets() : retryGraphQuery(query))}
                         retryDisabled={busy}
                         source={source.slug}
                         quota={quota}

@@ -24,6 +24,7 @@ import {
 import { listConnections } from '@/api/connections'
 import { listServiceAccounts } from '@/api/serviceAccounts'
 import type { UIResponse } from '@/api/http'
+import { unshownRefusals } from '@/api/refusal'
 import { slugError, slugify } from '@/api/slug'
 import { listSources } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
@@ -35,6 +36,9 @@ import { FormField } from '@/components/form/FormField'
 import { KindIcon } from '@/pages/connections/KindIcon'
 import { DEFAULT_EXPIRY, EXPIRY_OPTIONS, expiryFor } from './tokenScopes'
 import styles from './TokenForm.module.css'
+
+/** The server fields whose errors the form shows on a control. */
+const SHOWN_FIELDS = ['name', 'slug', 'expires_at', 'mode', 'scopes']
 
 interface ScopeDraft {
     id: number
@@ -131,7 +135,10 @@ export function TokenForm({ owner, create, onCreated, onCancel }: TokenFormProps
         // A validation failure comes back with result:true, and belongs on the
         // fields, not in a toast.
         if (response.result && !response.validation.result) {
-            setErrors({ ...response.validation.fields, form: response.validation.non_field.join(', ') })
+            setErrors({
+                ...response.validation.fields,
+                form: unshownRefusals(response.validation, SHOWN_FIELDS).join(', '),
+            })
             return
         }
         toast(response)

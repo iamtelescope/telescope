@@ -5,7 +5,8 @@ import { ArrowDownToLine, Plus, TrashBin } from '@gravity-ui/icons'
 import { getSourceSchema, MAX_COLUMN_DESCRIPTION, type ColumnDraft } from '@/api/sources'
 import { FormField } from '@/components/form/FormField'
 import { columnTypesFor } from '../columnTypes'
-import { duplicateColumnNames, isAgentKind, type SourceDraft } from '../sourceDraft'
+import { canBeFacet } from '../sourceValidation'
+import { duplicateColumnNames, hasFixedSchema, type SourceDraft } from '../sourceDraft'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { TypeSelect } from './TypeSelect'
 import styles from './ColumnsStep.module.css'
@@ -20,6 +21,7 @@ function emptyColumn(): ColumnDraft {
         suggest: false,
         jsonstring: false,
         group_by: false,
+        facet: false,
         description: '',
     }
 }
@@ -47,6 +49,8 @@ interface ColumnsStepProps {
     onChange: (patch: Partial<SourceDraft>) => void
     /** True once Next has been pressed with an invalid column. */
     showValidation: boolean
+    /** What stopped Next, until a column changes. */
+    error?: string
     /**
      * Whether this wizard has already auto-loaded. Owned by the wizard because
      * this step unmounts when you leave it -- a local flag would reset and
@@ -55,13 +59,13 @@ interface ColumnsStepProps {
     autoloadedRef: MutableRefObject<boolean>
 }
 
-export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: ColumnsStepProps) {
+export function ColumnsStep({ draft, onChange, showValidation, error, autoloadedRef }: ColumnsStepProps) {
     const [loading, setLoading] = useState(false)
     const [loadError, setLoadError] = useState('')
     const [notice, setNotice] = useState('')
     // Docker and Kubernetes have a fixed schema: columns can be tuned but not
     // added or removed, so those controls are hidden rather than disabled.
-    const fixedSchema = isAgentKind(draft.kind)
+    const fixedSchema = hasFixedSchema(draft.kind)
     const types = columnTypesFor(draft.kind)
 
     const setColumn = (index: number, patch: Partial<ColumnDraft>) => {
@@ -112,6 +116,7 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                     suggest: c.suggest || false,
                     jsonstring: c.jsonstring || false,
                     group_by: c.group_by || false,
+                    facet: c.facet || false,
                     description: c.description || '',
                 })),
             ],
@@ -170,6 +175,7 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                 </Flex>
             </Flex>
 
+            {error && <Alert theme="danger" message={error} qa="source-columns-error" />}
             {loadError && <Alert theme="danger" message={loadError} onClose={() => setLoadError('')} />}
             {notice && <Alert theme="info" message={notice} onClose={() => setNotice('')} />}
             {duplicates.size > 0 && (
@@ -327,6 +333,7 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                                         <Switch
                                             checked={column.jsonstring}
                                             onUpdate={(v) => setColumn(index, { jsonstring: v })}
+                                            qa={`source-column-json-${column.name}`}
                                         >
                                             Treat as JSON string
                                         </Switch>
@@ -336,6 +343,15 @@ export function ColumnsStep({ draft, onChange, showValidation, autoloadedRef }: 
                                         >
                                             Allow in GROUP BY
                                         </Switch>
+                                        {canBeFacet(column, draft) && (
+                                            <Switch
+                                                checked={column.facet}
+                                                onUpdate={(v) => setColumn(index, { facet: v })}
+                                                qa={`source-column-facet-${column.name}`}
+                                            >
+                                                Allow in Facets
+                                            </Switch>
+                                        )}
                                     </div>
                                 </Flex>
                             </Disclosure>

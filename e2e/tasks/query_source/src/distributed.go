@@ -87,5 +87,67 @@ func checkDistributed(ctx context.Context, in *querysourcepb.Input, start, end s
 			fail("QueryHistogram on a distributed table: %q has %d rows, want %d", seed.GetSeverity(), severity, 2*seed.GetSeverityCount())
 		}
 	}
-	return 1
+
+	browsers, err := browsersOf(ctx, in)
+	if err != nil {
+		fail("count the browsers in ClickHouse: %v", err)
+		return 1
+	}
+	facets, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: created.GetSlug(), Start: start, End: end,
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+		Columns: []string{"ServiceName", "SeverityText", "LogAttributes"},
+	})
+	if err != nil {
+		fail("QueryFacets on a distributed table: %v", err)
+	} else if facets.GetTotal() != want {
+		fail("QueryFacets on a distributed table counts %d, want %d", facets.GetTotal(), want)
+	} else {
+		keys := 0
+		for _, f := range facets.GetFacets() {
+			sum := f.GetOther()
+			for _, v := range f.GetValues() {
+				sum += v.GetCount()
+			}
+			if f.Key == nil && sum != want {
+				fail("QueryFacets on a distributed table: %s has %d rows, want %d", f.GetColumn(), sum, want)
+			}
+			if f.Key == nil {
+				continue
+			}
+			keys++
+			if f.GetKey() != "browser" {
+				continue
+			}
+			for _, v := range f.GetValues() {
+				if name := v.GetValue().GetStringValue(); v.GetCount() != 2*browsers[name] {
+					fail("QueryFacets on a distributed table: browser %s has %d rows, want %d", name, v.GetCount(), 2*browsers[name])
+				}
+			}
+		}
+		if keys != 2 {
+			fail("QueryFacets on a distributed table gives %d keys of the Map column, want 2", keys)
+		}
+	}
+	found, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: created.GetSlug(), Start: start, End: end,
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+		Columns: []string{"LogAttributes"}, Key: proto.String("browser"), Search: "CHRO", NarrowQuery: "LogAttributes.browser = 'Chrome'",
+	})
+	if err != nil {
+		fail("QueryFacets with a search on a distributed table: %v", err)
+	} else if f := found.GetFacets(); len(f) != 1 || len(f[0].GetValues()) != 1 || f[0].GetValues()[0].GetCount() != 2*browsers["Chrome"] || f[0].GetValues()[0].GetNarrowed() != 2*browsers["Chrome"] || f[0].GetOther() != 0 {
+		fail("a search on a distributed table gives %v, want Chrome with %d rows", f, 2*browsers["Chrome"])
+	}
+	one, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: created.GetSlug(), Start: start, End: end,
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+		Columns: []string{"ServiceName"}, Search: "n",
+	})
+	if err != nil {
+		fail("QueryFacets with a search in a column on a distributed table: %v", err)
+	} else if len(one.GetFacets()) != 1 || len(one.GetFacets()[0].GetValues()) == 0 {
+		fail("a search in ServiceName on a distributed table gives %v", one.GetFacets())
+	}
+	return 4
 }

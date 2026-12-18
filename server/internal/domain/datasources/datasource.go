@@ -22,6 +22,8 @@ type DataSource interface {
 
 	FetchGraphData(ctx context.Context, src SourceContext, connData json.RawMessage, in ReadInput) (Histogram, FieldErrors, error)
 
+	FetchFacets(ctx context.Context, src SourceContext, connData json.RawMessage, in ReadInput) (Facets, FieldErrors, error)
+
 	GetAllContextColumnsData(ctx context.Context, src SourceContext, connData json.RawMessage) (map[string]any, error)
 
 	Autocomplete(ctx context.Context, src SourceContext, connData json.RawMessage, body json.RawMessage) (AutocompleteResult, FieldErrors, error)
@@ -94,6 +96,7 @@ type SchemaColumn struct {
 	Autocomplete bool   `json:"autocomplete"`
 	Suggest      bool   `json:"suggest"`
 	GroupBy      bool   `json:"group_by"`
+	Facet        bool   `json:"facet"`
 	Description  string `json:"description"`
 }
 

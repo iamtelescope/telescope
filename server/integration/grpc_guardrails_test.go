@@ -76,7 +76,7 @@ func TestGRPCLimits_Rights(t *testing.T) {
 
 	got, err := g.c.Guardrails.Get(viewer, &telescopev1.GetGuardrailsRequest{Resource: g.source()})
 	require.NoError(t, err)
-	assert.Equal(t, int32(10), got.GetMaxConcurrentPerUser())
+	assert.Equal(t, int32(15), got.GetMaxConcurrentPerUser())
 	assert.Equal(t, time.Minute, got.GetTimeout().AsDuration())
 
 	_, err = g.c.Guardrails.Update(viewer, &telescopev1.UpdateGuardrailsRequest{
@@ -105,7 +105,7 @@ func TestGRPCLimits_UpdateMasks(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int32(5), got.GetMaxConcurrent())
-	assert.Equal(t, int32(10), got.GetMaxConcurrentPerUser(), "a limit outside the mask is kept")
+	assert.Equal(t, int32(15), got.GetMaxConcurrentPerUser(), "a limit outside the mask is kept")
 	assert.NotNil(t, got.GetUpdateTime())
 
 	got, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{

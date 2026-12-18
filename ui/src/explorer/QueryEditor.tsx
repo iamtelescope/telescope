@@ -99,6 +99,8 @@ export function QueryEditor({ source, value, onChange, onSubmit, from, to, conte
                     onKeyDiscovery={onKeyDiscovery}
                     dark={theme === 'dark'}
                     placeholder={placeholder}
+                    hasClear
+                    clearButtonLabel="Clear the query"
                 />
             </div>
             {limited && (

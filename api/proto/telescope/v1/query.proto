@@ -46,6 +46,14 @@ service QueryService {
   // group by a column with fewer values.
   rpc QueryHistogram(QueryHistogramRequest) returns (QueryHistogramResponse);
 
+  // The most frequent values of the facet columns of a source in a window:
+  // for each column, its values with the most rows, most rows first. Only
+  // the columns of the source with `facet` set can be asked for. Every
+  // column is counted under the same filter, the filter on that column
+  // included. RESOURCE_EXHAUSTED, with no quota details, when the response
+  // would be larger than 4 MiB: ask for fewer columns or a smaller `limit`.
+  rpc QueryFacets(QueryFacetsRequest) returns (QueryFacetsResponse);
+
   // The keys inside a JSON or Map column of a source: every path from the
   // column down to a value, found in the newest rows of a window. A sample,
   // not the whole window: a key that only older rows have is not in the
@@ -431,7 +439,7 @@ message QueryHistogramRequest {
   // Count the whole window as one interval: one count for each series, for
   // example to see the values of a column and how often each occurs.
   bool whole_window = 8 [(google.api.field_behavior) = OPTIONAL];
-  // Most series to return when the counts are split, 1 to 100: the values
+  // Most series to return when the counts are split, 1 to 1000: the values
   // with the most rows in the window. The rows of all other values are in
   // one more series with `others` set. Not set: 100.
   optional int32 max_groups = 9 [(google.api.field_behavior) = OPTIONAL];
@@ -453,6 +461,91 @@ message QueryHistogramResponse {
   repeated QueryWarning warnings = 5;
 }
 
+// Request for QueryService.QueryFacets.
+message QueryFacetsRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // What to count: a query, or a saved view of the source.
+  oneof spec {
+    // The query.
+    HistogramQuery query = 2;
+    // Slug of a saved view of `source` that the caller can see. Its query,
+    // raw query, context columns and window are used.
+    string saved_view = 3;
+  }
+  // Start of the window, included. Same forms and default as in
+  // QueryLogsRequest.
+  string start = 4 [(google.api.field_behavior) = OPTIONAL];
+  // End of the window, not included. Same forms and default as in
+  // QueryLogsRequest.
+  string end = 5 [(google.api.field_behavior) = OPTIONAL];
+  // Columns to count, each a column of the source with `facet` set. Empty:
+  // every such column, in the order of the source's columns.
+  repeated string columns = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Most values to return for each column, 1 to 10000. Not set: 100. Over
+  // 1000: only for one column, and for a Map column only with `key`.
+  optional int32 limit = 7 [(google.api.field_behavior) = OPTIONAL];
+  // Return only the values that match this text, in upper or lower case:
+  // see `search_mode`. `other` then counts only rows with such a value. At
+  // most 256 characters.
+  string search = 8 [(google.api.field_behavior) = OPTIONAL];
+  // Count only this key of a Map column; `columns` must have that column
+  // alone.
+  optional string key = 9 [(google.api.field_behavior) = OPTIONAL];
+  // A second FlyQL filter. The values and their counts stay those of the
+  // query; `narrowed` gives the rows of each that also match this filter.
+  // Not for Docker and Kubernetes sources.
+  string narrow_query = 10 [(google.api.field_behavior) = OPTIONAL];
+  // How `search` is matched with a value.
+  FacetSearchMode search_mode = 11 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryFacets.
+message QueryFacetsResponse {
+  // Rows in the window that match the filter.
+  int64 total = 1;
+  // One for each column asked for, in the same order. A Map column has one
+  // for each of its keys instead, the keys in the most rows first, and none
+  // when no row has a key.
+  repeated Facet facets = 2;
+  // The Map columns with more keys than `facets` holds: 200 of a column at
+  // most.
+  repeated string more_keys = 3;
+  // Rows that also match `narrow_query`. Set only when it was given.
+  optional int64 narrowed_total = 4;
+}
+
+// The most frequent values of one column.
+message Facet {
+  // Name of the column.
+  string column = 1;
+  // The values with the most rows, most rows first; values with as many
+  // rows are ordered by value, and the null value comes last among them.
+  repeated FacetValue values = 2;
+  // Rows whose value is not in `values`.
+  int64 other = 3;
+  // The column has more values than `values` holds.
+  bool truncated = 4;
+  // The key of a Map column whose values these are. `values` and `other` then
+  // count only the rows that have the key. Not set for any other column.
+  optional string key = 5;
+  // The part of `other` that also matches `narrow_query`. Set only when it
+  // was given.
+  optional int64 narrowed_other = 6;
+}
+
+// One value of a facet column and its rows.
+message FacetValue {
+  // The value, as text. A null value: rows where the column is empty or
+  // missing.
+  Value value = 1;
+  // Rows with this value.
+  int64 count = 2;
+  // The part of `count` that also matches `narrow_query`. Set only when it
+  // was given.
+  optional int64 narrowed = 3;
+}
+
 // Counts of one value of the group column.
 message HistogramSeries {
   // The value, as text. A null value: rows where the column is empty or
@@ -470,6 +563,18 @@ message QueryWarning {
   QueryWarningCode code = 1;
   // The same, for people, with details such as the first error.
   string message = 2;
+}
+
+// How the search of QueryFacetsRequest is matched with a value.
+enum FacetSearchMode {
+  // Not set: the value contains the text.
+  FACET_SEARCH_MODE_UNSPECIFIED = 0;
+  // The value contains the text.
+  FACET_SEARCH_MODE_CONTAINS = 1;
+  // The text is a pattern for the whole value, as for the FlyQL operator
+  // `ilike`: `%` is any text, `_` is one character, and `\` before one of
+  // them makes it a plain character.
+  FACET_SEARCH_MODE_LIKE = 2;
 }
 
 // What an entry of a Kubernetes scope is.

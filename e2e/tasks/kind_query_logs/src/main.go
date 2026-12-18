@@ -128,6 +128,9 @@ func (kindQueryLogs) Execute(ctx context.Context, in *kindquerylogspb.Input) (*k
 	if err := narrowing(ctx, c, r, src.GetSource(), prod.GetPod(), prod.GetLabelSelector(), prod.GetMarker()); err != nil {
 		return nil, err
 	}
+	if err := facets(ctx, c, r, src.GetSource(), prod.GetPod()); err != nil {
+		return nil, err
+	}
 
 	sdk.Logger().Info("kubernetes logs checked", "checks", r.passed, "highest", newest)
 	return &kindquerylogspb.Output{ChecksPassed: int32(r.passed), HighestLine: int32(newest)}, nil
@@ -238,4 +241,47 @@ func connectionOf(ctx context.Context, c *client.Client, source string) string {
 
 func main() {
 	sdk.RunProto[*kindquerylogspb.Input, *kindquerylogspb.Output](kindQueryLogs{})
+}
+
+func facets(ctx context.Context, c *client.Client, r *checks, source, pod string) error {
+	res, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: source, Start: "now-15m", End: "now",
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{Query: "pod='" + pod + "'"}},
+		Columns: []string{"container", "namespace"},
+	})
+	if err != nil {
+		return fmt.Errorf("QueryFacets: %w", err)
+	}
+	if err := r.check("QueryFacets counts the pod's rows by container and namespace",
+		res.GetTotal() >= 3 && len(res.GetFacets()) == 2 && res.GetFacets()[0].GetColumn() == "container" && res.GetFacets()[1].GetColumn() == "namespace",
+		"got %v", res); err != nil {
+		return err
+	}
+	for _, f := range res.GetFacets() {
+		var sum int64
+		for _, v := range f.GetValues() {
+			sum += v.GetCount()
+		}
+		if err := r.check("the values of a facet and its other add up to the total", sum+f.GetOther() == res.GetTotal(), "facet %s: %d + %d, total %d", f.GetColumn(), sum, f.GetOther(), res.GetTotal()); err != nil {
+			return err
+		}
+	}
+	containers := res.GetFacets()[0].GetValues()
+	if err := r.check("the container facet has the writer", slices.ContainsFunc(containers, func(v *telescopev1.FacetValue) bool { return v.GetValue().GetStringValue() == "writer" }), "got %v", containers); err != nil {
+		return err
+	}
+	found, err := c.Query.Facets(ctx, &telescopev1.QueryFacetsRequest{
+		Source: source, Start: "now-15m", End: "now",
+		Spec:    &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{Query: "pod='" + pod + "'"}},
+		Columns: []string{"container"}, Search: "WRIT",
+	})
+	if err != nil {
+		return fmt.Errorf("QueryFacets with a search: %w", err)
+	}
+	if err := r.check("a search in the container facet finds the writer alone",
+		len(found.GetFacets()) == 1 && len(found.GetFacets()[0].GetValues()) == 1 && found.GetFacets()[0].GetValues()[0].GetValue().GetStringValue() == "writer" && found.GetFacets()[0].GetOther() == 0,
+		"got %v", found.GetFacets()); err != nil {
+		return err
+	}
+	return r.check("the namespace facet has the one namespace of the pod", len(res.GetFacets()[1].GetValues()) == 1, "got %v", res.GetFacets()[1].GetValues())
 }

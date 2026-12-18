@@ -534,7 +534,7 @@ class HrefRenderer extends Renderer {
         if (value == null || value === '') return value
         const template = args[0] || ''
         const urlValue = args[1] === undefined ? String(value) : String(args[1])
-        const url = safeHttpUrl(template.replace('${value}', String(value)))
+        const url = safeHttpUrl(template.replace('${value}', () => String(value)))
         // Not a link we are willing to emit -- fall back to the plain value.
         if (url === null) return he.encode(String(value))
         return `<a class="text-primary hover:underline hover:cursor-pointer" href="${he.encode(url)}" target="_blank" rel="noopener noreferrer" title="${he.encode(url)}">${he.encode(urlValue)}</a>`

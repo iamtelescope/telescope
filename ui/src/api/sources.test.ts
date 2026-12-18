@@ -13,6 +13,7 @@ describe('column descriptions', () => {
                 suggest: true,
                 jsonstring: false,
                 group_by: false,
+                facet: false,
                 description: 'The log line',
             },
         })
@@ -26,5 +27,18 @@ describe('column descriptions', () => {
             ts: { type: 'DateTime' } as never,
         })
         expect(drafts[0].description).toBe('')
+    })
+})
+
+describe('the facet flag', () => {
+    it('travels both ways', () => {
+        const drafts = columnsToDrafts({ level: { type: 'String', facet: true } as never })
+        expect(drafts[0].facet).toBe(true)
+        expect(draftsToColumns(drafts).level.facet).toBe(true)
+    })
+
+    it('reads as off from a source saved before facets', () => {
+        const drafts = columnsToDrafts({ level: { type: 'String', group_by: true } as never })
+        expect(drafts[0].facet).toBe(false)
     })
 })

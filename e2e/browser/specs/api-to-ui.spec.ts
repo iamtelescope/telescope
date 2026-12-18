@@ -53,6 +53,9 @@ test('a view saved through the API opens in the explorer as it was saved', async
     await login(page)
 
     await page.goto(`${url}/explore/logs/${source}?view=${encodeURIComponent(view)}`)
+    // The source runs on open, and until that run ends the same button is Cancel.
+    await expect(page.getByTestId('explorer-table')).toBeVisible()
+    await expect(page.getByTestId('explorer-execute')).toHaveText('Execute')
     const data = posted(page, `/ui/v1/sources/${source}/data`)
     const graph = posted(page, `/ui/v1/sources/${source}/graph-data`)
     const dataAnswer = answered(page, `/ui/v1/sources/${source}/data`)

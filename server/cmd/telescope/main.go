@@ -20,6 +20,7 @@ func main() {
 	root.AddCommand(newServeCmd())
 	root.AddCommand(newMigrateCmd())
 	root.AddCommand(newUserCmd())
+	root.AddCommand(newServiceAccountCmd())
 	root.AddCommand(newAuthCmd())
 	root.AddCommand(newSecretsCmd())
 	root.AddCommand(newConfigCmd())

@@ -61,6 +61,7 @@ func decodeColumns(raw json.RawMessage) ([]sourcesdomain.Column, string) {
 			Suggest:      c.Suggest,
 			JSONString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Values:       values,
 			Description:  c.Description,
 		})
@@ -164,6 +165,7 @@ func toColumnsJSON(cols []sourcesdomain.Column) map[string]columnJSON {
 			Suggest:      c.Suggest,
 			JSONString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Description:  c.Description,
 		}
 	}

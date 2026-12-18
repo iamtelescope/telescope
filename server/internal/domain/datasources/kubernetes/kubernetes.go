@@ -105,32 +105,36 @@ func newConfigFromConn(cd connData) (*kubeConfig, error) {
 	return newKubeConfig([]byte(cd.Kubeconfig))
 }
 
+var k8sFacetColumns = []string{"severity", "context", "namespace", "container", "node", "status"}
+
 var k8sSchema = []datasources.SchemaColumn{
-	k8sColumn("time", "datetime", true, "When the line was written"),
-	k8sColumn("severity", "string", false, "Severity of the line"),
-	k8sColumn("context", "string", false, "The cluster the pod runs in, by its context name"),
-	k8sColumn("namespace", "string", false, "Namespace of the pod"),
-	k8sColumn("pod", "string", false, "Pod name"),
-	k8sColumn("container", "string", false, "Container name"),
-	k8sColumn("node", "string", false, "Node the pod runs on"),
-	k8sColumn("labels", "json", false, "Pod labels"),
-	k8sColumn("annotations", "json", false, "Pod annotations"),
-	k8sColumn("body", "json", false, "The log line"),
-	k8sColumn("status", "string", false, "Pod phase, such as Running or Failed"),
+	k8sColumn("time", "Time", "datetime", true, "When the line was written"),
+	k8sColumn("severity", "Severity", "string", false, "Severity of the line"),
+	k8sColumn("context", "Context", "string", false, "The cluster the pod runs in, by its context name"),
+	k8sColumn("namespace", "Namespace", "string", false, "Namespace of the pod"),
+	k8sColumn("pod", "Pod", "string", false, "Pod name"),
+	k8sColumn("container", "Container", "string", false, "Container name"),
+	k8sColumn("node", "Node", "string", false, "Node the pod runs on"),
+	k8sColumn("labels", "Labels", "json", false, "Pod labels"),
+	k8sColumn("annotations", "Annotations", "json", false, "Pod annotations"),
+	k8sColumn("body", "Body", "json", false, "The log line"),
+	k8sColumn("status", "Status", "string", false, "Pod phase, such as Running or Failed"),
 }
 
 func (*kubernetesDS) FixedSchema() []datasources.SchemaColumn { return k8sSchema }
 
 func (*kubernetesDS) ReadsWholeWindow() bool { return true }
 
-func k8sColumn(name, typ string, autocomplete bool, description string) datasources.SchemaColumn {
+func k8sColumn(name, displayName, typ string, autocomplete bool, description string) datasources.SchemaColumn {
 	col := datasources.SchemaColumn{
 		Name:         name,
+		DisplayName:  displayName,
 		Description:  description,
 		Type:         typ,
 		Autocomplete: autocomplete,
 		Suggest:      true,
 		GroupBy:      true,
+		Facet:        slices.Contains(k8sFacetColumns, name),
 	}
 	if strings.Contains(strings.ToLower(typ), "datetime") {
 		col.Autocomplete = false

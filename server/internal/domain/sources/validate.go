@@ -139,6 +139,21 @@ func validateColumns(in []Column) ([]Column, map[string]Column, string) {
 	return cols, byName, ""
 }
 
+func facetError(cols []Column, timeColumn string) string {
+	for _, c := range cols {
+		if !c.Facet {
+			continue
+		}
+		if c.Name == timeColumn {
+			return fmt.Sprintf("column %q: the time column cannot be a facet", c.Name)
+		}
+		if !datasources.Facetable(c.Type, c.JSONString) {
+			return fmt.Sprintf("column %q: a column that holds JSON, an array or a struct cannot be a facet", c.Name)
+		}
+	}
+	return ""
+}
+
 func normalizeColumnList(in []string) ([]string, string) {
 	if in == nil {
 		return nil, "default_chosen_columns is required"
@@ -235,6 +250,12 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 					errs["time_column"] = "Column should have a valid time-related type"
 				}
 			}
+		}
+	}
+
+	if columns != nil {
+		if msg := facetError(cleanColumns, in.TimeColumn); msg != "" {
+			errs["columns"] = msg
 		}
 	}
 

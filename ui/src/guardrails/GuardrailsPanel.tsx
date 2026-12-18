@@ -37,6 +37,20 @@ interface GuardrailsPanelProps {
     canSeeUsage: boolean
 }
 
+/** The server fields whose errors the form shows on a control. */
+const SHOWN_FIELDS = [
+    'max_concurrent',
+    'rate.requests',
+    'rate.period',
+    'max_concurrent_per_user',
+    'rate_per_user.requests',
+    'rate_per_user.period',
+    'timeout',
+    'max_time_range',
+    'mcp_logs_max_rows',
+    'mcp_logs_max_bytes',
+]
+
 const GROUPS = ['Concurrent queries', 'Queries per period', 'Time', 'MCP log queries']
 
 const EVERYONE = 'Everyone together'
@@ -334,6 +348,7 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
         if (response.result && !response.validation.result) {
             setSaving(false)
             setErrors(response.validation.fields)
+            toast(response, SHOWN_FIELDS)
             return
         }
         if (!response.result || !response.data) {

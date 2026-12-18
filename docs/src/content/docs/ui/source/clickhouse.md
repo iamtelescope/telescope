@@ -75,7 +75,7 @@ Click **Add column** to add columns one by one if autoloading is not available o
 Each column has several properties:
 
 - **Name** – Column name in the database table
-- **Display name** – Column name shown in the data explorer
+- **Display name** – Column name shown in the logs explorer
 - **Description** – What the column holds, in plain text, up to 1024
   characters. Autoload fills it from the column comment in ClickHouse; a column
   that is already in the list keeps its own. The explorer shows it when you
@@ -87,6 +87,18 @@ Each column has several properties:
 - **Treat as JSON string** – Whether to parse this column as JSON in results
 - **Allow in GROUP BY** – Offer this column in **Group by** of the explorer
   graph. Turn it on only for columns with few different values
+- **Allow in Facets** – Show the most frequent values of this column in the
+  [facets panel](/ui/explorer#facets) of the explorer. The column
+  loading turns it on, except for dates and times, numbers with a fraction, and
+  columns that hold JSON, an array or a struct. In a `Map` column each key is a
+  facet of its own. The form does not offer it for the time column, nor for a
+  column that holds JSON, an array or a struct
+
+:::tip[Turn facets off where they do not help]
+Each facet column makes the facets query heavier, and it runs on every
+**Execute**. Turn **Allow in Facets** off for a column with a different value in
+almost every row, such as a trace ID or the text of the message.
+:::
 
 ### Step 3: Settings
 

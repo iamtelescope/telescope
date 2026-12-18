@@ -42,6 +42,7 @@ type ReadResult struct {
 	Cut            bool
 	StoppedAt      time.Time
 	Windows        []ReadWindow
+	Facets         *Facets
 }
 
 type ReadWindow struct {
@@ -62,8 +63,9 @@ func (r ReadResult) ColumnIndex(name string) int {
 }
 
 type DataAndGraph struct {
-	Read  ReadResult
-	Graph Histogram
+	Read   ReadResult
+	Graph  Histogram
+	Facets *Facets
 }
 
 func ColumnsFromSchema(schema []SchemaColumn) []Column {

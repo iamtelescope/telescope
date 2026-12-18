@@ -267,6 +267,12 @@ func (svc *service) FetchData(ctx context.Context, u model.Principal, slug strin
 		return datasources.ReadResult{}, fieldErrs, nil
 	}
 	run.stopped(res.StoppedAt)
+	if in.RowFacets {
+		if columns, byKey, err := sourceFacetColumns(t); err == nil && len(columns) > 0 {
+			facets := datasources.RowFacets(res, columns, byKey, in)
+			res.Facets = &facets
+		}
+	}
 	return res, nil, nil
 }
 
@@ -430,6 +436,9 @@ func (svc *service) FetchDataAndGraph(ctx context.Context, u model.Principal, sl
 	defer run.end()
 	in.Step = datasources.AutoStep(in.Range)
 	in.MaxBytes = datasources.MaxReadBytes
+	if in.FacetColumns, _, err = sourceFacetColumns(t); err != nil {
+		return datasources.DataAndGraph{}, nil, err
+	}
 	res, fieldErrs, err := t.ds.FetchDataAndGraph(run.ctx, t.src, t.connData, in)
 	if err != nil {
 		return datasources.DataAndGraph{}, nil, run.fail(err)

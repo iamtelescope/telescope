@@ -9,8 +9,9 @@ import {
     type SavedView,
     type SavedViewData,
 } from '@/api/savedViews'
+import { unshownRefusals } from '@/api/refusal'
 import type { Source } from '@/api/sources'
-import { useNotify } from '@/app/useResponseToast'
+import { useErrorToast, useNotify } from '@/app/useResponseToast'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { SavedViewForm } from './SavedViewForm'
 import { SavedViewsList } from './SavedViewsList'
@@ -46,6 +47,7 @@ export type ViewChangeHandler = (view: SavedView | null, options?: { applied?: b
  */
 export function SavedViews({ source, currentView, viewData, onChange }: SavedViewsProps) {
     const notify = useNotify()
+    const toastError = useErrorToast()
 
     const [menuOpen, setMenuOpen] = useState(false)
     const [listOpen, setListOpen] = useState(false)
@@ -118,7 +120,7 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
             }
             return
         }
-        notify(response.errors.join('; ') || 'Failed to save view')
+        toastError([...response.errors, ...unshownRefusals(response.validation)].join('; ') || 'Failed to save view')
     }
 
     const remove = async () => {
@@ -134,7 +136,7 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
             onChange(null, { applied: true })
             return
         }
-        notify(response.errors.join('; ') || 'Failed to delete view')
+        toastError(response.errors.join('; ') || 'Failed to delete view')
     }
 
     const runAndClose = (action: () => void) => {

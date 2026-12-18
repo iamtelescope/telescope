@@ -36,6 +36,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/ui/v1/sources/:slug/revoke-role", h.postRevokeRole)
 	r.POST("/ui/v1/sources/:slug/data", h.postFetchData)
 	r.POST("/ui/v1/sources/:slug/graph-data", h.postFetchGraphData)
+	r.POST("/ui/v1/sources/:slug/facets", h.postFetchFacets)
 	r.GET("/ui/v1/sources/:slug/context-columns-data", h.getContextColumnsData)
 	r.GET("/ui/v1/sources/:slug/metadata-status", h.getMetadataStatus)
 	r.GET("/ui/v1/sources/:slug/status", h.getStatus)

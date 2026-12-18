@@ -39,6 +39,19 @@ resolves to a `UIResponse`. A caller distinguishes five outcomes:
 | Never reached a handler             | `result: false`, `transportError: true`    | "server unreachable", not "server said no"   |
 | Cancelled                           | `aborted: true`                            | do nothing - it is not a failure             |
 
+A form with steps checks a step on **Next** with the rules of the server
+(`sourceValidation.ts` for a source, `connectionValidation.ts` for a
+connection), so a save is not where the reader first
+hears of them. A save that is refused all the same opens the step that owns the
+field and lists the messages above it: a field that no control shows must not
+go unsaid.
+
+A form without steps has the same duty. It puts `validation.fields` on its
+fields and then calls `toast(response, shown)` of `useResponseToast` with the
+names of the fields it shows; the toast says the rest of the refusal. A form
+with a place for a general error fills it from `unshownRefusals`
+(`api/refusal.ts`) instead.
+
 Check `aborted` before rendering an error: an aborted request has no message
 and would otherwise show as an empty failure. `useResponseToast` already
 ignores it.

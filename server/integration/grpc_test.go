@@ -211,6 +211,7 @@ var withoutRights = map[string]codes.Code{
 	"telescope.v1.SavedViewService/DeleteSavedView":                codes.NotFound,
 	"telescope.v1.QueryService/QueryLogs":                          codes.NotFound,
 	"telescope.v1.QueryService/QueryHistogram":                     codes.NotFound,
+	"telescope.v1.QueryService/QueryFacets":                        codes.NotFound,
 	"telescope.v1.QueryService/QueryColumnKeys":                    codes.NotFound,
 	"telescope.v1.QueryService/QueryScopeValues":                   codes.NotFound,
 	"telescope.v1.QueryService/QueryKubernetesScope":               codes.NotFound,

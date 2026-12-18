@@ -154,8 +154,8 @@ schema. The token count is an estimate (four bytes for one token).
 - `get_version` (reads): Server version. Needs nothing. Context: 115 bytes, ~28 tokens.
 - `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1282 bytes, ~320 tokens.
 - `get_source` (reads): Get a source. Needs `read` on a source. Context: 533 bytes, ~133 tokens.
-- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7054 bytes, ~1763 tokens.
-- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6123 bytes, ~1530 tokens.
+- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7301 bytes, ~1825 tokens.
+- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6370 bytes, ~1592 tokens.
 - `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 303 bytes, ~75 tokens.
 - `list_saved_views` (reads): List saved views. Needs `read` or `use` on a source. Context: 892 bytes, ~223 tokens.
 - `get_saved_view` (reads): Get a saved view. Needs `read` or `use` on a source. Context: 396 bytes, ~99 tokens.
@@ -228,8 +228,9 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_kubernetes_scope` (reads): List what a Kubernetes source can read. Needs `use` on a source. Context: 1078 bytes, ~269 tokens.
 - `query_logs` (reads): Read log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2253 bytes, ~563 tokens.
 - `count_logs` (reads): Count log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2598 bytes, ~649 tokens.
+- `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2711 bytes, ~677 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 79 tools together: 71907 bytes, ~17976 tokens.
+All 80 tools together: 75112 bytes, ~18778 tokens.
 
 <!-- end of generated mcp tools -->

@@ -187,6 +187,7 @@ test('a reader without the permission sees the numbers and no SQL', async ({ pag
     const errors = watchForErrors(page)
     const graphs = answersOf(page, 'graph-data')
     const reads = answersOf(page, 'data')
+    const facetAnswers = answersOf(page, 'facets')
     await signIn(page, reader, readerPassword)
     await expect(page).not.toHaveURL(/\/login/)
     await execute(page)
@@ -213,6 +214,103 @@ test('a reader without the permission sees the numbers and no SQL', async ({ pag
     for (const window of read.data.windows) {
         expect(window).not.toHaveProperty('queries')
     }
+    await panel(page).getByRole('tab', { name: 'Facets' }).click()
+    await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+    await expect(withStatus(page, 'done').first()).toBeVisible()
+    await expect(panel(page).getByTestId('diagnosed-query-sql')).toHaveCount(0)
+    const facetCounts = await Promise.all(facetAnswers)
+    expect(facetCounts.length).toBeGreaterThan(0)
+    for (const { result, data } of facetCounts) {
+        expect(result).toBe(true)
+        expect(data).not.toHaveProperty('queries')
+        expect(data.windows.length).toBeGreaterThan(0)
+        for (const window of data.windows) {
+            expect(window).not.toHaveProperty('queries')
+        }
+    }
+
+    assertNoErrors(errors)
+})
+
+test('the server counts the facets back from the rows on screen, stops at its budget and goes on when asked', async ({
+    page,
+}) => {
+    test.setTimeout(90_000)
+    const errors = watchForErrors(page)
+    // The first count is slow enough that the next part would not fit the budget.
+    const asked: any[] = []
+    await page.route(`**/ui/v1/sources/${source}/facets`, async (route) => {
+        const body = route.request().postDataJSON()
+        asked.push(body)
+        if (asked.length === 1) {
+            await route.continue({ postData: JSON.stringify({ ...body, raw_query: 'sleep(3) = 0' }) })
+        } else {
+            await route.continue()
+        }
+    })
+    const answers = answersOf(page, 'facets')
+    await login(page)
+    await page.goto(`${url}/explore/logs/${source}?from=${from}&to=${to}&limit=10`)
+    await page.getByTestId('explorer-execute').click()
+    await expect(page.getByTestId('table-row-9')).toBeVisible()
+
+    const values = page.getByTestId('explorer-facet-SeverityText').getByTestId('explorer-facet-value')
+    const sum = async () =>
+        (await values.getByTestId('explorer-facet-count').allTextContents())
+            .map((text) => Number(text.replace(/\D/g, '')))
+            .reduce((a, b) => a + b, 0)
+    const ofRows = page.getByTestId('explorer-facets-of-rows')
+    await expect(ofRows, 'the facets of the rows on the page come with the rows').toContainText(
+        'Of the 10 rows on the page',
+    )
+    expect(await sum()).toBe(10)
+
+    const span = page.getByTestId('explorer-facets-span')
+    await expect(span).toContainText(/^Counted: the newest .+ of 1 d/, { timeout: 30_000 })
+    await expect(ofRows, 'the count of the range replaced them').toHaveCount(0)
+    const ordered = (await values.getByTestId('explorer-facet-count').allTextContents()).map((text) =>
+        Number(text.replace(/\D/g, '')),
+    )
+    expect(
+        [...ordered].sort((a, b) => b - a),
+        'most rows first',
+    ).toEqual(ordered)
+    const more = page.getByTestId('explorer-facets-count-more')
+    await expect(more).toBeVisible()
+    expect(asked, 'one request, the server went through the parts itself').toHaveLength(1)
+    expect(asked[0]).toMatchObject({ from, to, facet_windows: true })
+    expect(asked[0].facet_anchor, 'the time of the oldest row on screen').toBeGreaterThan(from)
+    const first = (await answers[0]).data
+    expect(first.windows, 'the budget stopped the count after the first part').toHaveLength(1)
+    expect([first.windows[0].from, first.windows[0].to]).toEqual([asked[0].facet_anchor, to])
+    expect(first.from).toBe(asked[0].facet_anchor)
+    expect(first.range_from).toBe(from)
+
+    await more.click()
+    await expect(span, 'the whole range is counted').toHaveCount(0, { timeout: 30_000 })
+    expect(asked).toHaveLength(2)
+    expect([asked[1].from, asked[1].to], 'from where the server stopped').toEqual([from, first.from])
+    expect(asked[1]).not.toHaveProperty('facet_anchor')
+    const second = (await answers[1]).data
+    expect(second.from).toBe(from)
+    expect(second.windows[0].to).toBe(first.from)
+    second.windows.slice(1).forEach((window: any, i: number) => expect(window.to).toBe(second.windows[i].from))
+    expect(await sum()).toBe(total)
+
+    // The list of facets scrolls under the top row of the panel.
+    const facetsPanel = page.getByTestId('explorer-facets')
+    await page.getByTestId('explorer-facets-list').evaluate((list) => list.scrollTo(0, list.scrollHeight))
+    await expect(facetsPanel.getByTestId('explorer-facets-toggle')).toBeInViewport()
+
+    const queries = 1 + second.windows.length
+    await facetsPanel.getByTestId('facets-diagnostics').click()
+    await expect(panel(page).getByText(new RegExp(`^${queries} of ${queries} queries, `))).toContainText(
+        `${total.toLocaleString('en-US')} rows`,
+    )
+    await expect(withStatus(page, 'done')).toHaveCount(queries)
+    await expect(panel(page).getByTestId('diagnosed-query-sql').first(), 'an owner sees the SQL').toContainText(
+        'GROUP BY',
+    )
 
     assertNoErrors(errors)
 })
@@ -223,8 +321,13 @@ test('Retry counts a failed window and the ones after it', async ({ page, browse
             const current = await api('GET', `/ui/v1/sources/${source}/guardrails`)
             await api('PATCH', `/ui/v1/sources/${source}/guardrails`, { ...current.guardrails, rate_per_user: rate })
         })
-    // The rows take one of the four, the graph the other three.
+    // The rows take one of the four, the graph the other three. With the facets
+    // panel open its count would take one of them, before or after a window.
     await limit({ requests: 4, period_ms: 24 * HOUR })
+    await page.addInitScript(
+        (key) => localStorage.setItem(key, JSON.stringify({ open: false, width: 20 })),
+        `telescope-facets:${source}`,
+    )
 
     const errors = watchForErrors(page)
     const graphs = answersOf(page, 'graph-data')

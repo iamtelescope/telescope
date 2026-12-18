@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/moby/moby/client"
@@ -12,30 +13,34 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
 
+var dockerFacetColumns = []string{"severity", "container_name", "stream", "status"}
+
 var dockerSchema = []datasources.SchemaColumn{
-	telescopeColumn("time", "datetime", "When the line was written"),
-	telescopeColumn("severity", "string", "Severity of the line"),
-	telescopeColumn("container_id", "string", "Container ID"),
-	telescopeColumn("container_name", "string", "Container name"),
-	telescopeColumn("container_short_id", "string", "First 12 characters of the container ID"),
-	telescopeColumn("body", "json", "The log line"),
-	telescopeColumn("status", "string", "Container status, such as running or exited"),
-	telescopeColumn("stream", "string", "stdout or stderr"),
-	telescopeColumn("labels", "json", "Container labels"),
+	telescopeColumn("time", "Time", "datetime", "When the line was written"),
+	telescopeColumn("severity", "Severity", "string", "Severity of the line"),
+	telescopeColumn("container_id", "Container ID", "string", "Container ID"),
+	telescopeColumn("container_name", "Container name", "string", "Container name"),
+	telescopeColumn("container_short_id", "Container short ID", "string", "First 12 characters of the container ID"),
+	telescopeColumn("body", "Body", "json", "The log line"),
+	telescopeColumn("status", "Status", "string", "Container status, such as running or exited"),
+	telescopeColumn("stream", "Stream", "string", "stdout or stderr"),
+	telescopeColumn("labels", "Labels", "json", "Container labels"),
 }
 
 func (*fetcher) FixedSchema() []datasources.SchemaColumn { return dockerSchema }
 
 func (*fetcher) ReadsWholeWindow() bool { return true }
 
-func telescopeColumn(name, typ, description string) datasources.SchemaColumn {
+func telescopeColumn(name, displayName, typ, description string) datasources.SchemaColumn {
 	col := datasources.SchemaColumn{
 		Name:         name,
+		DisplayName:  displayName,
 		Description:  description,
 		Type:         typ,
 		Autocomplete: true,
 		Suggest:      true,
 		GroupBy:      true,
+		Facet:        slices.Contains(dockerFacetColumns, name),
 	}
 	if typ == "datetime" {
 		col.Autocomplete = false

@@ -236,6 +236,91 @@ func (r *run) checkGRPC(slug string) int {
 	if errorRows != int64(src.GetErrorCount()) {
 		r.fail("%s: QueryHistogram series ERROR has %d rows, want %d", slug, errorRows, src.GetErrorCount())
 	}
+
+	facets, err := r.c.Query.Facets(r.ctx, &telescopev1.QueryFacetsRequest{
+		Source: slug, Start: r.start, End: r.end,
+		Spec: &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+	})
+	if err != nil {
+		r.fail("%s: QueryFacets: %v", slug, err)
+		return checks
+	}
+	checks++
+	if facets.GetTotal() != int64(src.GetTotal()) {
+		r.fail("%s: QueryFacets total is %d, want %d", slug, facets.GetTotal(), src.GetTotal())
+	}
+	var facetErrors int64 = -1
+	keyRows := map[string]int64{}
+	for _, f := range facets.GetFacets() {
+		var sum int64
+		for _, v := range f.GetValues() {
+			sum += v.GetCount()
+			if f.GetColumn() == "level" && v.GetValue().GetStringValue() == "ERROR" {
+				facetErrors = v.GetCount()
+			}
+		}
+		if f.Key != nil {
+			keyRows[f.GetKey()] = sum + f.GetOther()
+			continue
+		}
+		if sum+f.GetOther() != facets.GetTotal() {
+			r.fail("%s: QueryFacets %s: %d + %d other, total %d", slug, f.GetColumn(), sum, f.GetOther(), facets.GetTotal())
+		}
+	}
+	total := int64(src.GetTotal())
+	if len(keyRows) != 2 || keyRows["http.method"] != total || keyRows["seq"] != (total+1)/2 {
+		r.fail("%s: QueryFacets keys of the MAP column have rows %v, want http.method in %d and seq in %d", slug, keyRows, total, (total+1)/2)
+	}
+	if len(facets.GetFacets()) != 4 || facetErrors != int64(src.GetErrorCount()) {
+		r.fail("%s: QueryFacets level ERROR has %d rows, want %d, in %v", slug, facetErrors, src.GetErrorCount(), facets.GetFacets())
+	}
+	checks += r.checkFacetSearch(slug)
+	return checks
+}
+
+func (r *run) checkFacetSearch(slug string) int {
+	checks := 0
+	for _, tc := range []struct {
+		column, search string
+		key            *string
+		want           int
+		like           bool
+	}{
+		{"level", "err", nil, 1, false},
+		{"level", "it's \\ %_", nil, 0, false},
+		{"attrs", "ge", proto.String("http.method"), 1, false},
+		{"level", "err", nil, 0, true},
+		{"level", "err__", nil, 1, true},
+		{"attrs", "g%", proto.String("http.method"), 1, true},
+	} {
+		mode := telescopev1.FacetSearchMode_FACET_SEARCH_MODE_UNSPECIFIED
+		if tc.like {
+			mode = telescopev1.FacetSearchMode_FACET_SEARCH_MODE_LIKE
+		}
+		res, err := r.c.Query.Facets(r.ctx, &telescopev1.QueryFacetsRequest{
+			Source: slug, Start: r.start, End: r.end, Columns: []string{tc.column}, Key: tc.key, Search: tc.search, SearchMode: mode,
+			Limit: proto.Int32(10000), NarrowQuery: "level = 'ERROR'",
+			Spec: &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
+		})
+		if err != nil {
+			r.fail("%s: QueryFacets search %q in %s: %v", slug, tc.search, tc.column, err)
+			continue
+		}
+		checks++
+		if res.GetNarrowedTotal() != int64(r.in.GetSource().GetErrorCount()) {
+			r.fail("%s: QueryFacets narrowed total is %d, want %d", slug, res.GetNarrowedTotal(), r.in.GetSource().GetErrorCount())
+		}
+		got := 0
+		for _, f := range res.GetFacets() {
+			got += len(f.GetValues())
+			if f.GetOther() != 0 || (tc.key != nil && f.GetKey() != *tc.key) {
+				r.fail("%s: QueryFacets search %q in %s gives %v", slug, tc.search, tc.column, f)
+			}
+		}
+		if got != tc.want {
+			r.fail("%s: QueryFacets search %q in %s gives %d values, want %d: %v", slug, tc.search, tc.column, got, tc.want, res.GetFacets())
+		}
+	}
 	return checks
 }
 

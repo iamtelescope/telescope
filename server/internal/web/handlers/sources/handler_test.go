@@ -70,6 +70,9 @@ type fakeSvc struct {
 	combData       sourcesdomain.DataAndGraph
 	combFE         map[string]string
 	combErr        error
+	facetsData     datasources.Facets
+	facetsIn       sourcesdomain.ReadInput
+	facetsFE       map[string]string
 	ctxOneData     any
 	ctxOneFE       map[string]string
 	ctxOneErr      error
@@ -133,6 +136,10 @@ func (f *fakeSvc) FetchData(_ context.Context, _ model.Principal, _ string, in s
 func (f *fakeSvc) FetchGraphData(context.Context, model.Principal, string, sourcesdomain.ReadInput, map[string]string) (sourcesdomain.Histogram, map[string]string, error) {
 	return f.graphData, f.graphFE, f.graphErr
 }
+func (f *fakeSvc) FetchFacets(_ context.Context, _ model.Principal, _ string, in sourcesdomain.ReadInput, _ map[string]string) (datasources.Facets, map[string]string, error) {
+	f.facetsIn = in
+	return f.facetsData, f.facetsFE, nil
+}
 func (f *fakeSvc) Autocomplete(context.Context, model.Principal, string, []byte) (any, map[string]string, error) {
 	return f.autoData, f.autoFE, f.autoErr
 }
@@ -147,6 +154,9 @@ func (f *fakeSvc) ReadPage(context.Context, model.Principal, string, sourcesdoma
 }
 func (f *fakeSvc) ReadHistogram(context.Context, model.Principal, string, sourcesdomain.HistogramRequest) (sourcesdomain.Histogram, map[string]string, error) {
 	return sourcesdomain.Histogram{}, nil, nil
+}
+func (f *fakeSvc) ReadFacets(context.Context, model.Principal, string, sourcesdomain.FacetsRequest) (datasources.Facets, map[string]string, error) {
+	return datasources.Facets{}, nil, nil
 }
 func (f *fakeSvc) SampleColumn(context.Context, model.Principal, string, sourcesdomain.ColumnSampleRequest) (sourcesdomain.ColumnSample, map[string]string, error) {
 	return sourcesdomain.ColumnSample{}, nil, nil
@@ -757,6 +767,7 @@ func TestFetchData_DecodesReadInput(t *testing.T) {
 	assert.Equal(t, "1=1", in.RawQuery)
 	assert.Equal(t, 50, in.Limit)
 	assert.Equal(t, "level", in.GroupBy)
+	assert.Equal(t, 1000, in.MaxGroups)
 	assert.Equal(t, map[string]any{"container": []any{"api"}}, in.ContextColumns)
 	assert.Equal(t, time.UnixMilli(1795600800123).UTC(), in.Range.From)
 	assert.False(t, in.Range.To.Before(before.Add(-time.Second)))

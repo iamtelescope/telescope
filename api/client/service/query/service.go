@@ -24,6 +24,10 @@ func (s *Service) Histogram(ctx context.Context, req *telescopev1.QueryHistogram
 	return s.Srv.QueryHistogram(ctx, req, opts...)
 }
 
+func (s *Service) Facets(ctx context.Context, req *telescopev1.QueryFacetsRequest, opts ...grpc.CallOption) (*telescopev1.QueryFacetsResponse, error) {
+	return s.Srv.QueryFacets(ctx, req, opts...)
+}
+
 func (s *Service) ColumnKeys(ctx context.Context, req *telescopev1.QueryColumnKeysRequest, opts ...grpc.CallOption) (*telescopev1.QueryColumnKeysResponse, error) {
 	return s.Srv.QueryColumnKeys(ctx, req, opts...)
 }

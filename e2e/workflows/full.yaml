@@ -158,6 +158,9 @@ nodes:
       # limit is an override on a user it makes itself; it puts the system
       # guardrails and the MCP setting back and turns that user off after.
       #
+      # facets reads the seeded source; it changes only the storage of its
+      # own browser context.
+      #
       # oauth-consent changes nothing: the answers of /ui/v1/oauth are
       # stubbed in the page, to show the states of the form.
       #
@@ -182,6 +185,9 @@ nodes:
           scope,
           audit,
           raw-query-link,
+          source-form,
+          connection-form,
+          facets,
           status,
           connection-retarget,
           connection-auth-mode,

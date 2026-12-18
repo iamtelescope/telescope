@@ -50,6 +50,8 @@ export interface DataResult {
     message: string | null
     /** ClickHouse only. A failed request carries them too. */
     windows?: ReadWindow[]
+    /** The facets of these rows alone, when `row_facets` was sent: a column whose values cannot be named is left out. */
+    facets?: FacetsResult
 }
 
 /** A query that the server sent to the database. */
@@ -73,6 +75,89 @@ export interface GraphResult {
  */
 export interface DataAndGraphResult extends DataResult {
     graph: GraphResult
+    /** Only when the source has facet columns. */
+    facets?: FacetsResult
+}
+
+/** One value of a facet column; `value` null is a row without the column. */
+export interface FacetValueResult {
+    value: string | null
+    count: number
+    /** Rows left under the values selected in the panel; only when `narrow_query` was sent. */
+    narrowed?: number
+    /** Set in the browser, never sent: the value was not on screen before this answer. */
+    fresh?: boolean
+}
+
+export interface FacetColumnResult {
+    /** The key of a Map column that the values are of: such a column has one result for each key. */
+    key?: string
+    name: string
+    /** Most rows first. */
+    values: FacetValueResult[]
+    /** Rows whose value is not in `values`. */
+    other: number
+    /** The column has more values than the server returned. */
+    truncated: boolean
+    narrowed_other?: number
+    /** Set in the browser, never sent: the facet was not on screen before this answer. */
+    fresh?: boolean
+}
+
+export interface FacetsResult {
+    total: number
+    columns: FacetColumnResult[]
+    /** The Map columns with more keys than `columns` holds. */
+    more_keys?: string[]
+}
+
+export interface FacetsParams {
+    from: number | string
+    to: number | string
+    context_columns: Record<string, unknown>
+    query?: string
+    raw_query?: string
+    /** The values selected in the panel: counted apart, the values and their order follow `query` alone. */
+    narrow_query?: string
+    /** All the facet columns of the source when left out. */
+    facet_columns?: string[]
+    /** One key of a Map column; `facet_columns` then has that column alone. */
+    facet_key?: string
+    facet_limit?: number
+    /** Only the values with this text in them. */
+    facet_search?: string
+    /** `like`: `facet_search` is a pattern for the whole value, with `%` and `_`. */
+    facet_search_mode?: 'contains' | 'like'
+    /**
+     * The server counts back from `to` part by part and stops at its time
+     * budget: the answer says how far it went.
+     */
+    facet_windows?: boolean
+    /** With `facet_windows`: the first part goes back to this time, in millis. */
+    facet_anchor?: number
+}
+
+/** `from` and `to` are the range the counts are of, in millis: a relative one as the server resolved it. */
+export interface FacetsResponse {
+    facets: FacetsResult
+    from: number
+    to: number
+    /** The start of the range that was asked for: later than it, `from` says where a count in parts stopped. */
+    range_from: number
+    /** With `facet_windows`: why the count stopped before the budget, when a part failed after the first. */
+    stopped?: string
+    /** With `facet_windows`: the parts, newest first. A failed request carries them too. */
+    windows?: ReadWindow[]
+    /** Only with `view_request_diagnostics` on the source. A failed request carries them too. */
+    queries?: SentQuery[]
+}
+
+export function fetchFacets(
+    slug: string,
+    params: FacetsParams,
+    signal?: AbortSignal,
+): Promise<UIResponse<FacetsResponse>> {
+    return http.post<FacetsResponse>(`/ui/v1/sources/${encodeURIComponent(slug)}/facets`, params, signal)
 }
 
 /** What the controls send; `from`/`to` are millis or relative like `now-5m`. */
@@ -84,6 +169,8 @@ export interface DataParams {
     context_columns: Record<string, unknown>
     query?: string
     raw_query?: string
+    /** The answer carries the facets of its rows too. */
+    row_facets?: boolean
 }
 
 export interface GraphParams {

@@ -13,7 +13,7 @@ import {
     Text,
     type LabelProps,
 } from '@gravity-ui/uikit'
-import { ChartColumn, Check, Clock, ListUl, Pulse, Speedometer, Xmark } from '@gravity-ui/icons'
+import { ChartColumn, Check, Clock, LayoutSideContentLeft, ListUl, Pulse, Speedometer, Xmark } from '@gravity-ui/icons'
 
 import { SqlHighlight } from '@/components/common/SqlHighlight'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
@@ -161,16 +161,18 @@ function QueryDetails({ row, stopped }: { row: QueryRow; stopped: boolean }) {
 export const DIAGNOSTICS_CONTROL = 'data-diagnostics-control'
 const control = { [DIAGNOSTICS_CONTROL]: '' }
 
-export type RunTab = 'logs' | 'graph'
+export type RunTab = 'logs' | 'graph' | 'facets'
 export type DiagnosticsTab = RunTab | 'limits'
 
 interface QueryDiagnosticsPanelProps {
     /** The last run of each half, null when it sent no queries. Absent for a kind that reports none. */
     runs?: Record<RunTab, DiagnosedRun | null>
+    /** The source has facets, counted by queries of their own. */
+    facets: boolean
     /** The first rows are still being read: their queries come with the answer. */
     reading: boolean
-    /** Counts a failed query of the graph again. */
-    onRetry: (query: number) => void
+    /** Counts a failed query of the graph or of the facets again. */
+    onRetry: (tab: RunTab, query: number) => void
     retryDisabled: boolean
     source: string
     quota: Quota | null
@@ -187,6 +189,7 @@ interface QueryDiagnosticsPanelProps {
 /** How the logs and the graph were read: the totals, each query with its time and rows, and its SQL. */
 export function QueryDiagnosticsPanel({
     runs,
+    facets,
     reading,
     onRetry,
     retryDisabled,
@@ -206,7 +209,7 @@ export function QueryDiagnosticsPanel({
             <Flex alignItems="center" gap="spacing-4">
                 <Text variant="subheader-3">Diagnostics</Text>
                 <Flex alignItems="center" gap="spacing-4" className={styles.headerEnd}>
-                    {run && tab === 'graph' && (
+                    {run && tab !== 'logs' && (
                         <Checkbox checked={showRange} onUpdate={setShowRange} qa="query-diagnostics-range">
                             Show time range
                         </Checkbox>
@@ -230,6 +233,15 @@ export function QueryDiagnosticsPanel({
                             Graph
                         </Tab>
                     )}
+                    {runs && facets && (
+                        <Tab
+                            value="facets"
+                            icon={<Icon data={LayoutSideContentLeft} size={16} />}
+                            qa="diagnostics-facets"
+                        >
+                            Facets
+                        </Tab>
+                    )}
                     <Tab value="limits" icon={<Icon data={Speedometer} size={16} />} qa="diagnostics-limits">
                         Limits
                     </Tab>
@@ -251,7 +263,7 @@ export function QueryDiagnosticsPanel({
                     selected={selected}
                     onSelect={(query) => onSelect(tab, query)}
                     showQueries={showQueries}
-                    onRetry={onRetry}
+                    onRetry={(query) => onRetry(tab, query)}
                     retryDisabled={retryDisabled}
                 />
             ) : (
@@ -408,10 +420,12 @@ interface DiagnosticsButtonProps {
     onToggle: () => void
     /** The run the button sums up; null while it is read, or for a source that reports no queries. */
     run: DiagnosedRun | null
+    /** Only the icon: the summary is in the title. For a place with little room. */
+    compact?: boolean
 }
 
-export function DiagnosticsButton({ tab, open, onToggle, run }: DiagnosticsButtonProps) {
-    const title = tab === 'logs' ? 'Logs diagnostics' : 'Graph diagnostics'
+export function DiagnosticsButton({ tab, open, onToggle, run, compact = false }: DiagnosticsButtonProps) {
+    const title = { logs: 'Logs diagnostics', graph: 'Graph diagnostics', facets: 'Facets diagnostics' }[tab]
     const summary = runSummary(run)
     return (
         <Button
@@ -421,13 +435,13 @@ export function DiagnosticsButton({ tab, open, onToggle, run }: DiagnosticsButto
             onClick={onToggle}
             qa={`${tab}-diagnostics`}
             {...control}
-            title={title}
+            title={compact && summary ? `${title}: ${summary}` : title}
             aria-label={summary ? `${title}: ${summary}` : title}
         >
             <Button.Icon>
                 <Pulse />
             </Button.Icon>
-            {summary || null}
+            {(!compact && summary) || null}
         </Button>
     )
 }

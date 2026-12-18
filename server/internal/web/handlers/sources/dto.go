@@ -36,6 +36,7 @@ type columnJSON struct {
 	Suggest      bool            `json:"suggest"`
 	JSONString   bool            `json:"jsonstring"`
 	GroupBy      bool            `json:"group_by"`
+	Facet        bool            `json:"facet"`
 	Description  string          `json:"description"`
 }
 

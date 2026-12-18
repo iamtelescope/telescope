@@ -46,6 +46,7 @@ import { rateText } from './limitsMath'
 import { SystemOverrideDialog } from './SystemOverrideDialog'
 import {
     draftFromSystem,
+    SYSTEM_FIELDS,
     SYSTEM_KEYS,
     SYSTEM_LABELS,
     systemFromDraft,
@@ -197,6 +198,7 @@ function SystemForm({ limits, onCancel, onSaved }: SystemFormProps) {
         setSaving(false)
         if (response.result && !response.validation.result) {
             setErrors(response.validation.fields)
+            toast(response, SYSTEM_FIELDS)
             return
         }
         if (!response.result || !response.data) {

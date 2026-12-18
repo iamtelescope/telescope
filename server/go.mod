@@ -32,7 +32,7 @@ require go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelg
 require (
 	github.com/AfterShip/clickhouse-sql-parser v0.5.6
 	github.com/google/jsonschema-go v0.4.3
-	github.com/iamtelescope/flyql/golang/v2 v2.1.0
+	github.com/iamtelescope/flyql/golang/v2 v2.2.0
 	github.com/moby/moby/client v0.6.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 )

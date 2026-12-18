@@ -2,11 +2,12 @@ import { useMemo, useState } from 'react'
 import { Alert, Dialog, Flex, Text } from '@gravity-ui/uikit'
 
 import { getMcpConnection, updateMcpConnection, type McpConnection, type McpConnectionForm } from '@/api/oauth'
+import { unshownRefusals } from '@/api/refusal'
 import { formatDateTime } from '@/app/datetime'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useResponseToast } from '@/app/useResponseToast'
 import { draftFromConnection, draftProblem, grantFor, keepChoice, type GrantDraft } from '@/pages/oauth/consent'
-import { GrantFields, GrantFieldsSkeleton } from '@/pages/oauth/GrantFields'
+import { GRANT_FIELDS, GrantFields, GrantFieldsSkeleton } from '@/pages/oauth/GrantFields'
 import styles from './McpConnectionDialog.module.css'
 
 interface McpConnectionDialogProps {
@@ -77,7 +78,10 @@ export function McpConnectionDialog({ connection, onClose, onSaved }: McpConnect
         const response = await updateMcpConnection(connection.slug, grantFor(draft, set))
         setSaving(false)
         if (response.result && !response.validation.result) {
-            setErrors({ ...response.validation.fields, form: response.validation.non_field.join(', ') })
+            setErrors({
+                ...response.validation.fields,
+                form: unshownRefusals(response.validation, GRANT_FIELDS).join(', '),
+            })
             return
         }
         toast(response)

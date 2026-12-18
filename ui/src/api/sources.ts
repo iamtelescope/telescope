@@ -16,6 +16,7 @@ export interface SourceColumn {
     suggest: boolean
     jsonstring: boolean
     group_by: boolean
+    facet: boolean
     /** What the column holds, plain text; filled from the column comment on autoload. */
     description: string
 }
@@ -177,6 +178,7 @@ export interface SchemaColumn {
     autocomplete: boolean
     suggest: boolean
     group_by: boolean
+    facet: boolean
     description: string
 }
 
@@ -212,6 +214,12 @@ export const canUseSource = (source: Source) => source.permissions.includes('use
  * alone is meaningless on a Docker or Kubernetes source.
  */
 export const canRawQuery = (source: Source) => source.permissions.includes('raw_query') && source.support_raw_query
+
+/**
+ * The kinds whose severity comes from the severity rules of the source, not
+ * from a column -- the server's `severityRules` capability.
+ */
+export const severityFromRules = (kind: string) => kind === 'docker' || kind === 'kubernetes'
 
 /** One page of one subject kind's bindings -- see listRoleBindings in ./connections. */
 export function listSourceRoleBindings(
@@ -255,6 +263,7 @@ export function columnsToDrafts(columns: SourceColumnMap | undefined): ColumnDra
         suggest: column.suggest ?? false,
         jsonstring: column.jsonstring ?? false,
         group_by: column.group_by ?? false,
+        facet: column.facet ?? false,
         description: column.description ?? '',
     }))
 }
@@ -270,6 +279,7 @@ export function draftsToColumns(drafts: ColumnDraft[]): SourceColumnMap {
             suggest: draft.suggest,
             jsonstring: draft.jsonstring,
             group_by: draft.group_by,
+            facet: draft.facet,
             description: draft.description.trim(),
         }
     }

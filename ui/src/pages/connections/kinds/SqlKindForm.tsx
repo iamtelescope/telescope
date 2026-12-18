@@ -21,6 +21,9 @@ export function sqlKindDefaults(): Record<string, unknown> {
     }
 }
 
+/** The fields of the Advanced TLS panel. */
+const TLS_FIELDS = ['verify', 'ca_cert', 'client_cert', 'client_cert_key', 'server_host_name']
+
 // clickhouse and starrocks take an identical field set; the only difference is
 // the default port, which the caller supplies.
 export function SqlKindForm({
@@ -43,7 +46,7 @@ export function SqlKindForm({
     // Gated on ssl as well: without it a connection carrying stale TLS data but
     // plaintext transport would open the panel while its own switch sat
     // disabled, which reads as a bug.
-    const [showTls, setShowTls] = useState(
+    const [tlsOpen, setShowTls] = useState(
         Boolean(
             data.ssl &&
                 (data.ca_cert ||
@@ -53,6 +56,10 @@ export function SqlKindForm({
                     clientCertKey.unreadable),
         ),
     )
+
+    // An error on a field of the panel opens it: a closed panel would hide why
+    // the form refuses to go on.
+    const showTls = tlsOpen || Boolean(data.ssl && TLS_FIELDS.some((key) => errors[key]))
 
     const set = (key: string, value: unknown) => onDataChange({ ...data, [key]: value })
     const str = (key: string) => String(data[key] ?? '')

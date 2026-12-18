@@ -10,7 +10,7 @@ MIT-licensed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="screenshots/main_dark.png">
-  <img src="screenshots/main.png" alt="The data explorer of Telescope: a query, a histogram and log records">
+  <img src="screenshots/main.png" alt="The logs explorer of Telescope: a query, a histogram and log records">
 </picture>
 
 📘 **[Documentation](https://docs.iamtelescope.net/)** ·
@@ -53,7 +53,7 @@ helm install telescope oci://ghcr.io/iamtelescope/charts/telescope --version <ve
 
 ### Explore
 
-- [Data explorer](https://docs.iamtelescope.net/ui/explorer/): a table of log
+- [Logs explorer](https://docs.iamtelescope.net/ui/explorer/): a table of log
   records, a histogram over time with grouping, relative and absolute time
   ranges, a detailed view of one record.
 - [FlyQL](https://docs.iamtelescope.net/concepts/querying/), one query

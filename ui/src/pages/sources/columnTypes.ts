@@ -183,6 +183,21 @@ export function normalizeColumnType(fullType: string): string {
     return (paren >= 0 ? type.slice(0, paren) : type).trim()
 }
 
+const NON_FACET_TYPES = ['json', 'map(', 'map<', 'array(', 'array<', 'struct<', 'object(']
+
+/**
+ * Whether a column can be a facet. A Map can, unless its values are lists or
+ * JSON: each of its keys is a facet then. The rule of Facetable in
+ * server/internal/domain/datasources/facets.go.
+ */
+export function isFacetable(type: string, jsonstring: boolean): boolean {
+    const lower = type
+        .trim()
+        .toLowerCase()
+        .replace(/^map[(<]/, '')
+    return !jsonstring && !NON_FACET_TYPES.some((name) => lower.includes(name))
+}
+
 /**
  * The types the server takes for the time and the date column of a source.
  * They are the lists of validate.go; a type that is not here would only be

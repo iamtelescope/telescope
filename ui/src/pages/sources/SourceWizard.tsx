@@ -1,30 +1,22 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Card, Flex, Stepper, useToaster } from '@gravity-ui/uikit'
+import { Alert, Button, Card, Flex, Stepper, useToaster } from '@gravity-ui/uikit'
 import { Check, ChevronLeft, ChevronRight, Xmark } from '@gravity-ui/icons'
 
 import { createSource, updateSource, type Source } from '@/api/sources'
-import { SLUG_HINT, SLUG_PATTERN, slugify } from '@/api/slug'
+import { fieldMessage } from '@/api/refusal'
+import { slugify } from '@/api/slug'
 import { useResponseToast } from '@/app/useResponseToast'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { ColumnsStep } from './steps/ColumnsStep'
 import { ConnectionStep, type ConnectionChoice } from './steps/ConnectionStep'
-import { SettingsStep, unknownChosenColumns } from './steps/SettingsStep'
+import { SettingsStep } from './steps/SettingsStep'
 import { NamingStep } from './steps/NamingStep'
 import type { StepErrors } from './steps/types'
 import { SourceSummary } from './SourceSummary'
-import {
-    draftFromSource,
-    duplicateColumnNames,
-    emptyDraft,
-    isAgentKind,
-    isTableKind,
-    toPayload,
-    type SourceDraft,
-} from './sourceDraft'
+import { draftFromSource, emptyDraft, toPayload, type SourceDraft } from './sourceDraft'
+import { fieldOfDraftKey, stepOfErrors, validateStep, withoutImpossibleFacets, type StepId } from './sourceValidation'
 import styles from './SourceWizard.module.css'
-
-type StepId = 'connection' | 'columns' | 'settings' | 'naming' | 'review'
 
 const STEPS: { id: StepId; title: string }[] = [
     { id: 'connection', title: 'Connection' },
@@ -33,93 +25,6 @@ const STEPS: { id: StepId; title: string }[] = [
     { id: 'naming', title: 'Naming' },
     { id: 'review', title: 'Review' },
 ]
-
-/** Which step owns a given server field, so validation errors land in view. */
-const STEP_FOR_FIELD: Record<string, StepId> = {
-    connection: 'connection',
-    catalog: 'connection',
-    database: 'connection',
-    table: 'connection',
-    settings: 'connection',
-    graph_window_seconds: 'connection',
-    graph_parallel_queries: 'connection',
-    namespace: 'connection',
-    namespace_label_selector: 'connection',
-    namespace_field_selector: 'connection',
-    pod_label_selector: 'connection',
-    pod_field_selector: 'connection',
-    max_streams: 'connection',
-    type: 'connection',
-    columns: 'columns',
-    time_column: 'settings',
-    date_column: 'settings',
-    severity_column: 'settings',
-    severity_rules: 'settings',
-    scope: 'settings',
-    order_by: 'settings',
-    default_chosen_columns: 'settings',
-    execute_query_on_open: 'settings',
-    slug: 'naming',
-    name: 'naming',
-    description: 'naming',
-}
-
-function validateConnection(draft: SourceDraft, hidden: boolean): StepErrors {
-    const errors: StepErrors = {}
-    if (!draft.connectionSlug && !hidden) {
-        errors.connection = 'Connection is required'
-        return errors
-    }
-    if (draft.kind === 'starrocks' && !draft.catalog.trim()) {
-        errors.catalog = 'Catalog is required for StarRocks'
-    }
-    if (isTableKind(draft.kind)) {
-        if (!draft.database.trim()) {
-            errors.database = 'Database is required'
-        }
-        if (!draft.table.trim()) {
-            errors.table = 'Table is required'
-        }
-    }
-    return errors
-}
-
-function validateSettings(draft: SourceDraft): StepErrors {
-    const errors: StepErrors = {}
-    // Docker and Kubernetes pin the time column to `time`, so it is never blank.
-    if (!isAgentKind(draft.kind) && draft.sourceType !== 'generic' && !draft.timeColumn.trim()) {
-        errors.time_column = 'Time column is required'
-    }
-    if (!draft.defaultChosenColumns.trim()) {
-        errors.default_chosen_columns = 'Default chosen columns is required'
-    } else {
-        const unknown = unknownChosenColumns(draft)
-        if (unknown.length > 0) {
-            errors.default_chosen_columns = `No such column: ${unknown.join(', ')}`
-        }
-    }
-    const open = draft.scope.find(
-        (f) =>
-            !f.column ||
-            (f.values === 'source' && (!f.source || !f.source_column)) ||
-            (f.values === 'list' && !f.list?.length),
-    )
-    if (isTableKind(draft.kind) && draft.sourceType === 'logs' && open) {
-        errors.scope = `${open.column || 'A new field'}: fill in the required settings`
-    }
-    return errors
-}
-
-function validateNaming(draft: SourceDraft): StepErrors {
-    const errors: StepErrors = {}
-    if (!draft.name.trim()) {
-        errors.name = 'Name is required'
-    }
-    if (draft.slug && !SLUG_PATTERN.test(draft.slug)) {
-        errors.slug = SLUG_HINT
-    }
-    return errors
-}
 
 interface SourceWizardProps {
     /** Present when editing. */
@@ -134,6 +39,11 @@ export function SourceWizard({ source }: SourceWizardProps) {
     const [step, setStep] = useState<StepId>('connection')
     const [draft, setDraft] = useState<SourceDraft>(() => (source ? draftFromSource(source) : emptyDraft()))
     const [errors, setErrors] = useState<StepErrors>({})
+    /**
+     * What the server refused at the last save, shown above the step as well as
+     * on the fields: a field that no control shows must not go unsaid.
+     */
+    const [rejected, setRejected] = useState<StepErrors>({})
     const [showColumnValidation, setShowColumnValidation] = useState(false)
     // Seeded from the source on edit. The server names the connection only when
     // the caller can read it; an unreadable one stays as it is unless replaced.
@@ -179,14 +89,14 @@ export function SourceWizard({ source }: SourceWizardProps) {
             if (patch.name !== undefined && !slugTouched.current) {
                 next.slug = slugify(patch.name)
             }
-            return next
+            return withoutImpossibleFacets(next)
         })
         // Clear only what the edit could plausibly fix, so unrelated messages
         // from a failed save stay put.
         setErrors((current) => {
             const next = { ...current }
             for (const key of Object.keys(patch)) {
-                delete next[key]
+                delete next[fieldOfDraftKey(key)]
             }
             return next
         })
@@ -194,40 +104,14 @@ export function SourceWizard({ source }: SourceWizardProps) {
 
     /** Gate on leaving a step, so nothing invalid is carried forward. */
     const goNext = () => {
-        if (step === 'connection') {
-            const found = validateConnection(draft, connectionHidden)
-            setErrors(found)
-            if (Object.keys(found).length > 0) {
-                return
-            }
+        const found = validateStep(step, draft, connectionHidden)
+        setErrors(found)
+        setRejected({})
+        const blocked = Object.keys(found).length > 0
+        setShowColumnValidation(step === 'columns' && blocked)
+        if (!blocked) {
+            setStep(STEPS[Math.min(stepIndex + 1, STEPS.length - 1)].id)
         }
-        if (step === 'columns') {
-            const bad = draft.columns.some((c) => !c.name.trim() || !c.type.trim())
-            setShowColumnValidation(bad)
-            if (bad) {
-                return
-            }
-            if (duplicateColumnNames(draft.columns).length > 0) {
-                setShowColumnValidation(true)
-                return
-            }
-        }
-        if (step === 'settings') {
-            const found = validateSettings(draft)
-            setErrors(found)
-            if (Object.keys(found).length > 0) {
-                return
-            }
-        }
-        if (step === 'naming') {
-            const found = validateNaming(draft)
-            setErrors(found)
-            if (Object.keys(found).length > 0) {
-                return
-            }
-        }
-        setErrors({})
-        setStep(STEPS[Math.min(stepIndex + 1, STEPS.length - 1)].id)
     }
 
     const goBack = () => setStep(STEPS[Math.max(stepIndex - 1, 0)].id)
@@ -237,6 +121,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
     const submit = async () => {
         setSaving(true)
         setErrors({})
+        setRejected({})
         const payload = toPayload(draft)
         const response = source ? await updateSource(source.slug, payload) : await createSource(payload)
         setSaving(false)
@@ -246,15 +131,13 @@ export function SourceWizard({ source }: SourceWizardProps) {
         if (response.result && !response.validation.result) {
             const fields = response.validation.fields
             setErrors(fields)
-            const owning = Object.keys(fields)
-                .map((field) => STEP_FOR_FIELD[field])
-                .filter(Boolean)
-            if (owning.length > 0) {
-                const earliest = STEPS.findIndex((s) => owning.includes(s.id))
-                setStep(STEPS[earliest === -1 ? 0 : earliest].id)
+            setRejected(fields)
+            const owner = stepOfErrors(fields)
+            if (owner) {
+                setStep(owner)
             }
             if (response.validation.non_field.length > 0) {
-                toast(response)
+                toast(response, Object.keys(fields))
             }
             return
         }
@@ -343,6 +226,21 @@ export function SourceWizard({ source }: SourceWizardProps) {
                     </Flex>
                 </div>
 
+                {Object.keys(rejected).length > 0 && (
+                    <Alert
+                        theme="danger"
+                        title="The source was not saved"
+                        message={
+                            <Flex direction="column" gap="spacing-1">
+                                {Object.entries(rejected).map(([field, message]) => (
+                                    <span key={field}>{fieldMessage(field, message)}</span>
+                                ))}
+                            </Flex>
+                        }
+                        qa="source-wizard-rejected"
+                    />
+                )}
+
                 {step === 'connection' && (
                     <ConnectionStep
                         draft={draft}
@@ -359,6 +257,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
                         draft={draft}
                         onChange={change}
                         showValidation={showColumnValidation}
+                        error={Object.keys(rejected).length > 0 ? undefined : errors.columns}
                         autoloadedRef={autoloaded}
                     />
                 )}

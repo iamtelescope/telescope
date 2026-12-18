@@ -383,6 +383,7 @@ func telescopeColumn(name, typ string) datasources.SchemaColumn {
 		Autocomplete: true,
 		Suggest:      true,
 		GroupBy:      true,
+		Facet:        datasources.FacetByDefault(typ),
 	}
 	low := strings.ToLower(typ)
 	switch {

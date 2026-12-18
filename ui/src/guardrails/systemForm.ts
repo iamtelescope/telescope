@@ -7,6 +7,9 @@ export type SystemKey = 'api_rate_per_user' | 'mcp_rate_per_user'
 
 export const SYSTEM_KEYS: SystemKey[] = ['api_rate_per_user', 'mcp_rate_per_user']
 
+/** The server fields whose errors the forms of the system guardrails show on a control. */
+export const SYSTEM_FIELDS = SYSTEM_KEYS.flatMap((key) => [key, `${key}.requests`, `${key}.period`])
+
 export const SYSTEM_LABELS: Record<SystemKey, string> = {
     api_rate_per_user: 'API and web interface',
     mcp_rate_per_user: 'MCP',

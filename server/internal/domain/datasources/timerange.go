@@ -52,18 +52,29 @@ func ceilDiv(a, b int64) int64 {
 }
 
 type ReadInput struct {
-	Columns        string
-	Query          string
-	RawQuery       string
-	Range          TimeRange
-	Limit          int
-	MaxBytes       int
-	GroupBy        string
-	Step           time.Duration
-	WholeWindow    bool
-	MaxGroups      int
-	ContextColumns map[string]any
-	WithSQL        bool
+	Columns         string
+	Query           string
+	RawQuery        string
+	Range           TimeRange
+	Limit           int
+	MaxBytes        int
+	GroupBy         string
+	Step            time.Duration
+	WholeWindow     bool
+	MaxGroups       int
+	ContextColumns  map[string]any
+	WithSQL         bool
+	FacetColumns    []string
+	FacetLimit      int
+	FacetKeys       int
+	NarrowQuery     string
+	FacetKey        *string
+	FacetSearch     string
+	FacetSearchLike bool
+	AllFacetValues  bool
+	FacetWindows    bool
+	FacetAnchor     time.Time
+	RowFacets       bool
 }
 
 var RelativeTimeRe = regexp.MustCompile(`^now(?:-(\d+)([dhms]))?$`)

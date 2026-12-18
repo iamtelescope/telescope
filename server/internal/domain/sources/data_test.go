@@ -114,7 +114,7 @@ func TestSourceFromStore_ReadsEveryTypedField(t *testing.T) {
 	require.Len(t, src.Columns, 11, "a kubernetes source reads every column of its kind")
 	for _, c := range src.Columns {
 		if c.Name == "body" {
-			assert.Equal(t, Column{Name: "body", Type: "json", Values: []string{}, Description: "The log line"}, c)
+			assert.Equal(t, Column{Name: "body", DisplayName: "Body", Type: "json", Values: []string{}, Description: "The log line"}, c)
 		}
 	}
 	assert.Equal(t, []SeverityRemapRule{}, src.SeverityRules.Remap)

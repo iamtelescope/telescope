@@ -106,8 +106,8 @@ func TestReadHistogram_FieldErrors(t *testing.T) {
 	assert.Nil(t, read(HistogramRequest{Step: 10 * time.Second, GroupColumn: strp("labels.app")}))
 	assert.Contains(t, read(HistogramRequest{WholeWindow: true, Step: time.Minute}), "step", "one interval has no step to set")
 	assert.Contains(t, read(HistogramRequest{MaxGroups: intp(0)}), "max_groups")
-	assert.Contains(t, read(HistogramRequest{MaxGroups: intp(101)}), "max_groups")
-	assert.Nil(t, read(HistogramRequest{MaxGroups: intp(100)}))
+	assert.Contains(t, read(HistogramRequest{MaxGroups: intp(1001)}), "max_groups")
+	assert.Nil(t, read(HistogramRequest{MaxGroups: intp(1000)}))
 }
 
 func intp(n int) *int { return &n }

@@ -14,9 +14,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 
+	"github.com/iamtelescope/telescope-e2e/internal/dock"
 	"github.com/iamtelescope/telescope-e2e/internal/tele"
 	serviceaccountspb "github.com/iamtelescope/telescope-e2e/tasks/service_accounts"
 )
@@ -131,6 +133,11 @@ func (serviceAccounts) Execute(ctx context.Context, in *serviceaccountspb.Input)
 		created = append(created, name)
 	}
 
+	robot := "e2e-robot-" + suffix
+	created = append(created, robot)
+	if err := r.commandLineMakesAnAdminToken(in.GetTelescope().GetContainerName(), robot); err != nil {
+		return nil, err
+	}
 	if err := r.scopedTokenReachesOnlyItsSource(reader, slug); err != nil {
 		return nil, err
 	}
@@ -149,6 +156,52 @@ func (serviceAccounts) Execute(ctx context.Context, in *serviceaccountspb.Input)
 
 	sdk.Logger().Info("service accounts checked", "checks", r.passed)
 	return &serviceaccountspb.Output{ChecksPassed: int32(r.passed)}, nil
+}
+
+func (r *run) commandLineMakesAnAdminToken(container, account string) error {
+	if container == "" {
+		return fmt.Errorf("telescope dependency missing (no container to run the command in)")
+	}
+	tokens := make([]string, 0, 2)
+	for range 2 {
+		out, err := dock.Exec(r.ctx, container, nil, "telescope", "service-account", "token", account, "--role", "tlsc-admin")
+		if err != nil {
+			return fmt.Errorf("service-account token: %w", err)
+		}
+		tokens = append(tokens, out)
+	}
+	if err := r.check("the command prints only a token, and a new one on each run",
+		strings.HasPrefix(tokens[0], "tlsc_") && !strings.ContainsAny(tokens[0], " \n") && tokens[0] != tokens[1],
+		"got %.12q and %.12q", tokens[0], tokens[1]); err != nil {
+		return err
+	}
+	for _, token := range tokens {
+		client, err := tele.Dial(r.host, r.grpcPort, token)
+		if err != nil {
+			return err
+		}
+		who, err := client.Identity.WhoAmI(r.ctx, &telescopev1.WhoAmiRequest{})
+		if err != nil {
+			client.Close()
+			return fmt.Errorf("WhoAmi with the token of the command: %w", err)
+		}
+		if err := r.check("the token of the command works on gRPC as the account",
+			who.GetKind() == telescopev1.SubjectKind_SUBJECT_KIND_SERVICE_ACCOUNT && who.GetName() == account,
+			"got %s %q", who.GetKind(), who.GetName()); err != nil {
+			client.Close()
+			return err
+		}
+		_, err = client.Audit.List(r.ctx, &telescopev1.ListAuditEventsRequest{
+			StartTime: timestamppb.New(time.Now().Add(-time.Hour)),
+			EndTime:   timestamppb.New(time.Now().Add(time.Minute)),
+		})
+		client.Close()
+		if err := r.check("the account holds the global role of the command", err == nil, "got %v", err); err != nil {
+			return err
+		}
+	}
+	_, err := dock.Exec(r.ctx, container, nil, "telescope", "service-account", "token", account, "--role", "no-such-role")
+	return r.check("the command refuses a role that does not exist", err != nil && strings.Contains(err.Error(), "unknown global role"), "got %v", err)
 }
 
 func (r *run) scopedTokenReachesOnlyItsSource(account, slug string) error {
@@ -911,7 +964,69 @@ func (r *run) agentCountsLogs(tool func(string, map[string]any) (map[string]any,
 	if err := r.check("count_logs refuses a column the source does not have", isError && !strings.Contains(text, "internal error"), "got %.300q", text); err != nil {
 		return err
 	}
+	if err := r.agentListsFacets(tool, args, total); err != nil {
+		return err
+	}
 	return r.agentGetsClearRefusals(tool, source, total)
+}
+
+func (r *run) agentListsFacets(tool func(string, map[string]any) (map[string]any, string, bool, error), args func(map[string]any) map[string]any, total float64) error {
+	obj, text, isError, err := tool("list_facets", args(map[string]any{"max_values": 1}))
+	if err != nil {
+		return err
+	}
+	facets, _ := obj["facets"].([]any)
+	names := []string{}
+	sumsMatch := len(facets) > 0
+	for _, f := range facets {
+		m, _ := f.(map[string]any)
+		name, _ := m["column"].(string)
+		key, byKey := m["key"].(string)
+		if byKey {
+			name += "." + key
+		}
+		names = append(names, name)
+		values, _ := m["values"].([]any)
+		other, _ := m["other"].(float64)
+		sum := other
+		for _, v := range values {
+			vm, _ := v.(map[string]any)
+			n, _ := vm["count"].(float64)
+			sum += n
+		}
+		sumsMatch = sumsMatch && len(values) == 1 && (sum == total || byKey && sum > 0 && sum < total)
+	}
+	slices.Sort(names)
+	if err := r.check("the agent lists the top values of every facet column, and each adds up to the total",
+		!isError && obj["total"] == total && slices.Equal(names, []string{"LogAttributes.browser", "LogAttributes.username", "ServiceName", "SeverityText", "TraceId"}) && sumsMatch && strings.Contains(text, "truncated"),
+		"total %v, got %.600q", total, text); err != nil {
+		return err
+	}
+	obj, text, isError, err = tool("list_facets", args(map[string]any{
+		"columns": []string{"LogAttributes"}, "key": "browser", "search": "CHRO", "narrow_query": "LogAttributes.browser = 'Firefox'",
+	}))
+	if err != nil {
+		return err
+	}
+	found, _ := obj["facets"].([]any)
+	var values []any
+	if len(found) == 1 {
+		m, _ := found[0].(map[string]any)
+		values, _ = m["values"].([]any)
+	}
+	var chrome map[string]any
+	if len(values) == 1 {
+		chrome, _ = values[0].(map[string]any)
+	}
+	if err := r.check("the agent finds a value of one key, with none of its rows under another value",
+		!isError && chrome["value"] == "Chrome" && chrome["count"] != float64(0) && chrome["narrowed"] == float64(0), "got %.400q", text); err != nil {
+		return err
+	}
+	_, text, isError, err = tool("list_facets", args(map[string]any{"columns": []string{"Body"}}))
+	if err != nil {
+		return err
+	}
+	return r.check("list_facets refuses a column that is not a facet", isError && strings.Contains(text, "not a facet"), "got %.300q", text)
 }
 
 // agentGetsClearRefusals sends what a black-box run of an agent sent by
@@ -921,6 +1036,15 @@ func (r *run) agentCountsLogs(tool func(string, map[string]any) (map[string]any,
 // database. The last calls use len, which the reference shows in its examples.
 func (r *run) agentGetsClearRefusals(tool func(string, map[string]any) (map[string]any, string, bool, error), source string, total float64) error {
 	_, text, isError, err := tool("count_logs", map[string]any{"source": source, "start": "now-3650d", "query": "SeverityNumber = 'abc'"})
+	if err != nil {
+		return err
+	}
+	if err := r.check("text that is not a number, compared with a number column, is refused before the source is read",
+		isError && strings.Contains(text, "the source was not read") && strings.Contains(text, "invalid number literal"),
+		"got %.400q", text); err != nil {
+		return err
+	}
+	_, text, isError, err = tool("count_logs", map[string]any{"source": source, "start": "now-3650d", "query": "SeverityNumber = '1.5'"})
 	if err != nil {
 		return err
 	}

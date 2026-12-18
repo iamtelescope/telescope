@@ -35,12 +35,21 @@
 .status {
     display: flex;
     align-items: center;
+    box-sizing: content-box;
+    min-height: 28px;
     gap: var(--g-spacing-3);
-    padding-bottom: var(--g-spacing-2);
+    margin: calc(-1 * var(--g-spacing-2)) calc(-1 * var(--g-spacing-2)) var(--g-spacing-2);
+    margin-left: calc(-1 * var(--g-spacing-2));
+    padding: var(--g-spacing-2);
+    border-bottom: 1px solid var(--g-color-line-generic);
+    transition:
+        margin-left 0.2s ease,
+        padding-left 0.2s ease;
 }
 
-.status:empty {
-    display: none;
+.tableBesidePanel .status {
+    margin-left: calc(-1 * var(--g-spacing-3));
+    padding-left: var(--g-spacing-3);
 }
 
 .statusEnd {
@@ -77,6 +86,50 @@
     display: flex;
     flex-direction: column;
     height: 100%;
+}
+
+.split {
+    display: flex;
+    align-items: stretch;
+    container-type: inline-size;
+}
+
+.table {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    transition: padding-left 0.2s ease;
+}
+
+.tableBesidePanel {
+    padding-left: var(--g-spacing-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .table,
+    .status {
+        transition: none;
+    }
+}
+
+/* Out of sight but mounted, so the facets panel keeps its search and its open columns. */
+.gone {
+    display: none;
+}
+
+/* Grows to the height of the facets panel beside it, so the two skeletons end level. */
+.tableSkeleton {
+    flex: 1;
+    min-height: 400px;
+}
+
+/*
+ * Both skeletons at once read as one block cut in two: they close in on the
+ * panel's edge until the gap between them is the card's own 8px.
+ */
+.split[data-skeletons='true'] .tableSkeleton {
+    margin-left: calc(6px - var(--g-spacing-3));
 }
 
 /* Narrower than the row details: the graph it explains stays in sight. */

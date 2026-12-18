@@ -57,6 +57,11 @@ func (k *kubernetesDS) FetchDataAndGraph(ctx context.Context, src datasources.So
 
 	groupBy := strings.TrimSpace(in.GroupBy)
 	graph := buildGraph(rows, in, groupBy, groupBy == "", failures)
+	var facets *datasources.Facets
+	if len(in.FacetColumns) > 0 {
+		f := countFacets(rows, in)
+		facets = &f
+	}
 
 	sortRowsDesc(rows)
 	limited := rows
@@ -64,9 +69,26 @@ func (k *kubernetesDS) FetchDataAndGraph(ctx context.Context, src datasources.So
 		limited = rows[:in.Limit]
 	}
 	return datasources.DataAndGraph{
-		Read:  readResult(limited, parsedCols, failures),
-		Graph: graph,
+		Read:   readResult(limited, parsedCols, failures),
+		Graph:  graph,
+		Facets: facets,
 	}, nil, nil
+}
+
+func (k *kubernetesDS) FetchFacets(ctx context.Context, src datasources.SourceContext, connData json.RawMessage, in datasources.ReadInput) (datasources.Facets, datasources.FieldErrors, error) {
+	rows, _, _, fieldErrs, err := k.collectRows(ctx, src, connData, in)
+	if err != nil || fieldErrs != nil {
+		return datasources.Facets{}, fieldErrs, err
+	}
+	return countFacets(rows, in), nil, nil
+}
+
+func countFacets(rows []k8sRow, in datasources.ReadInput) datasources.Facets {
+	counter := datasources.NewFacetCounter(in.FacetColumns)
+	for _, r := range rows {
+		counter.Add(r.data)
+	}
+	return counter.Facets(in)
 }
 
 func (k *kubernetesDS) collectRows(ctx context.Context, src datasources.SourceContext, connData json.RawMessage, in datasources.ReadInput) ([]k8sRow, []datasources.ParsedColumn, datasources.StreamFailures, datasources.FieldErrors, error) {

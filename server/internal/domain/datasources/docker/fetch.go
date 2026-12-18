@@ -52,10 +52,29 @@ func (f *fetcher) FetchDataAndGraph(ctx context.Context, src datasources.SourceC
 		combinedIn.GroupBy = "severity"
 	}
 	graph := buildGraph(rows, combinedIn, failures)
-	return datasources.DataAndGraph{
-		Read:  readResult(sortAndLimit(rows, in.Limit), parsedCols, failures),
-		Graph: graph,
-	}, nil, nil
+	out := datasources.DataAndGraph{Graph: graph}
+	if len(in.FacetColumns) > 0 {
+		facets := countFacets(rows, in)
+		out.Facets = &facets
+	}
+	out.Read = readResult(sortAndLimit(rows, in.Limit), parsedCols, failures)
+	return out, nil, nil
+}
+
+func (f *fetcher) FetchFacets(ctx context.Context, src datasources.SourceContext, connData json.RawMessage, in datasources.ReadInput) (datasources.Facets, datasources.FieldErrors, error) {
+	rows, _, _, fieldErrs, err := f.fetchRows(ctx, src, connData, in)
+	if err != nil || fieldErrs != nil {
+		return datasources.Facets{}, fieldErrs, err
+	}
+	return countFacets(rows, in), nil, nil
+}
+
+func countFacets(rows []dockerRow, in datasources.ReadInput) datasources.Facets {
+	counter := datasources.NewFacetCounter(in.FacetColumns)
+	for _, r := range rows {
+		counter.Add(r.data)
+	}
+	return counter.Facets(in)
 }
 
 // A container whose log could not be read used to be skipped in silence, and

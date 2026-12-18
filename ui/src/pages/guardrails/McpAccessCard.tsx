@@ -84,7 +84,8 @@ export function McpAccessCard() {
         const response = await updateSystemSettings({ mcp_access: choice })
         setSaving(false)
         if (response.result && !response.validation.result) {
-            setError(response.validation.fields.mcp_access ?? response.validation.non_field[0] ?? '')
+            setError(response.validation.fields.mcp_access ?? '')
+            toast(response, ['mcp_access'])
             return
         }
         if (!response.result || !response.data) {

@@ -201,6 +201,7 @@ func fixedColumns(kind string) ([]Column, bool) {
 			Suggest:      c.Suggest,
 			JSONString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Values:       splitList(c.Values),
 			Description:  c.Description,
 		})
@@ -273,13 +274,21 @@ func defaultDescriptions(kind string) map[string]string {
 }
 
 func withDefaultDescriptions(kind string, cols []Column) []Column {
-	defaults := defaultDescriptions(kind)
-	if defaults == nil {
+	schema, ok := datasources.FixedSchemaOf(kind)
+	if !ok {
 		return cols
 	}
+	byName := make(map[string]datasources.SchemaColumn, len(schema))
+	for _, c := range schema {
+		byName[c.Name] = c
+	}
 	for i := range cols {
+		def := byName[cols[i].Name]
 		if strings.TrimSpace(cols[i].Description) == "" {
-			cols[i].Description = defaults[cols[i].Name]
+			cols[i].Description = def.Description
+		}
+		if strings.TrimSpace(cols[i].DisplayName) == "" {
+			cols[i].DisplayName = def.DisplayName
 		}
 	}
 	return cols

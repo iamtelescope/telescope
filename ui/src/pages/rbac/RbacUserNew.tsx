@@ -53,7 +53,8 @@ export function RbacUserNew() {
         // A validation failure comes back with result:true, so it must be
         // checked before treating the response as a success.
         if (response.result && !response.validation.result) {
-            setUsernameError(response.validation.fields.username ?? response.validation.non_field.join(', '))
+            setUsernameError(response.validation.fields.username ?? '')
+            toast(response, ['username'])
             return
         }
 

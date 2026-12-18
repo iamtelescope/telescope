@@ -86,6 +86,7 @@ type Column struct {
 	Suggest      bool
 	JSONString   bool
 	GroupBy      bool
+	Facet        bool
 	Values       []string
 	Description  string
 }
@@ -117,6 +118,7 @@ type storedColumn struct {
 	Suggest      bool         `json:"suggest"`
 	JSONString   bool         `json:"jsonstring"`
 	GroupBy      bool         `json:"group_by"`
+	Facet        bool         `json:"facet,omitempty"`
 	Description  string       `json:"description,omitempty"`
 }
 
@@ -182,6 +184,7 @@ func encodeColumns(cols []Column) ([]byte, error) {
 			Suggest:      c.Suggest,
 			JSONString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Description:  c.Description,
 		}
 	}
@@ -214,6 +217,7 @@ func decodeStoredColumns(raw []byte) ([]Column, error) {
 			Suggest:      c.Suggest,
 			JSONString:   c.JSONString,
 			GroupBy:      c.GroupBy,
+			Facet:        c.Facet,
 			Values:       values,
 			Description:  c.Description,
 		})

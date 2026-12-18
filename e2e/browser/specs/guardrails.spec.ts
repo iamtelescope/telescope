@@ -12,8 +12,8 @@ import { assertNoErrors, login, watchForErrors, pickRemoteOption } from './suppo
  * the seeded one would refuse the other specs reading it. Serial, because each
  * test builds on the counters the one before it spent.
  *
- * One Execute on a ClickHouse source is two queries - the rows and the
- * histogram - so the per-user rate below is 2, spent by one run.
+ * One Execute on a ClickHouse source is three queries - the rows, the histogram
+ * and the facets - so the per-user rate below is 3, spent by one run.
  */
 test.describe.configure({ mode: 'serial' })
 
@@ -95,7 +95,7 @@ test('the Limits tab saves a per-user rate', async ({ page, browser }) => {
     await rate.getByText('No limit').click()
 
     const numbers = rate.locator('input:not([type="checkbox"])')
-    await numbers.nth(0).fill('2')
+    await numbers.nth(0).fill('3')
     await numbers.nth(1).fill('1')
     await page.getByTestId('guardrails-rate_per_user-period-unit').click()
     await page.getByRole('option', { name: 'hours' }).click()
@@ -103,11 +103,11 @@ test('the Limits tab saves a per-user rate', async ({ page, browser }) => {
     await page.getByTestId('guardrails-save').click()
     await expect(page.getByText('Guardrails saved')).toBeVisible()
     await expect(page.getByTestId('guardrails-form')).toHaveCount(0)
-    await expect(page.getByTestId('guardrails-value-rate_per_user')).toHaveText('2 per 1 h')
+    await expect(page.getByTestId('guardrails-value-rate_per_user')).toHaveText('3 per 1 h')
 
     const saved = await withApi(browser, (api) => api('GET', `/ui/v1/sources/${source}/guardrails`))
-    expect(saved.guardrails.rate_per_user).toEqual({ requests: 2, period_ms: 3_600_000 })
-    expect(saved.guardrails.max_concurrent_per_user, 'the default is kept').toBe(10)
+    expect(saved.guardrails.rate_per_user).toEqual({ requests: 3, period_ms: 3_600_000 })
+    expect(saved.guardrails.max_concurrent_per_user, 'the default is kept').toBe(15)
 
     assertNoErrors(errors)
 })
@@ -117,14 +117,21 @@ test('the explorer refuses a query over the limit and the quota says so', async 
     await login(page)
     await page.goto(`${url}/explore/logs/${source}?from=${fromMs}&to=${toMs}`)
 
+    await expect(page.getByText('Ready to explore')).toBeVisible()
+    await expect(page.getByTestId('explorer-facets'), 'no facets before the first run').toBeHidden()
+
     await page.getByTestId('explorer-execute').click()
     await expect(page.getByTestId('explorer-table')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('explorer-facets')).toBeVisible()
+    // All three queries of the run are over: until then the button is Cancel.
+    await expect(page.getByTestId('explorer-execute')).toHaveText('Execute')
+    await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0)
 
     await page.getByTestId('explorer-execute').click()
     await expect(page.getByText(`Limit reached on source ${source}`).first()).toBeVisible({ timeout: 30_000 })
 
     await page.getByTestId('limits-warning').click()
-    await expect(page.getByTestId('explorer-quota').getByText('2 / 2')).toBeVisible()
+    await expect(page.getByTestId('explorer-quota').getByText('3 / 3')).toBeVisible()
 
     assertNoErrors(errors)
 })
@@ -154,13 +161,13 @@ test('the limits page lists the limits set and the counter in use', async ({ pag
 
     const configured = page.getByTestId('guardrails-configured-table')
     await expect(configured.getByTestId(`guardrails-configured-${source}`)).toBeVisible({ timeout: 30_000 })
-    await expect(configured.getByText('2 per 1 h')).toBeVisible()
+    await expect(configured.getByText('3 per 1 h')).toBeVisible()
 
     await page.getByRole('tab', { name: 'In use now' }).click()
     await expect(page).toHaveURL(/[?&]tab=usage/)
     const usage = page.getByTestId('guardrail-usage-table')
     await expect(usage.getByText(source).first()).toBeVisible()
-    await expect(usage.getByText('2 / 2').first()).toBeVisible()
+    await expect(usage.getByText('3 / 3').first()).toBeVisible()
     await expect(usage.getByTestId(`guardrail-usage-subject-${username}`).first()).toHaveAttribute(
         'href',
         `/rbac/users/${username}`,
@@ -185,7 +192,7 @@ test('an override gives the reader a fresh, larger allowance', async ({ page }) 
     await dialog.getByTestId('override-subject-select').click()
     await pickRemoteOption(page, username)
     await dialog.getByTestId('override-rate_per_user-mode').getByRole('radio', { name: 'Own', exact: true }).check()
-    await dialog.getByTestId('override-rate_per_user-requests').locator('input').fill('4')
+    await dialog.getByTestId('override-rate_per_user-requests').locator('input').fill('6')
     // The window limit an earlier test set would otherwise stop the seeded range at the picker.
     await dialog
         .getByTestId('override-max_time_range-mode')

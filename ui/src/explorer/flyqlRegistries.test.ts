@@ -116,3 +116,44 @@ describe('renderer_signatures', () => {
         expect(diagnose({ renderers: names.slice(0, maxPerColumn + 1) })).toHaveLength(1)
     })
 })
+
+describe('renderer output is safe HTML', () => {
+    const render = (name: string, value: unknown, args: unknown[] = []): string =>
+        (rendererRegistry.get(name) as { render: (v: unknown, a: unknown[]) => string }).render(value, args)
+    const hostile = '"><img src=x onerror=alert(1)></span><script>1</script>'
+
+    it.each(['hl', 'highlight'])('%s escapes the log text in every path', (name) => {
+        for (const html of [
+            render(name, hostile),
+            render(name, `{"a":${JSON.stringify(hostile)}}`),
+            render(name, `select '${hostile}'`),
+            render(name, { a: hostile }),
+            render(name, hostile, ['no-such-language']),
+        ]) {
+            expect(html).not.toMatch(/<(img|script|\/span><script)/)
+        }
+    })
+
+    it('href links only to http and https', () => {
+        for (const [value, template] of [
+            ['javascript:alert(1)', '${value}'],
+            ['x', 'javascript://%0aalert(1)//${value}'],
+            ['data:text/html,<script>1</script>', '${value}'],
+        ]) {
+            const html = render('href', value, [template])
+            expect(html).not.toContain('<a')
+            expect(html).not.toContain('<script')
+        }
+    })
+
+    it('href escapes the value in the text and the attributes', () => {
+        const html = render('href', hostile, ['https://example.com/?q=${value}'])
+        expect(html).not.toMatch(/<(img|script)/)
+        expect(html.match(/"/g)).toHaveLength(10)
+    })
+
+    it('href takes a $ in the value as text, not as a replacement pattern', () => {
+        const html = render('href', "$` $& $'", ['https://example.com/${value}'])
+        expect(html).toContain('href="https://example.com/$%60%20$&#x26;%20$&#x27;"')
+    })
+})

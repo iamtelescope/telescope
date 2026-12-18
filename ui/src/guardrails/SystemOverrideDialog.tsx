@@ -21,6 +21,7 @@ import type { OverrideMode } from './overrideForm'
 import {
     bodyFromSystemDraft,
     draftFromSystemOverride,
+    SYSTEM_FIELDS,
     SYSTEM_LABELS,
     type SystemKey,
     type SystemOverrideDraft,
@@ -85,6 +86,7 @@ export function SystemOverrideDialog({ base, editing, subject, onClose, onSaved 
         setSaving(false)
         if (response.result && !response.validation.result) {
             setErrors(response.validation.fields)
+            toast(response, ['subject', ...SYSTEM_FIELDS])
             return
         }
         if (!response.result) {

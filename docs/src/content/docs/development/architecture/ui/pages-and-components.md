@@ -62,7 +62,7 @@ components that do:
 `Chart` is the default: it is what Gravity UI gives for charts, and it takes
 its theme, fonts and colours from UIKit by itself. It draws one SVG node per
 bar or point, which is the reason for the second component: the histogram can
-hold a hundred groups over hundreds of intervals, and a canvas does not pay
+hold a thousand groups over hundreds of intervals, and a canvas does not pay
 per mark. `@gravity-ui/chartkit` is a legacy wrapper and is not a dependency; do not add it.
 
 yagr knows nothing about UIKit, so `TimeSeriesChart` is what keeps the two in
@@ -157,7 +157,7 @@ lists drawn by hand. The text stays the page's own.
 - Submit with `SubmitButton`. Report the envelope with `useResponseToast` -
   `messages` as success toasts, `errors` as danger toasts.
 - A validation failure is shown **on the field**, from `validation.fields`,
-  never as a toast. See [Talking to the server](/development/architecture/ui/server).
+  and as a toast only when the form has no such field. See [Talking to the server](/development/architecture/ui/server).
 - Anything destructive goes through `ConfirmDialog`.
 - Do not add fields nobody asked for; an optional field is still surface to
   maintain.

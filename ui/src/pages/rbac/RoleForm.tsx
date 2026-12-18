@@ -101,7 +101,8 @@ export function RoleForm({ editing, initial, submitText, onSubmit, onSuccess, on
         })
         setSubmitting(false)
         if (response.result && !response.validation.result) {
-            setErrors({ ...response.validation.fields })
+            setErrors(response.validation.fields)
+            toast(response, ['kind', 'name', 'slug', 'description', 'permissions'])
             return
         }
         toast(response)

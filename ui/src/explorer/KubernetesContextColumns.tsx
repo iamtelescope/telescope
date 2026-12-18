@@ -59,6 +59,7 @@ export function KubernetesContextColumns({ source, value, onChange }: Kubernetes
             <Button
                 view="outlined"
                 loading={summary.loading}
+                selected={scopeOpen}
                 onClick={() => setScopeOpen((open) => !open)}
                 qa="open-scope"
             >

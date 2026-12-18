@@ -8,6 +8,7 @@ import type { GraphResult, LogRow } from '@/api/explorer'
 import { TimeSeriesChart } from '@/components/chart/TimeSeriesChart'
 import { severityColor } from '@/pages/sources/severityColors'
 import styles from './Histogram.module.css'
+import { timeAxisLabels } from './histogramAxis'
 
 type ChartType = 'column' | 'area' | 'line'
 
@@ -146,20 +147,11 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect, 
                         ...visibleRangePlotLines(rows, graph),
                         ...(uncounted ?? []).map((value) => ({ value, color: '--g-color-base-generic-medium' })),
                     ],
-                    // tick incr, format, then uPlot's per-unit overrides
-                    values: [
-                        [3600 * 24 * 365 * 1000, '{YYYY} {MMM}', null, null, null, null, null, null, 1],
-                        [3600 * 24 * 28 * 1000, '{MMM}', null, null, null, null, null, null, 1],
-                        [3600 * 24 * 1000, '{MMM} {DD}', null, null, null, null, null, null, 1],
-                        [3600 * 1000, '{HH}:{mm}', null, null, null, null, null, null, 1],
-                        [60 * 1000, '{HH}:{mm}', null, null, null, null, null, null, 1],
-                        [1 * 1000, '{HH}:{mm}:{ss}', null, null, null, null, null, null, 1],
-                        [0.001 * 1000, '{HH}:{mm}:{ss}.{fff}', null, null, null, null, null, null, 1],
-                    ],
+                    values: timeAxisLabels(timeZone),
                 },
             },
         }
-    }, [graph, rows, chartType, chartWidth, renderTitle, uncounted])
+    }, [graph, rows, chartType, chartWidth, renderTitle, uncounted, timeZone])
 
     return (
         <Flex direction="column" gap="spacing-2">

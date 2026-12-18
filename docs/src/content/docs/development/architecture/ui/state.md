@@ -37,6 +37,29 @@ saved view still shows what the sender saw. Context columns travel as `ctx_*`
 parameters; the ones the server wants as lists are comma-joined in the URL and
 split back in `toRequestContextColumns`.
 
+The values selected in the facets panel (`selectedFacets`) travel as one
+`facets` parameter, a JSON list of `[column, operator, value]`. They stay out
+of the query text and out of saved views: `dataParams` and `graphParams` join
+them to the query on the wire (`withSelectedFacets`). `facetsParams` sends them
+apart, as `narrow_query`: the values and their order follow the query alone,
+and each value gets a second count, `narrowed`, under the selection. Docker and
+Kubernetes do not get `narrow_query`, since a count there reads all the logs
+again. A change of the selection only marks Execute as dirty; it sends nothing.
+
+On ClickHouse and StarRocks, Execute asks `/data` for `row_facets` when nothing
+is selected: the answer carries the facets of the rows on the page, shown at
+once. After the rows, one `/facets` request with `facet_windows` and
+`facet_anchor` (the time of the oldest row on the page) counts the range;
+`windowedFacets.ts` keeps the state of that count, and **Count more** sends one
+more request for the rest, merged in the browser. Execute reads the facets
+again only when `facetsParams` changed, or the range is relative (`now-5m`),
+whose window moves on every run.
+
+More values of one facet - **Load more**, or a search when some values are not
+loaded - are read by `useFacetValues`, under the query, the selection and the
+counted range of the run on screen. They belong to that run: a new run drops
+them.
+
 Edits are held in state and written to the URL only when the query runs: typing
 must not add a history entry per keystroke, and the URL should describe the
 results on screen, not a half-typed query.

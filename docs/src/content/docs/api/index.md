@@ -52,7 +52,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 | `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`                                                                                                                                                                                                                                                    |
 | `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`                                                                                                                                                                                                                                                                                                                                                                   |
 | `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                    |
-| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`                                                                                                                                                                                                                                                                                                                                |
+| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`                                                                                                                                                                                                                                                                                                                 |
 | `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`                                                                                                                                                                                                                                                                                                                                                                                                |
 | `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                          |
 | `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                    |
@@ -520,7 +520,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   one the source allows: its `group_by` is set, or it is the severity column.
   Another column is refused with `INVALID_ARGUMENT`
   (`group_column_not_allowed`).
-- **`max_groups`**, 1 to 100, 100 when not set: the most series a split
+- **`max_groups`**, 1 to 1000, 100 when not set: the most series a split
   returns. They are the values with the most rows in the range, ties broken
   by value. The rows of every other value go to one more series with
   `others: true` and no `group`.
@@ -530,6 +530,73 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   ordered by group, the `null_value` one first and the `others` one last.
 - `total` is the sum of every count. `warnings` work as for `QueryLogs`;
   `QUERY_WARNING_CODE_STREAMS_FAILED` is the one a histogram can get.
+
+Rights and errors are the same as for `QueryLogs`.
+
+### Top values of columns
+
+`QueryService.QueryFacets` gives the most frequent values of the facet columns
+of a source - the columns with `facet` set - and the rows of each: the data
+behind the explorer's facets panel. `query` or `saved_view`, `start` and `end`
+are as for `QueryHistogram`.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "app-logs",
+  "query": {"query": "service='api'"},
+  "start": "now-6h",
+  "columns": ["level"],
+  "limit": 3
+}' localhost:9900 telescope.v1.QueryService/QueryFacets
+```
+
+```json
+{
+  "total": "9120",
+  "facets": [
+    {
+      "column": "level",
+      "values": [
+        { "value": { "stringValue": "info" }, "count": "8700" },
+        { "value": { "stringValue": "warn" }, "count": "390" },
+        { "value": { "stringValue": "error" }, "count": "28" }
+      ],
+      "other": "2",
+      "truncated": true
+    }
+  ]
+}
+```
+
+- **`columns`**: the columns to count, in the order of the answer. Empty: every
+  facet column of the source, in the order of its columns. A column without
+  `facet` is refused with `INVALID_ARGUMENT`.
+- **`limit`**, 1 to 10000, 100 when not set: the most values for each column.
+  Over 1000 it needs one column in `columns`, and `key` when that is a `Map`.
+  They are the values with the most rows, ties broken by value, and the
+  `null_value` (rows where the column is empty or missing) last among equal
+  counts. `truncated` says the column has more values; `other` counts their
+  rows.
+- **One filter for every column**, its own condition included: with
+  `level = "error"` in the query, the `level` facet has only `error`.
+- **A `Map` column** gives one facet for each of its keys, with the name of the
+  key in `key`, the keys in the most rows first. `values` and `other` then count
+  only the rows that have the key. 200 keys of a column at most; `more_keys`
+  names the columns that have more.
+- **`key`** counts one key of a `Map` column; `columns` must have that column
+  alone.
+- **`search`** returns only the values with this text in them, in upper or lower
+  case, 256 characters at most. `other` then counts only the rows of such values.
+- **`search_mode`** `FACET_SEARCH_MODE_LIKE` takes `search` as a pattern for the
+  whole value, as the FlyQL operator `ilike`: `%` is any text, `_` one
+  character, `\` before `%` or `_` makes it plain. Not set, or
+  `FACET_SEARCH_MODE_CONTAINS`, is the search for a part of the value.
+- **`narrow_query`** is a second filter. The values, their order and `count`
+  stay those of the query; `narrowed`, `narrowed_other` and `narrowed_total`
+  give the part that also matches this filter. A Docker or Kubernetes source
+  refuses it with `INVALID_ARGUMENT`.
+- `total` is the rows that match the filter in the range. A source without
+  facet columns gives `total` 0 and no facets, and reads nothing.
 
 Rights and errors are the same as for `QueryLogs`.
 
@@ -733,7 +800,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   `group_column_transform`, `raw_query_not_checked`, `raw_query_not_supported`
   and `raw_query_not_permitted`.
 
-`QueryLogs`, `QueryHistogram` and `QueryColumnKeys` make the same check before
+`QueryLogs`, `QueryHistogram`, `QueryFacets` and `QueryColumnKeys` make the same check before
 they read. A query that fails it ends with `INVALID_ARGUMENT` before the source
 is read and before it counts against a guardrail. Next to the usual
 `google.rpc.BadRequest`, the details hold a `telescope.v1.QueryDiagnostics`
@@ -799,7 +866,7 @@ to pass both:
 | `mcp_logs_max_bytes`      | Largest answer, in bytes, of one log query through MCP                          |
 
 A limit that is not set does not apply. A new source starts with
-`max_concurrent_per_user` = 10 and a 60s timeout, a new connection with a 60s
+`max_concurrent_per_user` = 15 and a 60s timeout, a new connection with a 60s
 timeout. A rate can be spent all at once and comes back evenly over its
 period: 60 per `1m` allows 60 queries in a row, then one a second. The two
 `mcp_logs_*` limits can only lower the server's own maximum; see
@@ -988,15 +1055,15 @@ Failures use the standard gRPC status codes:
 The reasons, declared as `telescope.v1.ErrorReason`, are stable constants with
 domain `telescope`:
 
-| Reason                   | Meaning                                                                                                                                                                              |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `CONNECTION_IN_USE`      | `DeleteConnection`: sources still use the connection; `metadata.source_count` says how many                                                                                          |
-| `SECRETS_UNAVAILABLE`    | The stored credentials of a connection cannot be decrypted; send them again to repair it                                                                                             |
-| `CONNECTION_TEST_FAILED` | `TestConnection`: the data source did not answer; the message is its error                                                                                                           |
-| `ROLE_CYCLE`             | The change would let a service account act through itself; the message names the accounts                                                                                            |
-| `CANNOT_ACT_ON_SELF`     | `SetUserActive`, `RegenerateInvite`: the caller's own account                                                                                                                        |
-| `NOT_LOCAL_USER`         | `RegenerateInvite`: the user signs in through GitHub or OIDC                                                                                                                         |
-| `ACCOUNT_DISABLED`       | `CreateServiceAccountToken`: the service account is inactive                                                                                                                         |
-| `DATA_SOURCE_ERROR`      | `QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`: the data source failed the call; the message is its error |
-| `EXCEEDS_CALLER_ACCESS`  | The change gives or takes away more than the caller holds; for `GrantRole` and `RevokeRole`, `metadata` names the `role` and its `missing_permissions`                               |
-| `BUILTIN_ROLE`           | `UpdateRole`, `DeleteRole`: the role is a built-in one                                                                                                                               |
+| Reason                   | Meaning                                                                                                                                                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONNECTION_IN_USE`      | `DeleteConnection`: sources still use the connection; `metadata.source_count` says how many                                                                                                         |
+| `SECRETS_UNAVAILABLE`    | The stored credentials of a connection cannot be decrypted; send them again to repair it                                                                                                            |
+| `CONNECTION_TEST_FAILED` | `TestConnection`: the data source did not answer; the message is its error                                                                                                                          |
+| `ROLE_CYCLE`             | The change would let a service account act through itself; the message names the accounts                                                                                                           |
+| `CANNOT_ACT_ON_SELF`     | `SetUserActive`, `RegenerateInvite`: the caller's own account                                                                                                                                       |
+| `NOT_LOCAL_USER`         | `RegenerateInvite`: the user signs in through GitHub or OIDC                                                                                                                                        |
+| `ACCOUNT_DISABLED`       | `CreateServiceAccountToken`: the service account is inactive                                                                                                                                        |
+| `DATA_SOURCE_ERROR`      | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`: the data source failed the call; the message is its error |
+| `EXCEEDS_CALLER_ACCESS`  | The change gives or takes away more than the caller holds; for `GrantRole` and `RevokeRole`, `metadata` names the `role` and its `missing_permissions`                                              |
+| `BUILTIN_ROLE`           | `UpdateRole`, `DeleteRole`: the role is a built-in one                                                                                                                                              |

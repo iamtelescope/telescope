@@ -108,7 +108,7 @@ func TestGuardrails_RowsAreCreatedWithDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("source limits: %v", err)
 	}
-	if src.TimeoutMS != 60000 || src.MaxConcurrentPerUser == nil || *src.MaxConcurrentPerUser != 10 || src.MaxConcurrent != nil {
+	if src.TimeoutMS != 60000 || src.MaxConcurrentPerUser == nil || *src.MaxConcurrentPerUser != 15 || src.MaxConcurrent != nil {
 		t.Fatalf("source defaults: %+v", src)
 	}
 }
@@ -321,7 +321,7 @@ func TestLimitsService_PermissionsAndUsage(t *testing.T) {
 		t.Fatalf("a source the caller cannot read is not found, got %v", err)
 	}
 	got, err := svc.Get(ctx, asViewer, src)
-	if err != nil || got.MaxConcurrentPerUser == nil || *got.MaxConcurrentPerUser != 10 {
+	if err != nil || got.MaxConcurrentPerUser == nil || *got.MaxConcurrentPerUser != 15 {
 		t.Fatalf("viewer reads the limits: %+v, %v", got, err)
 	}
 	if _, _, err := svc.Update(ctx, asViewer, src, guardrails.Limits{MaxConcurrent: iptr(3)}, []string{guardrails.FieldMaxConcurrent}); !errors.Is(err, guardrails.ErrInsufficientPermissions) {

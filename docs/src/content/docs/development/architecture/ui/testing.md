@@ -40,8 +40,11 @@ e2e suite (`make test-e2e`; the `browser_smoke` task). Specs:
 | `oidc.spec.ts`                | an OIDC provider signs users in, owns their mapped groups and refuses the others                                          |
 | `api-to-ui.spec.ts`           | objects made through the gRPC API - a saved view, a user, a role, a group, a service account - show in the UI             |
 | `api-to-ui-revoked.spec.ts`   | a role revoked through the API takes the source away                                                                      |
+| `connection-form.spec.ts`     | each step of the connection form is checked on Next; a refused save lists every message                                   |
+| `source-form.spec.ts`         | the same for the form of a source                                                                                         |
 | `connection-retarget.spec.ts` | a change of a connection's address asks for the secret again; who may move it with the stored one                         |
 | `raw-query-link.spec.ts`      | a link with raw SQL waits for Execute; a link without it runs on open                                                     |
+| `facets.spec.ts`              | the facets panel counts values, its `=` filters on one, the hidden panel stays hidden                                     |
 | `status.spec.ts`              | the Status tab of a source and of its connection                                                                          |
 | `system-guardrails.spec.ts`   | the System tab of the guardrails: the API and MCP rates, system overrides, who may use MCP                                |
 | `shots.spec.ts`               | screenshots for the documentation and the website, both themes                                                            |

@@ -4,7 +4,7 @@ import "time"
 
 const (
 	DefaultQueryTimeoutMS             int64 = 60000
-	DefaultSourceMaxConcurrentPerUser int   = 10
+	DefaultSourceMaxConcurrentPerUser int   = 15
 )
 
 type Guardrails struct {

@@ -129,7 +129,7 @@ the scope of a Kubernetes source.
   expression that does not compile or a bare word as a value
   (`level = error`; write `level = 'error'`) is refused with its place in the
   query.
-- **A histogram has at most 100 groups.** The rows of the other values are in
+- **A histogram has at most 1000 groups.** The rows of the other values are in
   one series, "Others". A group column must have **Group by** set on the
   source.
 - **An array index starts at 0** in a group column, as everywhere else:

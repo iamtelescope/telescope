@@ -147,7 +147,7 @@ export default defineConfig({
                         },
                         { label: 'Users and access', slug: 'ui/users' },
                         {
-                            label: 'Data explorer',
+                            label: 'Logs explorer',
                             items: [
                                 { label: 'Overview', slug: 'ui/explorer' },
                                 { label: 'Columns input', slug: 'ui/explorer/columns' },

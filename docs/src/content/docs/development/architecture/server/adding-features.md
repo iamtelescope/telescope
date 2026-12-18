@@ -182,7 +182,7 @@ Adding a new data-source kind (e.g. "Loki"):
 
 ### What a read takes
 
-`FetchData`, `FetchGraphData` and `FetchDataAndGraph` take a
+`FetchData`, `FetchGraphData`, `FetchFacets` and `FetchDataAndGraph` take a
 `datasources.ReadInput`: the columns expression, the FlyQL query, the raw
 query, the context columns, the limit, the graph's group-by and step, and a
 `TimeRange` of two absolute times. The adapter never sees JSON or a relative
@@ -258,6 +258,52 @@ empty value, a missing key and SQL `NULL` are all `nil`.
   `__none__` (no value).
 - **The API** (`domain/query.Dense`) fills in the empty intervals and orders
   the series.
+
+### What facets return
+
+`FetchFacets` returns a `datasources.Facets` (`facets.go`): the rows that match
+(`Total`) and, for each column in `ReadInput.FacetColumns`, its values with the
+most rows. The domain chooses the columns - only the source's columns with
+`facet` set, never the time column, never JSON, an array or a struct
+(`Facetable`) - and the limit (`FacetValueLimit`, 100 by default, 10 000 at
+most; over 1000 only for one column, or one key of a `Map`). Every column is counted under the whole filter.
+
+- SQL sources run one `UNION ALL` query: a first branch for the total, then
+  one `GROUP BY` branch per column that asks for `limit + 1` values, so the
+  extra row says the column has more. The value is cast to text in SQL.
+- A `Map` column (`FacetByKey`) is one branch for all its keys: the pairs are
+  unfolded and grouped by key and value, and window functions over the groups
+  cut the values of each key and the number of keys (`FacetKeyLimit`, 200). It
+  gives a `FacetColumn` for each key, with `Key` set and `Other` of the rows
+  that have the key; `Facets.MoreKeys` names a column with more keys. Rows go
+  through `FacetCollector`, which both SQL adapters share.
+- Stream sources count the rows they read with `FacetCounter`, before the
+  limit of the page. `FetchDataAndGraph` fills `DataAndGraph.Facets` from the
+  same pass when the source has facet columns, so the explorer needs no second
+  read for Docker and Kubernetes.
+- `FacetSearch` keeps the values with a text in them, case ignored, and
+  `FacetKey` one key of a `Map` column. Under a search `Other` is the rows of
+  the matches alone: the branch sums them with a window function before the cut.
+  With `FacetSearchLike` the search is the FlyQL `ilike` on the value
+  (`FacetSearchLike` in `facets.go`): the SQL adapters put it through their
+  FlyQL generator, `FacetSearchMatcher` through the FlyQL matcher. Do not build
+  a LIKE pattern by hand.
+- `RowFacets` counts the facets of rows already read, for `ReadInput.RowFacets`
+  on `/data`: string, integer and bool values, and `Map` columns of them; a
+  column with other values is left out.
+- With `ReadInput.FacetWindows` the domain (`sources/facets.go`
+  `windowedFacets`) counts the range in parts, back from `FacetAnchor`, each
+  part three times longer (`NextFacetWindow`), and merges them
+  (`MergeFacets`). It stops at the range start, at a failed part (`Stopped`),
+  or at `FacetsBudget`: a part after the first one runs under that deadline and
+  is left out when it misses it. The whole count is one guardrail query.
+- `AllFacetValues`, which `/ui/v1` sets, lifts the default limit for stream
+  sources: they have every value in memory already. An SQL source ignores it.
+- Every adapter ends a column with `FinishFacet`: values ordered by count, then
+  by value, `nil` last; cut to the limit with `Truncated`; `Other` is the rows
+  not shown.
+
+A read of facets is the guardrail operation `facets`.
 
 ### Pages
 

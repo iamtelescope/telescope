@@ -6,6 +6,8 @@
  * value, so doubling one would add a character the user never filtered on.
  */
 
+export const flyqlNull = Symbol('flyql null')
+
 /**
  * The right-hand side of an expression, always quoted.
  *
@@ -16,7 +18,10 @@
  * longest representable prefix rather than emitting a query that cannot parse.
  */
 export function flyqlValue(value: unknown): string {
-    if (typeof value === 'number' || typeof value === 'boolean') {
+    if (value === flyqlNull) {
+        return 'null'
+    }
+    if (typeof value === 'number' || typeof value === 'bigint' || typeof value === 'boolean') {
         return String(value)
     }
     if (value === null || value === undefined) {

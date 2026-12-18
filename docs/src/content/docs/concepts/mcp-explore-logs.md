@@ -30,7 +30,8 @@ has these steps:
    `list_kubernetes_scope` and `list_scope_values` show what part of a
    Kubernetes or a ClickHouse source the agent can choose.
 3. **Count.** `count_logs` returns numbers only, so it takes little of the
-   model's context.
+   model's context. `list_facets` gives the top values of every facet column
+   of the source in one call.
 4. **Read the rows.** `query_logs` returns rows, with only the columns the
    agent names.
 

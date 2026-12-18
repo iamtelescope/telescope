@@ -8,6 +8,7 @@ import '@fontsource/chakra-petch/600.css'
 import '@gravity-ui/uikit/styles/fonts.css'
 import '@gravity-ui/uikit/styles/styles.css'
 import './index.css'
+import './explorer/highlight.css'
 
 import { systemLimitGate } from './api/systemLimit'
 import { BootstrapProvider } from './app/BootstrapProvider'

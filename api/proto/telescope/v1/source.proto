@@ -106,6 +106,10 @@ message Column {
   // What the column holds, in plain text: at most 1024 characters, trimmed.
   // Read from the column comment of the table when the columns are loaded.
   string description = 9 [(google.api.field_behavior) = OPTIONAL];
+  // The explorer shows the most frequent values of the column in its facets
+  // panel; of a Map column, those of each key. Not allowed on the time
+  // column, nor on a column that holds JSON, an array or a struct.
+  bool facet = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // How to find the severity of a record that has no severity column.

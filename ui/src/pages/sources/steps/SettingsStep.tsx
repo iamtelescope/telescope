@@ -1,10 +1,12 @@
 import { useEffect, useMemo } from 'react'
-import { Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
+import { Alert, Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
 
 import { ColumnListField } from '@/components/form/ColumnListField'
 import { FormField } from '@/components/form/FormField'
 import { isDateColumnType, isTimeColumnType } from '../columnTypes'
-import { isAgentKind, isTableKind, splitColumnList, type SourceDraft } from '../sourceDraft'
+import { severityFromRules } from '@/api/sources'
+import { hasFixedSchema, isTableKind, type SourceDraft } from '../sourceDraft'
+import { FIXED_TIME_COLUMN } from '../sourceValidation'
 import { ScopeEditor } from './ScopeEditor'
 import { SeverityRulesEditor } from './SeverityRulesEditor'
 import type { StepErrors } from './types'
@@ -30,15 +32,6 @@ function bucketColumns(draft: SourceDraft) {
     return { time, date, severity }
 }
 
-/** Names in the default-chosen list that no column actually provides. */
-export function unknownChosenColumns(draft: SourceDraft): string[] {
-    const known = new Set(draft.columns.map((c) => c.name))
-    return splitColumnList(draft.defaultChosenColumns).filter((name) => !known.has(name))
-}
-
-/** Docker and Kubernetes always name their timestamp column `time`. */
-const AGENT_TIME_COLUMN = 'time'
-
 const DEFAULT_CHOSEN_BY_KIND: Record<string, string[]> = {
     docker: ['stream', 'container_name', 'body'],
     kubernetes: ['pod', 'container', 'body'],
@@ -52,7 +45,7 @@ interface SettingsStepProps {
 
 export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
     const buckets = useMemo(() => bucketColumns(draft), [draft])
-    const agent = isAgentKind(draft.kind)
+    const fixedSchema = hasFixedSchema(draft.kind)
 
     /**
      * Docker and Kubernetes have a fixed time column and a conventional set of
@@ -64,12 +57,12 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
      * a seed can never introduce a name that fails validation.
      */
     useEffect(() => {
-        if (!agent) {
+        if (!fixedSchema) {
             return
         }
         const patch: Partial<SourceDraft> = {}
-        if (draft.timeColumn !== AGENT_TIME_COLUMN) {
-            patch.timeColumn = AGENT_TIME_COLUMN
+        if (draft.timeColumn !== FIXED_TIME_COLUMN) {
+            patch.timeColumn = FIXED_TIME_COLUMN
         }
         if (!draft.defaultChosenColumns.trim()) {
             const known = new Set(draft.columns.map((c) => c.name))
@@ -82,7 +75,7 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
             onChange(patch)
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [agent, draft.kind, draft.columns, draft.timeColumn, draft.defaultChosenColumns])
+    }, [fixedSchema, draft.kind, draft.columns, draft.timeColumn, draft.defaultChosenColumns])
 
     const chosenField = (
         <Flex direction="column" gap="spacing-1">
@@ -118,7 +111,7 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
 
     // Docker and Kubernetes have a fixed time column and no severity column;
     // severity is derived from the body by rules instead.
-    if (agent) {
+    if (fixedSchema) {
         return (
             <Flex direction="column" gap="spacing-5">
                 <div className={styles.grid}>
@@ -129,10 +122,15 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
                     many column names, so it gets the form's full width. */}
                 {chosenField}
 
-                <SeverityRulesEditor
-                    value={draft.severityRules}
-                    onChange={(rules) => onChange({ severityRules: rules })}
-                />
+                {severityFromRules(draft.kind) && (
+                    <Flex direction="column" gap="spacing-2">
+                        {errors.severity_rules && <Alert theme="danger" message={errors.severity_rules} />}
+                        <SeverityRulesEditor
+                            value={draft.severityRules}
+                            onChange={(rules) => onChange({ severityRules: rules })}
+                        />
+                    </Flex>
+                )}
 
                 {executeToggle}
             </Flex>
