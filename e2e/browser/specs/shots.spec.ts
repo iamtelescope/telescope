@@ -505,6 +505,32 @@ for (const theme of themes) {
         })
 
         /*
+         * Facets at work, for the blog post: one value selected, the panel
+         * showing its rows under the selection beside all its rows, the
+         * selection under the query, and the rows and the graph narrowed. The
+         * aside is collapsed and the window is smaller than the hero, so the
+         * picture is about the panel and still reads at the width of a post.
+         */
+        test(`website facets (${theme})`, async ({ page }) => {
+            await useTheme(page, theme)
+            await page.setViewportSize({ width: 1280, height: 760 })
+            await page.addInitScript(() => {
+                window.localStorage.setItem('sidebarCollapsed', 'true')
+            })
+            await openExplorerForWebsite(page)
+            await expect(page.getByTestId('explorer-facets-of-rows')).toHaveCount(0, { timeout: 30_000 })
+            await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+            const severity = page.getByTestId('explorer-facet-SeverityText')
+            await severity.getByTestId('explorer-facet-value').nth(2).getByTestId('explorer-facet-check').click()
+            await page.getByTestId('explorer-execute').click()
+            await expect(severity.getByTestId('explorer-facet-narrowed').first()).toBeVisible({ timeout: 30_000 })
+            await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+            await waitForGraph(page)
+            await page.mouse.move(0, 0)
+            await shootViewport(page, 'facets_selected', theme)
+        })
+
+        /*
          * The element shots are taken at a NARROWER viewport than the full-window
          * ones above.
          *
