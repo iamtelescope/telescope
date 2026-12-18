@@ -2,26 +2,20 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "definitions": {
-    "sqlSource": {
+    "sourcePool": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "pool": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "max_open_conns": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "max_idle_conns": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "idle_timeout": {
-              "type": "string"
-            }
-          }
+        "max_open_conns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_idle_conns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "idle_timeout": {
+          "type": "string"
         }
       }
     }
@@ -451,10 +445,25 @@
               }
             },
             "clickhouse": {
-              "$ref": "#/definitions/sqlSource"
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pool": {
+                  "$ref": "#/definitions/sourcePool"
+                },
+                "log_queries": {
+                  "type": "boolean"
+                }
+              }
             },
             "starrocks": {
-              "$ref": "#/definitions/sqlSource"
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pool": {
+                  "$ref": "#/definitions/sourcePool"
+                }
+              }
             }
           }
         },

@@ -227,9 +227,10 @@ has its `sub` at the new issuer. The binding and each rebind are in the
 ## datasources
 
 Per-datasource settings: the Kubernetes background worker, the kubeconfig mode
-of Kubernetes connections, and the
+of Kubernetes connections, the
 [connection pools](#connection-pools-of-clickhouse-and-starrocks) of ClickHouse
-and StarRocks.
+and StarRocks, and the
+[SQL of ClickHouse queries](#sql-of-clickhouse-queries-in-the-log) in the log.
 
 | Option                                       | Description                                                                                                                                                                                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -286,6 +287,27 @@ each connection. The number of queries that run at one time is limited by the
 `telescope_datasource_clients` and `telescope_datasource_connections` in
 [Monitoring](/setup/monitoring) show how many pools and connections the server
 holds.
+
+### SQL of ClickHouse queries in the log
+
+| Option                               | Description                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `datasources.clickhouse.log_queries` | Write the SQL of every query to a ClickHouse source to the server log. Default `false`. Needs `log.level` `info` or `debug`. A change needs a restart. |
+
+Use it to see why a query is slow or wrong. Each query gives two lines:
+`clickhouse query sent`, with the SQL, before the answer; and
+`clickhouse query done`, with the time, the number of rows and the error, if
+there is one. Both have the `query_id`, which finds the query in
+`system.query_log` of ClickHouse.
+
+:::danger[The log then has the data that users search for]
+The SQL has every value from a filter: emails, user ids, IP addresses, tokens.
+It also has the raw SQL conditions and the settings of the source, and the error
+text of ClickHouse can repeat them. Everybody who reads the server log sees
+this, also without any right on the source in Telescope, and a log collector
+keeps a copy. Turn the setting on only to look for a problem, then turn it off.
+While it is on, the server writes a warning at each start.
+:::
 
 ### Kubeconfig mode
 
@@ -446,10 +468,9 @@ key starts the address counters afresh.
 | `log.level`  | Least severe level written: `debug`, `info`, `warn` or `error`. Default: `info`.                                     |
 | `log.format` | `json`, one object per line, for a log collector; or `text`, `key=value` pairs, for reading by eye. Default: `json`. |
 
-With `debug` the server writes the SQL of each query to ClickHouse for a source,
-and its time. The `query_id` in these lines finds the query in
-`system.query_log`. The SQL has the filters that users type, so turn `debug` on
-only to look for a problem.
+No level writes the SQL of the queries to a source, not even `debug`. That needs
+its own setting:
+[`datasources.clickhouse.log_queries`](#sql-of-clickhouse-queries-in-the-log).
 
 The server writes its log to standard output. A line written while a request is
 being served carries its `request_id`, the same one returned in the
@@ -555,6 +576,7 @@ datasources:
       max_open_conns: 100
       max_idle_conns: 2
       idle_timeout: 1m
+    log_queries: false
   starrocks:
     pool:
       max_open_conns: 100

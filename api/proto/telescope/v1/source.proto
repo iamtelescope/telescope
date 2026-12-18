@@ -4,6 +4,7 @@ package telescope.v1;
 
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
+import "google/protobuf/duration.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
@@ -12,7 +13,9 @@ import "telescope/v1/common.proto";
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
 // Sources: a stream of logs to query - a table, the containers of a Docker
-// daemon, the pods of Kubernetes clusters - read through a connection.
+// daemon, the pods of Kubernetes clusters - read through a connection. A
+// source can also be a table of the type SOURCE_TYPE_GENERIC, which is not
+// logs: it holds the values of scope fields.
 service SourceService {
   // Sources the caller can read (or use), a page at a time.
   rpc ListSources(ListSourcesRequest) returns (ListSourcesResponse);
@@ -29,7 +32,7 @@ service SourceService {
   rpc DeleteSource(DeleteSourceRequest) returns (google.protobuf.Empty);
 }
 
-// A source of logs.
+// A source.
 message Source {
   // Identifier: lowercase letters, digits and hyphens, starting with a
   // letter, up to 63 characters. Built from `name` when empty on create.
@@ -64,6 +67,9 @@ message Source {
   google.protobuf.Timestamp create_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the source was last changed.
   google.protobuf.Timestamp update_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the rows of the source are. Default on create: SOURCE_TYPE_LOGS.
+  // Never changes.
+  SourceType type = 12 [(google.api.field_behavior) = IMMUTABLE];
   // Where the logs are. Exactly one branch is set, and it must be the kind
   // of the connection. The branch chosen on create is the source's kind for
   // good.
@@ -150,15 +156,85 @@ message ClickHouseSource {
   // The columns of the table that the source reads.
   repeated Column columns = 4 [(google.api.field_behavior) = REQUIRED];
   // Column with the time of a record, one of `columns`. Its type must be
-  // DateTime, DateTime64, UInt64 or Int64.
-  string time_column = 5 [(google.api.field_behavior) = REQUIRED];
+  // DateTime, DateTime64, UInt64 or Int64. Required for a source of the type
+  // SOURCE_TYPE_LOGS.
+  string time_column = 5 [(google.api.field_behavior) = OPTIONAL];
   // Column with the date of a record, when the table has one: Date or Date32.
   string date_column = 6 [(google.api.field_behavior) = OPTIONAL];
-  // Column with the severity of a record.
+  // Column with the severity of a record. A source of the type
+  // SOURCE_TYPE_GENERIC has none.
   string severity_column = 7 [(google.api.field_behavior) = OPTIONAL];
   // Columns shown when the source is opened: at least one, each of them
   // in `columns`.
   repeated string default_chosen_columns = 8 [(google.api.field_behavior) = REQUIRED];
+  // Columns that choose what part of the table is read, at most 10. The
+  // values come with each read, in its `context_columns`. Only for a source
+  // of the type SOURCE_TYPE_LOGS.
+  repeated ScopeField scope = 9 [(google.api.field_behavior) = OPTIONAL];
+  // The explorer reads its graph of a window up to this long in one query,
+  // and splits a longer one into several: whole seconds, from 1 minute to
+  // 366 days. Not set: 1 hour. QueryHistogram always sends one query.
+  google.protobuf.Duration graph_window = 10 [(google.api.field_behavior) = OPTIONAL];
+  // How many queries of one split graph the explorer runs at the same time:
+  // 1 to 16. 0: the default, 2.
+  int32 graph_parallel_queries = 11 [(google.api.field_behavior) = OPTIONAL];
+  // The ORDER BY expression of the queries that read the rows, for a table
+  // whose sorting key is not the time column alone, for example
+  // `toStartOfHour(ts) DESC, ts DESC`. Not set: the date column and the time
+  // column, newest first.
+  // It must give the rows from the newest to the oldest. Telescope does not
+  // check this, and with another order the row limit, the pages and the
+  // windows of a read return wrong rows.
+  string order_by = 12 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A column that chooses what part of a source is read.
+message ScopeField {
+  // The column, one of the columns of the source. Not the time or the date
+  // column.
+  string column = 1 [(google.api.field_behavior) = REQUIRED];
+  // Refuse a read that gives no value for the column.
+  bool required = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Where the values to choose from are. Not set: there are none to offer,
+  // and any value is taken.
+  oneof values {
+    // A fixed list. Other values are refused, unless `allow_other_values`
+    // is set.
+    ScopeValueList list = 3;
+    // A column of another source. A read takes other values too: they are
+    // not compared with that source.
+    ScopeValueSource source = 4;
+  }
+  // The column of a field above this one that takes its values from the
+  // same source: what is chosen there narrows the values offered here.
+  string depends_on = 5 [(google.api.field_behavior) = OPTIONAL];
+  // People can give a value that is not among the offered ones. With `list`,
+  // a read then takes values that are not in the list. With `source`, the
+  // explorer then lets people type a value; a read takes any value with or
+  // without it. Not used when there are no values to offer.
+  bool allow_other_values = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A fixed list of scope values.
+message ScopeValueList {
+  // The values: 1 to 1000.
+  repeated string values = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Scope values from a column of another source.
+message ScopeValueSource {
+  // Slug of a source of the type SOURCE_TYPE_GENERIC. To set or change it, the
+  // caller needs `read` and `use` on that source. Who reads the logs does
+  // not.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // The column of that source with the values.
+  string column = 2 [(google.api.field_behavior) = REQUIRED];
+  // FlyQL filter over that source: only the rows that match it give values.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Changes the case of the values of that source before they are offered,
+  // for logs that write the same names in another case. The column of the
+  // logs is compared as it is. Not set: the values stay as they are.
+  ScopeValueCase letter_case = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A StarRocks table.
@@ -174,15 +250,25 @@ message StarRocksSource {
   // The columns of the table that the source reads.
   repeated Column columns = 5 [(google.api.field_behavior) = REQUIRED];
   // Column with the time of a record, one of `columns`. Its type must be
-  // DATETIME, TIMESTAMP, BIGINT, UInt64 or Int64.
-  string time_column = 6 [(google.api.field_behavior) = REQUIRED];
+  // DATETIME, TIMESTAMP, BIGINT, UInt64 or Int64. Required for a source of
+  // the type SOURCE_TYPE_LOGS.
+  string time_column = 6 [(google.api.field_behavior) = OPTIONAL];
   // Column with the date of a record, when the table has one: DATE.
   string date_column = 7 [(google.api.field_behavior) = OPTIONAL];
-  // Column with the severity of a record.
+  // Column with the severity of a record. A source of the type
+  // SOURCE_TYPE_GENERIC has none.
   string severity_column = 8 [(google.api.field_behavior) = OPTIONAL];
   // Columns shown when the source is opened: at least one, each of them
   // in `columns`.
   repeated string default_chosen_columns = 9 [(google.api.field_behavior) = REQUIRED];
+  // Same as in ClickHouseSource.
+  repeated ScopeField scope = 10 [(google.api.field_behavior) = OPTIONAL];
+  // Same as in ClickHouseSource.
+  google.protobuf.Duration graph_window = 11 [(google.api.field_behavior) = OPTIONAL];
+  // Same as in ClickHouseSource.
+  int32 graph_parallel_queries = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Same as in ClickHouseSource. Not set: the time column, newest first.
+  string order_by = 13 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The containers of a Docker daemon. The columns are fixed: see
@@ -295,6 +381,17 @@ enum SeverityExtractRuleType {
   SEVERITY_EXTRACT_RULE_TYPE_REGEX = 2;
 }
 
+// What the rows of a source are.
+enum SourceType {
+  // Not set. On create the same as SOURCE_TYPE_LOGS.
+  SOURCE_TYPE_UNSPECIFIED = 0;
+  // Logs: rows with a time.
+  SOURCE_TYPE_LOGS = 1;
+  // Rows of any other table. Only ClickHouse and StarRocks. It gives values
+  // to the scope fields of other sources; QueryService does not read it.
+  SOURCE_TYPE_GENERIC = 2;
+}
+
 // Which sources ListSources returns.
 enum SourceAccess {
   // Same as SOURCE_ACCESS_READ.
@@ -303,4 +400,14 @@ enum SourceAccess {
   SOURCE_ACCESS_READ = 1;
   // Sources the caller can query.
   SOURCE_ACCESS_USE = 2;
+}
+
+// The case of the values that a scope field offers.
+enum ScopeValueCase {
+  // As they are in the source of the values.
+  SCOPE_VALUE_CASE_UNSPECIFIED = 0;
+  // In lower case.
+  SCOPE_VALUE_CASE_LOWER = 1;
+  // In upper case.
+  SCOPE_VALUE_CASE_UPPER = 2;
 }

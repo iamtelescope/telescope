@@ -340,14 +340,14 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
 
                     {step === 'target' && (
                         <Flex direction="column" gap="spacing-5">
-                            <FormField label="Type" error={errors.kind} required>
+                            <FormField label="Kind" error={errors.kind} required>
                                 {() => (
                                     <Select
                                         qa="connection-kind"
                                         value={kind ? [kind] : []}
                                         onUpdate={(v) => onKindChange(v[0] ?? '')}
                                         options={CONNECTION_KINDS.map((k) => ({ value: k, content: KIND_LABELS[k] }))}
-                                        placeholder="Select a connection type…"
+                                        placeholder="Select a connection kind…"
                                         // Kind is immutable once the connection exists.
                                         disabled={Boolean(connection)}
                                         width="max"

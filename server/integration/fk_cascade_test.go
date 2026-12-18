@@ -153,7 +153,7 @@ func TestSourceSlugTaken_MappedToSentinel(t *testing.T) {
 	testutil.CreateSource(t, s, "clickhouse", slug, nil)
 
 	_, err := s.CreateSource(ctx, store.CreateSourceParams{
-		Kind: "clickhouse", Slug: slug, Name: "dup", TimeColumn: "t",
+		Kind: "clickhouse", Type: "logs", Slug: slug, Name: "dup", TimeColumn: "t",
 		Columns: json.RawMessage(`{}`), Transformers: json.RawMessage(`[]`),
 		Renderers: json.RawMessage(`[]`), DefaultChosenColumns: json.RawMessage(`[]`),
 		ContextColumns: json.RawMessage(`{}`), Data: json.RawMessage(`{}`),

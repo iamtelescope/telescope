@@ -10,6 +10,7 @@ import (
 
 type sourceAudit struct {
 	Kind                 string         `json:"kind"`
+	Type                 string         `json:"type"`
 	Name                 string         `json:"name"`
 	Description          string         `json:"description"`
 	Connection           string         `json:"connection"`
@@ -24,6 +25,7 @@ type sourceAudit struct {
 	ExecuteQueryOnOpen   bool           `json:"execute_query_on_open"`
 	QueryMode            string         `json:"query_mode"`
 	Data                 Data           `json:"data"`
+	Scope                []ScopeField   `json:"scope" audit:"key=column"`
 }
 
 type columnAudit struct {
@@ -70,6 +72,7 @@ func projectSource(ctx context.Context, tx connectionGetter, row store.Source) (
 	}
 	return sourceAudit{
 		Kind:                 src.Kind,
+		Type:                 src.Type,
 		Name:                 src.Name,
 		Description:          src.Description,
 		Connection:           conn,
@@ -84,6 +87,7 @@ func projectSource(ctx context.Context, tx connectionGetter, row store.Source) (
 		ExecuteQueryOnOpen:   src.ExecuteQueryOnOpen,
 		QueryMode:            src.QueryMode,
 		Data:                 src.Data,
+		Scope:                src.Scope,
 	}, nil
 }
 

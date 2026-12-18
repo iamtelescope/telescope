@@ -27,6 +27,8 @@ func connectionSortColumn(key store.ConnectionSort) string {
 		return "c.slug"
 	case store.ConnectionSortKind:
 		return "c.kind"
+	case store.ConnectionSortDescription:
+		return "lower(c.description)"
 	case store.ConnectionSortCreatedAt:
 		return "c.created_at"
 	case store.ConnectionSortUpdatedAt:

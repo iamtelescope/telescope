@@ -591,7 +591,7 @@ for (const theme of themes) {
                 const current = await api(page, 'GET', `/ui/v1/sources/${source}/guardrails`)
                 await api(page, 'PATCH', `/ui/v1/sources/${source}/guardrails`, {
                     ...current.guardrails,
-                    rate_per_user: { requests: 60, period_ms: 60_000 },
+                    rate_per_user: { requests: 600, period_ms: 60_000 },
                     max_time_range_ms: 7 * 24 * 3_600_000,
                 })
 
@@ -678,6 +678,111 @@ for (const theme of themes) {
                 await page.getByTestId('source-wizard-next').click()
                 await expect(wizard.getByText('SeverityText').first()).toBeVisible()
                 await shootVisible(page, wizard, 'source_columns', theme, 760)
+            })
+
+            /*
+             * A scope by region and service, stood in for: the sources shot
+             * counts the sources of the server, so this one makes none, and the
+             * seeded table has no region. Nothing is saved and nothing runs.
+             */
+            const catalog = 'service-catalog'
+            const scopeValues: Record<string, string[]> = {
+                Region: ['ap-southeast-1', 'eu-central-1', 'eu-west-1', 'us-east-1', 'us-west-2'],
+                ServiceName: ['cart', 'checkout-api', 'ingress', 'payments-api', 'payments-worker'],
+            }
+            const fromCatalog = (column: string, source_column: string) => ({
+                column,
+                required: false,
+                values: 'source',
+                source: catalog,
+                source_column,
+            })
+
+            async function withScope(page: Page) {
+                const seeded = await api(page, 'GET', `/ui/v1/sources/${source}`)
+                const answer = (data: unknown) => ({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        result: true,
+                        errors: [],
+                        messages: [],
+                        validation: { result: true, fields: {}, columns: {}, non_field: [] },
+                        data,
+                    }),
+                })
+                const text = seeded.columns.ServiceName
+                await page.route(`**/ui/v1/sources/${source}`, (route) =>
+                    route.fulfill(
+                        answer({
+                            ...seeded,
+                            execute_query_on_open: false,
+                            columns: { ...seeded.columns, Region: text },
+                            scope: [
+                                { ...fromCatalog('Region', 'region'), required: true },
+                                { ...fromCatalog('ServiceName', 'service'), depends_on: 'Region' },
+                            ],
+                        }),
+                    ),
+                )
+                await page.route(`**/ui/v1/sources/${catalog}`, (route) =>
+                    route.fulfill(
+                        answer({
+                            ...seeded,
+                            slug: catalog,
+                            name: 'Service catalog',
+                            type: 'generic',
+                            columns: { region: text, service: text },
+                            scope: [],
+                        }),
+                    ),
+                )
+                await page.route(`**/ui/v1/sources/${source}/scope-values`, (route) => {
+                    const items = scopeValues[route.request().postDataJSON().field]
+                    return route.fulfill(answer({ items, total: items.length }))
+                })
+            }
+
+            test(`docs scope (${theme})`, async ({ page }) => {
+                await useTheme(page, theme)
+                await login(page)
+                await withScope(page)
+
+                await page.goto(`${url}/explore/logs/${source}?ctx_Region=eu-west-1`)
+                await page.getByTestId('open-scope').click()
+                const popup = page.getByTestId('scope-popup')
+                await popup.getByRole('checkbox', { name: 'payments-api', exact: true }).check()
+                await expect(popup.getByRole('checkbox', { name: 'eu-west-1', exact: true })).toBeChecked()
+                await waitForStable(popup)
+                await page.waitForTimeout(300)
+                await shootSpan(page, [page.getByTestId('open-scope'), popup], 'scope', theme)
+            })
+
+            test(`docs source scope (${theme})`, async ({ page }) => {
+                await useTheme(page, theme)
+                // Both fields in one frame.
+                await page.setViewportSize({ width: 1180, height: 1500 })
+                await login(page)
+                await withScope(page)
+
+                await page.goto(`${url}/sources/${source}/edit`)
+                await expect(page.getByTestId('source-table')).toBeVisible()
+                await page.getByTestId('source-wizard-next').click()
+                await page.getByTestId('source-wizard-next').click()
+                const scope = page.getByTestId('source-scope')
+                await expect(scope.getByText('Service catalog')).toHaveCount(2)
+                await scope.scrollIntoViewIfNeeded()
+                await shootVisible(page, scope, 'source_scope', theme, 1200)
+            })
+
+            test(`docs diagnostics (${theme})`, async ({ page }) => {
+                await useTheme(page, theme)
+                await openExplorerForWebsite(page)
+                await expect(page.getByTestId('graph-diagnostics')).toHaveText(/quer(y|ies), /)
+                await page.getByTestId('graph-diagnostics').click()
+                const panel = page.getByTestId('query-diagnostics-panel')
+                await expect(panel.getByTestId('diagnosed-query-sql').first()).toBeVisible()
+                await shootVisible(page, panel, 'diagnostics', theme, 760)
             })
 
             test(`docs service account (${theme})`, async ({ page }) => {
@@ -788,6 +893,8 @@ for (const theme of themes) {
                 await expect(filter).toBeVisible()
                 await expect(page.getByText('payments-api').first()).toBeVisible()
                 await waitForStable(filter)
+                const input = await filter.locator('textarea').boundingBox()
+                expect(input!.height, 'the filter field is not cut').toBeGreaterThan(20)
                 await shootViewport(page, 'kubernetes_scope', theme)
             })
 

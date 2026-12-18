@@ -35,7 +35,7 @@ const draft = (patch: Partial<SourceDraft> = {}): SourceDraft => ({
     ...patch,
 })
 
-const steps = ['connection', 'columns', 'mapping', 'naming'] as const
+const steps = ['connection', 'columns', 'settings', 'naming'] as const
 const withColumn = (c: ColumnDraft) => draft({ columns: [...draft().columns.filter((x) => x.name !== c.name), c] })
 
 describe('isFacetable', () => {
@@ -86,18 +86,18 @@ describe('validateStep', () => {
         expect(validateStep('columns', twice, false).columns).toBe('Duplicate names: a')
     })
 
-    it('stops at Mapping on a column that is gone or has another type now', () => {
+    it('stops at Settings on a column that is gone or has another type now', () => {
         const gone = draft({ timeColumn: 'at', dateColumn: 'day', severityColumn: 'sev', defaultChosenColumns: ' , ' })
-        expect(Object.keys(validateStep('mapping', gone, false)).sort()).toEqual([
+        expect(Object.keys(validateStep('settings', gone, false)).sort()).toEqual([
             'date_column',
             'default_chosen_columns',
             'severity_column',
             'time_column',
         ])
-        expect(validateStep('mapping', draft({ timeColumn: 'level' }), false).time_column).toContain('time type')
+        expect(validateStep('settings', draft({ timeColumn: 'level' }), false).time_column).toContain('time type')
     })
 
-    it('stops at Mapping on an empty severity rule, counted from one', () => {
+    it('stops at Settings on an empty severity rule, counted from one', () => {
         const docker = draft({
             kind: 'docker',
             timeColumn: 'time',
@@ -109,7 +109,7 @@ describe('validateStep', () => {
                 remap: [],
             },
         })
-        expect(validateStep('mapping', docker, false).severity_rules).toBe('Extraction rule 2 needs a regex pattern')
+        expect(validateStep('settings', docker, false).severity_rules).toBe('Extraction rule 2 needs a regex pattern')
     })
 
     it('stops at Connection on a timeout in the settings and on too many streams', () => {

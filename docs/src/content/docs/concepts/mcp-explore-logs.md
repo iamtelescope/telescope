@@ -27,6 +27,8 @@ has these steps:
 2. **Learn the query language.** `get_flyql_reference` returns the FlyQL
    reference. `validate_query` checks a query and reads no data.
    `list_column_keys` finds the keys inside a JSON or map column.
+   `list_kubernetes_scope` and `list_scope_values` show what part of a
+   Kubernetes or a ClickHouse source the agent can choose.
 3. **Count.** `count_logs` returns numbers only, so it takes little of the
    model's context. `list_facets` gives the top values of every facet column
    of the source in one call.
@@ -106,4 +108,6 @@ An agent can send many queries in a short time. These limits apply:
   The explore set does not give it.
 - **The server log.** A call of `query_logs` or `count_logs` writes the
   source, the number of rows and the names of the columns to the server log.
-  It does not write the query text or log content.
+  It does not write the query text or log content. Only the setting
+  [`datasources.clickhouse.log_queries`](/setup/config#sql-of-clickhouse-queries-in-the-log),
+  off by default, writes the SQL.

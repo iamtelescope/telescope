@@ -1,0 +1,31 @@
+.code {
+    margin: 0;
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-1-font-size);
+    line-height: var(--g-text-code-1-line-height);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.code :global(.hljs-keyword),
+.code :global(.hljs-operator) {
+    color: var(--g-color-text-info);
+}
+
+.code :global(.hljs-built_in),
+.code :global(.hljs-type) {
+    color: var(--g-color-text-utility);
+}
+
+.code :global(.hljs-string) {
+    color: var(--g-color-text-positive);
+}
+
+.code :global(.hljs-number),
+.code :global(.hljs-literal) {
+    color: var(--g-color-text-warning);
+}
+
+.code :global(.hljs-comment) {
+    color: var(--g-color-text-secondary);
+}

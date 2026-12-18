@@ -320,7 +320,7 @@ func (c *clickhouseDS) client(ctx context.Context, in *testInput) (clickhouse.Co
 	if err != nil {
 		return nil, nil, err
 	}
-	return withQueryLog(ctx, conn, slog.Default()), release, nil
+	return countedConn{withQueryLog(conn, slog.Default())}, release, nil
 }
 
 func openClient(ctx context.Context, in *testInput) (clickhouse.Conn, error) {

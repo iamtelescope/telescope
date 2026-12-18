@@ -13,7 +13,7 @@ import styles from '@/components/common/tableColumns.module.css'
 import { KindBadge } from '@/pages/connections/KindIcon'
 
 /** The columns marked `sort: true` below -- what /ui/v1/sources orders by. */
-const SORT_KEYS = ['slug', 'kind', 'name'] as const
+const SORT_KEYS = ['slug', 'kind', 'name', 'description'] as const
 
 /**
  * The landing page and the way into the log viewer: every row goes straight to
@@ -27,7 +27,7 @@ export function Logs() {
     // viewer and editor roles) would send them somewhere every request 403s.
     // Those sources are still listed under Sources.
     const fetchUsable = useCallback(
-        (params: ListParams, signal: AbortSignal) => listSources({ ...params, access: 'use' }, signal),
+        (params: ListParams, signal: AbortSignal) => listSources({ ...params, access: 'use', type: 'logs' }, signal),
         [],
     )
     const list = useServerList({ table: 'logs', fetch: fetchUsable, defaultSort: 'slug', sortKeys: SORT_KEYS })
@@ -66,7 +66,12 @@ export function Logs() {
                 template: (source) => <KindBadge kind={source.kind} />,
             },
             { id: 'name', name: 'Name', width: 200, className: styles.shrink, meta: { sort: true, shrink: true } },
-            { id: 'description', name: 'Description', template: (source) => source.description || '—' },
+            {
+                id: 'description',
+                name: 'Description',
+                meta: { sort: true },
+                template: (source) => source.description || '—',
+            },
         ],
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [navigate],

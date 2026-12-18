@@ -33,16 +33,37 @@ export interface PipelineStep {
     arguments: unknown[]
 }
 
+/** One part of the time range that the server read for the rows, newest first. */
+export interface ReadWindow {
+    from: number
+    to: number
+    took_ms: number
+    rows: number
+    failed: boolean
+    /** Only with `view_request_diagnostics` on the source. */
+    queries?: SentQuery[]
+}
+
 export interface DataResult {
     columns: ParsedColumn[]
     rows: LogRow[]
     message: string | null
+    /** ClickHouse only. A failed request carries them too. */
+    windows?: ReadWindow[]
+}
+
+/** A query that the server sent to the database. */
+export interface SentQuery {
+    id: string
+    sql: string
 }
 
 export interface GraphResult {
     timestamps: number[]
     data: Record<string, number[]>
     total: number
+    /** Only with `view_request_diagnostics` on the source. A failed request carries them too. */
+    queries?: SentQuery[]
 }
 
 /**
@@ -134,6 +155,9 @@ export interface GraphParams {
     context_columns: Record<string, unknown>
     query?: string
     raw_query?: string
+    /** The whole range of the graph, when the request asks for one window of it. */
+    step_from?: number
+    step_to?: number
 }
 
 export function fetchData(slug: string, params: DataParams, signal?: AbortSignal): Promise<UIResponse<DataResult>> {
@@ -322,6 +346,7 @@ export interface AutocompleteResult {
 }
 
 export interface AutocompleteParams {
+    context_columns?: Record<string, string>
     column: string
     /** What has been typed so far, as a prefix filter. */
     value: string
@@ -337,6 +362,20 @@ export function fetchAutocomplete(
     return http.post<AutocompleteResult>(`/ui/v1/sources/${encodeURIComponent(slug)}/autocomplete`, params, signal)
 }
 
+export interface ScopeValuesResult {
+    items: string[]
+    /** Values that match, read or not. */
+    total: number
+}
+
+export function fetchScopeValues(
+    slug: string,
+    params: { field: string; search: string; selected: Record<string, string> },
+    signal?: AbortSignal,
+): Promise<UIResponse<ScopeValuesResult>> {
+    return http.post<ScopeValuesResult>(`/ui/v1/sources/${encodeURIComponent(slug)}/scope-values`, params, signal)
+}
+
 /** One key found inside a JSON column at the requested depth. */
 export interface JSONKeyEntry {
     name: string
@@ -349,6 +388,7 @@ export interface JSONKeysResult {
 }
 
 export interface JSONKeysParams {
+    context_columns?: Record<string, string>
     column: string
     /** Path walked so far inside the column, e.g. ['labels']. */
     segments: string[]

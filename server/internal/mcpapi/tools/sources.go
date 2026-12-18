@@ -14,6 +14,7 @@ var sourceErrors = []mcpapi.ErrorRule{
 	{Match: mcpapi.Is(sourcesdomain.ErrNotFound), Message: "There is no source with this slug, or this connection may not see it. Use list_sources to see the sources in reach."},
 	{Match: mcpapi.Is(sourcesdomain.ErrInsufficientPermissions), Message: "This connection has no permission to do that on this source. Use get_source to see its permissions."},
 	{Match: mcpapi.Is(sourcesdomain.ErrSlugTaken), Message: "A source with this slug already exists."},
+	{Match: mcpapi.Is(sourcesdomain.ErrUsedByScope), Message: "Another source takes its scope values from this source, so it cannot be deleted."},
 }
 
 type columnOut struct {
@@ -34,11 +35,36 @@ type contextColumnOut struct {
 	Description string `json:"description"`
 }
 
+type scopeFieldIO struct {
+	Column       string   `json:"column" jsonschema:"the column of this source to choose by"`
+	Required     bool     `json:"required,omitempty" jsonschema:"refuse a read without a value for the column"`
+	Values       string   `json:"values" jsonschema:"where the values to choose from are. any: none are offered. list: only those in list, unless allow_other is set. source: a column of another source"`
+	List         []string `json:"list,omitempty" jsonschema:"values list: the values"`
+	Source       string   `json:"source,omitempty" jsonschema:"values source: the slug of a source of the type generic; you need read and use on it"`
+	SourceColumn string   `json:"source_column,omitempty" jsonschema:"values source: the column of that source"`
+	SourceFilter string   `json:"source_filter,omitempty" jsonschema:"values source: a FlyQL filter over that source"`
+	SourceCase   string   `json:"source_case,omitempty" jsonschema:"values source: lower or upper changes the case of the offered values, for logs that write the same names in another case; the column of the logs is compared as it is"`
+	DependsOn    string   `json:"depends_on,omitempty" jsonschema:"the column of a field above with the same source: its choice narrows the values"`
+	AllowOther   bool     `json:"allow_other,omitempty" jsonschema:"values list: a read takes values that are not in the list. values source: the explorer lets people type a value; a read takes any value with or without it"`
+}
+
+func scopeIn(in []scopeFieldIO) []sourcesdomain.ScopeField {
+	if in == nil {
+		return nil
+	}
+	out := make([]sourcesdomain.ScopeField, 0, len(in))
+	for _, f := range in {
+		out = append(out, sourcesdomain.ScopeField(f))
+	}
+	return out
+}
+
 type sourceOut struct {
 	Slug            string                       `json:"slug"`
 	Name            string                       `json:"name"`
 	Description     string                       `json:"description,omitempty"`
 	Kind            string                       `json:"kind"`
+	Type            string                       `json:"type"`
 	Connection      string                       `json:"connection,omitempty"`
 	Permissions     []string                     `json:"permissions"`
 	SupportRawQuery bool                         `json:"support_raw_query"`
@@ -48,6 +74,7 @@ type sourceOut struct {
 	DefaultColumns  []string                     `json:"default_columns,omitempty"`
 	Columns         []columnOut                  `json:"columns,omitempty"`
 	ContextColumns  []contextColumnOut           `json:"context_columns,omitempty"`
+	Scope           []scopeFieldIO               `json:"scope,omitempty"`
 	Config          sourcesdomain.Data           `json:"config,omitempty"`
 	SeverityRules   *sourcesdomain.SeverityRules `json:"severity_rules,omitempty"`
 	CreateTime      string                       `json:"create_time,omitempty"`
@@ -56,7 +83,7 @@ type sourceOut struct {
 
 func sourceSummary(s sourcesdomain.Source) sourceOut {
 	out := sourceOut{
-		Slug: s.Slug, Name: s.Name, Description: s.Description, Kind: s.Kind,
+		Slug: s.Slug, Name: s.Name, Description: s.Description, Kind: s.Kind, Type: s.Type,
 		Permissions: s.Permissions, SupportRawQuery: s.SupportRawQuery,
 	}
 	if out.Permissions == nil {
@@ -75,7 +102,19 @@ func sourceDetail(s sourcesdomain.Source) sourceOut {
 	out.Config, out.SeverityRules = s.Data, s.SeverityRules
 	out.CreateTime, out.UpdateTime = timeText(s.CreatedAt), timeText(s.UpdatedAt)
 	for _, c := range datasources.ContextColumnsOf(s.Kind) {
-		out.ContextColumns = append(out.ContextColumns, contextColumnOut{Name: c.Name, Description: c.Description})
+		text := c.Description
+		if s.Kind == "kubernetes" && c.Name == "scope" {
+			text += " list_kubernetes_scope shows the paths."
+		}
+		out.ContextColumns = append(out.ContextColumns, contextColumnOut{Name: c.Name, Description: text})
+	}
+	for _, f := range s.Scope {
+		text := f.Describe()
+		if f.Values == sourcesdomain.ScopeValuesSource {
+			text += " list_scope_values shows the values."
+		}
+		out.ContextColumns = append(out.ContextColumns, contextColumnOut{Name: f.Column, Description: text})
+		out.Scope = append(out.Scope, scopeFieldIO(f))
 	}
 	out.Columns = make([]columnOut, 0, len(s.Columns))
 	for _, c := range s.Columns {
@@ -89,7 +128,7 @@ func sourceDetail(s sourcesdomain.Source) sourceOut {
 
 type listSourcesIn struct {
 	Access  string `json:"access,omitempty" jsonschema:"read (default): sources this connection may see. use: only sources whose logs it may query."`
-	Filter  string `json:"filter,omitempty" jsonschema:"a FlyQL filter over the fields slug, name, description, kind and connection, for example: kind='CONNECTION_KIND_CLICKHOUSE' and name~'nginx'. The values of kind are CONNECTION_KIND_CLICKHOUSE, CONNECTION_KIND_DOCKER, CONNECTION_KIND_KUBERNETES and CONNECTION_KIND_STARROCKS"`
+	Filter  string `json:"filter,omitempty" jsonschema:"a FlyQL filter over the fields slug, name, description, kind, type and connection, for example: kind='CONNECTION_KIND_CLICKHOUSE' and name~'nginx'. The values of kind are CONNECTION_KIND_CLICKHOUSE, CONNECTION_KIND_DOCKER, CONNECTION_KIND_KUBERNETES and CONNECTION_KIND_STARROCKS, of type SOURCE_TYPE_LOGS and SOURCE_TYPE_GENERIC"`
 	OrderBy string `json:"order_by,omitempty" jsonschema:"a field to sort by, with ' desc' for the reverse order, for example: name desc"`
 	Limit   int    `json:"limit,omitempty" jsonschema:"how many sources to return: 50 by default, 200 at most"`
 	Offset  int    `json:"offset,omitempty" jsonschema:"how many sources to skip; pass next_offset of the last answer to get the next page"`
@@ -105,7 +144,7 @@ func (d Deps) sourceTools() []mcpapi.Tool {
 			Name:  "list_sources",
 			Title: "List sources",
 			Description: "Lists the log sources in reach: slug, name, kind and the permissions this connection " +
-				"has on each, and its connection when this connection may see connections. A source is where logs are read from. The answer has no columns: use get_source for them.",
+				"has on each, and its connection when this connection may see connections. A source is where logs are read from; one of the type generic only holds values for the scope of others and has no logs to query. The answer has no columns: use get_source for them.",
 			ReadOnly: true,
 			Needs:    needs(rbac.RoleKindSource, rbac.PermSourceRead, rbac.PermSourceUse),
 			Visible:  holds(rbac.RoleKindSource, rbac.PermSourceRead, rbac.PermSourceUse),

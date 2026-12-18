@@ -34,10 +34,15 @@ func sourceFromStore(s store.Source, perms []string) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
+	scope, err := decodeScope(s)
+	if err != nil {
+		return Source{}, err
+	}
 	return Source{
 		ID:                   s.ID,
 		UID:                  s.UID,
 		Kind:                 s.Kind,
+		Type:                 s.Type,
 		Slug:                 s.Slug,
 		Name:                 s.Name,
 		Description:          s.Description,
@@ -53,6 +58,7 @@ func sourceFromStore(s store.Source, perms []string) (Source, error) {
 		ConnectionID:         s.ConnectionID,
 		Data:                 data,
 		QueryMode:            s.QueryMode,
+		Scope:                scope,
 		CreatedAt:            s.CreatedAt,
 		UpdatedAt:            s.UpdatedAt,
 		Permissions:          perms,
@@ -105,16 +111,14 @@ func createParams(in ValidatedInput, connectionID int64) (store.CreateSourcePara
 		queryMode = "separate"
 	}
 
-	contextColumns := json.RawMessage(`{}`)
-	switch in.Kind {
-	case "docker":
-		contextColumns = json.RawMessage(`{"container":{}}`)
-	case "kubernetes":
-		contextColumns = json.RawMessage(`{"contexts":[],"namespaces":[],"workloads":[],"containers":[],"scope":[],"pods_flyql_filter":""}`)
+	contextColumns, err := contextColumnsOf(in)
+	if err != nil {
+		return store.CreateSourceParams{}, err
 	}
 
 	return store.CreateSourceParams{
 		Kind:                 in.Kind,
+		Type:                 in.Type,
 		Slug:                 in.Slug,
 		Name:                 in.Name,
 		Description:          in.Description,
@@ -127,7 +131,7 @@ func createParams(in ValidatedInput, connectionID int64) (store.CreateSourcePara
 		Transformers:         json.RawMessage(`[]`),
 		Renderers:            json.RawMessage(`[]`),
 		DefaultChosenColumns: enc.defaultChosenColumns,
-		SupportRawQuery:      cap.rawQuery,
+		SupportRawQuery:      cap.rawQuery && in.Type != TypeGeneric,
 		ExecuteQueryOnOpen:   in.ExecuteQueryOnOpen,
 		ContextColumns:       contextColumns,
 		ConnectionID:         &connectionID,
@@ -138,6 +142,10 @@ func createParams(in ValidatedInput, connectionID int64) (store.CreateSourcePara
 
 func updateParams(id int64, in ValidatedInput, connectionID int64) (store.UpdateSourceParams, error) {
 	enc, err := encodeInput(in)
+	if err != nil {
+		return store.UpdateSourceParams{}, err
+	}
+	contextColumns, err := contextColumnsOf(in)
 	if err != nil {
 		return store.UpdateSourceParams{}, err
 	}
@@ -153,6 +161,7 @@ func updateParams(id int64, in ValidatedInput, connectionID int64) (store.Update
 		Columns:              enc.columns,
 		DefaultChosenColumns: enc.defaultChosenColumns,
 		ExecuteQueryOnOpen:   in.ExecuteQueryOnOpen,
+		ContextColumns:       contextColumns,
 		ConnectionID:         &connectionID,
 		Data:                 enc.data,
 	}, nil

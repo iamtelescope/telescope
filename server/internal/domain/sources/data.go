@@ -12,16 +12,22 @@ type Data interface {
 }
 
 type ClickhouseData struct {
-	Database string `json:"database"`
-	Table    string `json:"table"`
-	Settings string `json:"settings,omitempty"`
+	Database             string `json:"database"`
+	Table                string `json:"table"`
+	Settings             string `json:"settings,omitempty"`
+	OrderBy              string `json:"order_by,omitempty"`
+	GraphWindowSeconds   int    `json:"graph_window_seconds,omitempty"`
+	GraphParallelQueries int    `json:"graph_parallel_queries,omitempty"`
 }
 
 type StarrocksData struct {
-	Catalog  string `json:"catalog"`
-	Database string `json:"database"`
-	Table    string `json:"table"`
-	Settings string `json:"settings,omitempty"`
+	Catalog              string `json:"catalog"`
+	Database             string `json:"database"`
+	Table                string `json:"table"`
+	Settings             string `json:"settings,omitempty"`
+	OrderBy              string `json:"order_by,omitempty"`
+	GraphWindowSeconds   int    `json:"graph_window_seconds,omitempty"`
+	GraphParallelQueries int    `json:"graph_parallel_queries,omitempty"`
 }
 
 type DockerData struct{}

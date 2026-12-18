@@ -264,6 +264,7 @@ type Store interface {
 	UpdateSource(ctx context.Context, in UpdateSourceParams) error
 
 	DeleteSourceBySlug(ctx context.Context, slug string) error
+	CountScopeReferences(ctx context.Context, slug string) (int, error)
 
 	ListSourceRoleBindingsBySources(ctx context.Context, sourceIDs []int64) ([]SourceRoleBinding, error)
 
@@ -287,6 +288,8 @@ type Store interface {
 	GetSavedViewForUpdate(ctx context.Context, id int64) (SavedView, error)
 
 	CountSavedViewsByUser(ctx context.Context, userID int64) (int, error)
+
+	ListSavedViewQueries(ctx context.Context, sourceID int64) ([]string, error)
 
 	CreateSavedView(ctx context.Context, in CreateSavedViewParams) (SavedView, error)
 
@@ -320,6 +323,8 @@ type Store interface {
 	ListK8sNamespaces(ctx context.Context, sourceID int64, contexts []string) ([]K8sNamespaceRecord, error)
 
 	MatchK8sPodContainers(ctx context.Context, p K8sMatchParams) ([]K8sPodContainer, K8sMatchSummary, error)
+
+	K8sScopePage(ctx context.Context, p K8sMatchParams, level K8sScopeLevel) ([]K8sScopeRow, int, error)
 
 	K8sScopeRows(ctx context.Context, p K8sMatchParams) ([]K8sScopeRow, error)
 

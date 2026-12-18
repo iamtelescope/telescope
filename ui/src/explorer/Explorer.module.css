@@ -26,6 +26,12 @@
     border-radius: var(--g-border-radius-m);
 }
 
+/* The chart of the previous run, on screen until the new one has something. */
+.staleGraph {
+    opacity: 0.4;
+    transition: opacity 0.2s ease;
+}
+
 .status {
     display: flex;
     align-items: center;
@@ -51,11 +57,6 @@
     flex: none;
 }
 
-.initial {
-    padding: var(--g-spacing-10) 0;
-    text-align: center;
-}
-
 /*
  * The sheet slides in from beyond the right edge, and Gravity gives this root
  * an inline `overflow: auto` -- so for the 300ms of the animation the root
@@ -64,6 +65,15 @@
  */
 .drawerRoot {
     overflow: hidden !important;
+}
+
+/* The sheets have the colour of the page and no veil, so the edge sets them
+   apart: the shadow on the light theme, the line on the dark one. */
+.drawer,
+.diagnosticsDrawer {
+    border-inline-start: 1px solid var(--g-color-line-generic-accent);
+    box-shadow: 0 0 24px var(--g-color-sfx-shadow-heavy);
+    box-sizing: border-box;
 }
 
 /*
@@ -120,4 +130,10 @@
  */
 .split[data-skeletons='true'] .tableSkeleton {
     margin-left: calc(6px - var(--g-spacing-3));
+}
+
+/* Narrower than the row details: the graph it explains stays in sight. */
+.diagnosticsDrawer {
+    width: min(100vw, max(45vw, 640px)) !important;
+    height: 100%;
 }

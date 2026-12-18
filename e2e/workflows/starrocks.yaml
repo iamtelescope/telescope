@@ -1,5 +1,6 @@
 # A StarRocks source on a real StarRocks: rows, filters, histogram, the timeout
-# of a source, a caller that leaves, and the budget of bytes of a read.
+# of a source, a caller that leaves, the budget of bytes of a read, the windows
+# of a read, and scope fields with their values from a generic source.
 # full.yaml only has a StarRocks connection that leads nowhere; this pipeline is
 # the one place where the SQL of the StarRocks data source runs.
 #

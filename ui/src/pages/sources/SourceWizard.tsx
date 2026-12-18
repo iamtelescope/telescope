@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Button, Card, Flex, Stepper } from '@gravity-ui/uikit'
+import { Alert, Button, Card, Flex, Stepper, useToaster } from '@gravity-ui/uikit'
 import { Check, ChevronLeft, ChevronRight, Xmark } from '@gravity-ui/icons'
 
 import { createSource, updateSource, type Source } from '@/api/sources'
@@ -10,7 +10,7 @@ import { useResponseToast } from '@/app/useResponseToast'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { ColumnsStep } from './steps/ColumnsStep'
 import { ConnectionStep, type ConnectionChoice } from './steps/ConnectionStep'
-import { MappingStep } from './steps/MappingStep'
+import { SettingsStep } from './steps/SettingsStep'
 import { NamingStep } from './steps/NamingStep'
 import type { StepErrors } from './steps/types'
 import { SourceSummary } from './SourceSummary'
@@ -21,7 +21,7 @@ import styles from './SourceWizard.module.css'
 const STEPS: { id: StepId; title: string }[] = [
     { id: 'connection', title: 'Connection' },
     { id: 'columns', title: 'Columns' },
-    { id: 'mapping', title: 'Mapping' },
+    { id: 'settings', title: 'Settings' },
     { id: 'naming', title: 'Naming' },
     { id: 'review', title: 'Review' },
 ]
@@ -34,6 +34,7 @@ interface SourceWizardProps {
 export function SourceWizard({ source }: SourceWizardProps) {
     const navigate = useNavigate()
     const toast = useResponseToast()
+    const toaster = useToaster()
 
     const [step, setStep] = useState<StepId>('connection')
     const [draft, setDraft] = useState<SourceDraft>(() => (source ? draftFromSource(source) : emptyDraft()))
@@ -143,6 +144,15 @@ export function SourceWizard({ source }: SourceWizardProps) {
 
         toast(response)
         if (response.result) {
+            response.data?.warnings?.forEach((warning, index) =>
+                toaster.add({
+                    name: `source-warning-${Date.now()}-${index}`,
+                    title: 'The source is saved, but check this',
+                    content: warning,
+                    theme: 'warning',
+                    autoHiding: false,
+                }),
+            )
             navigate(`/sources/${response.data?.slug ?? draft.slug}`)
         }
     }
@@ -251,7 +261,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
                         autoloadedRef={autoloaded}
                     />
                 )}
-                {step === 'mapping' && <MappingStep draft={draft} onChange={change} errors={errors} />}
+                {step === 'settings' && <SettingsStep draft={draft} onChange={change} errors={errors} />}
                 {step === 'naming' && <NamingStep draft={draft} onChange={change} errors={errors} editing={editing} />}
                 {step === 'review' && <SourceSummary draft={draft} connectionName={connectionName} />}
             </Flex>

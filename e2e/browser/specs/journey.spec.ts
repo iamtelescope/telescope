@@ -111,7 +111,7 @@ test('an admin builds a source, then grants a second user access to it', async (
         await expect(adminPage.getByText('Timestamp').first()).toBeVisible({ timeout: 30_000 })
         await adminPage.getByTestId('source-wizard-next').click()
 
-        // Mapping. Both are required and neither has a default.
+        // Settings. Both are required and neither has a default.
         await adminPage.getByTestId('source-time-column').click()
         await adminPage.getByRole('option', { name: 'Timestamp', exact: true }).click()
 

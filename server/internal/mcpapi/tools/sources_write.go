@@ -24,6 +24,9 @@ type sourceConfigIn struct {
 	Table                  *string `json:"table,omitempty" jsonschema:"clickhouse and starrocks: the table"`
 	Catalog                *string `json:"catalog,omitempty" jsonschema:"starrocks: the catalog"`
 	Settings               *string `json:"settings,omitempty" jsonschema:"clickhouse and starrocks: query settings, as name=value pairs"`
+	OrderBy                *string `json:"order_by,omitempty" jsonschema:"clickhouse and starrocks: the ORDER BY expression of the queries that read the rows, for a table whose sorting key is not the time column alone. It must give the rows from the newest to the oldest; this is not checked. Empty for the default, the time column, newest first"`
+	GraphWindowSeconds     *int    `json:"graph_window_seconds,omitempty" jsonschema:"clickhouse and starrocks: the longest time range the graph of the explorer reads in one query; 0 for the default, one hour"`
+	GraphParallelQueries   *int    `json:"graph_parallel_queries,omitempty" jsonschema:"clickhouse and starrocks: how many queries of one graph run at the same time, 1 to 16; 0 for the default, 2"`
 	Namespace              *string `json:"namespace,omitempty" jsonschema:"kubernetes: a FlyQL filter over namespaces"`
 	NamespaceLabelSelector *string `json:"namespace_label_selector,omitempty" jsonschema:"kubernetes: a label selector for namespaces"`
 	NamespaceFieldSelector *string `json:"namespace_field_selector,omitempty" jsonschema:"kubernetes: a field selector for namespaces"`
@@ -33,8 +36,8 @@ type sourceConfigIn struct {
 }
 
 var sourceConfigFieldsByKind = map[string][]string{
-	"clickhouse": {"database", "table", "settings"},
-	"starrocks":  {"catalog", "database", "table", "settings"},
+	"clickhouse": {"database", "table", "settings", "order_by", "graph_window_seconds", "graph_parallel_queries"},
+	"starrocks":  {"catalog", "database", "table", "settings", "order_by", "graph_window_seconds", "graph_parallel_queries"},
 	"docker":     {},
 	"kubernetes": {
 		"namespace", "namespace_label_selector", "namespace_field_selector", "pod_label_selector", "pod_field_selector", "max_streams",
@@ -47,6 +50,7 @@ func (c sourceConfigIn) given() []string {
 		"namespace": c.Namespace != nil, "namespace_label_selector": c.NamespaceLabelSelector != nil,
 		"namespace_field_selector": c.NamespaceFieldSelector != nil, "pod_label_selector": c.PodLabelSelector != nil,
 		"pod_field_selector": c.PodFieldSelector != nil, "max_streams": c.MaxStreams != nil,
+		"order_by": c.OrderBy != nil, "graph_window_seconds": c.GraphWindowSeconds != nil, "graph_parallel_queries": c.GraphParallelQueries != nil,
 	}
 	var out []string
 	for name, on := range set {
@@ -78,12 +82,22 @@ func (c sourceConfigIn) data(kind string) (sourcesdomain.Data, []string, error) 
 		}
 		return *p
 	}
+	number := func(p *int) int {
+		if p == nil {
+			return 0
+		}
+		return *p
+	}
 	switch kind {
 	case "clickhouse":
-		return &sourcesdomain.ClickhouseData{Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings)}, given, nil
+		return &sourcesdomain.ClickhouseData{
+			Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy),
+			GraphWindowSeconds: number(c.GraphWindowSeconds), GraphParallelQueries: number(c.GraphParallelQueries),
+		}, given, nil
 	case "starrocks":
 		return &sourcesdomain.StarrocksData{
-			Catalog: text(c.Catalog), Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings),
+			Catalog: text(c.Catalog), Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy),
+			GraphWindowSeconds: number(c.GraphWindowSeconds), GraphParallelQueries: number(c.GraphParallelQueries),
 		}, given, nil
 	case "docker":
 		return &sourcesdomain.DockerData{}, given, nil
@@ -91,10 +105,7 @@ func (c sourceConfigIn) data(kind string) (sourcesdomain.Data, []string, error) 
 	out := &sourcesdomain.KubernetesData{
 		Namespace: text(c.Namespace), NamespaceLabelSelector: text(c.NamespaceLabelSelector),
 		NamespaceFieldSelector: text(c.NamespaceFieldSelector), PodLabelSelector: text(c.PodLabelSelector),
-		PodFieldSelector: text(c.PodFieldSelector),
-	}
-	if c.MaxStreams != nil {
-		out.MaxStreams = *c.MaxStreams
+		PodFieldSelector: text(c.PodFieldSelector), MaxStreams: number(c.MaxStreams),
 	}
 	return out, given, nil
 }
@@ -115,6 +126,7 @@ func columnsIn(in []columnOut) []sourcesdomain.Column {
 
 type createSourceIn struct {
 	Kind           string                       `json:"kind" jsonschema:"clickhouse, starrocks, docker or kubernetes; the same as the kind of the connection"`
+	Type           string                       `json:"type,omitempty" jsonschema:"logs (default), or generic: a clickhouse or starrocks table that only holds values for the scope of other sources; it needs no time column"`
 	Connection     string                       `json:"connection" jsonschema:"the slug of the connection the source reads through"`
 	Name           string                       `json:"name" jsonschema:"the name people see"`
 	Slug           string                       `json:"slug,omitempty" jsonschema:"the identifier; made from the name when it is not given"`
@@ -125,6 +137,7 @@ type createSourceIn struct {
 	DateColumn     string                       `json:"date_column,omitempty" jsonschema:"clickhouse and starrocks: a date column to narrow queries with, if the table has one"`
 	SeverityColumn string                       `json:"severity_column,omitempty" jsonschema:"the column that holds the severity, if there is one"`
 	DefaultColumns []string                     `json:"default_columns,omitempty" jsonschema:"the columns a query shows when it names none"`
+	Scope          []scopeFieldIO               `json:"scope,omitempty" jsonschema:"clickhouse and starrocks: the columns that choose what part of the table is read"`
 	SeverityRules  *sourcesdomain.SeverityRules `json:"severity_rules,omitempty" jsonschema:"docker and kubernetes: how to find the severity in a log line"`
 }
 
@@ -140,6 +153,7 @@ type updateSourceIn struct {
 	DateColumn         *string                      `json:"date_column,omitempty"`
 	SeverityColumn     *string                      `json:"severity_column,omitempty"`
 	DefaultColumns     []string                     `json:"default_columns,omitempty" jsonschema:"the whole new list"`
+	Scope              []scopeFieldIO               `json:"scope,omitempty" jsonschema:"clickhouse and starrocks: the whole new list of scope fields; an empty list removes them"`
 	SeverityRules      *sourcesdomain.SeverityRules `json:"severity_rules,omitempty" jsonschema:"the whole new set of rules"`
 }
 
@@ -168,7 +182,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			}
 			severity := in.SeverityColumn
 			s, fieldErrs, err := d.Sources.Create(ctx, caller, sourcesdomain.Input{
-				Kind: in.Kind, Slug: in.Slug, Name: in.Name, Description: in.Description, Connection: in.Connection,
+				Kind: in.Kind, Type: in.Type, Scope: scopeIn(in.Scope), Slug: in.Slug, Name: in.Name, Description: in.Description, Connection: in.Connection,
 				TimeColumn: in.TimeColumn, DateColumn: in.DateColumn, SeverityColumn: &severity, SeverityRules: in.SeverityRules,
 				DefaultChosenColumns: in.DefaultColumns, Columns: columnsIn(in.Columns), Data: data,
 			})
@@ -184,7 +198,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			Name:  "update_source",
 			Title: "Change a source",
 			Description: "Changes a source; what is not given stays. Use column_descriptions to describe columns without " +
-				"sending the whole list. The kind cannot change. The answer is the source after the change.",
+				"sending the whole list. The kind and the type cannot change. The answer is the source after the change.",
 			Idempotent: true,
 			Needs:      needs(rbac.RoleKindSource, rbac.PermSourceEdit),
 			Visible:    holds(rbac.RoleKindSource, rbac.PermSourceEdit),
@@ -218,7 +232,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			}
 			change.SeverityColumn, change.SeverityRules = in.SeverityColumn, in.SeverityRules
 			change.Columns, change.ColumnDescriptions = columnsIn(in.Columns), in.ColumnDescriptions
-			change.DefaultChosenColumns = in.DefaultColumns
+			change.DefaultChosenColumns, change.Scope = in.DefaultColumns, scopeIn(in.Scope)
 			set("name", in.Name != nil)
 			set("description", in.Description != nil)
 			set("connection", in.Connection != nil)
@@ -229,6 +243,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			set("columns", in.Columns != nil)
 			set("column_descriptions", in.ColumnDescriptions != nil)
 			set("default_chosen_columns", in.DefaultColumns != nil)
+			set("scope", in.Scope != nil)
 			if in.Config != nil {
 				data, given, err := in.Config.data(current.Kind)
 				if err != nil {

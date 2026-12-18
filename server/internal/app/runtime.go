@@ -93,6 +93,11 @@ func NewRuntime(ctx context.Context, cfg config.Config, logger *slog.Logger) (*R
 		AllowedPaths: cfg.Datasources.Kubernetes.Kubeconfig.AllowedPaths,
 	})
 	clickhouse.SetPool(sourcePool(cfg.Datasources.ClickHouse.Pool))
+	clickhouse.SetLogQueries(cfg.Datasources.ClickHouse.LogQueries)
+	if cfg.Datasources.ClickHouse.LogQueries {
+		logger.LogAttrs(ctx, slog.LevelWarn, "the SQL of clickhouse queries is written to this log, with the values that users search for",
+			slog.String("setting", "datasources.clickhouse.log_queries"))
+	}
 	starrocks.SetPool(sourcePool(cfg.Datasources.StarRocks.Pool))
 	logger.LogAttrs(ctx, slog.LevelInfo, "kubernetes kubeconfig mode",
 		slog.Bool("enabled", cfg.Datasources.Kubernetes.Kubeconfig.IsEnabled()),

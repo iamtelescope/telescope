@@ -67,7 +67,8 @@ func (svc *service) FetchFacets(ctx context.Context, u model.Principal, slug str
 	if err != nil {
 		return datasources.Facets{}, nil, err
 	}
-	return svc.facets(ctx, u, t, in, validateReadInput(in, false, inputErrs), false)
+	fe := bindScope(&t, in.ContextColumns, validateReadInput(in, false, inputErrs))
+	return svc.facets(ctx, u, t, in, fe, false)
 }
 
 type FacetsRequest struct {
@@ -84,7 +85,8 @@ func (svc *service) ReadFacets(ctx context.Context, u model.Principal, slug stri
 	if strings.TrimSpace(in.RawQuery) != "" && !t.src.HasRawQueryPerm {
 		return datasources.Facets{}, nil, ErrInsufficientPermissions
 	}
-	return svc.facets(ctx, u, t, in, withContextCheck(t, in, validateReadInput(in, false, req.InputErrs)), true)
+	fe := withContextCheck(&t, in, validateReadInput(in, false, req.InputErrs))
+	return svc.facets(ctx, u, t, in, fe, true)
 }
 
 func (svc *service) facets(ctx context.Context, u model.Principal, t fetchTarget, in ReadInput, fe map[string]string, check bool) (datasources.Facets, map[string]string, error) {

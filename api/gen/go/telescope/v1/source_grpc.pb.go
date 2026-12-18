@@ -32,7 +32,9 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // Sources: a stream of logs to query - a table, the containers of a Docker
-// daemon, the pods of Kubernetes clusters - read through a connection.
+// daemon, the pods of Kubernetes clusters - read through a connection. A
+// source can also be a table of the type SOURCE_TYPE_GENERIC, which is not
+// logs: it holds the values of scope fields.
 type SourceServiceClient interface {
 	// Sources the caller can read (or use), a page at a time.
 	ListSources(ctx context.Context, in *ListSourcesRequest, opts ...grpc.CallOption) (*ListSourcesResponse, error)
@@ -112,7 +114,9 @@ func (c *sourceServiceClient) DeleteSource(ctx context.Context, in *DeleteSource
 // for forward compatibility.
 //
 // Sources: a stream of logs to query - a table, the containers of a Docker
-// daemon, the pods of Kubernetes clusters - read through a connection.
+// daemon, the pods of Kubernetes clusters - read through a connection. A
+// source can also be a table of the type SOURCE_TYPE_GENERIC, which is not
+// logs: it holds the values of scope fields.
 type SourceServiceServer interface {
 	// Sources the caller can read (or use), a page at a time.
 	ListSources(context.Context, *ListSourcesRequest) (*ListSourcesResponse, error)

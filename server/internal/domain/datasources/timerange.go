@@ -63,6 +63,7 @@ type ReadInput struct {
 	WholeWindow    bool
 	MaxGroups      int
 	ContextColumns map[string]any
+	WithSQL        bool
 	FacetColumns   []string
 	FacetLimit     int
 	FacetKeys      int

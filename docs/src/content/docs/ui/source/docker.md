@@ -38,7 +38,7 @@ Review the predefined column list:
   of the explorer. A new source has it on for `severity`, `container_name`,
   `stream` and `status`
 
-### Step 3: Mapping
+### Step 3: Settings
 
 Configure source settings:
 

@@ -1,0 +1,49 @@
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-4);
+    height: 100%;
+    padding: var(--g-spacing-4);
+    box-sizing: border-box;
+}
+
+.headerEnd {
+    margin-inline-start: auto;
+}
+
+/* The table and the SQL scroll apart, so the SQL stays in sight in a long list. */
+.queries {
+    flex: 0 1 auto;
+    min-height: 120px;
+    max-height: 45%;
+    overflow: auto;
+}
+
+.selected {
+    background: var(--g-color-base-selection);
+}
+
+.details {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+}
+
+.disclosed {
+    padding-block-start: var(--g-spacing-2);
+}
+
+.error {
+    overflow-wrap: anywhere;
+}
+
+.sql {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--g-spacing-2);
+}
+
+.sqlText {
+    flex: 1;
+    min-width: 0;
+}

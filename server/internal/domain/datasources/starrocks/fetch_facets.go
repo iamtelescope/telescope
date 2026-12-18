@@ -16,6 +16,9 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 	if err != nil {
 		return datasources.Facets{}, nil, err
 	}
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
+		return datasources.Facets{}, fe, nil
+	}
 	filterClause, fieldErrs, err := buildFilterClause(in.Query, flyqlColumnMap(srcCols))
 	if err != nil || fieldErrs != nil {
 		return datasources.Facets{}, fieldErrs, err
@@ -55,7 +58,7 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 	if tc, ok := srcCols[src.TimeColumn]; ok {
 		timeColType = tc.Type
 	}
-	where := datasources.Where(buildTimeClause(src.TimeColumn, timeColType, src.DateColumn, in.Range), filterClause, rawWhere)
+	where := datasources.Where(windowClause(src, timeColType, in.Range), filterClause, rawWhere)
 	query := facetsQuery(queryHints(ctx, src.Data), fromDBTable(catalog, database, table), where, narrowClause, in, byKey)
 
 	connIn, err := decodeConnData(connData)

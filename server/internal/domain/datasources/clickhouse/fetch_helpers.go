@@ -150,6 +150,13 @@ func newestFirst(timeCol, dateCol string) string {
 	return order
 }
 
+func rowOrder(src datasources.SourceContext) string {
+	if order := datasources.SourceOrderBy(src.Data); order != "" {
+		return order
+	}
+	return newestFirst(src.TimeColumn, src.DateColumn)
+}
+
 func settingsClause(sourceData json.RawMessage) string {
 	if len(sourceData) == 0 || string(sourceData) == "null" {
 		return ""

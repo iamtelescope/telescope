@@ -35,18 +35,21 @@ func (c fakeConn) Query(context.Context, string, ...any) (driver.Rows, error) {
 	return &fakeRows{left: 2}, nil
 }
 
-func TestQueryLog_OnDebugOnly(t *testing.T) {
+func TestQueryLog_OnlyWhenAskedFor(t *testing.T) {
 	var out bytes.Buffer
 	logger := func(level slog.Level) *slog.Logger {
 		return slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: level}))
 	}
+	t.Cleanup(func() { SetLogQueries(false) })
 	ctx := context.Background()
 
-	_, err := withQueryLog(ctx, fakeConn{}, logger(slog.LevelInfo)).Query(ctx, "SELECT 1")
+	_, err := withQueryLog(fakeConn{}, logger(slog.LevelDebug)).Query(ctx, "SELECT 1")
 	require.NoError(t, err)
-	assert.Empty(t, out.String())
+	assert.Empty(t, out.String(), "the debug level alone does not write the SQL")
 
-	rows, err := withQueryLog(ctx, fakeConn{}, logger(slog.LevelDebug)).Query(ctx, "SELECT 1")
+	SetLogQueries(true)
+
+	rows, err := withQueryLog(fakeConn{}, logger(slog.LevelInfo)).Query(ctx, "SELECT 1")
 	require.NoError(t, err)
 	assert.Contains(t, out.String(), `sql="SELECT 1"`, "written before the answer")
 	for rows.Next() {
@@ -57,7 +60,7 @@ func TestQueryLog_OnDebugOnly(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(out.String(), "clickhouse query done"))
 
 	out.Reset()
-	_, err = withQueryLog(ctx, fakeConn{err: errors.New("too slow")}, logger(slog.LevelDebug)).Query(ctx, "SELECT 1")
+	_, err = withQueryLog(fakeConn{err: errors.New("too slow")}, logger(slog.LevelInfo)).Query(ctx, "SELECT 1")
 	require.Error(t, err)
 	assert.Contains(t, out.String(), `error="too slow"`)
 }

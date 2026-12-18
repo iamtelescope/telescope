@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -11,6 +13,7 @@ import (
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 
 	"github.com/iamtelescope/telescope-e2e/internal/ch"
+	"github.com/iamtelescope/telescope-e2e/internal/dock"
 	"github.com/iamtelescope/telescope-e2e/internal/tele"
 	querysourcepb "github.com/iamtelescope/telescope-e2e/tasks/query_source"
 )
@@ -122,6 +125,17 @@ func checkDateColumn(ctx context.Context, in *querysourcepb.Input, fail func(str
 		fail("QueryLogs over midnight gives %d rows, want %d", len(seen), want)
 	}
 
+	page, err := c.Query.Logs(ctx, &telescopev1.QueryLogsRequest{
+		Source: created.GetSlug(),
+		Start:  midnight.AddDate(0, 0, -1).Format(time.RFC3339Nano), End: midnight.AddDate(0, 0, 1).Format(time.RFC3339Nano),
+		Spec: &telescopev1.QueryLogsRequest_Query{Query: &telescopev1.LogQuery{Columns: proto.String("Body"), Query: "Body = '0'"}},
+	})
+	if err != nil {
+		fail("QueryLogs for the oldest row: %v", err)
+	} else if len(page.GetRows()) != 1 {
+		fail("QueryLogs finds the oldest row of the range %d times, want 1", len(page.GetRows()))
+	}
+
 	if _, ok := read(midnight.AddDate(0, 0, -1), midnight.AddDate(0, 0, 1), 50, 50); !ok {
 		return 1
 	}
@@ -139,5 +153,43 @@ func checkDateColumn(ctx context.Context, in *querysourcepb.Input, fail func(str
 	if n, err := strconv.Atoi(rows[0][0]); err != nil || n == 0 || n > total/4 {
 		fail("the newest 50 rows of two days read %s of %d rows: the order does not follow the key of the table", rows[0][0], total)
 	}
-	return 2
+	if err := checkQueriesInServerLog(ctx, in.GetTelescope().GetContainerName(), table); err != nil {
+		fail("datasources.clickhouse.log_queries: %v", err)
+	}
+	return 4
+}
+
+// checkQueriesInServerLog finds the SQL of a read of the table in the log of
+// the server, and the line with its result under the same query_id.
+func checkQueriesInServerLog(ctx context.Context, container, table string) error {
+	stdout, _, err := dock.Logs(ctx, container)
+	if err != nil {
+		return err
+	}
+	sent, done := map[string]bool{}, 0
+	for raw := range strings.SplitSeq(stdout, "\n") {
+		var line struct {
+			Msg     string   `json:"msg"`
+			QueryID string   `json:"query_id"`
+			SQL     string   `json:"sql"`
+			Took    *float64 `json:"duration_ms"`
+		}
+		if json.Unmarshal([]byte(raw), &line) != nil {
+			continue
+		}
+		switch line.Msg {
+		case "clickhouse query sent":
+			if strings.Contains(line.SQL, table) {
+				sent[line.QueryID] = true
+			}
+		case "clickhouse query done":
+			if sent[line.QueryID] && line.Took != nil {
+				done++
+			}
+		}
+	}
+	if len(sent) == 0 || done != len(sent) {
+		return fmt.Errorf("the log has the SQL of %d queries to %s and the result of %d", len(sent), table, done)
+	}
+	return nil
 }

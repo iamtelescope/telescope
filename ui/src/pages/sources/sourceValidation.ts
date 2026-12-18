@@ -1,10 +1,10 @@
 import type { ColumnDraft } from '@/api/sources'
 import { SLUG_HINT, SLUG_PATTERN } from '@/api/slug'
 import { isDateColumnType, isFacetable, isTimeColumnType } from './columnTypes'
-import { duplicateColumnNames, hasFixedSchema, splitColumnList, type SourceDraft } from './sourceDraft'
+import { duplicateColumnNames, hasFixedSchema, isTableKind, splitColumnList, type SourceDraft } from './sourceDraft'
 import type { StepErrors } from './steps/types'
 
-export type StepId = 'connection' | 'columns' | 'mapping' | 'naming' | 'review'
+export type StepId = 'connection' | 'columns' | 'settings' | 'naming' | 'review'
 
 /** Docker and Kubernetes always name their timestamp column `time`. */
 export const FIXED_TIME_COLUMN = 'time'
@@ -16,20 +16,35 @@ const MAX_STREAMS = 100000
 const STEP_FOR_FIELD: Record<string, StepId> = {
     connection: 'connection',
     data: 'connection',
+    catalog: 'connection',
+    database: 'connection',
+    table: 'connection',
+    settings: 'connection',
+    graph_window_seconds: 'connection',
+    graph_parallel_queries: 'connection',
+    namespace: 'connection',
+    namespace_label_selector: 'connection',
+    namespace_field_selector: 'connection',
+    pod_label_selector: 'connection',
+    pod_field_selector: 'connection',
+    max_streams: 'connection',
+    type: 'connection',
     columns: 'columns',
     column_descriptions: 'columns',
-    time_column: 'mapping',
-    date_column: 'mapping',
-    severity_column: 'mapping',
-    severity_rules: 'mapping',
-    default_chosen_columns: 'mapping',
-    execute_query_on_open: 'mapping',
+    time_column: 'settings',
+    date_column: 'settings',
+    severity_column: 'settings',
+    severity_rules: 'settings',
+    scope: 'settings',
+    order_by: 'settings',
+    default_chosen_columns: 'settings',
+    execute_query_on_open: 'settings',
     slug: 'naming',
     name: 'naming',
     description: 'naming',
 }
 
-const STEP_ORDER: StepId[] = ['connection', 'columns', 'mapping', 'naming']
+const STEP_ORDER: StepId[] = ['connection', 'columns', 'settings', 'naming']
 
 /** The first step with a refused field, or null when no step owns any of them. */
 export function stepOfErrors(fields: StepErrors): StepId | null {
@@ -133,7 +148,7 @@ function severityRulesProblem(draft: SourceDraft): string {
     return `Extraction rule ${bad + 1} needs a ${what}`
 }
 
-export function validateMapping(draft: SourceDraft): StepErrors {
+export function validateSettings(draft: SourceDraft): StepErrors {
     const errors: StepErrors = {}
     const byName = new Map(draft.columns.map((c) => [c.name, c]))
     if (hasFixedSchema(draft.kind)) {
@@ -145,7 +160,9 @@ export function validateMapping(draft: SourceDraft): StepErrors {
         // A column picked here can be gone or changed since: the Columns step is one click back.
         const time = byName.get(draft.timeColumn)
         if (!draft.timeColumn.trim()) {
-            errors.time_column = 'Time column is required'
+            if (draft.sourceType !== 'generic') {
+                errors.time_column = 'Time column is required'
+            }
         } else if (!time) {
             errors.time_column = `No such column: ${draft.timeColumn}`
         } else if (!isTimeColumnType(draft.kind, time.type)) {
@@ -169,6 +186,15 @@ export function validateMapping(draft: SourceDraft): StepErrors {
             errors.default_chosen_columns = `No such column: ${unknown.join(', ')}`
         }
     }
+    const open = draft.scope.find(
+        (f) =>
+            !f.column ||
+            (f.values === 'source' && (!f.source || !f.source_column)) ||
+            (f.values === 'list' && !f.list?.length),
+    )
+    if (isTableKind(draft.kind) && draft.sourceType === 'logs' && open) {
+        errors.scope = `${open.column || 'A new field'}: fill in the required settings`
+    }
     return errors
 }
 
@@ -190,8 +216,8 @@ export function validateStep(step: StepId, draft: SourceDraft, connectionHidden:
             return validateConnection(draft, connectionHidden)
         case 'columns':
             return validateColumns(draft)
-        case 'mapping':
-            return validateMapping(draft)
+        case 'settings':
+            return validateSettings(draft)
         case 'naming':
             return validateNaming(draft)
         case 'review':

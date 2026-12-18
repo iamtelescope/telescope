@@ -163,7 +163,7 @@ What does NOT return 4xx, even when it might feel natural:
 
 ## Variation: new data-source kind
 
-Adding a new data-source type (e.g. "Loki"):
+Adding a new data-source kind (e.g. "Loki"):
 
 1. Add the adapter under `internal/domain/datasources/<kind>/`.
 2. Implement the `datasources.DataSource` interface
@@ -217,6 +217,15 @@ not the explorer's JSON. The adapter fills it and nothing else:
 - `Failures` - for kinds that read several streams (Docker, Kubernetes): how
   many were tried, how many failed, the first error. Empty means complete.
 - `Matched` - how many rows matched before the limit, when the adapter knows it.
+- `StoppedAt` - the time ran out here: the rows before it were not searched. The
+  explorer says so, and the next page of the API goes on from it.
+
+ClickHouse reads the rows in windows, from the newest: 5 minutes, then each
+three times the one before, until it has `Limit` rows or the range ends
+(`newestWindows`). The rows are the same as of one query over the range, but a
+busy table is not read whole for the first page. The time limit is one for all
+the windows. A window that runs out of time ends the read with `StoppedAt` when
+there are rows already, and with an error when there are none.
 
 Two layers read it:
 

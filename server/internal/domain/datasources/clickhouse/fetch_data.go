@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"strings"
-	"time"
 
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flycols "github.com/iamtelescope/flyql/golang/v2/columns"
@@ -36,6 +34,9 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 		return datasources.ReadResult{}, fieldErrs, nil
 	}
 
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
+		return datasources.ReadResult{}, fe, nil
+	}
 	filterClause, fieldErrs, err := buildFilterClause(in.Query, flyCols)
 	if err != nil {
 		return datasources.ReadResult{}, nil, err
@@ -85,8 +86,8 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 			"SELECT %s FROM %s WHERE %s ORDER BY %s LIMIT %d%s",
 			strings.Join(selectExprs, ", "),
 			fromDBTable(database, table),
-			datasources.Where(buildTimeClause(src.TimeColumn, src.DateColumn, window), filterClause, rawWhere),
-			newestFirst(src.TimeColumn, src.DateColumn), limit, settings,
+			datasources.Where(windowClause(src, window), filterClause, rawWhere),
+			rowOrder(src), limit, settings,
 		)
 	}
 
@@ -119,7 +120,7 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 	}
 
 	budget := datasources.NewReadBudget(in.MaxBytes)
-	read := func(window datasources.TimeRange) error {
+	readRows := func(ctx context.Context, window datasources.TimeRange) error {
 		ctx, stop := context.WithCancel(withQuerySettings(ctx, database))
 		defer stop()
 		rows, err := conn.Query(ctx, queryOf(window, in.Limit-len(result.Rows)))
@@ -145,34 +146,13 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 		}
 		return queryErr(rows.Err())
 	}
-	for _, window := range newestWindows(in.Range) {
-		if err := read(window); err != nil {
-			return datasources.ReadResult{}, nil, err
-		}
-		if result.Cut || len(result.Rows) >= in.Limit {
-			break
-		}
+	read := func(window datasources.TimeRange) error {
+		return datasources.RecordWindow(ctx, in, &result, window, readRows)
+	}
+	if err := datasources.ReadNewest(ctx, in, &result, read); err != nil {
+		return datasources.ReadResult{Windows: result.Windows}, nil, err
 	}
 	return result, nil, nil
-}
-
-const (
-	firstWindow  = 15 * time.Minute
-	windowGrowth = 4
-)
-
-func newestWindows(r datasources.TimeRange) []datasources.TimeRange {
-	out := []datasources.TimeRange{}
-	end, size := r.To, firstWindow
-	for end.Sub(r.From) > size {
-		start := end.Add(-size)
-		out = append(out, datasources.TimeRange{From: start, To: end})
-		end = start
-		if size <= math.MaxInt64/windowGrowth {
-			size *= windowGrowth
-		}
-	}
-	return append(out, datasources.TimeRange{From: r.From, To: end})
 }
 
 func parseColumnsAgainstSource(text string, srcCols map[string]sourceColumn) ([]datasources.ParsedColumn, datasources.FieldErrors, error) {

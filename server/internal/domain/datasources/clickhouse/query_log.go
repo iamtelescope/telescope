@@ -3,14 +3,18 @@ package clickhouse
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
-	"github.com/google/uuid"
 
 	"github.com/iamtelescope/telescope/internal/observability"
 )
+
+var logQueries atomic.Bool
+
+func SetLogQueries(on bool) { logQueries.Store(on) }
 
 type loggedConn struct {
 	clickhouse.Conn
@@ -23,17 +27,17 @@ type loggedRows struct {
 	done func(rows int, err error)
 }
 
-func withQueryLog(ctx context.Context, conn clickhouse.Conn, logger *slog.Logger) clickhouse.Conn {
-	if !logger.Enabled(ctx, slog.LevelDebug) {
+func withQueryLog(conn clickhouse.Conn, logger *slog.Logger) clickhouse.Conn {
+	if !logQueries.Load() {
 		return conn
 	}
 	return loggedConn{Conn: conn, logger: logger}
 }
 
 func (c loggedConn) Query(ctx context.Context, query string, args ...any) (driver.Rows, error) {
-	id := uuid.NewString()
+	id := queryIDOf(ctx)
 	started := time.Now()
-	c.logger.LogAttrs(ctx, slog.LevelDebug, "clickhouse query sent",
+	c.logger.LogAttrs(ctx, slog.LevelInfo, "clickhouse query sent",
 		slog.String("query_id", id), slog.String("sql", query))
 	var answered time.Duration
 	done := func(rows int, err error) {
@@ -46,7 +50,7 @@ func (c loggedConn) Query(ctx context.Context, query string, args ...any) (drive
 		if err != nil {
 			attrs = append(attrs, slog.String("error", err.Error()))
 		}
-		c.logger.LogAttrs(ctx, slog.LevelDebug, "clickhouse query done", attrs...)
+		c.logger.LogAttrs(ctx, slog.LevelInfo, "clickhouse query done", attrs...)
 	}
 	rows, err := c.Conn.Query(clickhouse.Context(ctx, clickhouse.WithQueryID(id)), query, args...)
 	answered = time.Since(started)

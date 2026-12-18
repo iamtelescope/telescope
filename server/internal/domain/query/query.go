@@ -92,6 +92,8 @@ type Service interface {
 	ReadHistogram(ctx context.Context, u model.Principal, req HistogramRequest) (Histogram, map[string]string, error)
 	ReadFacets(ctx context.Context, u model.Principal, req FacetsRequest) (Facets, map[string]string, error)
 	ReadColumnKeys(ctx context.Context, u model.Principal, req ColumnKeysRequest) (ColumnKeys, map[string]string, error)
+	ReadScopeValues(ctx context.Context, u model.Principal, req ScopeValuesRequest) (ScopeValues, map[string]string, error)
+	ReadKubernetesScope(ctx context.Context, u model.Principal, source string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error)
 	ValidateQuery(ctx context.Context, u model.Principal, req ValidateRequest) ([]Diagnostic, error)
 }
 
@@ -376,6 +378,32 @@ func TypeOfSource(sourceType string) ValueType {
 		return TypeString
 	}
 	return TypeUnspecified
+}
+
+type ScopeValuesRequest struct {
+	Source         string
+	Column         string
+	Search         string
+	ContextColumns map[string]string
+}
+
+type ScopeValues struct {
+	Values []string
+	Total  int
+}
+
+func (svc *service) ReadScopeValues(ctx context.Context, u model.Principal, req ScopeValuesRequest) (ScopeValues, map[string]string, error) {
+	res, fe, err := svc.sources.ScopeValues(ctx, u, req.Source, sourcesdomain.ScopeValuesRequest{
+		Field: req.Column, Search: req.Search, Selected: contextColumns(req.ContextColumns),
+	})
+	if err != nil || fe != nil {
+		return ScopeValues{}, fe, err
+	}
+	return ScopeValues{Values: res.Items, Total: res.Total}, nil, nil
+}
+
+func (svc *service) ReadKubernetesScope(ctx context.Context, u model.Principal, source string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error) {
+	return svc.sources.ListScope(ctx, u, source, req)
 }
 
 type ValidateRequest struct {

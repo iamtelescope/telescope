@@ -109,7 +109,7 @@ Review the predefined column list:
 | `body`        | json     | Log message content (normalized from container output)   |
 | `status`      | string   | Pod status (Running, Pending, etc.)                      |
 
-### Step 3: Mapping
+### Step 3: Settings
 
 Configure source settings:
 

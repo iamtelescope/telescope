@@ -3,8 +3,10 @@ import {
     draftsToColumns,
     type ColumnDraft,
     type SeverityRules,
+    type ScopeField,
     type Source,
     type SourcePayload,
+    type SourceType,
 } from '@/api/sources'
 
 /**
@@ -19,6 +21,40 @@ import {
  */
 export const DEFAULT_MAX_STREAMS = 50
 
+/** The longest range that the graph of a table source reads with one query. */
+export const DEFAULT_GRAPH_WINDOW_SECONDS = 3600
+
+export const GRAPH_WINDOWS: { seconds: number; text: string }[] = [
+    { seconds: 300, text: '5 minutes' },
+    { seconds: 900, text: '15 minutes' },
+    { seconds: 1800, text: '30 minutes' },
+    { seconds: 3600, text: '1 hour' },
+    { seconds: 10800, text: '3 hours' },
+    { seconds: 21600, text: '6 hours' },
+    { seconds: 43200, text: '12 hours' },
+    { seconds: 86400, text: '1 day' },
+    { seconds: 604800, text: '7 days' },
+    { seconds: 2592000, text: '30 days' },
+]
+
+/** The API takes any number, so a value that is not on the list is shown as it is. */
+export function graphWindowText(seconds: number): string {
+    return GRAPH_WINDOWS.find((w) => w.seconds === seconds)?.text ?? `${seconds} seconds`
+}
+
+export const DEFAULT_GRAPH_PARALLEL_QUERIES = 2
+
+export const MAX_GRAPH_PARALLEL_QUERIES = 16
+
+export function graphParallelQueries(data: Record<string, unknown> | null | undefined): number {
+    return Number(data?.graph_parallel_queries) || DEFAULT_GRAPH_PARALLEL_QUERIES
+}
+
+/** What the source says, or the default for a source that says nothing. */
+export function graphWindowSeconds(data: Record<string, unknown> | null | undefined): number {
+    return Number(data?.graph_window_seconds) || DEFAULT_GRAPH_WINDOW_SECONDS
+}
+
 export interface SourceDraft {
     /**
      * Chosen connection slug. Kind drives which fields the steps show. Empty
@@ -26,12 +62,19 @@ export interface SourceDraft {
      */
     connectionSlug: string
     kind: string
+    sourceType: SourceType
+    scope: ScopeField[]
 
     // Target — only the fields relevant to `kind` are ever sent.
     catalog: string
     database: string
     table: string
     settings: string
+    /** The ORDER BY of the row queries; empty for the time column, newest first. */
+    orderBy: string
+    graphWindowSeconds: number
+    /** Null while the field is empty; saved as the default. */
+    graphParallelQueries: number | null
     namespaceLabelSelector: string
     namespaceFieldSelector: string
     podLabelSelector: string
@@ -59,10 +102,15 @@ export function emptyDraft(): SourceDraft {
     return {
         connectionSlug: '',
         kind: '',
+        sourceType: 'logs',
+        scope: [],
         catalog: 'default_catalog',
         database: '',
         table: '',
         settings: '',
+        orderBy: '',
+        graphWindowSeconds: DEFAULT_GRAPH_WINDOW_SECONDS,
+        graphParallelQueries: DEFAULT_GRAPH_PARALLEL_QUERIES,
         namespaceLabelSelector: '',
         namespaceFieldSelector: '',
         podLabelSelector: '',
@@ -88,10 +136,15 @@ export function draftFromSource(source: Source): SourceDraft {
     return {
         connectionSlug: source.connection?.slug ?? '',
         kind: source.kind,
+        sourceType: source.type ?? 'logs',
+        scope: source.scope ?? [],
         catalog: str('catalog') || 'default_catalog',
         database: str('database'),
         table: str('table'),
         settings: str('settings'),
+        orderBy: str('order_by'),
+        graphWindowSeconds: graphWindowSeconds(data),
+        graphParallelQueries: graphParallelQueries(data),
         namespaceLabelSelector: str('namespace_label_selector'),
         namespaceFieldSelector: str('namespace_field_selector'),
         podLabelSelector: str('pod_label_selector'),
@@ -113,6 +166,9 @@ export function draftFromSource(source: Source): SourceDraft {
         description: source.description ?? '',
     }
 }
+
+/** A table read with SQL: it has a type, scope fields and a graph of several queries. */
+export const isTableKind = (kind: string) => kind === 'clickhouse' || kind === 'starrocks'
 
 /** Docker and Kubernetes have a fixed schema, so their steps differ. */
 export const hasFixedSchema = (kind: string) => kind === 'docker' || kind === 'kubernetes'
@@ -157,7 +213,7 @@ export function duplicateColumnNames(columns: ColumnDraft[]): string[] {
 export function toPayload(draft: SourceDraft): SourcePayload {
     const data: Record<string, unknown> = {}
 
-    if (draft.kind === 'clickhouse' || draft.kind === 'starrocks') {
+    if (isTableKind(draft.kind)) {
         if (draft.kind === 'starrocks') {
             data.catalog = draft.catalog
         }
@@ -165,6 +221,13 @@ export function toPayload(draft: SourceDraft): SourcePayload {
         data.table = draft.table
         if (draft.settings) {
             data.settings = draft.settings
+        }
+        if (draft.sourceType === 'logs') {
+            if (draft.orderBy.trim()) {
+                data.order_by = draft.orderBy.trim()
+            }
+            data.graph_window_seconds = draft.graphWindowSeconds
+            data.graph_parallel_queries = draft.graphParallelQueries ?? DEFAULT_GRAPH_PARALLEL_QUERIES
         }
     }
 
@@ -183,12 +246,14 @@ export function toPayload(draft: SourceDraft): SourcePayload {
 
     return {
         kind: draft.kind,
+        type: draft.sourceType,
+        scope: isTableKind(draft.kind) && draft.sourceType === 'logs' ? draft.scope : [],
         slug: draft.slug,
         name: draft.name,
         description: draft.description,
         time_column: draft.timeColumn,
         date_column: draft.dateColumn || '',
-        severity_column: draft.severityColumn || '',
+        severity_column: draft.sourceType === 'generic' ? '' : draft.severityColumn || '',
         severity_rules: hasRules ? rules : null,
         default_chosen_columns: splitColumnList(draft.defaultChosenColumns),
         execute_query_on_open: draft.executeQueryOnOpen,

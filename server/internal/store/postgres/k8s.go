@@ -409,3 +409,38 @@ func (s *Store) K8sScopeRows(ctx context.Context, p store.K8sMatchParams) ([]sto
 	}
 	return rows, nil
 }
+
+func (s *Store) K8sScopePage(ctx context.Context, p store.K8sMatchParams, level store.K8sScopeLevel) ([]store.K8sScopeRow, int, error) {
+	filter := ""
+	if p.FilterSQL != "" {
+		filter = "\n  AND (" + p.FilterSQL + ")"
+	}
+	columns, group := "p.context, p.namespace, p.workload_kind, p.workload_name, array_agg(DISTINCT c.name) AS container_names",
+		"p.context, p.namespace, p.workload_name, p.workload_kind"
+	switch level {
+	case store.K8sScopeNamespace:
+		columns, group = "p.context, p.namespace", "p.context, p.namespace"
+	case store.K8sScopeContext:
+		columns, group = "p.context", "p.context"
+	}
+
+	var total int
+	if err := s.q.QueryRow(ctx, `SELECT count(*) FROM (SELECT 1`+k8sMatchFrom+filter+`
+		GROUP BY `+group+`) entries`, scopeArgs(p)...).Scan(&total); err != nil {
+		return nil, 0, mapErr(err)
+	}
+	var rows []store.K8sScopeRow
+	err := pgxscan.Select(ctx, s.q, &rows, `
+		SELECT `+columns+`,
+		       count(DISTINCT (p.namespace, p.name))::int AS pods,
+		       count(*)::int                              AS containers`+
+		k8sMatchFrom+filter+`
+		GROUP BY `+group+`
+		ORDER BY `+group+`
+		LIMIT $7 OFFSET $8`,
+		append(scopeArgs(p), p.Limit, p.Offset)...)
+	if err != nil {
+		return nil, 0, mapErr(err)
+	}
+	return rows, total, nil
+}

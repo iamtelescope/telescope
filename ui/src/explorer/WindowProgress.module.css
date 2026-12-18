@@ -1,0 +1,50 @@
+.root {
+    display: flex;
+    flex: none;
+    gap: 2px;
+}
+
+.block {
+    width: 6px;
+    height: 12px;
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    border-radius: 1px;
+    background: var(--g-color-base-generic);
+    transition: background-color 0.3s ease;
+}
+
+.block:focus-visible {
+    outline: 2px solid var(--g-color-line-focus);
+}
+
+.running {
+    background: var(--g-color-base-positive-heavy);
+    animation: pulse 1s ease-in-out infinite alternate;
+}
+
+.done {
+    background: var(--g-color-base-positive-heavy);
+}
+
+.failed {
+    background: var(--g-color-base-danger-heavy);
+}
+
+@keyframes pulse {
+    from {
+        opacity: 0.2;
+    }
+
+    to {
+        opacity: 0.7;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .running {
+        animation: none;
+        opacity: 0.5;
+    }
+}

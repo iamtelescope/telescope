@@ -103,15 +103,6 @@ export function LogTable({ rows, columns, timeZone, onRowClick, descriptions = {
     // Only widen the time column when something actually has sub-second detail.
     const showMicroseconds = useMemo(() => rows.some((row) => Number(row.time.microseconds) !== 0), [rows])
 
-    if (rows.length === 0) {
-        return (
-            <div className={styles.empty}>
-                <p className={styles.emptyTitle}>No data to display</p>
-                <p>The query was successful, but returned no results. Check your filters or time range.</p>
-            </div>
-        )
-    }
-
     return (
         <div className={styles.scroll} data-qa="explorer-table">
             <table className={styles.table}>

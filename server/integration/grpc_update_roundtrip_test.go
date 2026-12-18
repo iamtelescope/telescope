@@ -2,6 +2,7 @@ package integration
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -10,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/durationpb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/testutil"
@@ -82,12 +84,51 @@ func TestGRPCUpdates_AnEmptyMaskStoresEveryPopulatedField(t *testing.T) {
 				{Name: "ts", Type: "DateTime64(3)", DisplayName: "Time"},
 			},
 			TimeColumn: "ts", DateColumn: "day", SeverityColumn: "level", DefaultChosenColumns: []string{"level", "body"},
+			Scope:       []*telescopev1.ScopeField{{Column: "body", Required: true}},
+			GraphWindow: durationpb.New(time.Minute), GraphParallelQueries: 16,
+			OrderBy: "toStartOfHour(ts) DESC, ts DESC",
 		}}}
 	_, err = c.sources.UpdateSource(admin, &telescopev1.UpdateSourceRequest{Source: src})
 	require.NoError(t, err)
 	gotSrc, err := c.sources.GetSource(admin, &telescopev1.GetSourceRequest{Slug: srcSlug})
 	require.NoError(t, err)
 	assertSameWritable(t, src, gotSrc, "clickhouse source")
+
+	srConn, srLogs := testutil.UniqueSlug(t, "rtsc"), testutil.UniqueSlug(t, "rtsl")
+	dropConnection(t, c.grpcClients, admin, srConn)
+	dropSource(t, c.grpcClients, admin, srLogs)
+	_, err = c.conns.CreateConnection(admin, &telescopev1.CreateConnectionRequest{Connection: &telescopev1.Connection{
+		Slug: srConn, Name: "StarRocks", Config: &telescopev1.Connection_Starrocks{Starrocks: &telescopev1.StarRocksConnection{
+			Host: "sr.internal", Port: 9030, User: "reader", Password: "x", Ssl: boolp(false), Verify: boolp(false),
+		}},
+	}})
+	require.NoError(t, err)
+	starrocks := func(table string) *telescopev1.StarRocksSource {
+		return &telescopev1.StarRocksSource{
+			Catalog: "default_catalog", Database: "logs", Table: table,
+			Columns:    []*telescopev1.Column{{Name: "level", Type: "varchar"}, {Name: "ts", Type: "datetime"}},
+			TimeColumn: "ts", DefaultChosenColumns: []string{"level"},
+		}
+	}
+	_, err = c.sources.CreateSource(admin, &telescopev1.CreateSourceRequest{Source: &telescopev1.Source{
+		Slug: srLogs, Name: "Before", Connection: srConn, Config: &telescopev1.Source_Starrocks{Starrocks: starrocks("events")},
+	}})
+	require.NoError(t, err)
+	changed := starrocks("events2")
+	changed.Settings, changed.SeverityColumn = "pipeline_dop=4", "level"
+	changed.Scope = []*telescopev1.ScopeField{{
+		Column: "level", Required: true, AllowOtherValues: true,
+		Values: &telescopev1.ScopeField_List{List: &telescopev1.ScopeValueList{Values: []string{"info", "error"}}},
+	}}
+	changed.GraphWindow, changed.GraphParallelQueries = durationpb.New(time.Minute), 16
+	changed.OrderBy = "date_trunc('hour', ts) DESC, ts DESC"
+	sr := &telescopev1.Source{Slug: srLogs, Name: "After", Connection: srConn, ExecuteQueryOnOpen: boolp(false),
+		Config: &telescopev1.Source_Starrocks{Starrocks: changed}}
+	_, err = c.sources.UpdateSource(admin, &telescopev1.UpdateSourceRequest{Source: sr})
+	require.NoError(t, err)
+	gotSR, err := c.sources.GetSource(admin, &telescopev1.GetSourceRequest{Slug: srLogs})
+	require.NoError(t, err)
+	assertSameWritable(t, changed, gotSR.GetStarrocks(), "starrocks source")
 
 	dockSlug := testutil.UniqueSlug(t, "rtd")
 	dockerConn := testutil.UniqueSlug(t, "rtdc")

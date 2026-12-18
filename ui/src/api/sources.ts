@@ -51,8 +51,30 @@ export const SEVERITY_LEVELS = ['UNKNOWN', 'FATAL', 'ERROR', 'CRITICAL', 'WARN',
 
 export type SourceData = Record<string, unknown>
 
+export type SourceType = 'logs' | 'generic'
+
+export type ScopeValuesKind = 'source' | 'list' | 'any'
+
+export type ScopeValueCase = 'lower' | 'upper'
+
+export interface ScopeField {
+    column: string
+    required: boolean
+    values: ScopeValuesKind
+    list?: string[]
+    source?: string
+    source_column?: string
+    source_filter?: string
+    source_case?: ScopeValueCase
+    depends_on?: string
+    /** People can give a value that is not among the offered ones. */
+    allow_other?: boolean
+}
+
 export interface Source {
     kind: ConnectionKind
+    type: SourceType
+    scope: ScopeField[]
     slug: string
     name: string
     description: string
@@ -80,10 +102,13 @@ export type SourceListEntry = Source
 export interface SourceListParams extends ListParams {
     /** `use` keeps only the sources the caller can query; the default is `read`. */
     access?: 'read' | 'use'
+    type?: SourceType
 }
 
 export interface SourcePayload {
     kind: string
+    type: SourceType
+    scope: ScopeField[]
     slug: string
     name: string
     description: string
@@ -125,12 +150,18 @@ export function getSource(slug: string, signal?: AbortSignal): Promise<UIRespons
     return http.get<Source>(`/ui/v1/sources/${encodeURIComponent(slug)}`, signal)
 }
 
-export function createSource(payload: SourcePayload): Promise<UIResponse<Source>> {
-    return http.post<Source>('/ui/v1/sources', payload)
+/** What a save answers with; `warnings` is what the change breaks without being refused. */
+export interface SavedSource {
+    slug: string
+    warnings?: string[]
 }
 
-export function updateSource(slug: string, payload: SourcePayload): Promise<UIResponse<Source>> {
-    return http.patch<Source>(`/ui/v1/sources/${encodeURIComponent(slug)}`, payload)
+export function createSource(payload: SourcePayload): Promise<UIResponse<SavedSource>> {
+    return http.post<SavedSource>('/ui/v1/sources', payload)
+}
+
+export function updateSource(slug: string, payload: SourcePayload): Promise<UIResponse<SavedSource>> {
+    return http.patch<SavedSource>(`/ui/v1/sources/${encodeURIComponent(slug)}`, payload)
 }
 
 export function deleteSource(slug: string): Promise<UIResponse<null>> {

@@ -63,6 +63,20 @@ service QueryService {
   // from rows, and the window is not used.
   rpc QueryColumnKeys(QueryColumnKeysRequest) returns (QueryColumnKeysResponse);
 
+  // The values to choose from for a scope field of a source, by name, the
+  // first 100 of them: use `search` to find the others. A read takes the
+  // chosen ones in `context_columns`. Needs `use` on the source of the logs
+  // only, also when the values are in another source. That read counts
+  // against the guardrails of the source it goes to.
+  rpc QueryScopeValues(QueryScopeValuesRequest) returns (QueryScopeValuesResponse);
+
+  // What a Kubernetes source can read, a page at a time: its clusters,
+  // namespaces or workloads, each with the path to send as `scope` in
+  // `context_columns`. It comes from the pods the server knows, so no
+  // cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
+  // source of another kind.
+  rpc QueryKubernetesScope(QueryKubernetesScopeRequest) returns (QueryKubernetesScopeResponse);
+
   // Checks a FlyQL query, a columns expression and a group column against
   // the columns of a source, without reading the source and without
   // counting against a guardrail. A raw query is not checked: it goes to the
@@ -138,7 +152,10 @@ message QueryColumnKeysRequest {
   string column = 2 [(google.api.field_behavior) = REQUIRED];
   // FlyQL filter: only rows that match it are looked at. Empty: every row.
   string query = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Context columns of the source, for example the Kubernetes scope.
+  // Context columns of the source: the Kubernetes scope, or the scope fields
+  // of a ClickHouse or StarRocks source. Several values are separated by
+  // commas. In a value of a scope field, write a comma as `\,` and a
+  // backslash as `\\`.
   map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
   // Start of the window, included. Same forms and default as in
   // QueryLogsRequest.
@@ -180,6 +197,83 @@ message ColumnKey {
   int32 row_count = 4;
 }
 
+// Request for QueryService.QueryScopeValues.
+message QueryScopeValuesRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // The column of a scope field of the source.
+  string column = 2 [(google.api.field_behavior) = REQUIRED];
+  // Only values that contain this text, in any case. At most 1024 bytes.
+  string search = 3 [(google.api.field_behavior) = OPTIONAL];
+  // What is chosen in the other scope fields, as in LogQuery. It narrows the
+  // values only for a field with `depends_on`.
+  map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryScopeValues.
+message QueryScopeValuesResponse {
+  // The values, by name. None when the field takes any value.
+  repeated string values = 1;
+  // How many values there are, with those left out.
+  int64 total = 2;
+}
+
+// Request for QueryService.QueryKubernetesScope.
+message QueryKubernetesScopeRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // What one entry is. Not set: a workload.
+  KubernetesScopeLevel level = 2 [(google.api.field_behavior) = OPTIONAL];
+  // FlyQL filter over containers: only the ones that match it are in the
+  // entries and their counts. The columns are `context`, `namespace`,
+  // `workload`, `workload_kind`, `pod`, `container`, `node`, `status`,
+  // `labels` and `annotations`, the same as in the context column
+  // `containers_flyql_filter`, for example
+  // `namespace ~ "prod" and labels.app = "api"`. At most 2048 characters.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 4 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page.
+  string page_token = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryKubernetesScope.
+message QueryKubernetesScopeResponse {
+  // The page, by context, namespace and workload.
+  repeated KubernetesScopeEntry entries = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of entries across all pages.
+  int32 total_size = 3;
+  // Contexts of the source that are not in the entries, because the server
+  // has no pods of them yet or cannot reach them.
+  repeated string missing_contexts = 4;
+}
+
+// A cluster, a namespace or a workload of a Kubernetes source.
+message KubernetesScopeEntry {
+  // The path of the entry, ready for `scope`, for example
+  // `prod-eu:payments:api:*`. Empty for the pods of a namespace that no
+  // workload owns: `containers_flyql_filter` can choose them by `pod`.
+  string path = 1;
+  // The cluster, by its name in the kubeconfig.
+  string context = 2;
+  // The namespace. Empty for a cluster.
+  string namespace = 3;
+  // The kind of the workload, for example `Deployment`. Set only for a
+  // workload.
+  string workload_kind = 4;
+  // The name of the workload. Set only for a workload.
+  string workload = 5;
+  // How many pods there are.
+  int32 pod_count = 6;
+  // How many containers there are in these pods. Each one is a log stream.
+  int32 container_count = 7;
+  // The names of the containers, for the last part of the path. Set only for
+  // a workload.
+  repeated string container_names = 8;
+}
+
 // What to read, with the same fields a saved view keeps.
 message LogQuery {
   // FlyQL filter. Empty reads every row of the window.
@@ -191,7 +285,10 @@ message LogQuery {
   // aliases, for example `time, body|firstline as line, labels.app`. Not
   // set: the source's default columns. At most 16 KiB.
   optional string columns = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Context columns of the source, for example the Kubernetes scope.
+  // Context columns of the source: the Kubernetes scope, or the scope fields
+  // of a ClickHouse or StarRocks source. Several values are separated by
+  // commas. In a value of a scope field, write a comma as `\,` and a
+  // backslash as `\\`.
   map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -305,7 +402,10 @@ message HistogramQuery {
   // Raw filter in the source's own language, ANDed with `query`. Needs the
   // `raw_query` permission and a source that allows raw queries.
   string raw_query = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Context columns of the source, for example the Kubernetes scope.
+  // Context columns of the source: the Kubernetes scope, or the scope fields
+  // of a ClickHouse or StarRocks source. Several values are separated by
+  // commas. In a value of a scope field, write a comma as `\,` and a
+  // backslash as `\\`.
   map<string, string> context_columns = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -460,6 +560,18 @@ message QueryWarning {
   QueryWarningCode code = 1;
   // The same, for people, with details such as the first error.
   string message = 2;
+}
+
+// What an entry of a Kubernetes scope is.
+enum KubernetesScopeLevel {
+  // Not set: a workload.
+  KUBERNETES_SCOPE_LEVEL_UNSPECIFIED = 0;
+  // A cluster.
+  KUBERNETES_SCOPE_LEVEL_CONTEXT = 1;
+  // A namespace.
+  KUBERNETES_SCOPE_LEVEL_NAMESPACE = 2;
+  // A workload, for example a Deployment.
+  KUBERNETES_SCOPE_LEVEL_WORKLOAD = 3;
 }
 
 // The kind of value a column holds.

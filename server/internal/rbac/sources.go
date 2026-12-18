@@ -9,12 +9,13 @@ import (
 )
 
 var globalToSource = map[string]string{
-	PermGlobalUseSource:      PermSourceUse,
-	PermGlobalReadSource:     PermSourceRead,
-	PermGlobalEditSource:     PermSourceEdit,
-	PermGlobalGrantSource:    PermSourceGrant,
-	PermGlobalDeleteSource:   PermSourceDelete,
-	PermGlobalRawQuerySource: PermSourceRawQuery,
+	PermGlobalUseSource:                    PermSourceUse,
+	PermGlobalReadSource:                   PermSourceRead,
+	PermGlobalEditSource:                   PermSourceEdit,
+	PermGlobalGrantSource:                  PermSourceGrant,
+	PermGlobalDeleteSource:                 PermSourceDelete,
+	PermGlobalRawQuerySource:               PermSourceRawQuery,
+	PermGlobalViewRequestDiagnosticsSource: PermSourceViewRequestDiagnostics,
 
 	PermGlobalManageGuardrailsSource: PermSourceManageGuardrails,
 	PermGlobalManageSavedViewsSource: PermSourceManageSavedViews,

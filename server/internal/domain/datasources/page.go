@@ -35,10 +35,11 @@ type Position struct {
 }
 
 type Page struct {
-	Columns  []ProjectedColumn
-	Rows     []ProjectedRow
-	Next     *Position
-	Warnings []Warning
+	Columns   []ProjectedColumn
+	Rows      []ProjectedRow
+	Next      *Position
+	Warnings  []Warning
+	StoppedAt time.Time
 }
 
 type WholeWindowReader interface {
@@ -73,7 +74,9 @@ func ReadPage(ctx context.Context, ds DataSource, src SourceContext, connData js
 	truncated := false
 
 	full := len(rows) > size || (!whole && len(rows) == size) || (res.Cut && len(rows) > 0)
-	if full {
+	if !res.StoppedAt.IsZero() {
+		next = &Position{Before: res.StoppedAt}
+	} else if full {
 		last := min(size, len(rows))
 		t := rows[last-1].Time
 		k := last - 1
@@ -138,7 +141,7 @@ func ReadPage(ctx context.Context, ds DataSource, src SourceContext, connData js
 			Message: truncatedMessage,
 		})
 	}
-	return Page{Columns: proj.Columns, Rows: proj.Rows, Next: next, Warnings: warnings}, nil, nil
+	return Page{Columns: proj.Columns, Rows: proj.Rows, Next: next, Warnings: warnings, StoppedAt: res.StoppedAt}, nil, nil
 }
 
 func mergeFailures(a, b StreamFailures) StreamFailures {

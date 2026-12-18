@@ -21,7 +21,7 @@ Open **Connections** and click **New connection**.
 
 ### Step 1: Target
 
-Select **StarRocks** in **Type** and fill in the connection parameters:
+Select **StarRocks** in **Kind** and fill in the connection parameters:
 
 **Basic parameters:**
 
@@ -87,6 +87,9 @@ Review your configuration and click **Create** to save the connection.
 
 ## Security recommendations
 
+- Give the database user read-only access, and only to the tables that
+  Telescope must read. See
+  [Security notes](/concepts/source#security-notes)
 - Use separate connections for different environments
 - Consider using client certificates (mutual TLS) for enhanced security
 - Enable TLS for all production connections

@@ -37,8 +37,12 @@ type fakeLogs struct {
 var errFakeDataSource = errors.New("Code: 241. DB::Exception: Memory limit exceeded")
 
 func (f *fakeLogs) FetchData(_ context.Context, _ datasources.SourceContext, _ json.RawMessage, in datasources.ReadInput) (datasources.ReadResult, datasources.FieldErrors, error) {
+	windows := []datasources.ReadWindow{{Range: in.Range, Took: time.Second, Rows: 1, Failed: in.Query == "data_source_fails"}}
+	if in.WithSQL {
+		windows[0].Queries = []datasources.SentQuery{{ID: "fake-query-id", SQL: "SELECT fake_logs"}}
+	}
 	if in.Query == "data_source_fails" {
-		return datasources.ReadResult{}, nil, errFakeDataSource
+		return datasources.ReadResult{Windows: windows}, nil, errFakeDataSource
 	}
 	out := []datasources.Row{}
 	for _, r := range f.rows {
@@ -50,6 +54,7 @@ func (f *fakeLogs) FetchData(_ context.Context, _ datasources.SourceContext, _ j
 		out = out[:in.Limit]
 	}
 	res := datasources.ReadResult{
+		Windows: windows,
 		Columns: []datasources.Column{
 			{Name: "n", Type: "UInt64"},
 			{Name: "level", Type: "LowCardinality(String)"},
@@ -110,7 +115,10 @@ func (f *fakeLogs) FetchData(_ context.Context, _ datasources.SourceContext, _ j
 	return res, nil, nil
 }
 
-func (f *fakeLogs) FetchGraphData(_ context.Context, _ datasources.SourceContext, _ json.RawMessage, in datasources.ReadInput) (datasources.Histogram, datasources.FieldErrors, error) {
+func (f *fakeLogs) FetchGraphData(ctx context.Context, _ datasources.SourceContext, _ json.RawMessage, in datasources.ReadInput) (datasources.Histogram, datasources.FieldErrors, error) {
+	datasources.RecordQuery(ctx, func() datasources.SentQuery {
+		return datasources.SentQuery{ID: "fake-query-id", SQL: "SELECT fake_graph"}
+	})
 	if in.Query == "data_source_fails" {
 		return datasources.Histogram{}, nil, errFakeDataSource
 	}

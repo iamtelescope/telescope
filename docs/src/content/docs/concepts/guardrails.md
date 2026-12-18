@@ -59,10 +59,26 @@ so under the source's own: _In effect: 30 s, set on connection prod-ch._
 
 Everything Telescope asks the data source on someone's behalf counts as one
 query: the rows of a search, the histogram, autocomplete, the list of JSON
-keys. Opening the explorer and running a search on ClickHouse or StarRocks is
-**two** queries - the rows and the histogram - so a rate of 1 per period refuses
-the histogram of the very first search. Keep a per-user rate at 2 or more per
-search a person is meant to run.
+keys. A search in the explorer on ClickHouse or StarRocks is at least **two**
+queries - the rows and the histogram - so a rate of 1 per period refuses the
+histogram of the very first search.
+
+On both, the explorer splits the histogram of a long time range into
+[several queries](/ui/explorer#a-long-time-range), and each of them counts. The
+rows are always one query here. With the default settings of a source, a search
+over a long range is about 15 queries:
+
+- **Rate.** Allow about 15 queries for each search that a person is meant to
+  run. A rate that is too low stops the histogram before its end. The part that
+  is already counted stays on the page.
+- **Concurrency.** One search runs as many queries at once as the source has
+  **Parallel graph queries**, and one more for the rows: 3 by default. If you set
+  a high number there, raise the concurrent limit per user too. Its default is 10.
+
+To get fewer queries, set a longer **Graph in one query up to** on the
+source, [ClickHouse](/ui/source/clickhouse#step-1-connection) or
+[StarRocks](/ui/source/starrocks#step-1-connection). The histogram over the API
+and MCP is always one query.
 
 The longest time range limits the window a search asks for, and the window
 of the autocomplete and JSON key lookups that go to the source. A
@@ -98,11 +114,14 @@ timeout is `DEADLINE_EXCEEDED` with a message that names it. The
 
 ## Where you stand
 
-Above the results, the explorer shows **Rate limit** with a bar of the rate
-allowance that has the least room left - the one that decides whether the next
-search passes. Clicking it lists every limit on the source and its connection,
-how much of each is used, the timeout and the longest time range. It refreshes
-after every search, every 15 s while the tab is visible, and on hover.
+Above the results, the explorer has a button that opens **Diagnostics**. Its
+**Limits** tab lists every limit on the source and its connection, how much of
+each is used, the timeout and the longest time range. It refreshes after every
+search, every 15 s while the browser tab is visible, and when you open it.
+
+When less than a fifth of a rate allowance is left, a yellow warning sign
+appears beside the button, and a red one when nothing is left. Clicking it opens
+the same tab.
 
 Over the API, `GetQuota` answers the same question for a script before it
 starts.
@@ -132,7 +151,7 @@ limit (the timeout always has a value).
 
 Overrides are listed on the Guardrails tab of the connection or source, and on
 the **Guardrails** tab of the person or service account. Someone with an override
-sees it in the explorer: the popover says the limits there are their own.
+sees it in the explorer: the **Limits** tab says the limits there are their own.
 
 ## MCP log limits
 

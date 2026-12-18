@@ -37,6 +37,31 @@ datasources:
 		"the default number of idle connections is not more than the open ones")
 }
 
+func TestLoad_ClickHouseQueriesAreLoggedOnlyWhenAskedFor(t *testing.T) {
+	cfg, err := Load(writeYAML(t, grpcTestBase+`
+log:
+  level: debug
+`))
+	require.NoError(t, err)
+	assert.False(t, cfg.Datasources.ClickHouse.LogQueries)
+
+	cfg, err = Load(writeYAML(t, grpcTestBase+`
+datasources:
+  clickhouse:
+    log_queries: true
+`))
+	require.NoError(t, err)
+	assert.True(t, cfg.Datasources.ClickHouse.LogQueries)
+
+	_, err = Load(writeYAML(t, grpcTestBase+`
+datasources:
+  starrocks:
+    log_queries: true
+`))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "datasources.starrocks.log_queries: unknown key")
+}
+
 func TestLoad_PoolValuesAreChecked(t *testing.T) {
 	for block, want := range map[string]string{
 		"max_open_conns: -1":                         "datasources.clickhouse.pool.max_open_conns must be at least 1",

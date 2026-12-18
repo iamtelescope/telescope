@@ -5,11 +5,12 @@ import { ColumnListField } from '@/components/form/ColumnListField'
 import { FormField } from '@/components/form/FormField'
 import { isDateColumnType, isTimeColumnType } from '../columnTypes'
 import { severityFromRules } from '@/api/sources'
-import { hasFixedSchema, type SourceDraft } from '../sourceDraft'
+import { hasFixedSchema, isTableKind, type SourceDraft } from '../sourceDraft'
 import { FIXED_TIME_COLUMN } from '../sourceValidation'
+import { ScopeEditor } from './ScopeEditor'
 import { SeverityRulesEditor } from './SeverityRulesEditor'
 import type { StepErrors } from './types'
-import styles from './MappingStep.module.css'
+import styles from './SettingsStep.module.css'
 
 function bucketColumns(draft: SourceDraft) {
     const time: string[] = []
@@ -36,13 +37,13 @@ const DEFAULT_CHOSEN_BY_KIND: Record<string, string[]> = {
     kubernetes: ['pod', 'container', 'body'],
 }
 
-interface MappingStepProps {
+interface SettingsStepProps {
     draft: SourceDraft
     onChange: (patch: Partial<SourceDraft>) => void
     errors: StepErrors
 }
 
-export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
+export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
     const buckets = useMemo(() => bucketColumns(draft), [draft])
     const fixedSchema = hasFixedSchema(draft.kind)
 
@@ -139,7 +140,7 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
     return (
         <Flex direction="column" gap="spacing-5">
             <div className={styles.grid}>
-                <FormField label="Time column" error={errors.time_column} required>
+                <FormField label="Time column" error={errors.time_column} required={draft.sourceType !== 'generic'}>
                     {() => (
                         <Select
                             qa="source-time-column"
@@ -166,26 +167,58 @@ export function MappingStep({ draft, onChange, errors }: MappingStepProps) {
                         />
                     )}
                 </FormField>
-                <FormField label="Severity column" error={errors.severity_column}>
-                    {() => (
-                        <Select
-                            value={draft.severityColumn ? [draft.severityColumn] : []}
-                            onUpdate={(v) => onChange({ severityColumn: v[0] ?? '' })}
-                            options={buckets.severity.map((name) => ({ value: name, content: name }))}
-                            placeholder="None"
-                            filterable
-                            hasClear
-                            width="max"
-                        />
-                    )}
-                </FormField>
+                {draft.sourceType !== 'generic' && (
+                    <FormField label="Severity column" error={errors.severity_column}>
+                        {() => (
+                            <Select
+                                value={draft.severityColumn ? [draft.severityColumn] : []}
+                                onUpdate={(v) => onChange({ severityColumn: v[0] ?? '' })}
+                                options={buckets.severity.map((name) => ({ value: name, content: name }))}
+                                placeholder="None"
+                                filterable
+                                hasClear
+                                width="max"
+                            />
+                        )}
+                    </FormField>
+                )}
             </div>
+
+            {isTableKind(draft.kind) && draft.sourceType === 'logs' && (
+                <Flex direction="column" gap="spacing-1">
+                    <FormField label="Order by" error={errors.order_by}>
+                        {(id) => (
+                            <TextInput
+                                id={id}
+                                qa="source-order-by"
+                                value={draft.orderBy}
+                                onUpdate={(v) => onChange({ orderBy: v })}
+                                placeholder={
+                                    draft.timeColumn
+                                        ? `toStartOfHour(${draft.timeColumn}) DESC, ${draft.timeColumn} DESC`
+                                        : 'Newest first'
+                                }
+                                hasClear
+                            />
+                        )}
+                    </FormField>
+                    <Text variant="body-1" color="secondary">
+                        For a table whose sorting key is not the time column alone. Empty: the rows are sorted by the
+                        time column, newest first. The expression must give the newest rows first too: Telescope does
+                        not check this, and with another order the row limit and the pages return wrong rows.
+                    </Text>
+                </Flex>
+            )}
 
             {/* Outside the grid: it holds an expression that can run to many
                 column names, so it gets the form's full width. */}
             {chosenField}
 
             {executeToggle}
+
+            {isTableKind(draft.kind) && draft.sourceType === 'logs' && (
+                <ScopeEditor draft={draft} onChange={onChange} error={errors.scope} />
+            )}
         </Flex>
     )
 }

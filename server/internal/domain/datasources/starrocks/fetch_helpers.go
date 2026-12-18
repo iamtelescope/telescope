@@ -190,6 +190,13 @@ func queryHints(ctx context.Context, sourceData json.RawMessage) string {
 	return fmt.Sprintf("/*+ SET_VAR(%s) */ ", strings.Join(vars, ", "))
 }
 
+func rowOrder(src datasources.SourceContext) string {
+	if order := datasources.SourceOrderBy(src.Data); order != "" {
+		return order
+	}
+	return "`" + quoteIdent(src.TimeColumn) + "` DESC"
+}
+
 func extractCatalogDatabaseTable(sourceData json.RawMessage) (string, string, string) {
 	if len(sourceData) == 0 || string(sourceData) == "null" {
 		return "", "", ""

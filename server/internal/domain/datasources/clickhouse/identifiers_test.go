@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -99,4 +100,15 @@ func TestNewestFirst_DateColumnGoesBeforeTime(t *testing.T) {
 		}
 	}
 	assertIdentifiersClosed(t, "newestFirst", newestFirst(evilColumn, evilColumn+"x"), 2)
+}
+
+func TestRowOrder_TheSourceCanSetItsOwn(t *testing.T) {
+	src := datasources.SourceContext{TimeColumn: "ts", DateColumn: "day", Data: json.RawMessage(`{"database":"d","table":"t"}`)}
+	if got := rowOrder(src); got != "`day` DESC, `ts` DESC" {
+		t.Fatalf("without a setting: %q", got)
+	}
+	src.Data = json.RawMessage(`{"database":"d","table":"t","order_by":"toStartOfHour(ts) DESC, ts DESC"}`)
+	if got := rowOrder(src); got != "toStartOfHour(ts) DESC, ts DESC" {
+		t.Fatalf("with a setting: %q", got)
+	}
 }

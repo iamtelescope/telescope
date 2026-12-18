@@ -35,7 +35,7 @@ func (svc *service) SampleColumn(ctx context.Context, u model.Principal, slug st
 	if err != nil {
 		return ColumnSample{}, nil, err
 	}
-	fe := withContextCheck(t, req.Input, validateReadInput(req.Input, false, req.InputErrs))
+	fe := withContextCheck(&t, req.Input, validateReadInput(req.Input, false, req.InputErrs))
 	add := func(field, msg string) {
 		if fe == nil {
 			fe = map[string]string{}

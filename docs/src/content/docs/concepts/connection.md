@@ -30,7 +30,7 @@ By separating connections from sources, Telescope enables:
 | **Reusability** | Can be shared by multiple sources | References one connection            |
 | **RBAC**        | Independent permission model      | Independent permission model         |
 
-## Supported Connection Types
+## Supported Connection Kinds
 
 ### ClickHouse Connection
 

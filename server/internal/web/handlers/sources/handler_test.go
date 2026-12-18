@@ -113,6 +113,14 @@ func (f *fakeSvc) GrantRole(context.Context, model.Principal, string, sourcesdom
 func (f *fakeSvc) RevokeRole(context.Context, model.Principal, string, sourcesdomain.RoleMutationInput) (bool, sourcesdomain.FieldErrors, error) {
 	return f.revokeChg, f.revokeFE, f.revokeErr
 }
+func (f *fakeSvc) ListScope(context.Context, model.Principal, string, datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error) {
+	return datasources.ScopeList{}, nil, nil
+}
+
+func (f *fakeSvc) ScopeValues(context.Context, model.Principal, string, sourcesdomain.ScopeValuesRequest) (datasources.DistinctResult, map[string]string, error) {
+	return datasources.DistinctResult{}, nil, nil
+}
+
 func (f *fakeSvc) ResolveForFetch(context.Context, model.Principal, string) (store.Source, store.Connection, []string, error) {
 	return f.resolveRow, f.resolveCon, f.resolvePer, f.resolveErr
 }
@@ -612,6 +620,26 @@ func TestFetchGraphData_HappyPath(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
 	assert.Contains(t, w.Body.String(), `"total":9`)
+}
+
+func TestFetchGraphData_QueriesComeWithTheAnswerAndWithTheError(t *testing.T) {
+	queries := []sourcesdomain.SentQuery{{ID: "q-1", SQL: "SELECT 1"}}
+	for name, svc := range map[string]*fakeSvc{
+		"answer": {graphData: sourcesdomain.Histogram{Queries: queries}},
+		"error":  {graphData: sourcesdomain.Histogram{Queries: queries}, graphErr: &sourcesdomain.DataSourceError{Err: errors.New("too slow")}},
+	} {
+		r := newEngine(svc, activeLookup(7), 7)
+		req := httptest.NewRequest(http.MethodPost, "/ui/v1/sources/s/graph-data", strings.NewReader(`{}`))
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		assert.Contains(t, w.Body.String(), `"queries":[{"id":"q-1","sql":"SELECT 1"}]`, name)
+	}
+
+	r := newEngine(&fakeSvc{graphErr: &sourcesdomain.DataSourceError{Err: errors.New("too slow")}}, activeLookup(7), 7)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/ui/v1/sources/s/graph-data", strings.NewReader(`{}`)))
+	assert.NotContains(t, w.Body.String(), "queries")
+	assert.Contains(t, w.Body.String(), "too slow")
 }
 
 func TestContextColumnsData_HappyPath_AlwaysEmitsEnvelope(t *testing.T) {

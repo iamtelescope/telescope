@@ -20,6 +20,7 @@ type Histogram struct {
 	Failures StreamFailures
 
 	GroupType string
+	Queries   []SentQuery
 }
 
 type Bucket struct {

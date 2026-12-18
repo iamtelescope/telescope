@@ -19,11 +19,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	QueryService_QueryLogs_FullMethodName       = "/telescope.v1.QueryService/QueryLogs"
-	QueryService_QueryHistogram_FullMethodName  = "/telescope.v1.QueryService/QueryHistogram"
-	QueryService_QueryFacets_FullMethodName     = "/telescope.v1.QueryService/QueryFacets"
-	QueryService_QueryColumnKeys_FullMethodName = "/telescope.v1.QueryService/QueryColumnKeys"
-	QueryService_ValidateQuery_FullMethodName   = "/telescope.v1.QueryService/ValidateQuery"
+	QueryService_QueryLogs_FullMethodName            = "/telescope.v1.QueryService/QueryLogs"
+	QueryService_QueryHistogram_FullMethodName       = "/telescope.v1.QueryService/QueryHistogram"
+	QueryService_QueryFacets_FullMethodName          = "/telescope.v1.QueryService/QueryFacets"
+	QueryService_QueryColumnKeys_FullMethodName      = "/telescope.v1.QueryService/QueryColumnKeys"
+	QueryService_QueryScopeValues_FullMethodName     = "/telescope.v1.QueryService/QueryScopeValues"
+	QueryService_QueryKubernetesScope_FullMethodName = "/telescope.v1.QueryService/QueryKubernetesScope"
+	QueryService_ValidateQuery_FullMethodName        = "/telescope.v1.QueryService/ValidateQuery"
 )
 
 // QueryServiceClient is the client API for QueryService service.
@@ -80,6 +82,18 @@ type QueryServiceClient interface {
 	// a Kubernetes source the keys come from the pods the server knows, not
 	// from rows, and the window is not used.
 	QueryColumnKeys(ctx context.Context, in *QueryColumnKeysRequest, opts ...grpc.CallOption) (*QueryColumnKeysResponse, error)
+	// The values to choose from for a scope field of a source, by name, the
+	// first 100 of them: use `search` to find the others. A read takes the
+	// chosen ones in `context_columns`. Needs `use` on the source of the logs
+	// only, also when the values are in another source. That read counts
+	// against the guardrails of the source it goes to.
+	QueryScopeValues(ctx context.Context, in *QueryScopeValuesRequest, opts ...grpc.CallOption) (*QueryScopeValuesResponse, error)
+	// What a Kubernetes source can read, a page at a time: its clusters,
+	// namespaces or workloads, each with the path to send as `scope` in
+	// `context_columns`. It comes from the pods the server knows, so no
+	// cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
+	// source of another kind.
+	QueryKubernetesScope(ctx context.Context, in *QueryKubernetesScopeRequest, opts ...grpc.CallOption) (*QueryKubernetesScopeResponse, error)
 	// Checks a FlyQL query, a columns expression and a group column against
 	// the columns of a source, without reading the source and without
 	// counting against a guardrail. A raw query is not checked: it goes to the
@@ -130,6 +144,26 @@ func (c *queryServiceClient) QueryColumnKeys(ctx context.Context, in *QueryColum
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QueryColumnKeysResponse)
 	err := c.cc.Invoke(ctx, QueryService_QueryColumnKeys_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryServiceClient) QueryScopeValues(ctx context.Context, in *QueryScopeValuesRequest, opts ...grpc.CallOption) (*QueryScopeValuesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryScopeValuesResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryScopeValues_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryServiceClient) QueryKubernetesScope(ctx context.Context, in *QueryKubernetesScopeRequest, opts ...grpc.CallOption) (*QueryKubernetesScopeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryKubernetesScopeResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryKubernetesScope_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +234,18 @@ type QueryServiceServer interface {
 	// a Kubernetes source the keys come from the pods the server knows, not
 	// from rows, and the window is not used.
 	QueryColumnKeys(context.Context, *QueryColumnKeysRequest) (*QueryColumnKeysResponse, error)
+	// The values to choose from for a scope field of a source, by name, the
+	// first 100 of them: use `search` to find the others. A read takes the
+	// chosen ones in `context_columns`. Needs `use` on the source of the logs
+	// only, also when the values are in another source. That read counts
+	// against the guardrails of the source it goes to.
+	QueryScopeValues(context.Context, *QueryScopeValuesRequest) (*QueryScopeValuesResponse, error)
+	// What a Kubernetes source can read, a page at a time: its clusters,
+	// namespaces or workloads, each with the path to send as `scope` in
+	// `context_columns`. It comes from the pods the server knows, so no
+	// cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
+	// source of another kind.
+	QueryKubernetesScope(context.Context, *QueryKubernetesScopeRequest) (*QueryKubernetesScopeResponse, error)
 	// Checks a FlyQL query, a columns expression and a group column against
 	// the columns of a source, without reading the source and without
 	// counting against a guardrail. A raw query is not checked: it goes to the
@@ -227,6 +273,12 @@ func (UnimplementedQueryServiceServer) QueryFacets(context.Context, *QueryFacets
 }
 func (UnimplementedQueryServiceServer) QueryColumnKeys(context.Context, *QueryColumnKeysRequest) (*QueryColumnKeysResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryColumnKeys not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryScopeValues(context.Context, *QueryScopeValuesRequest) (*QueryScopeValuesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryScopeValues not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryKubernetesScope(context.Context, *QueryKubernetesScopeRequest) (*QueryKubernetesScopeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryKubernetesScope not implemented")
 }
 func (UnimplementedQueryServiceServer) ValidateQuery(context.Context, *ValidateQueryRequest) (*ValidateQueryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ValidateQuery not implemented")
@@ -324,6 +376,42 @@ func _QueryService_QueryColumnKeys_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _QueryService_QueryScopeValues_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryScopeValuesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryScopeValues(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryScopeValues_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryScopeValues(ctx, req.(*QueryScopeValuesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _QueryService_QueryKubernetesScope_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryKubernetesScopeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryKubernetesScope(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryKubernetesScope_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryKubernetesScope(ctx, req.(*QueryKubernetesScopeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _QueryService_ValidateQuery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ValidateQueryRequest)
 	if err := dec(in); err != nil {
@@ -364,6 +452,14 @@ var QueryService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "QueryColumnKeys",
 			Handler:    _QueryService_QueryColumnKeys_Handler,
+		},
+		{
+			MethodName: "QueryScopeValues",
+			Handler:    _QueryService_QueryScopeValues_Handler,
+		},
+		{
+			MethodName: "QueryKubernetesScope",
+			Handler:    _QueryService_QueryKubernetesScope_Handler,
 		},
 		{
 			MethodName: "ValidateQuery",

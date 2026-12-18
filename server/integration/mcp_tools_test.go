@@ -100,7 +100,7 @@ var mcpAllTools = []string{
 	"update_system_guardrail_override", "delete_system_guardrail_override",
 	"get_system_settings", "update_system_settings",
 	"list_audit_events",
-	"get_flyql_reference", "validate_query", "list_column_keys", "query_logs", "count_logs", "list_facets",
+	"get_flyql_reference", "validate_query", "list_column_keys", "list_scope_values", "list_kubernetes_scope", "query_logs", "count_logs", "list_facets",
 }
 
 var mcpToolsForEveryone = []string{"whoami", "get_version", "revoke_current_token", "get_system_quota"}

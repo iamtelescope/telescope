@@ -34,6 +34,9 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 		return datasources.ReadResult{}, fieldErrs, nil
 	}
 
+	if fe := datasources.RefuseScopeColumn(in.Query, src.Scope); fe != nil {
+		return datasources.ReadResult{}, fe, nil
+	}
 	filterClause, fieldErrs, err := buildFilterClause(in.Query, flyCols)
 	if err != nil {
 		return datasources.ReadResult{}, nil, err
@@ -69,17 +72,17 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 		selectExprs = append(selectExprs, fmt.Sprintf("`%s`", quoteIdent(name)))
 	}
 
-	timeClause := buildTimeClause(src.TimeColumn, srcCols[src.TimeColumn].Type, src.DateColumn, in.Range)
-	hints := queryHints(ctx, src.Data)
-
-	query := fmt.Sprintf(
-		"SELECT %s%s FROM %s WHERE %s ORDER BY `%s` DESC LIMIT %d",
-		hints,
-		strings.Join(selectExprs, ", "),
-		fromDBTable(catalog, database, table),
-		datasources.Where(timeClause, filterClause, rawWhere),
-		quoteIdent(src.TimeColumn), in.Limit,
-	)
+	timeType := srcCols[src.TimeColumn].Type
+	queryOf := func(ctx context.Context, window datasources.TimeRange, limit int) string {
+		return fmt.Sprintf(
+			"SELECT %s%s FROM %s WHERE %s ORDER BY %s LIMIT %d",
+			queryHints(ctx, src.Data),
+			strings.Join(selectExprs, ", "),
+			fromDBTable(catalog, database, table),
+			datasources.Where(windowClause(src, timeType, window), filterClause, rawWhere),
+			rowOrder(src), limit,
+		)
+	}
 
 	connIn, err := decodeConnData(connData)
 	if err != nil {
@@ -91,14 +94,6 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 		return datasources.ReadResult{}, nil, err
 	}
 	defer release()
-
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	rows, done, err := runQuery(ctx, db, query)
-	if err != nil {
-		return datasources.ReadResult{}, nil, queryErr(err)
-	}
-	defer done()
 
 	result := datasources.ReadResult{
 		Columns:        make([]datasources.Column, len(colNames)),
@@ -116,24 +111,37 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 	}
 
 	budget := datasources.NewReadBudget(in.MaxBytes)
-	for rows.Next() {
-		values, err := scanRowTyped(rows)
+	readRows := func(ctx context.Context, window datasources.TimeRange) error {
+		ctx, stop := context.WithCancel(ctx)
+		defer stop()
+		rows, done, err := runQuery(ctx, db, queryOf(ctx, window, in.Limit-len(result.Rows)))
 		if err != nil {
-			return datasources.ReadResult{}, nil, err
+			return queryErr(err)
 		}
-		if !budget.Take(values) {
-			result.Cut = true
-			stop()
-			return result, nil, nil
+		defer done()
+		for rows.Next() {
+			values, err := scanRowTyped(rows)
+			if err != nil {
+				return err
+			}
+			if !budget.Take(values) {
+				result.Cut = true
+				stop()
+				return nil
+			}
+			row := datasources.Row{Values: values}
+			if timeIdx >= 0 {
+				row.Time = datasources.TimeOf(values[timeIdx])
+			}
+			result.Rows = append(result.Rows, row)
 		}
-		row := datasources.Row{Values: values}
-		if timeIdx >= 0 {
-			row.Time = datasources.TimeOf(values[timeIdx])
-		}
-		result.Rows = append(result.Rows, row)
+		return queryErr(rows.Err())
 	}
-	if err := rows.Err(); err != nil {
-		return datasources.ReadResult{}, nil, queryErr(err)
+	read := func(window datasources.TimeRange) error {
+		return datasources.RecordWindow(ctx, in, &result, window, readRows)
+	}
+	if err := datasources.ReadNewest(ctx, in, &result, read); err != nil {
+		return datasources.ReadResult{Windows: result.Windows}, nil, err
 	}
 	return result, nil, nil
 }

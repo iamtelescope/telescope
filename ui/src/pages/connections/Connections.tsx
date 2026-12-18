@@ -15,7 +15,7 @@ import { Page } from '@/components/layout/Page'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/connections orders by. */
-const SORT_KEYS = ['name', 'slug', 'kind', 'created_at', 'updated_at'] as const
+const SORT_KEYS = ['name', 'slug', 'kind', 'description', 'created_at', 'updated_at'] as const
 
 export function Connections() {
     const navigate = useNavigate()
@@ -63,7 +63,7 @@ export function Connections() {
                 meta: { sort: true, shrink: true },
                 template: (c) => <KindBadge kind={c.kind} />,
             },
-            { id: 'description', name: 'Description', template: (c) => c.description || '—' },
+            { id: 'description', name: 'Description', meta: { sort: true }, template: (c) => c.description || '—' },
             {
                 id: 'created_at',
                 name: 'Created',

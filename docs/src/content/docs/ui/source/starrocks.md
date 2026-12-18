@@ -20,6 +20,9 @@ Open **Sources** and click **New source**.
 
 Choose an existing StarRocks connection from the dropdown and configure:
 
+- **Type** – **Logs**, or **Generic** for a table that holds the values of a
+  scope. See [Generic source](/concepts/source#generic)
+  - Cannot be changed after creation
 - **Catalog** – Catalog name in StarRocks (the form starts with `default_catalog`)
   - StarRocks uses catalogs as a logical namespace above databases
   - Use `default_catalog` for internal (native) tables
@@ -39,6 +42,14 @@ Choose an existing StarRocks connection from the dropdown and configure:
   - Useful for performance tuning
   - `query_timeout` is not allowed here: the query timeout comes from the source and connection limits, and Telescope adds it to every query's `SET_VAR()`
   - See [StarRocks system variables](https://docs.starrocks.io/docs/reference/System_variable/) for available options
+- **Graph in one query up to** – The longest time range that the explorer graph
+  reads in one query, 1 hour by default. A longer range is split into
+  [several queries](/ui/explorer#a-long-time-range)
+  - Choose less for a large table, where one query would reach the timeout
+  - Choose more for a small table: the graph then needs fewer queries
+- **Parallel graph queries** – How many queries of one split graph run at the
+  same time, from 1 to 16, 2 by default
+  - Each of them counts towards the [guardrails](/concepts/guardrails#what-counts)
 
 :::tip
 The list has only the connections you can use. If the one you need is not
@@ -90,9 +101,9 @@ Each facet column makes the facets query heavier, and it runs on every
 almost every row, such as a trace ID or the text of the message.
 :::
 
-### Step 3: Mapping
+### Step 3: Settings
 
-Configure which columns have special roles:
+Configure which columns have special roles, and how the source is read:
 
 - **Time column** – Used for filtering logs by time range (required)
   - Should match your StarRocks table's partition key for optimal performance
@@ -101,6 +112,10 @@ Configure which columns have special roles:
   - An integer column (`bigint`, `UInt64`, `Int64`) must hold the number of seconds since 1970-01-01 UTC. A column in milliseconds or microseconds gives no rows
 - **Date column** – Additional date column if your schema separates date and
   time (optional). Eligible column type: `date`
+- **Order by** – The `ORDER BY` expression of the queries that read the rows
+  (optional). Use it when the sorting key of the table is not the time column
+  alone, for example `date_trunc('hour', ts) DESC, ts DESC`
+  - Empty: the time column, newest first
 - **Severity column** – Used for colored log bars and default graph grouping (optional)
   - Configure this if your logs have a dedicated severity/level column
 - **Default chosen columns** – Columns shown by default in the results table (required)
@@ -108,6 +123,26 @@ Configure which columns have special roles:
   - A link or a saved view that carries a raw SQL clause never runs on open:
     the clause is shown in the editor and waits for **Execute**, because the
     link or the view may come from someone else
+- **Scope** – Columns whose values people choose before they read (optional). See
+  [Setting up a scope](/ui/source#setting-up-a-scope)
+
+For a **Generic** source the time column is optional, and there is no severity
+column, no order and no scope.
+
+:::caution[Order by must give the newest rows first]
+Telescope does not check the expression. It reads the rows from the newest to
+the oldest, and these parts depend on that order:
+
+- the row limit: the rows shown are the newest that match;
+- a long search, which goes back in time and stops when it has enough rows;
+- the next page in the API and in MCP, which goes on from the time of the last
+  row.
+
+An expression with another order, for example by a service name, gives rows
+that are not the newest, and pages that repeat rows or lose them. The setting
+is SQL that goes into the query as it is, so only a person who can edit the
+source can set it. See [Security notes](/concepts/source#security-notes).
+:::
 
 ### Step 4: Naming
 

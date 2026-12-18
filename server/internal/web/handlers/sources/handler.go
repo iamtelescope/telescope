@@ -44,6 +44,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/ui/v1/sources/:slug/json-keys", h.postJSONKeys)
 	r.POST("/ui/v1/sources/:slug/data-and-graph", h.postFetchDataAndGraph)
 	r.POST("/ui/v1/sources/:slug/context-column-data", h.postContextColumnData)
+	r.POST("/ui/v1/sources/:slug/scope-values", h.postScopeValues)
 }
 
 func (h *Handler) caller(c *gin.Context) (model.Principal, bool) {
@@ -69,6 +70,7 @@ func (h *Handler) getPage(c *gin.Context) {
 	res, err := h.svc.ListPage(c.Request.Context(), u, sourcesdomain.ListQuery{
 		Search: params.Search,
 		Access: sourcesdomain.ListAccess(c.Query("access")),
+		Type:   c.Query("type"),
 		Sort:   params.Sort,
 		Page:   params.Page,
 	})
@@ -153,7 +155,7 @@ func (h *Handler) patchOne(c *gin.Context) {
 		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
 		return
 	}
-	c.JSON(http.StatusOK, response.New().WithData(newSlugResponse{Slug: out.Slug}))
+	c.JSON(http.StatusOK, response.New().WithData(updatedResponse{Slug: out.Slug, Warnings: out.Warnings}))
 }
 
 func (h *Handler) deleteOne(c *gin.Context) {
@@ -168,6 +170,8 @@ func (h *Handler) deleteOne(c *gin.Context) {
 	}
 	if err := h.svc.Delete(c.Request.Context(), u, slug); err != nil {
 		switch {
+		case errors.Is(err, sourcesdomain.ErrUsedByScope):
+			c.JSON(http.StatusOK, response.New().MarkFailedMessage(sourcesdomain.UsedByScopeMessage))
 		case errors.Is(err, sourcesdomain.ErrInsufficientPermissions):
 			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
 		case errors.Is(err, sourcesdomain.ErrNotFound):

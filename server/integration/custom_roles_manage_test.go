@@ -128,12 +128,13 @@ func TestCustomRoles_ChangingARoleNeedsItsPermissionsOnEveryObject(t *testing.T)
 
 	t.Run("what a role may hold", func(t *testing.T) {
 		cases := map[string]roles.CreateInput{
-			"empty":               {Kind: rbac.RoleKindSource, Name: "e"},
-			"no read":             {Kind: rbac.RoleKindSource, Name: "n", Permissions: []string{rbac.PermSourceUse}},
-			"raw_query needs use": {Kind: rbac.RoleKindSource, Name: "r", Permissions: []string{rbac.PermSourceRead, rbac.PermSourceRawQuery}},
-			"a personal one":      {Kind: rbac.RoleKindGlobal, Name: "p", Permissions: []string{rbac.PermManageOwnTokens}},
-			"another kind's":      {Kind: rbac.RoleKindConnection, Name: "k", Permissions: []string{rbac.PermSourceRead, rbac.PermSourceRawQuery}},
-			"unknown":             {Kind: rbac.RoleKindSource, Name: "u", Permissions: []string{rbac.PermSourceRead, "teleport"}},
+			"empty":                              {Kind: rbac.RoleKindSource, Name: "e"},
+			"no read":                            {Kind: rbac.RoleKindSource, Name: "n", Permissions: []string{rbac.PermSourceUse}},
+			"raw_query needs use":                {Kind: rbac.RoleKindSource, Name: "r", Permissions: []string{rbac.PermSourceRead, rbac.PermSourceRawQuery}},
+			"view_request_diagnostics needs use": {Kind: rbac.RoleKindSource, Name: "v", Permissions: []string{rbac.PermSourceRead, rbac.PermSourceViewRequestDiagnostics}},
+			"a personal one":                     {Kind: rbac.RoleKindGlobal, Name: "p", Permissions: []string{rbac.PermManageOwnTokens}},
+			"another kind's":                     {Kind: rbac.RoleKindConnection, Name: "k", Permissions: []string{rbac.PermSourceRead, rbac.PermSourceRawQuery}},
+			"unknown":                            {Kind: rbac.RoleKindSource, Name: "u", Permissions: []string{rbac.PermSourceRead, "teleport"}},
 		}
 		for name, in := range cases {
 			_, errs, err := svc.Create(ctx, full, in)

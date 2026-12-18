@@ -199,7 +199,7 @@ original gRPC error.
 ## Retries
 
 `WithRetryPolicy()` retries only calls that change nothing - `Get…`, `List…`,
-`QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `ValidateQuery`, `WhoAmi` - and never a create, an update, a
+`QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`, `WhoAmi` - and never a create, an update, a
 delete, a grant or any other change: an `UNAVAILABLE` can come after the
 server committed the change and only the reply was lost, and a second try
 would create it twice, or issue a token whose secret you never saw. After an

@@ -11,6 +11,7 @@ type Source struct {
 	ID                   int64
 	UID                  string
 	Kind                 string
+	Type                 string
 	Slug                 string
 	Name                 string
 	Description          string
@@ -26,11 +27,13 @@ type Source struct {
 	ConnectionID         *int64
 	Data                 Data
 	QueryMode            string
+	Scope                []ScopeField
 	Connection           *ConnectionRef
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 
 	Permissions []string
+	Warnings    []string
 }
 
 type ConnectionRef struct {
@@ -52,12 +55,14 @@ type ListQuery struct {
 	Filter  string
 	OrderBy string
 	Access  ListAccess
+	Type    string
 	Sort    listing.Sort
 	Page    listing.Page
 }
 
 type Input struct {
 	Kind                 string
+	Type                 string
 	Slug                 string
 	Name                 string
 	Description          string
@@ -71,6 +76,7 @@ type Input struct {
 	ColumnDescriptions   map[string]string
 	Connection           string
 	Data                 Data
+	Scope                []ScopeField
 }
 
 type RoleBinding struct {

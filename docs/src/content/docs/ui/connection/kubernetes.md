@@ -16,7 +16,7 @@ Open **Connections** and click **New connection**.
 
 ### Step 1: Target
 
-Select **Kubernetes** in **Type**, then choose the **Auth mode**.
+Select **Kubernetes** in **Kind**, then choose the **Auth mode**.
 
 #### Cluster credentials
 

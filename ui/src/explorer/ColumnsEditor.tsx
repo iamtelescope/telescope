@@ -16,6 +16,7 @@ interface ColumnsEditorProps {
     /** Bounds the key-discovery sample to what is on screen. */
     from: string | number
     to: string | number
+    contextColumns: Record<string, string>
 }
 
 /**
@@ -24,7 +25,7 @@ interface ColumnsEditorProps {
  * full pipelines (`body|json|pretty`) and `LogTable` renders them. The form
  * takes bare column names only, so it deliberately keeps them off.
  */
-export function ColumnsEditor({ source, value, onChange, onSubmit, from, to }: ColumnsEditorProps) {
+export function ColumnsEditor({ source, value, onChange, onSubmit, from, to, contextColumns }: ColumnsEditorProps) {
     const { theme } = useThemeControl()
 
     const schema = useMemo(() => buildFlyqlColumnSchema(source), [source])
@@ -37,13 +38,19 @@ export function ColumnsEditor({ source, value, onChange, onSubmit, from, to }: C
      */
     const onKeyDiscovery = useCallback(
         async (column: string, segments: string[]) => {
-            const response = await fetchJSONKeys(source.slug, { column, segments, from, to })
+            const response = await fetchJSONKeys(source.slug, {
+                column,
+                segments,
+                from,
+                to,
+                context_columns: contextColumns,
+            })
             if (!response.result || !response.data) {
                 return []
             }
             return response.data.keys
         },
-        [source.slug, from, to],
+        [source.slug, from, to, contextColumns],
     )
 
     return (
