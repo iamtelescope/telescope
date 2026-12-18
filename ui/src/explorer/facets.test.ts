@@ -337,3 +337,23 @@ describe('the search of a facet as a pattern', () => {
         expect(sel.matchingFacetValues(values, '585').map((v) => v.value)).toEqual(['45858', 'x45858'])
     })
 })
+
+describe('the order of the facet columns', () => {
+    const col = (name: string, displayName = name) => ({ name, displayName })
+
+    it('puts the severity column first and the rest by name', () => {
+        const columns = [col('b'), col('SeverityText', 'Level'), col('a10'), col('a2')]
+        expect(sel.orderFacetColumns(columns, 'SeverityText').map((c) => c.name)).toEqual([
+            'SeverityText',
+            'a2',
+            'a10',
+            'b',
+        ])
+    })
+
+    it('is by name only when the source has no severity column', () => {
+        const columns = [col('b'), col('a')]
+        expect(sel.orderFacetColumns(columns, undefined).map((c) => c.name)).toEqual(['a', 'b'])
+        expect(columns.map((c) => c.name)).toEqual(['b', 'a'])
+    })
+})

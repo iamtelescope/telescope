@@ -16,7 +16,7 @@ import { TopProgress } from '@/components/common/TopProgress'
 import { severityColor } from '@/pages/sources/severityColors'
 import {
     clampFacetPanelWidth,
-    compareNames,
+    orderFacetColumns,
     excludeFacetValue,
     facetDrawnValues,
     facetEffectiveCount,
@@ -102,13 +102,14 @@ export function FacetsPanel({
     const [resizing, setResizing] = useState(false)
     const [fold, setFold] = useState(0)
     const byName = new Map((facets?.columns ?? []).map((c) => [c.name, c]))
-    const shownColumns = columns
-        .filter((c) =>
+    const shownColumns = orderFacetColumns(
+        columns.filter((c) =>
             c.byKey && search.trim()
                 ? facetKeys(c, facets?.columns ?? [], selected, search).length > 0
                 : matchesColumnSearch(c, search),
-        )
-        .sort((a, b) => compareNames(a.displayName, b.displayName))
+        ),
+        severityColumn,
+    )
 
     return (
         <aside

@@ -49,9 +49,8 @@ func TestServiceAccountTokenBySystem_MakesTheAccountOnceAndATokenEachRun(t *test
 	assert.Contains(t, perms, rbac.PermGrantGlobalRole)
 
 	var mine []store.AuditEvent
-	for _, r := range l.list(t, store.AuditListParams{}) {
-		about := r.TargetSlug == slug || (r.SubjectName != nil && *r.SubjectName == slug)
-		if r.Reason != nil && *r.Reason == cliReason && about {
+	for _, r := range l.list(t, store.AuditListParams{TargetOrSubject: &store.AuditTarget{Kind: audit.TargetServiceAccount, ID: sa.ID}}) {
+		if r.Reason != nil && *r.Reason == cliReason {
 			mine = append(mine, r)
 		}
 	}

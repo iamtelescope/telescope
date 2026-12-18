@@ -161,6 +161,18 @@ const nameOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' }
 /** The order of the columns and of the keys in the panel: by name, `a2` before `a10`. */
 export const compareNames = (a: string, b: string) => nameOrder.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
 
+/** The order of the columns in the panel: the severity column first, then by name. */
+export function orderFacetColumns<T extends { name: string; displayName: string }>(
+    columns: T[],
+    severityColumn: string | undefined,
+): T[] {
+    return [...columns].sort(
+        (a, b) =>
+            Number(b.name === severityColumn) - Number(a.name === severityColumn) ||
+            compareNames(a.displayName, b.displayName),
+    )
+}
+
 /** The keys of a Map column with the text in their name; all of them with no text. */
 export function keysMatching<T extends { key: string }>(keys: T[], search: string): T[] {
     const needle = search.trim().toLowerCase()

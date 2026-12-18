@@ -212,7 +212,8 @@ the counts.
   loaded. Ten are shown, **Show all** opens the rest. With more than ten
   keys the column has a search field for them. A key is closed until you click
   it. Its counts are of the rows that have the key.
-- The columns of the panel are in the order of their names.
+- The severity column of the source is first; the other columns are in the order
+  of their names.
 - A column with more than 10 values has a search field for its values, in upper
   or lower case. When some values are not loaded, the search is a query, and it
   finds those values too. The
