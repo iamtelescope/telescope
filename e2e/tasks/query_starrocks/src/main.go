@@ -284,13 +284,21 @@ func (r *run) checkFacetSearch(slug string) int {
 		column, search string
 		key            *string
 		want           int
+		like           bool
 	}{
-		{"level", "err", nil, 1},
-		{"level", "it's \\ %_", nil, 0},
-		{"attrs", "ge", proto.String("http.method"), 1},
+		{"level", "err", nil, 1, false},
+		{"level", "it's \\ %_", nil, 0, false},
+		{"attrs", "ge", proto.String("http.method"), 1, false},
+		{"level", "err", nil, 0, true},
+		{"level", "err__", nil, 1, true},
+		{"attrs", "g%", proto.String("http.method"), 1, true},
 	} {
+		mode := telescopev1.FacetSearchMode_FACET_SEARCH_MODE_UNSPECIFIED
+		if tc.like {
+			mode = telescopev1.FacetSearchMode_FACET_SEARCH_MODE_LIKE
+		}
 		res, err := r.c.Query.Facets(r.ctx, &telescopev1.QueryFacetsRequest{
-			Source: slug, Start: r.start, End: r.end, Columns: []string{tc.column}, Key: tc.key, Search: tc.search,
+			Source: slug, Start: r.start, End: r.end, Columns: []string{tc.column}, Key: tc.key, Search: tc.search, SearchMode: mode,
 			Limit: proto.Int32(10000), NarrowQuery: "level = 'ERROR'",
 			Spec: &telescopev1.QueryFacetsRequest_Query{Query: &telescopev1.HistogramQuery{}},
 		})

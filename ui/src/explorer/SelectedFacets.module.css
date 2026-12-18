@@ -34,10 +34,32 @@
     min-width: 0;
 }
 
+/* A value can be a whole SQL statement: the chip keeps its width and the tooltip has the rest. */
+.chip {
+    max-width: min(360px, 100%);
+    min-width: 0;
+}
+
 .code {
     display: block;
     font-size: var(--flyql-font-size);
     line-height: 24px;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     overflow-wrap: normal;
+}
+
+.tip {
+    max-width: min(640px, 80vw);
+}
+
+.full {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 16;
+    overflow: hidden;
+    font-size: var(--flyql-font-size);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }

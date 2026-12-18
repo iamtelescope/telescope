@@ -361,5 +361,30 @@ func checkManyValues(ctx context.Context, c *client.Client, in *querysourcepb.In
 			fail("search CHRO in the key browser gives %v, want Chrome alone", found)
 		}
 	}
+	like := telescopev1.FacetSearchMode_FACET_SEARCH_MODE_LIKE
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"LogAttributes"}, Key: proto.String("browser"), Search: "chr_m%", SearchMode: like}); found != nil {
+		checks++
+		if len(found.GetValues()) != 1 || found.GetValues()[0].GetValue().GetStringValue() != "Chrome" || found.GetOther() != 0 {
+			fail("search like chr_m%% in the key browser gives %v, want Chrome alone", found)
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"TraceId"}, Search: text, SearchMode: like}); found != nil {
+		checks++
+		if len(found.GetValues()) > 1 {
+			fail("search like %s gives %v: a pattern is for the whole value", text, found)
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"TraceId"}, Search: text + `\%`, SearchMode: like}); found != nil {
+		checks++
+		if len(found.GetValues()) != 0 {
+			fail("search like %s\\%% gives %v: an escaped sign is a plain character", text, found)
+		}
+	}
+	if found, _ := ask(&telescopev1.QueryFacetsRequest{Columns: []string{"TraceId"}, Search: "%" + text + "%", SearchMode: like, Limit: proto.Int32(10000)}); found != nil {
+		checks++
+		if len(found.GetValues()) != matching {
+			fail("search like %%%s%% gives %d values, want the %d that contain the text", text, len(found.GetValues()), matching)
+		}
+	}
 	return checks
 }

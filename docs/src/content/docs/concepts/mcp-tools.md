@@ -228,9 +228,9 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_kubernetes_scope` (reads): List what a Kubernetes source can read. Needs `use` on a source. Context: 1078 bytes, ~269 tokens.
 - `query_logs` (reads): Read log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2253 bytes, ~563 tokens.
 - `count_logs` (reads): Count log rows. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2598 bytes, ~649 tokens.
-- `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2517 bytes, ~629 tokens.
+- `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2711 bytes, ~677 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 80 tools together: 74918 bytes, ~18729 tokens.
+All 80 tools together: 75112 bytes, ~18778 tokens.
 
 <!-- end of generated mcp tools -->

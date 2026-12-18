@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 
+	srgen "github.com/iamtelescope/flyql/golang/v2/generators/starrocks"
+
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
 
@@ -59,7 +61,10 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 		timeColType = tc.Type
 	}
 	where := datasources.Where(windowClause(src, timeColType, in.Range), filterClause, rawWhere)
-	query := facetsQuery(queryHints(ctx, src.Data), fromDBTable(catalog, database, table), where, narrowClause, in, byKey)
+	query, err := facetsQuery(queryHints(ctx, src.Data), fromDBTable(catalog, database, table), where, narrowClause, in, byKey)
+	if err != nil {
+		return datasources.Facets{}, nil, err
+	}
 
 	connIn, err := decodeConnData(connData)
 	if err != nil {
@@ -109,7 +114,7 @@ func (c *starrocksDS) FetchFacets(ctx context.Context, src datasources.SourceCon
 
 const facetFields = "tlsc_f, tlsc_k, tlsc_v, tlsc_n, tlsc_m, tlsc_kn, tlsc_km"
 
-func facetsQuery(hints, from, where, narrow string, in datasources.ReadInput, byKey func(string) bool) string {
+func facetsQuery(hints, from, where, narrow string, in datasources.ReadInput, byKey func(string) bool) (string, error) {
 	narrowed := "0"
 	if narrow != "" {
 		narrowed = "COUNT(IF(" + narrow + ", 1, NULL))"
@@ -120,6 +125,13 @@ func facetsQuery(hints, from, where, narrow string, in datasources.ReadInput, by
 	found := ""
 	if in.FacetSearch != "" {
 		found = " WHERE LOCATE(LOWER('" + escapeStringLit(in.FacetSearch) + "'), LOWER(tlsc_v)) > 0"
+		if in.FacetSearchLike {
+			like, err := facetSearchLike(in.FacetSearch)
+			if err != nil {
+				return "", err
+			}
+			found = " WHERE " + like
+		}
 	}
 	keyWhere := where
 	if in.FacetKey != nil {
@@ -154,5 +166,14 @@ func facetsQuery(hints, from, where, narrow string, in datasources.ReadInput, by
 			"SELECT %s FROM (SELECT %d AS tlsc_f, %s, CAST(`%s` AS VARCHAR) AS tlsc_v, COUNT(*) AS tlsc_n, %s AS tlsc_m, %s FROM %s WHERE %s GROUP BY tlsc_v ORDER BY tlsc_n DESC, tlsc_v LIMIT %d) tlsc_facet_%d",
 			facetFields, i, noKey, col, narrowed, noKeyRows, from, where, limit, i))
 	}
-	return "SELECT " + hints + facetFields + " FROM (" + strings.Join(parts, " UNION ALL ") + ") tlsc_facets"
+	return "SELECT " + hints + facetFields + " FROM (" + strings.Join(parts, " UNION ALL ") + ") tlsc_facets", nil
+}
+
+func facetSearchLike(pattern string) (string, error) {
+	expr, err := datasources.FacetSearchLike(pattern)
+	if err != nil {
+		return "", err
+	}
+	column := srgen.NewColumn(srgen.ColumnDef{Name: datasources.FacetValueColumn, Type: "varchar"})
+	return srgen.ExpressionToSQL(expr, map[string]*srgen.Column{datasources.FacetValueColumn: column})
 }

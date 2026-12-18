@@ -46,22 +46,28 @@ export function SelectedFacets({ selected, types, onRemove, onMoveToQuery, onCle
                         className={styles.root}
                         qa={open ? 'explorer-selected-facets' : undefined}
                     >
-                        {shown.map((s) => (
-                            <Label
-                                key={`${facetPath(s)}\u0000${s.value ?? '\u0000null'}`}
-                                size="s"
-                                theme={s.operator === '=' ? 'normal' : 'danger'}
-                                type="close"
-                                onCloseClick={() => onRemove(s)}
-                                qa={open ? 'explorer-selected-facet' : undefined}
-                            >
-                                <FlyqlHighlight
-                                    value={selectedFacetCondition(s, types[s.column] ?? '')}
-                                    mode="query"
-                                    className={styles.code}
-                                />
-                            </Label>
-                        ))}
+                        {shown.map((s) => {
+                            const condition = selectedFacetCondition(s, types[s.column] ?? '')
+                            return (
+                                <Tooltip
+                                    key={`${facetPath(s)}\u0000${s.value ?? '\u0000null'}`}
+                                    content={<FlyqlHighlight value={condition} mode="query" className={styles.full} />}
+                                    className={styles.tip}
+                                    openDelay={300}
+                                >
+                                    <Label
+                                        size="s"
+                                        theme={s.operator === '=' ? 'normal' : 'danger'}
+                                        type="close"
+                                        onCloseClick={() => onRemove(s)}
+                                        className={styles.chip}
+                                        qa={open ? 'explorer-selected-facet' : undefined}
+                                    >
+                                        <FlyqlHighlight value={condition} mode="query" className={styles.code} />
+                                    </Label>
+                                </Tooltip>
+                            )
+                        })}
                         <Tooltip content="Move to query: add these conditions to the query filter and clear them here">
                             <Button
                                 view="flat-secondary"

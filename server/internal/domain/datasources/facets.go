@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	flyql "github.com/iamtelescope/flyql/golang/v2"
+	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
 )
 
 const (
@@ -66,6 +70,10 @@ type Facets struct {
 	NarrowedTotal int64
 	Columns       []FacetColumn
 	MoreKeys      []string
+	Queries       []SentQuery
+	Windows       []ReadWindow
+	From          time.Time
+	Stopped       string
 }
 
 type FacetColumn struct {
@@ -255,7 +263,8 @@ func (c *FacetCounter) Facets(in ReadInput) Facets {
 	if in.AllFacetValues && in.FacetLimit == 0 {
 		limit = math.MaxInt
 	}
-	needle := strings.ToLower(in.FacetSearch)
+	needle := in.FacetSearch
+	found := FacetSearchMatcher(in)
 	out := Facets{Total: c.total, Columns: make([]FacetColumn, 0, len(c.columns))}
 	for i, name := range c.columns {
 		values := make([]FacetValue, 0, len(c.counts[i])+1)
@@ -265,7 +274,7 @@ func (c *FacetCounter) Facets(in ReadInput) Facets {
 		}
 		for v, n := range c.counts[i] {
 			if needle != "" {
-				if !strings.Contains(strings.ToLower(v), needle) {
+				if !found(v) {
 					continue
 				}
 				total += n
@@ -303,4 +312,256 @@ func FacetText(v any) (string, bool) {
 		return x.UTC().Format(time.RFC3339Nano), true
 	}
 	return fmt.Sprint(v), true
+}
+
+const FacetValueColumn = "tlsc_v"
+
+func FacetSearchLike(pattern string) (*flyql.Expression, error) {
+	key, err := flyql.ParseKey(FacetValueColumn, 0)
+	if err != nil {
+		return nil, err
+	}
+	return flyql.NewExpression(key, flyql.OpILike, pattern, true)
+}
+
+func FacetSearchMatcher(in ReadInput) func(string) bool {
+	if !in.FacetSearchLike {
+		needle := strings.ToLower(in.FacetSearch)
+		return func(v string) bool { return strings.Contains(strings.ToLower(v), needle) }
+	}
+	expr, err := FacetSearchLike(in.FacetSearch)
+	if err != nil {
+		return func(string) bool { return false }
+	}
+	node, ev := flyql.NewExpressionNode(expr), flymatcher.NewEvaluator()
+	return func(v string) bool {
+		ok, err := ev.Evaluate(node, flymatcher.NewRecord(map[string]any{FacetValueColumn: v}))
+		return err == nil && ok
+	}
+}
+
+const FacetsBudget = 10 * time.Second
+
+func NextFacetWindow(whole TimeRange, anchor time.Time, prev *TimeRange) TimeRange {
+	end, size := whole.To, firstWindow
+	switch {
+	case prev != nil:
+		end = prev.From
+		size = max(prev.Duration(), firstWindow)
+		if size <= math.MaxInt64/windowGrowth {
+			size *= windowGrowth
+		}
+	case !anchor.IsZero() && anchor.Before(whole.To):
+		size = whole.To.Sub(anchor)
+	}
+	if end.Sub(whole.From) <= size {
+		return TimeRange{From: whole.From, To: end}
+	}
+	return TimeRange{From: end.Add(-size), To: end}
+}
+
+type facetID struct {
+	name   string
+	key    string
+	hasKey bool
+}
+
+func idOfFacet(c FacetColumn) facetID {
+	if c.Key == nil {
+		return facetID{name: c.Name}
+	}
+	return facetID{name: c.Name, key: *c.Key, hasKey: true}
+}
+
+func MergeFacets(a, b Facets) Facets {
+	out := Facets{
+		Total:         a.Total + b.Total,
+		Narrowed:      a.Narrowed || b.Narrowed,
+		NarrowedTotal: a.NarrowedTotal + b.NarrowedTotal,
+		Columns:       make([]FacetColumn, 0, len(a.Columns)),
+		MoreKeys:      slices.Clone(a.MoreKeys),
+	}
+	index := map[facetID]int{}
+	for _, c := range a.Columns {
+		index[idOfFacet(c)] = len(out.Columns)
+		out.Columns = append(out.Columns, c)
+	}
+	for _, c := range b.Columns {
+		i, known := index[idOfFacet(c)]
+		if !known {
+			index[idOfFacet(c)] = len(out.Columns)
+			out.Columns = append(out.Columns, c)
+			continue
+		}
+		out.Columns[i] = mergeFacetColumn(out.Columns[i], c)
+	}
+	for _, name := range b.MoreKeys {
+		if !slices.Contains(out.MoreKeys, name) {
+			out.MoreKeys = append(out.MoreKeys, name)
+		}
+	}
+	return out
+}
+
+func mergeFacetColumn(a, b FacetColumn) FacetColumn {
+	values := make([]FacetValue, 0, len(a.Values)+len(b.Values))
+	index := map[string]int{}
+	null := -1
+	for _, v := range slices.Concat(a.Values, b.Values) {
+		at, known := null, null >= 0
+		if v.Value != nil {
+			at, known = index[*v.Value]
+		}
+		if known {
+			values[at].Count += v.Count
+			values[at].Narrowed += v.Narrowed
+			continue
+		}
+		if v.Value == nil {
+			null = len(values)
+		} else {
+			index[*v.Value] = len(values)
+		}
+		values = append(values, v)
+	}
+	SortFacetValues(values)
+	return FacetColumn{
+		Name:          a.Name,
+		Key:           a.Key,
+		Values:        values,
+		Other:         a.Other + b.Other,
+		NarrowedOther: a.NarrowedOther + b.NarrowedOther,
+		Truncated:     a.Truncated || b.Truncated,
+	}
+}
+
+func rowFacetText(v any) (text string, null, ok bool) {
+	if v == nil {
+		return "", true, true
+	}
+	rv := reflect.ValueOf(v)
+	if rv.Kind() == reflect.Pointer {
+		if rv.IsNil() {
+			return "", true, true
+		}
+		rv = rv.Elem()
+	}
+	switch rv.Kind() {
+	case reflect.String:
+		return rv.String(), false, true
+	case reflect.Bool:
+		return strconv.FormatBool(rv.Bool()), false, true
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return strconv.FormatInt(rv.Int(), 10), false, true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return strconv.FormatUint(rv.Uint(), 10), false, true
+	}
+	return "", false, false
+}
+
+type rowFacet struct {
+	counts map[string]int64
+	nulls  int64
+	rows   int64
+}
+
+func (f *rowFacet) add(v any) bool {
+	text, null, ok := rowFacetText(v)
+	if !ok {
+		return false
+	}
+	f.rows++
+	if null {
+		f.nulls++
+	} else {
+		f.counts[text]++
+	}
+	return true
+}
+
+func (f *rowFacet) column(name string, limit int) FacetColumn {
+	values := make([]FacetValue, 0, len(f.counts)+1)
+	for v, n := range f.counts {
+		values = append(values, FacetValue{Value: &v, Count: n})
+	}
+	if f.nulls > 0 {
+		values = append(values, FacetValue{Count: f.nulls})
+	}
+	return FinishFacet(name, values, f.rows, 0, limit)
+}
+
+func RowFacets(res ReadResult, columns []string, byKey map[string]bool, in ReadInput) Facets {
+	out := Facets{Total: int64(len(res.Rows)), Columns: []FacetColumn{}}
+	for _, name := range columns {
+		idx := res.ColumnIndex(name)
+		if idx < 0 {
+			continue
+		}
+		if byKey[name] {
+			cols, more, ok := rowKeyFacets(res.Rows, idx, name, in)
+			if ok {
+				out.Columns = append(out.Columns, cols...)
+				if more {
+					out.MoreKeys = append(out.MoreKeys, name)
+				}
+			}
+			continue
+		}
+		facet := rowFacet{counts: map[string]int64{}}
+		ok := true
+		for _, row := range res.Rows {
+			if idx >= len(row.Values) || !facet.add(row.Values[idx]) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out.Columns = append(out.Columns, facet.column(name, in.FacetValueLimit()))
+		}
+	}
+	return out
+}
+
+func rowKeyFacets(rows []Row, idx int, name string, in ReadInput) ([]FacetColumn, bool, bool) {
+	keys := map[string]*rowFacet{}
+	for _, row := range rows {
+		if idx >= len(row.Values) {
+			return nil, false, false
+		}
+		if row.Values[idx] == nil {
+			continue
+		}
+		rv := reflect.ValueOf(row.Values[idx])
+		if rv.Kind() != reflect.Map {
+			return nil, false, false
+		}
+		for it := rv.MapRange(); it.Next(); {
+			key, null, ok := rowFacetText(it.Key().Interface())
+			if !ok || null {
+				return nil, false, false
+			}
+			facet := keys[key]
+			if facet == nil {
+				facet = &rowFacet{counts: map[string]int64{}}
+				keys[key] = facet
+			}
+			if !facet.add(it.Value().Interface()) {
+				return nil, false, false
+			}
+		}
+	}
+	names := slices.SortedFunc(maps.Keys(keys), func(a, b string) int {
+		return cmp.Or(cmp.Compare(keys[b].rows, keys[a].rows), strings.Compare(a, b))
+	})
+	more := len(names) > in.FacetKeyLimit()
+	if more {
+		names = names[:in.FacetKeyLimit()]
+	}
+	out := make([]FacetColumn, 0, len(names))
+	for _, key := range names {
+		col := keys[key].column(name, in.FacetValueLimit())
+		col.Key = &key
+		out = append(out, col)
+	}
+	return out, more, true
 }

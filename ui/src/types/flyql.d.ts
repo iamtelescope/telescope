@@ -71,3 +71,16 @@ declare module 'flyql/highlight' {
      */
     export function highlight(text: string, options?: { mode?: 'query' | 'columns' }): string
 }
+
+declare module 'flyql/matcher' {
+    /** A LIKE pattern made ready for `matchLike`. */
+    export interface CompiledLike {
+        readonly ignoreCase: boolean
+    }
+
+    /** `%` is any text, `_` one character; a backslash before one of them makes it plain. */
+    export function compileLike(pattern: string, ignoreCase?: boolean): CompiledLike
+
+    /** Throws when the comparison needs more than `maxSteps` steps. */
+    export function matchLike(compiled: CompiledLike, value: string, maxSteps?: number): boolean
+}

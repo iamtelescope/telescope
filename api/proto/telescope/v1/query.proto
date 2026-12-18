@@ -485,8 +485,9 @@ message QueryFacetsRequest {
   // Most values to return for each column, 1 to 10000. Not set: 100. Over
   // 1000: only for one column, and for a Map column only with `key`.
   optional int32 limit = 7 [(google.api.field_behavior) = OPTIONAL];
-  // Return only the values that contain this text, in upper or lower case.
-  // `other` then counts only rows with such a value. At most 256 characters.
+  // Return only the values that match this text, in upper or lower case:
+  // see `search_mode`. `other` then counts only rows with such a value. At
+  // most 256 characters.
   string search = 8 [(google.api.field_behavior) = OPTIONAL];
   // Count only this key of a Map column; `columns` must have that column
   // alone.
@@ -495,6 +496,8 @@ message QueryFacetsRequest {
   // query; `narrowed` gives the rows of each that also match this filter.
   // Not for Docker and Kubernetes sources.
   string narrow_query = 10 [(google.api.field_behavior) = OPTIONAL];
+  // How `search` is matched with a value.
+  FacetSearchMode search_mode = 11 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response of QueryService.QueryFacets.
@@ -560,6 +563,18 @@ message QueryWarning {
   QueryWarningCode code = 1;
   // The same, for people, with details such as the first error.
   string message = 2;
+}
+
+// How the search of QueryFacetsRequest is matched with a value.
+enum FacetSearchMode {
+  // Not set: the value contains the text.
+  FACET_SEARCH_MODE_UNSPECIFIED = 0;
+  // The value contains the text.
+  FACET_SEARCH_MODE_CONTAINS = 1;
+  // The text is a pattern for the whole value, as for the FlyQL operator
+  // `ilike`: `%` is any text, `_` is one character, and `\` before one of
+  // them makes it a plain character.
+  FACET_SEARCH_MODE_LIKE = 2;
 }
 
 // What an entry of a Kubernetes scope is.

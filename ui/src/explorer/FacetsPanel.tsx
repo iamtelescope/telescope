@@ -1,13 +1,22 @@
-import { useCallback, useRef, useState, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react'
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent as ReactPointerEvent,
+    type ReactNode,
+    type UIEvent,
+} from 'react'
 import { Alert, Button, Checkbox, Flex, Icon, Link, Skeleton, Spin, Text, TextInput, Tooltip } from '@gravity-ui/uikit'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, ChevronRight, Magnifier, Xmark } from '@gravity-ui/icons'
+import { ChevronDown, ChevronRight, ChevronsCollapseVertical, Magnifier, Xmark } from '@gravity-ui/icons'
 
 import type { FacetColumnResult, FacetsResult } from '@/api/explorer'
 import { TopProgress } from '@/components/common/TopProgress'
 import { severityColor } from '@/pages/sources/severityColors'
 import {
     clampFacetPanelWidth,
+    compareNames,
     excludeFacetValue,
     facetDrawnValues,
     facetEffectiveCount,
@@ -15,8 +24,10 @@ import {
     facetPath,
     facetSearchLimit,
     facetSearchMaxLength,
+    facetShownKeys,
     facetShownValues,
     facetValueState,
+    keysMatching,
     matchingFacetValues,
     matchesColumnSearch,
     nextFacetLimit,
@@ -27,10 +38,14 @@ import {
     visibleFacetKeys,
     type FacetColumnInfo,
     type FacetRef,
+    type FacetSearchMode,
     type SelectedFacet,
     type ShownFacetValue,
 } from './facets'
 import { useFacetValues, type FacetValuesSource } from './useFacetValues'
+import { facetsCountComplete, facetsCounted, type FacetsCount } from './windowedFacets'
+import { formatRoughSpan, formatSpan } from './windowText'
+import { FacetsTools } from './FacetsSettings'
 import { FacetsToggle } from './FacetsToggle'
 import styles from './FacetsPanel.module.css'
 
@@ -41,6 +56,15 @@ interface FacetsPanelProps {
     valuesSource: FacetValuesSource
     loading: boolean
     error: string
+    /** How far back the counts go, for a source whose server counts them part by part. */
+    count: FacetsCount | null
+    /** The facets are of this many rows on screen alone, until the count of the range lands. */
+    ofRows: number | null
+    searchMode: FacetSearchMode
+    onSearchModeChange: (mode: FacetSearchMode) => void
+    onCountMore: () => void
+    /** The button of the diagnostics, at the right of the top row. */
+    diagnostics?: ReactNode
     severityColumn: string
     /** Where the severity rules of the source are shown, when its severity comes from them. */
     severityRulesHref: string | null
@@ -60,6 +84,12 @@ export function FacetsPanel({
     valuesSource,
     loading,
     error,
+    count,
+    ofRows,
+    searchMode,
+    onSearchModeChange,
+    onCountMore,
+    diagnostics,
     severityColumn,
     severityRulesHref,
     width,
@@ -70,12 +100,15 @@ export function FacetsPanel({
 }: FacetsPanelProps) {
     const [search, setSearch] = useState('')
     const [resizing, setResizing] = useState(false)
+    const [fold, setFold] = useState(0)
     const byName = new Map((facets?.columns ?? []).map((c) => [c.name, c]))
-    const shownColumns = columns.filter((c) =>
-        c.byKey && search.trim()
-            ? facetKeys(c, facets?.columns ?? [], selected, search).length > 0
-            : matchesColumnSearch(c, search),
-    )
+    const shownColumns = columns
+        .filter((c) =>
+            c.byKey && search.trim()
+                ? facetKeys(c, facets?.columns ?? [], selected, search).length > 0
+                : matchesColumnSearch(c, search),
+        )
+        .sort((a, b) => compareNames(a.displayName, b.displayName))
 
     return (
         <aside
@@ -87,13 +120,15 @@ export function FacetsPanel({
             data-qa="explorer-facets"
         >
             <Flex direction="column" gap="spacing-2" className={styles.body} style={{ width: `${width}cqw` }}>
-                {open && loading && (
-                    <div className={styles.progress}>
-                        <TopProgress qa="explorer-facets-progress" />
-                    </div>
-                )}
+                {open && loading && <TopProgress qa="explorer-facets-progress" />}
                 <div className={styles.top}>
                     <FacetsToggle open onToggle={onClose} />
+                    <FacetsTools
+                        searchMode={searchMode}
+                        onSearchModeChange={onSearchModeChange}
+                        onCloseAll={() => setFold((current) => current + 1)}
+                        diagnostics={diagnostics}
+                    />
                 </div>
                 {!(loading && facets === null) && (
                     <TextInput
@@ -106,45 +141,88 @@ export function FacetsPanel({
                         qa="explorer-facets-search"
                     />
                 )}
-                {error && <Alert theme="warning" title="Failed to load facets" message={error} />}
-                {loading && facets === null ? (
-                    <Skeleton className={styles.skeleton} qa="explorer-facets-skeleton" />
-                ) : (
-                    <>
-                        <div className={styles.columns}>
-                            {shownColumns.map((column) =>
-                                column.byKey ? (
-                                    <FacetMapColumn
-                                        key={column.name}
-                                        column={column}
-                                        facets={facets}
-                                        valuesSource={valuesSource}
-                                        search={search}
-                                        selected={selected}
-                                        onSelectedChange={onSelectedChange}
-                                    />
-                                ) : (
-                                    <FacetColumn
-                                        key={column.name}
-                                        facetRef={{ column: column.name }}
-                                        displayName={column.displayName}
-                                        facet={byName.get(column.name)}
-                                        valuesSource={valuesSource}
-                                        severity={column.name === severityColumn}
-                                        severityRulesHref={severityRulesHref}
-                                        selected={selected}
-                                        onSelectedChange={onSelectedChange}
-                                    />
-                                ),
-                            )}
-                        </div>
-                        {shownColumns.length === 0 && (
-                            <Text color="secondary" className={styles.empty}>
-                                No facet matches the search.
-                            </Text>
-                        )}
-                    </>
+                {ofRows !== null && facets !== null && (
+                    <Flex alignItems="center" gap="spacing-2" className={styles.span} qa="explorer-facets-of-rows">
+                        {loading && <Spin size="xs" />}
+                        <Text color="secondary" variant="body-1" ellipsis className={styles.spanText}>
+                            Of the {countFormat.format(ofRows)} {ofRows === 1 ? 'row' : 'rows'} on the page
+                            {loading ? ' · counting the range…' : ''}
+                        </Text>
+                    </Flex>
                 )}
+                {count && ofRows === null && facets !== null && facetsCounted(count) && !facetsCountComplete(count) && (
+                    <Flex
+                        alignItems="center"
+                        justifyContent="space-between"
+                        gap="spacing-2"
+                        className={styles.span}
+                        qa="explorer-facets-span"
+                    >
+                        <Text
+                            color="secondary"
+                            variant="body-1"
+                            ellipsis
+                            className={styles.spanText}
+                            title={`${formatSpan(count.to - count.from)} of ${formatSpan(count.to - count.rangeFrom)}`}
+                        >
+                            Counted: the newest {formatRoughSpan(count.to - count.from)} of{' '}
+                            {formatRoughSpan(count.to - count.rangeFrom)}
+                        </Text>
+                        {!count.running && !loading && (
+                            <Button
+                                view="flat-secondary"
+                                size="s"
+                                onClick={onCountMore}
+                                qa="explorer-facets-count-more"
+                            >
+                                Count more
+                            </Button>
+                        )}
+                    </Flex>
+                )}
+                {error && <Alert theme="warning" title="Failed to load facets" message={error} />}
+                <div className={styles.list} data-of-rows={ofRows !== null && loading} data-qa="explorer-facets-list">
+                    {loading && facets === null ? (
+                        <Skeleton className={styles.skeleton} qa="explorer-facets-skeleton" />
+                    ) : (
+                        <>
+                            <div className={styles.columns}>
+                                {shownColumns.map((column) =>
+                                    column.byKey ? (
+                                        <FacetMapColumn
+                                            key={column.name}
+                                            column={column}
+                                            facets={facets}
+                                            valuesSource={valuesSource}
+                                            search={search}
+                                            fold={fold}
+                                            selected={selected}
+                                            onSelectedChange={onSelectedChange}
+                                        />
+                                    ) : (
+                                        <FacetColumn
+                                            key={column.name}
+                                            facetRef={{ column: column.name }}
+                                            displayName={column.displayName}
+                                            facet={byName.get(column.name)}
+                                            valuesSource={valuesSource}
+                                            severity={column.name === severityColumn}
+                                            severityRulesHref={severityRulesHref}
+                                            fold={fold}
+                                            selected={selected}
+                                            onSelectedChange={onSelectedChange}
+                                        />
+                                    ),
+                                )}
+                            </div>
+                            {shownColumns.length === 0 && (
+                                <Text color="secondary" className={styles.empty}>
+                                    No facet matches the search.
+                                </Text>
+                            )}
+                        </>
+                    )}
+                </div>
             </Flex>
             <Resizer width={width} onWidthChange={onWidthChange} onResizingChange={setResizing} />
         </aside>
@@ -153,6 +231,8 @@ export function FacetsPanel({
 
 interface FacetMapColumnProps {
     column: FacetColumnInfo
+    /** "Close all" of the top row: each press has a new number. */
+    fold: number
     facets: FacetsResult | null
     valuesSource: FacetValuesSource
     search: string
@@ -161,11 +241,48 @@ interface FacetMapColumnProps {
 }
 
 /** A Map column: its keys, each a facet of its own, closed until asked for. */
-function FacetMapColumn({ column, facets, valuesSource, search, selected, onSelectedChange }: FacetMapColumnProps) {
+function FacetMapColumn({
+    column,
+    facets,
+    valuesSource,
+    search,
+    fold,
+    selected,
+    onSelectedChange,
+}: FacetMapColumnProps) {
     const [open, setOpen] = useState(true)
+    const [folded, setFolded] = useState(fold)
+    if (folded !== fold) {
+        setFolded(fold)
+        setOpen(false)
+    }
+    // The keys that are open now, and the presses of the button that closes them.
+    const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(new Set())
+    const [keysFold, setKeysFold] = useState(0)
+    const onKeyOpen = useCallback((key: string, isOpen: boolean) => {
+        setOpenKeys((current) => {
+            if (current.has(key) === isOpen) {
+                return current
+            }
+            const next = new Set(current)
+            if (isOpen) {
+                next.add(key)
+            } else {
+                next.delete(key)
+            }
+            return next
+        })
+    }, [])
     const [expanded, setExpanded] = useState(false)
-    const keys = facetKeys(column, facets?.columns ?? [], selected, search)
-    const shown = visibleFacetKeys(column.name, keys, selected, expanded || search.trim() !== '')
+    const [keySearch, setKeySearch] = useState('')
+    const found = facetKeys(column, facets?.columns ?? [], selected, search)
+    const keys = keysMatching(found, keySearch)
+    const shown = visibleFacetKeys(
+        column.name,
+        keys,
+        selected,
+        expanded || search.trim() !== '' || keySearch.trim() !== '',
+    )
     const hidden = keys.length - shown.length
     return (
         <section data-qa={`explorer-facet-${column.name}`}>
@@ -176,8 +293,36 @@ function FacetMapColumn({ column, facets, valuesSource, search, selected, onSele
                 onToggle={() => setOpen(!open)}
                 chosen={selected.filter((s) => s.column === column.name).length}
                 onClear={() => onSelectedChange(selected.filter((s) => s.column !== column.name))}
+                total={{ count: found.length, more: Boolean(facets?.more_keys?.includes(column.name)), of: 'key' }}
+                action={
+                    open &&
+                    openKeys.size > 1 && (
+                        <Tooltip content={`Close the keys of ${column.displayName}`}>
+                            <Button
+                                view="flat-secondary"
+                                size="xs"
+                                onClick={() => setKeysFold(keysFold + 1)}
+                                aria-label={`Close the keys of ${column.displayName}`}
+                                qa={`explorer-facet-${column.name}-close-keys`}
+                            >
+                                <Icon data={ChevronsCollapseVertical} size={12} />
+                            </Button>
+                        </Tooltip>
+                    )
+                }
             />
             <div hidden={!open} className={styles.keys} data-qa={`explorer-facet-${column.name}-keys`}>
+                {found.length > facetShownKeys && (
+                    <TextInput
+                        size="s"
+                        placeholder={`Search ${column.displayName} keys`}
+                        startContent={<Icon data={Magnifier} size={14} className={styles.searchIcon} />}
+                        value={keySearch}
+                        onUpdate={setKeySearch}
+                        hasClear
+                        qa={`explorer-facet-${column.name}-key-search`}
+                    />
+                )}
                 {shown.map(({ key, facet }) => (
                     <FacetColumn
                         key={key}
@@ -187,13 +332,15 @@ function FacetMapColumn({ column, facets, valuesSource, search, selected, onSele
                         valuesSource={valuesSource}
                         severity={false}
                         severityRulesHref={null}
+                        fold={fold + keysFold}
+                        onOpenChange={onKeyOpen}
                         selected={selected}
                         onSelectedChange={onSelectedChange}
                     />
                 ))}
                 {keys.length === 0 && (
                     <Text color="hint" className={styles.empty}>
-                        {facets ? 'No keys' : 'No data'}
+                        {found.length > 0 ? 'No key matches the search.' : facets ? 'No keys' : 'No data'}
                     </Text>
                 )}
                 {hidden > 0 && (
@@ -224,9 +371,14 @@ interface FacetHeaderProps {
     /** How many values are selected under it. */
     chosen: number
     onClear: () => void
+    /** How many keys a Map column has, or how many values a facet has; `more` when not all are loaded. */
+    total?: { count: number; more: boolean; of: 'key' | 'value' }
+    /** A button of its own, before the total. */
+    action?: ReactNode
 }
 
-function FacetHeader({ name, displayName, open, onToggle, chosen, onClear }: FacetHeaderProps) {
+function FacetHeader({ name, displayName, open, onToggle, chosen, onClear, total, action }: FacetHeaderProps) {
+    const totalText = total ? `${countFormat.format(total.count)}${total.more ? '+' : ''}` : ''
     return (
         <div className={styles.header}>
             <button type="button" className={styles.headerToggle} aria-expanded={open} onClick={onToggle} title={name}>
@@ -253,6 +405,16 @@ function FacetHeader({ name, displayName, open, onToggle, chosen, onClear }: Fac
                     </Tooltip>
                 </>
             )}
+            {action}
+            {total && total.count > 0 && (
+                <span
+                    className={styles.total}
+                    title={`${totalText} ${total.of}${total.count === 1 && !total.more ? '' : 's'}`}
+                    data-qa={`explorer-facet-${name}-total`}
+                >
+                    {totalText}
+                </span>
+            )}
         </div>
     )
 }
@@ -264,19 +426,35 @@ interface FacetColumnProps {
     valuesSource: FacetValuesSource
     severity: boolean
     severityRulesHref: string | null
+    fold: number
+    /** A key of a Map column says when it opens and closes. */
+    onOpenChange?: (key: string, open: boolean) => void
     selected: SelectedFacet[]
     onSelectedChange: (selected: SelectedFacet[]) => void
 }
 
 function FacetColumn(props: FacetColumnProps) {
-    const { facetRef, displayName, selected, onSelectedChange } = props
+    const { facetRef, displayName, facet, fold, onOpenChange, selected, onSelectedChange } = props
     const path = facetPath(facetRef)
     const chosen = selected.filter((s) => sameFacet(s, facetRef)).length
     const [open, setOpen] = useState(facetRef.key === undefined || chosen > 0)
     // A Map column can have hundreds of keys: the values of one are drawn when it is first opened.
     const [drawn, setDrawn] = useState(open)
+    const [folded, setFolded] = useState(fold)
+    if (folded !== fold) {
+        setFolded(fold)
+        setOpen(false)
+    }
+    const key = facetRef.key
+    useEffect(() => {
+        if (key === undefined || !onOpenChange) {
+            return
+        }
+        onOpenChange(key, open)
+        return () => onOpenChange(key, false)
+    }, [key, open, onOpenChange])
     return (
-        <section data-qa={`explorer-facet-${path}`}>
+        <section className={styles.facet} data-fresh={Boolean(facet?.fresh)} data-qa={`explorer-facet-${path}`}>
             <FacetHeader
                 name={path}
                 displayName={displayName}
@@ -287,6 +465,7 @@ function FacetColumn(props: FacetColumnProps) {
                 }}
                 chosen={chosen}
                 onClear={() => onSelectedChange(selected.filter((s) => !sameFacet(s, facetRef)))}
+                total={facet && { count: facet.values.length, more: facet.truncated, of: 'value' }}
             />
             <div hidden={!open}>{drawn && <FacetValues {...props} open={open} />}</div>
         </section>
@@ -314,7 +493,7 @@ function FacetValues({
     const [askedFound, setAskedFound] = useState({ run: -1, search: '', limit: 0 })
     const navigate = useNavigate()
 
-    const { run } = valuesSource
+    const { run, mode } = valuesSource
     const needle = search.trim()
     const moreLimit = first?.truncated && asked.run === run ? asked.limit : 0
     const more = useFacetValues({
@@ -375,11 +554,11 @@ function FacetValues({
     const shown: ShownFacetValue[] = foundFacet
         ? [
               ...foundFacet.values,
-              ...matchingFacetValues(missing, needle).filter(
+              ...matchingFacetValues(missing, needle, mode).filter(
                   (m) => !foundFacet.values.some((v) => v.value === m.value),
               ),
           ]
-        : matchingFacetValues(all, needle)
+        : matchingFacetValues(all, needle, mode)
     const listed = needle ? foundFacet : facet
     const reading = onServer ? found : more
     const nextLimit = listed?.truncated ? nextFacetLimit(onServer ? foundLimit : moreLimit) : null
@@ -408,7 +587,7 @@ function FacetValues({
             {all.length > facetShownValues && (
                 <TextInput
                     size="s"
-                    placeholder={`Search ${displayName}`}
+                    placeholder={mode === 'like' ? `${displayName} like: 45%, a_c` : `Search ${displayName}`}
                     startContent={<Icon data={Magnifier} size={14} className={styles.searchIcon} />}
                     value={search}
                     onUpdate={(value) => {
@@ -509,6 +688,7 @@ function FacetValueRow({ facetRef, value, severity, selected, onSelectedChange }
             data-qa="explorer-facet-value"
             data-state={state ?? 'none'}
             data-none={effective === 0}
+            data-fresh={Boolean(value.fresh)}
             title={`${label}: ${rows}`}
         >
             <Checkbox

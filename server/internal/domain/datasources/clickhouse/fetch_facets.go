@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 
+	chgen "github.com/iamtelescope/flyql/golang/v2/generators/clickhouse"
+
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 )
 
@@ -54,7 +56,10 @@ func (c *clickhouseDS) FetchFacets(ctx context.Context, src datasources.SourceCo
 	byKey := func(name string) bool { return datasources.FacetByKey(srcCols[name].Type) }
 
 	where := datasources.Where(windowClause(src, in.Range), filterClause, rawWhere)
-	query := facetsQuery(fromDBTable(database, table), where, narrowClause, in, byKey, settingsClause(src.Data))
+	query, err := facetsQuery(fromDBTable(database, table), where, narrowClause, in, byKey, settingsClause(src.Data))
+	if err != nil {
+		return datasources.Facets{}, nil, err
+	}
 
 	connIn, err := decodeConnData(connData)
 	if err != nil {
@@ -101,7 +106,7 @@ func (c *clickhouseDS) FetchFacets(ctx context.Context, src datasources.SourceCo
 
 const facetFields = "tlsc_f, tlsc_k, tlsc_v, tlsc_n, tlsc_m, tlsc_kn, tlsc_km"
 
-func facetsQuery(from, where, narrow string, in datasources.ReadInput, byKey func(string) bool, settings string) string {
+func facetsQuery(from, where, narrow string, in datasources.ReadInput, byKey func(string) bool, settings string) (string, error) {
 	narrowed := "toUInt64(0)"
 	if narrow != "" {
 		narrowed = "countIf(" + narrow + ")"
@@ -112,6 +117,13 @@ func facetsQuery(from, where, narrow string, in datasources.ReadInput, byKey fun
 	found := ""
 	if in.FacetSearch != "" {
 		found = " WHERE positionCaseInsensitiveUTF8(ifNull(tlsc_v, ''), '" + escapeStringLit(in.FacetSearch) + "') > 0"
+		if in.FacetSearchLike {
+			like, err := facetSearchLike(in.FacetSearch)
+			if err != nil {
+				return "", err
+			}
+			found = " WHERE " + like
+		}
 	}
 	keyWhere := where
 	if in.FacetKey != nil {
@@ -146,5 +158,14 @@ func facetsQuery(from, where, narrow string, in datasources.ReadInput, byKey fun
 			"SELECT %s FROM (SELECT toInt32(%d) AS tlsc_f, %s, CAST(toString(`%s`) AS Nullable(String)) AS tlsc_v, count() AS tlsc_n, %s AS tlsc_m, %s FROM %s WHERE %s GROUP BY tlsc_v ORDER BY tlsc_n DESC, tlsc_v LIMIT %d)",
 			facetFields, i, noKey, col, narrowed, noKeyRows, from, where, limit))
 	}
-	return "SELECT " + facetFields + " FROM (" + strings.Join(parts, " UNION ALL ") + ")" + settings
+	return "SELECT " + facetFields + " FROM (" + strings.Join(parts, " UNION ALL ") + ")" + settings, nil
+}
+
+func facetSearchLike(pattern string) (string, error) {
+	expr, err := datasources.FacetSearchLike(pattern)
+	if err != nil {
+		return "", err
+	}
+	column := chgen.NewColumn(chgen.ColumnDef{Name: datasources.FacetValueColumn, Type: "String"})
+	return chgen.ExpressionToSQLWhere(expr, map[string]*chgen.Column{datasources.FacetValueColumn: column})
 }

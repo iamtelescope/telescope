@@ -17,8 +17,6 @@ import {
     sourceFacetColumns,
     matchingFacetValues,
     nextFacetLimit,
-    withNarrowedCounts,
-    withoutNarrowedCounts,
 } from './facets'
 
 describe('sourceFacetColumns', () => {
@@ -110,43 +108,6 @@ describe('facetEffectiveCount', () => {
     })
 })
 
-describe('withoutNarrowedCounts', () => {
-    it('keeps the values and their own counts', () => {
-        const column = { name: 'level', other: 3, truncated: true }
-        expect(
-            withoutNarrowedCounts({
-                total: 33,
-                columns: [{ ...column, narrowed_other: 1, values: [{ value: 'a', count: 30, narrowed: 15 }] }],
-            }),
-        ).toEqual({ total: 33, columns: [{ ...column, values: [{ value: 'a', count: 30 }] }] })
-    })
-})
-
-describe('withNarrowedCounts', () => {
-    const facets = (a: object, b: object, rest: object) => ({
-        total: 33,
-        columns: [{ name: 'level', truncated: false, values: [a, b] as never, other: 3, ...rest }],
-    })
-    it('takes the new counts and leaves the values, their order and their own counts', () => {
-        expect(
-            withNarrowedCounts(
-                facets({ value: 'a', count: 20, narrowed: 1 }, { value: null, count: 10 }, {}),
-                facets(
-                    { value: null, count: 40, narrowed: 12 },
-                    { value: 'a', count: 21, narrowed: 0 },
-                    { narrowed_other: 2 },
-                ),
-            ),
-        ).toEqual(
-            facets(
-                { value: 'a', count: 20, narrowed: 0 },
-                { value: null, count: 10, narrowed: 10 },
-                { narrowed_other: 2 },
-            ),
-        )
-    })
-})
-
 describe('matchesColumnSearch', () => {
     it('matches the name or the display name', () => {
         const column = { name: 'SeverityText', displayName: 'Level', type: 'String' }
@@ -159,7 +120,7 @@ describe('matchesColumnSearch', () => {
 
 describe('parseFacetPanelPrefs', () => {
     it('falls back to an open panel of the default width on garbage', () => {
-        const fallback = { open: true, width: facetPanelDefaultWidth }
+        const fallback = { open: true, width: facetPanelDefaultWidth, search: 'contains' }
         expect(parseFacetPanelPrefs(null)).toEqual(fallback)
         expect(parseFacetPanelPrefs('not json')).toEqual(fallback)
         expect(parseFacetPanelPrefs('[1]')).toEqual(fallback)
@@ -167,8 +128,17 @@ describe('parseFacetPanelPrefs', () => {
     })
 
     it('keeps a stored choice and clamps the width', () => {
-        expect(parseFacetPanelPrefs('{"open":false,"width":30}')).toEqual({ open: false, width: 30 })
-        expect(parseFacetPanelPrefs('{"open":true,"width":99999}')).toEqual({ open: true, width: facetPanelMaxWidth })
+        expect(parseFacetPanelPrefs('{"open":false,"width":30}')).toEqual({
+            open: false,
+            width: 30,
+            search: 'contains',
+        })
+        expect(parseFacetPanelPrefs('{"search":"like"}').search).toBe('like')
+        expect(parseFacetPanelPrefs('{"search":"regex"}').search, 'an unknown mode').toBe('contains')
+        expect(parseFacetPanelPrefs('{"open":true,"width":99999}')).toMatchObject({
+            open: true,
+            width: facetPanelMaxWidth,
+        })
         expect(clampFacetPanelWidth(Number.NaN)).toBe(facetPanelDefaultWidth)
     })
 })
@@ -222,26 +192,15 @@ describe('the keys of a Map column', () => {
         expect(sel.readSelectedFacets('[["attrs","=","x",5]]', new Set(['attrs']))).toEqual([])
     })
 
-    it('takes the new counts of its own key', () => {
-        const result = (a: object, b: object) => ({
-            total: 9,
-            columns: [
-                { ...facet('a'), values: [{ value: 'x', count: 5, ...a }] },
-                { ...facet('b'), values: [{ value: 'x', count: 4, ...b }] },
-            ],
-        })
-        expect(withNarrowedCounts(result({}, {}), result({ narrowed: 1 }, { narrowed: 2 }))).toEqual(
-            result({ narrowed: 1 }, { narrowed: 2 }),
-        )
-    })
-
     it('are found by the search and kept while a value of them is selected', () => {
         const loaded = [facet('http.method'), facet('user')]
         const picked = sel.toggleFacetValue([], at('attrs', 'gone'), 'x')
         const keys = (search: string) => sel.facetKeys(column, loaded, picked, search).map((k) => k.key)
-        expect(keys('')).toEqual(['http.method', 'user', 'gone'])
+        expect(keys('')).toEqual(['gone', 'http.method', 'user'])
         expect(keys('HTTP')).toEqual(['http.method'])
-        expect(keys('attrib')).toEqual(['http.method', 'user', 'gone'])
+        expect(keys('attrib')).toEqual(['gone', 'http.method', 'user'])
+        expect(sel.keysMatching([{ key: 'k10' }, { key: 'Trace_ID' }], ' trace ')).toEqual([{ key: 'Trace_ID' }])
+        expect(['k10', 'k2', 'K1'].sort(sel.compareNames)).toEqual(['K1', 'k2', 'k10'])
         const many = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}` }))
         const chosen = sel.toggleFacetValue([], at('attrs', 'k20'), 'x')
         expect(sel.visibleFacetKeys('attrs', many, chosen, false)).toHaveLength(sel.facetShownKeys + 1)
@@ -341,5 +300,40 @@ describe('selected facets', () => {
         expect(sel.selectedFacetCondition({ column: 'level', operator: '=', value: null }, 'String')).toBe(
             'level = null',
         )
+    })
+})
+
+describe('the search of a facet as a pattern', () => {
+    const values = ['45858', '4558', 'x45858', 'PROD-a', '100%', 'a.b', 'two\nlines'].map((value) => ({
+        value,
+        count: 1,
+    }))
+    const found = (search: string) => sel.matchingFacetValues(values, search, 'like').map((v) => v.value)
+
+    it('matches the whole value, in upper or lower case', () => {
+        expect(found('45%58')).toEqual(['45858', '4558'])
+        expect(found('45858')).toEqual(['45858'])
+        expect(found('prod-_')).toEqual(['PROD-a'])
+        expect(found('%line%')).toEqual(['two\nlines'])
+    })
+
+    it('takes an escaped wildcard and the signs of a regular expression as plain text', () => {
+        expect(found('100\\%')).toEqual(['100%'])
+        expect(found('a.b')).toEqual(['a.b'])
+        expect(found('a_b')).toEqual(['a.b'])
+        expect(found('[0-9]+')).toEqual([])
+    })
+
+    it('reads a backslash before any other character as itself, as FlyQL does', () => {
+        const paths = ['a\\b', 'trail\\', 'back\\%'].map((value) => ({ value, count: 1 }))
+        const like = (search: string) => sel.matchingFacetValues(paths, search, 'like').map((v) => v.value)
+        expect(like('a\\b')).toEqual(['a\\b'])
+        expect(like('trail\\')).toEqual(['trail\\'])
+        expect(like('back\\\\%')).toEqual(['back\\%'])
+    })
+
+    it('is a plain search for a part of the value in the other mode', () => {
+        expect(sel.matchingFacetValues(values, '5%').map((v) => v.value)).toEqual([])
+        expect(sel.matchingFacetValues(values, '585').map((v) => v.value)).toEqual(['45858', 'x45858'])
     })
 })

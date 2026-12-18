@@ -785,6 +785,46 @@ for (const theme of themes) {
                 await shootVisible(page, panel, 'diagnostics', theme, 760)
             })
 
+            /*
+             * The facets panel after a run with one value selected: the counts
+             * of the range, each value with its rows under the selection and
+             * all its rows, the values with none left dimmed.
+             */
+            test(`docs facets (${theme})`, async ({ page }) => {
+                await useTheme(page, theme)
+                await page.setViewportSize({ width: 1180, height: 1600 })
+                await openExplorerForWebsite(page)
+                await expect(page.getByTestId('explorer-facets-of-rows')).toHaveCount(0, { timeout: 30_000 })
+                await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+                const edge = await page.getByTestId('explorer-facets-resizer').boundingBox()
+                if (!edge) {
+                    throw new Error('facets: no resizer')
+                }
+                const panel = page.getByTestId('explorer-facets')
+                const before = (await panel.boundingBox())?.width ?? 0
+                const grip = { x: edge.x + edge.width / 2, y: Math.max(edge.y, 0) + 40 }
+                await page.mouse.move(grip.x, grip.y)
+                await page.mouse.down()
+                await page.mouse.move(grip.x + 130, grip.y, { steps: 10 })
+                await page.mouse.up()
+                await expect.poll(async () => (await panel.boundingBox())?.width ?? 0).toBeGreaterThan(before + 100)
+                const severity = page.getByTestId('explorer-facet-SeverityText')
+                await severity.getByTestId('explorer-facet-value').first().getByTestId('explorer-facet-check').click()
+                await page.getByTestId('explorer-execute').click()
+                await expect(severity.getByTestId('explorer-facet-narrowed').first()).toBeVisible({ timeout: 30_000 })
+                await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+                await page.mouse.move(0, 0)
+                const drawn = await panel.evaluate((root) => {
+                    const columns = root.querySelector('[data-qa="explorer-facets-list"] > div')
+                    const last = columns?.lastElementChild ?? columns
+                    if (!last) {
+                        throw new Error('facets: no columns')
+                    }
+                    return last.getBoundingClientRect().bottom - root.getBoundingClientRect().top
+                })
+                await shootVisible(page, panel, 'facets', theme, Math.ceil(drawn) + 16)
+            })
+
             test(`docs service account (${theme})`, async ({ page }) => {
                 await useTheme(page, theme)
                 await login(page)

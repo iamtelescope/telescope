@@ -1,7 +1,8 @@
-import type { FacetColumnResult, FacetsResult, FacetValueResult } from '@/api/explorer'
+import type { FacetColumnResult, FacetValueResult } from '@/api/explorer'
 import type { Source } from '@/api/sources'
 import { readStorage, writeStorage } from '@/app/storage'
 import { formatKey } from 'flyql'
+import { compileLike, matchLike } from 'flyql/matcher'
 import { flyqlNull, flyqlValue } from '@/sdk/flyqlSerialize'
 
 /** How many values a facet shows before the rest scroll. */
@@ -27,7 +28,7 @@ export const facetSearchMaxLength = 256
 
 /** The width of the facets panel, in percent of the results card. */
 export const facetPanelMinWidth = 10
-export const facetPanelMaxWidth = 40
+export const facetPanelMaxWidth = 70
 export const facetPanelDefaultWidth = 20
 
 export interface FacetColumnInfo {
@@ -118,9 +119,36 @@ export function facetFilterValue(value: string | null, type: string): unknown {
 }
 
 /** The loaded values that match a search. */
-export function matchingFacetValues<T extends FacetValueResult>(values: T[], search: string): T[] {
-    const needle = search.trim().toLowerCase()
-    return needle ? values.filter((v) => (v.value ?? '').toLowerCase().includes(needle)) : values
+export function matchingFacetValues<T extends FacetValueResult>(
+    values: T[],
+    search: string,
+    mode: FacetSearchMode = 'contains',
+): T[] {
+    const needle = search.trim()
+    if (!needle) {
+        return values
+    }
+    if (mode === 'like') {
+        const matches = likeMatcher(needle)
+        return values.filter((v) => matches(v.value ?? ''))
+    }
+    const lower = needle.toLowerCase()
+    return values.filter((v) => (v.value ?? '').toLowerCase().includes(lower))
+}
+
+/** How the search of a facet is matched with a value: `like` takes the text as a pattern for the whole value. */
+export type FacetSearchMode = 'contains' | 'like'
+
+/** The FlyQL `ilike` of the server, for the values that are already loaded. */
+function likeMatcher(pattern: string): (value: string) => boolean {
+    const compiled = compileLike(pattern, true)
+    return (value) => {
+        try {
+            return matchLike(compiled, value)
+        } catch {
+            return false
+        }
+    }
 }
 
 /** The rows of a value under the selected values, or all its rows when nothing is selected. */
@@ -128,46 +156,18 @@ export function facetEffectiveCount(value: FacetValueResult): number {
     return value.narrowed ?? value.count
 }
 
-/** A facet as it is with nothing selected. */
-export function plainFacet({ narrowed_other: _other, ...facet }: FacetColumnResult): FacetColumnResult {
-    return { ...facet, values: facet.values.map(({ value, count }) => ({ value, count })) }
+const nameOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
+/** The order of the columns and of the keys in the panel: by name, `a2` before `a10`. */
+export const compareNames = (a: string, b: string) => nameOrder.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0)
+
+/** The keys of a Map column with the text in their name; all of them with no text. */
+export function keysMatching<T extends { key: string }>(keys: T[], search: string): T[] {
+    const needle = search.trim().toLowerCase()
+    return needle ? keys.filter((k) => k.key.toLowerCase().includes(needle)) : keys
 }
 
-/** The facets as they are with nothing selected. */
-export function withoutNarrowedCounts(facets: FacetsResult): FacetsResult {
-    return { ...facets, columns: facets.columns.map(plainFacet) }
-}
-
-/** The narrowed counts of `fresh` on the values of `facet`. */
-export function narrowFacet(facet: FacetColumnResult, fresh: FacetColumnResult): FacetColumnResult {
-    const atMost = (narrowed: number | undefined, count: number) =>
-        narrowed === undefined ? {} : { narrowed: Math.min(narrowed, count) }
-    const plain = plainFacet(facet)
-    const byValue = new Map(fresh.values.map((v) => [v.value, v.narrowed]))
-    const other = atMost(fresh.narrowed_other, plain.other).narrowed
-    return {
-        ...plain,
-        values: plain.values.map((v) => ({ ...v, ...atMost(byValue.get(v.value), v.count) })),
-        ...(other === undefined ? {} : { narrowed_other: other }),
-    }
-}
-
-/**
- * The counts of a new selection on the facets on screen. Only the narrowed ones
- * are taken: the values, their order and their own counts are of the last run,
- * and rows that came in since then must not move them.
- */
-export function withNarrowedCounts(facets: FacetsResult, recount: FacetsResult): FacetsResult {
-    return {
-        ...facets,
-        columns: facets.columns.map((column) => {
-            const fresh = recount.columns.find((c) => c.name === column.name && c.key === column.key)
-            return fresh ? narrowFacet(column, fresh) : plainFacet(column)
-        }),
-    }
-}
-
-/** How many keys of a Map column the panel shows before "Show all". */
+/** How many keys of a Map column the panel shows before "Show all", and above which it has a search of its own. */
 export const facetShownKeys = 10
 
 /**
@@ -187,7 +187,9 @@ export function facetKeys(
     const missing = [
         ...new Set(selected.flatMap((s) => (s.column === column.name && s.key !== undefined ? [s.key] : []))),
     ].filter((key) => !loaded.some((f) => f.key === key))
-    const all: { key: string; facet?: FacetColumnResult }[] = [...loaded, ...missing.map((key) => ({ key }))]
+    const all: { key: string; facet?: FacetColumnResult }[] = [...loaded, ...missing.map((key) => ({ key }))].sort(
+        (a, b) => compareNames(a.key, b.key),
+    )
     const needle = search.trim().toLowerCase()
     return matchesColumnSearch(column, search) ? all : all.filter((f) => f.key.toLowerCase().includes(needle))
 }
@@ -212,6 +214,7 @@ export function matchesColumnSearch(column: FacetColumnInfo, search: string): bo
 export interface FacetPanelPrefs {
     open: boolean
     width: number
+    search: FacetSearchMode
 }
 
 const prefsKey = (slug: string) => `telescope-facets:${slug}`
@@ -224,7 +227,7 @@ export function clampFacetPanelWidth(width: number): number {
 }
 
 export function parseFacetPanelPrefs(raw: string | null): FacetPanelPrefs {
-    const fallback = { open: true, width: facetPanelDefaultWidth }
+    const fallback: FacetPanelPrefs = { open: true, width: facetPanelDefaultWidth, search: 'contains' }
     if (!raw) {
         return fallback
     }
@@ -233,10 +236,11 @@ export function parseFacetPanelPrefs(raw: string | null): FacetPanelPrefs {
         if (typeof parsed !== 'object' || parsed === null) {
             return fallback
         }
-        const { open, width } = parsed as Record<string, unknown>
+        const { open, width, search } = parsed as Record<string, unknown>
         return {
             open: typeof open === 'boolean' ? open : fallback.open,
             width: typeof width === 'number' ? clampFacetPanelWidth(width) : fallback.width,
+            search: search === 'like' ? 'like' : 'contains',
         }
     } catch {
         return fallback

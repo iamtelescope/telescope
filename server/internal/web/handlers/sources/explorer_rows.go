@@ -12,6 +12,7 @@ type explorerData struct {
 	Columns []sourcesdomain.ParsedColumn `json:"columns"`
 	Rows    []map[string]any             `json:"rows"`
 	Message *string                      `json:"message"`
+	Facets  *explorerFacets              `json:"facets,omitempty"`
 	explorerWindows
 }
 
@@ -139,7 +140,12 @@ func explorerView(r sourcesdomain.ReadResult) explorerData {
 			"data":     data,
 		}
 	}
-	return explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r), explorerWindows: explorerWindowsView(r.Windows)}
+	out := explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r), explorerWindows: explorerWindowsView(r.Windows)}
+	if r.Facets != nil {
+		f := explorerFacetsView(*r.Facets)
+		out.Facets = &f
+	}
+	return out
 }
 
 func timeBlock(t time.Time) map[string]any {

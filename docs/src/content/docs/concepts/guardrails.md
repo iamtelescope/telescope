@@ -65,15 +65,18 @@ histogram of the very first search.
 
 On both, the explorer splits the histogram of a long time range into
 [several queries](/ui/explorer#a-long-time-range), and each of them counts. The
-rows are always one query here. With the default settings of a source, a search
-over a long range is about 15 queries:
+rows are always one query here, and so is the count of the
+[facets](/ui/explorer#facets): the server reads it in parts, but it counts
+once. With the default settings of a source, a search over a long range is
+about 17 queries:
 
-- **Rate.** Allow about 15 queries for each search that a person is meant to
+- **Rate.** Allow about 20 queries for each search that a person is meant to
   run. A rate that is too low stops the histogram before its end. The part that
   is already counted stays on the page.
 - **Concurrency.** One search runs as many queries at once as the source has
-  **Parallel graph queries**, and one more for the rows: 3 by default. If you set
-  a high number there, raise the concurrent limit per user too. Its default is 10.
+  **Parallel graph queries**, one more for the rows and one more for the facets:
+  4 by default. If you set a high number there, raise the concurrent limit per
+  user too.
 
 To get fewer queries, set a longer **Graph in one query up to** on the
 source, [ClickHouse](/ui/source/clickhouse#step-1-connection) or

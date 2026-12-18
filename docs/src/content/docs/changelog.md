@@ -89,32 +89,40 @@ title: Changelog
 - The explorer has a [facets panel](/ui/explorer#facets) at the left of the
   table: the most frequent values of chosen columns and the rows of each, for
   the time range and the filter. A selected value narrows the rows and the
-  graph and shows under the query editor; **Move to query** adds the selected
-  values to the query filter. The panel can be hidden and made wider; the browser keeps both for
-  each source.
+  graph on **Execute** and shows under the query editor; **Move to query**
+  adds the selected values to the query filter. The panel can be hidden and
+  made wider; the browser keeps both for each source.
 - A column of a source has a new flag, **Allow in Facets** (`facet` in the
   gRPC `Column`). When the columns of a ClickHouse or StarRocks table are
   loaded, it is on, except for dates and times, numbers with a fraction, JSON,
-  arrays and structs. A new Docker source has it on for `severity`, `container_name`,
-  `stream` and `status`; a new Kubernetes source for `severity`, `context`,
-  `namespace`, `container`, `node` and `status`. Sources made before keep
-  their columns as they are. The flag is refused on the time column and on a
-  column that holds JSON, an array or a struct, and the form of a source does
-  not offer it there.
+  arrays and structs. A new Docker source has it on for `severity`,
+  `container_name`, `stream` and `status`; a new Kubernetes source for
+  `severity`, `context`, `namespace`, `container`, `node` and `status`. Sources
+  made before keep their columns as they are. The flag is refused on the time
+  column and on a column that holds JSON, an array or a struct, and the form of
+  a source does not offer it there.
+- In ClickHouse and StarRocks the panel shows the facets of the rows on the
+  page at once. Then the server counts the time range in parts, from those rows
+  back, for 10 seconds at most, and the panel shows how far the count went.
+  **Count more** continues. With values selected, each value shows its rows
+  under the selection and all its rows, such as `15 / 30`.
 - A column of ClickHouse and StarRocks loads 100 values, and more on request, up
   to 10 000; its search finds the values that are not loaded too. A column of
   Docker and Kubernetes has every value.
 - A `Map` column of ClickHouse and StarRocks gives one facet for each of its
   keys, up to 200 of them: in the explorer, in gRPC and in MCP.
+- The search of a facet can take a pattern, `45%58`, as the FlyQL `ilike`: the
+  gear button of the panel has the mode **Like**.
 - gRPC: `QueryService.QueryFacets` gives the same counts, for a query or a
-  saved view, up to 10 000 values of a column, with a search in the values and
-  a second count under `narrow_query`.
+  saved view, up to 10 000 values of a column, with a search in the values
+  (`search_mode` for a pattern) and a second count under `narrow_query`. It
+  counts the whole range in one query.
 - MCP: the tool `list_facets` gives the top values of every facet column in
-  one call.
-- Guardrails: a read of facets is the operation `facets`.
-- Guardrails: a new source starts with 15 concurrent queries per user, not 10:
-  the explorer now sends three queries at once - the rows, the graph and the
-  facets. Sources made before keep their limit.
+  one call, with the argument `search_mode` for a pattern.
+- Guardrails: a read of facets is the operation `facets`. A new source starts
+  with 15 concurrent queries per user, not 10: the explorer now sends three
+  queries at once - the rows, the graph and the facets. Sources made before
+  keep their limit.
 
 ### Graph
 
@@ -130,6 +138,16 @@ title: Changelog
 - Every other form now shows an error of the server that has no field in the
   form. A saved view that could not be saved or deleted no longer says so under
   the title "Success".
+- StarRocks: a query with `ilike` failed with a syntax error, because StarRocks
+  has no `ILIKE`. It now works (FlyQL 2.2.0).
+- Docker and Kubernetes: `%` and `_` in `like` and `ilike` now match a line
+  break too, as in ClickHouse and StarRocks. A message of more than one line,
+  such as a stack trace, can give a different result than before.
+- A query that compares a number column with text that is not a number, such
+  as `status = "abc"`, is now refused with an error under the query. Before,
+  the database refused it.
+- The graph of the explorer no longer stops with the error
+  `n.values is not a function` when it is drawn again after a new query.
 
 ## 2026.12.16
 

@@ -267,6 +267,12 @@ func (svc *service) FetchData(ctx context.Context, u model.Principal, slug strin
 		return datasources.ReadResult{}, fieldErrs, nil
 	}
 	run.stopped(res.StoppedAt)
+	if in.RowFacets {
+		if columns, byKey, err := sourceFacetColumns(t); err == nil && len(columns) > 0 {
+			facets := datasources.RowFacets(res, columns, byKey, in)
+			res.Facets = &facets
+		}
+	}
 	return res, nil, nil
 }
 

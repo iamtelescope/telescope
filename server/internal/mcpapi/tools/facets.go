@@ -16,6 +16,9 @@ const (
 	defaultFacetValues = 20
 	maxFacetValues     = 100
 	maxFacetMapKeys    = 30
+
+	facetSearchContains = "contains"
+	facetSearchLike     = "like"
 )
 
 var facetsFieldNames = map[string]string{"from": "start", "to": "end", "spec": "query", "facet_columns": "columns", "facet_limit": "max_values", "facet_key": "key", "facet_search": "search", "narrow_query": "narrow_query"}
@@ -31,6 +34,7 @@ type listFacetsIn struct {
 	ContextColumns map[string]string `json:"context_columns,omitempty" jsonschema:"what part of the source to read, by the names in context_columns of get_source; a source without them takes none"`
 	MaxValues      int               `json:"max_values,omitempty" jsonschema:"how many of the most frequent values of each column to return: 20 by default, 100 at most"`
 	Search         string            `json:"search,omitempty" jsonschema:"return only the values that contain this text, in upper or lower case"`
+	SearchMode     string            `json:"search_mode,omitempty" jsonschema:"how search is matched: contains (the default), or like - search is then a pattern for the whole value, where % is any text and _ is one character"`
 	Key            *string           `json:"key,omitempty" jsonschema:"count only this key of a Map column; columns must then have that one column"`
 	NarrowQuery    string            `json:"narrow_query,omitempty" jsonschema:"a second FlyQL filter: narrowed is the part of each count that also matches it; not for Docker and Kubernetes sources"`
 }
@@ -78,9 +82,13 @@ func (d Deps) listFacets(ctx context.Context, caller model.Principal, in listFac
 		return "", mcpapi.Refuse("The argument max_values must be at most %d.", maxFacetValues)
 	}
 
+	if in.SearchMode != "" && in.SearchMode != facetSearchContains && in.SearchMode != facetSearchLike {
+		return "", mcpapi.Refuse("The argument search_mode must be %s or %s.", facetSearchContains, facetSearchLike)
+	}
+
 	req := querydomain.FacetsRequest{
 		Source: in.Source, SavedView: in.SavedView, Start: in.Start, End: in.End,
-		Columns: in.Columns, Limit: &limit, MaxKeys: maxFacetMapKeys, Key: in.Key, Search: in.Search, Narrow: in.NarrowQuery,
+		Columns: in.Columns, Limit: &limit, MaxKeys: maxFacetMapKeys, Key: in.Key, Search: in.Search, Like: in.SearchMode == facetSearchLike, Narrow: in.NarrowQuery,
 	}
 	if in.SavedView == "" {
 		req.Query = &querydomain.HistogramQuery{Query: in.Query, RawQuery: in.RawQuery, ContextColumns: in.ContextColumns}

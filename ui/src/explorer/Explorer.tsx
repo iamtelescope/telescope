@@ -10,12 +10,10 @@ import {
     type ContextColumnsData,
     type DataResult,
     type FacetsParams,
-    type FacetsResponse,
     type FacetsResult,
     type GraphResult,
     type LogRow,
 } from '@/api/explorer'
-import type { UIResponse } from '@/api/http'
 import type { SavedView } from '@/api/savedViews'
 import { severityFromRules, type Source } from '@/api/sources'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
@@ -35,13 +33,11 @@ import {
     readFacetPanelPrefs,
     removeFacetValue,
     sourceFacetColumns,
-    withNarrowedCounts,
-    withoutNarrowedCounts,
     writeFacetPanelPrefs,
     type FacetPanelPrefs,
 } from './facets'
 import type { FacetValuesSource } from './useFacetValues'
-import { graphRun, logsRun, type DiagnosedRun } from './diagnosedRun'
+import { facetsRun, graphRun, logsRun, type DiagnosedRun } from './diagnosedRun'
 import {
     DIAGNOSTICS_CONTROL,
     DiagnosticsButton,
@@ -71,13 +67,23 @@ import {
     type GraphRequest,
     type WindowedGraph,
 } from './windowedGraph'
+import {
+    countFacetsOnServer,
+    facetsCounted,
+    facetsFailure,
+    haltedFacetsCount,
+    newFacetsCount,
+    withRangeCounts,
+    shownRowsStart,
+    type FacetsCount,
+    type FacetsCountRequest,
+} from './windowedFacets'
 import styles from './Explorer.module.css'
 
 /** How often a not-yet-ready Kubernetes source rechecks its collection status. */
 const metadataPollMs = 5000
 
 /** How long a change of the selected facet values waits for one more before it counts them. */
-const recountDelayMs = 600
 
 /**
  * How much later than the rows the graph and the facets go: with one place left
@@ -86,18 +92,6 @@ const recountDelayMs = 600
 const rowsHeadStartMs = 50
 
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
-
-/** Why a read of facets failed, or an empty text. */
-function facetsFailure(response: UIResponse<FacetsResponse>): string {
-    if (!response.result) {
-        return response.errors.join('; ') || 'Request failed'
-    }
-    if (!response.validation.result) {
-        const fields = Object.entries(response.validation.fields).map(([field, message]) => `${field}: ${message}`)
-        return [...response.validation.non_field, ...fields].join('; ') || 'invalid parameters given'
-    }
-    return ''
-}
 
 const NO_ROWS: LogRow[] = []
 
@@ -212,21 +206,47 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     const facetsShown = facetPrefs.open && facetColumns.length > 0
     const [facets, setFacets] = useState<FacetsResult | null>(null)
     const [facetsLoading, setFacetsLoading] = useState(false)
-    /** A new selection waits for its count: the panel says so from the click on. */
-    const [recountPending, setRecountPending] = useState(false)
     const [facetsError, setFacetsError] = useState('')
     const facetsController = useRef<AbortController | null>(null)
     const lastFacetsParams = useRef<string | null>(null)
     const facetsRequest = useRef<FacetsParams | null>(null)
-    /** The range the facets on screen are of; null until those of the last run land. */
-    const facetsRange = useRef<{ from: number; to: number } | null>(null)
     /** What the facets on screen were read with: more values of one are read the same way. */
     const [facetsRead, setFacetsRead] = useState<{ run: number; narrow: string; params: FacetsParams | null }>({
         run: 0,
         narrow: '',
         params: null,
     })
-    const setCountedNarrow = useCallback((narrow: string) => setFacetsRead((current) => ({ ...current, narrow })), [])
+    const facetsOnScreen = useRef(facets)
+    facetsOnScreen.current = facets
+    /**
+     * ClickHouse and StarRocks: the facets on screen are of the rows on screen
+     * alone, until the count of the range lands. The number of those rows, or null.
+     */
+    const [facetsOfRows, setFacetsOfRows] = useState<number | null>(null)
+    const facetsOfRowsNow = useRef(false)
+    const showFacetsOfRows = (rows: number | null) => {
+        facetsOfRowsNow.current = rows !== null
+        setFacetsOfRows(rows)
+    }
+    /**
+     * ClickHouse and StarRocks: the server counts the facets back from the rows
+     * on screen and stops at a time budget. Null for the other kinds.
+     */
+    const [facetsCount, setFacetsCount] = useState<FacetsCount | null>(null)
+    const facetsCountNow = useRef<FacetsCount | null>(null)
+    const facetsCountRequest = useRef<FacetsCountRequest | null>(null)
+    /** The range of the last run and the time of its oldest row: where a count starts. */
+    const facetsSpan = useRef<{ from: number; to: number; anchor: number | null } | null>(null)
+    const showFacetsCount = (next: FacetsCount | null) => {
+        facetsCountNow.current = next
+        setFacetsCount(next)
+    }
+    /** A count in flight is stopped where it is; what it has counted stays. */
+    const haltFacetsCount = () => {
+        if (facetsCountNow.current?.running) {
+            showFacetsCount(haltedFacetsCount(facetsCountNow.current))
+        }
+    }
     const updateFacetPrefs = useCallback(
         (next: Partial<FacetPanelPrefs>) => {
             setFacetPrefs((current) => {
@@ -239,9 +259,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     )
 
     const loadFacets = useCallback(
-        async (params: FacetsParams, { delay = 0, recount = false } = {}) => {
-            const range = recount ? facetsRange.current : null
-            facetsRange.current = range
+        async (params: FacetsParams, { delay = 0 } = {}) => {
+            showFacetsCount(null)
             facetsController.current?.abort()
             const ac = new AbortController()
             facetsController.current = ac
@@ -250,43 +269,76 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             if (delay > 0) {
                 await wait(delay)
             }
-            const response = await fetchFacets(source.slug, { ...params, ...range }, ac.signal)
+            const response = await fetchFacets(source.slug, params, ac.signal)
             if (response.aborted) {
                 return
             }
             setFacetsLoading(false)
-            const fail = () => {
-                if (range) {
-                    lastFacetsParams.current = null
-                    setFacets((current) => current && withoutNarrowedCounts(current))
-                    setCountedNarrow('')
-                } else {
-                    setFacets(null)
-                }
-            }
             const failure = facetsFailure(response)
-            if (failure || !response.result) {
-                fail()
+            const data = response.result ? response.data : undefined
+            if (failure || !data) {
+                setFacets(null)
                 setFacetsError(failure)
-            } else {
-                const data = response.data
-                if (!data) {
-                    setFacets(null)
-                } else if (range) {
-                    setFacets((current) => (current ? withNarrowedCounts(current, data.facets) : data.facets))
-                    setCountedNarrow(params.narrow_query ?? '')
-                } else {
-                    facetsRange.current = { from: data.from, to: data.to }
-                    setFacets(data.facets)
-                    setFacetsRead((current) => ({
-                        run: current.run + 1,
-                        narrow: params.narrow_query ?? '',
-                        params: { ...params, from: data.from, to: data.to },
-                    }))
-                }
+                return
             }
+            setFacets(data.facets)
+            setFacetsRead((current) => ({
+                run: current.run + 1,
+                narrow: params.narrow_query ?? '',
+                params: { ...params, from: data.from, to: data.to },
+            }))
         },
-        [source.slug, setCountedNarrow],
+        [source.slug],
+    )
+
+    /**
+     * Asks the server to count back from where `before` stopped. The facets on
+     * screen stay until the answer lands: it replaces them on a first count, and
+     * adds to them on a later one.
+     */
+    const countFacets = useCallback(async (request: FacetsCountRequest, before: FacetsCount) => {
+        facetsController.current?.abort()
+        const ac = new AbortController()
+        facetsController.current = ac
+        facetsCountRequest.current = request
+        showFacetsCount({ ...before, running: true, error: '' })
+        setFacetsLoading(true)
+        setFacetsError('')
+        const next = await countFacetsOnServer(request, before, ac.signal)
+        if (!next) {
+            return
+        }
+        showFacetsCount(next)
+        setFacetsLoading(false)
+        setFacetsError(next.error)
+        if (next.facets && facetsCounted(next)) {
+            const { from, to } = next
+            // Over the facets of the rows on screen the counts land in place.
+            const inPlace = facetsOfRowsNow.current && !facetsCounted(before)
+            const counted = next.facets
+            showFacetsOfRows(null)
+            setFacets((current) => (inPlace && current ? withRangeCounts(current, counted) : counted))
+            setFacetsRead((current) => ({
+                run: current.run + 1,
+                narrow: request.params.narrow_query ?? '',
+                params: { ...request.params, from, to },
+            }))
+        } else if (!facetsOfRowsNow.current) {
+            // Those of the rows on screen stay under the failure: they are still true.
+            setFacets(null)
+        }
+    }, [])
+
+    /** A count from the start, over the range and the rows of the last run. */
+    const startFacetsCount = useCallback(
+        (params: FacetsParams) => {
+            const span = facetsSpan.current
+            if (!span) {
+                return Promise.resolve()
+            }
+            return countFacets({ slug: source.slug, params, anchor: span.anchor }, newFacetsCount(span.from, span.to))
+        },
+        [source.slug, countFacets],
     )
 
     const { quota, refresh: refreshQuota, peek: peekQuota } = useQuota(source.slug)
@@ -304,6 +356,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         () => ({
             run: facetsRead.run,
             narrow: facetsRead.narrow,
+            mode: facetPrefs.search,
             load: async ({ column, key, limit, search, narrow }, signal) => {
                 if (!facetsRead.params) {
                     return { aborted: true }
@@ -317,6 +370,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                         facet_key: key,
                         facet_limit: limit,
                         facet_search: search || undefined,
+                        facet_search_mode: search && facetPrefs.search === 'like' ? 'like' : undefined,
                     },
                     signal,
                 )
@@ -331,7 +385,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 }
             },
         }),
-        [facetsRead, source.slug, refreshQuota],
+        [facetsRead, facetPrefs.search, source.slug, refreshQuota],
     )
 
     const controller = useRef<AbortController | null>(null)
@@ -481,9 +535,16 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         // blank the rows, and a failed query must not swallow the reason the
         // chart is missing.
         const dataBegan = performance.now()
-        const dataDone = fetchData(source.slug, dataParams, ac.signal).then((dataResponse) => {
+        // With nothing selected the rows carry their own facets: the panel has
+        // them at once, and the count of the range replaces them when it lands.
+        const rowFacets = facetsShown && !keepFacets && state.selectedFacets.length === 0
+        const dataDone = fetchData(
+            source.slug,
+            rowFacets ? { ...dataParams, row_facets: true } : dataParams,
+            ac.signal,
+        ).then((dataResponse): DataResult | null => {
             if (dataResponse.aborted) {
-                return
+                return null
             }
             setLoading(false)
             setLogsRead(logsRun(dataResponse.data?.windows, performance.now() - dataBegan))
@@ -492,15 +553,16 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 setFieldErrors(dataResponse.validation.fields)
                 setError(dataResponse.validation.non_field.join('; '))
                 fail()
-                return
+                return null
             }
             if (!dataResponse.result) {
                 setError(dataResponse.errors.join('; ') || 'Request failed')
                 fail()
-                return
+                return null
             }
 
             setResult(dataResponse.data ?? null)
+            return dataResponse.data ?? null
         })
 
         // Only ClickHouse is read window by window; StarRocks gets one query. A
@@ -532,15 +594,51 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
               )
             : Promise.resolve()
 
-        let facetsDone: Promise<void> = Promise.resolve()
+        // The facets are counted after the rows: the count starts with the span
+        // of the rows on screen. With nothing selected, fewer rows than the
+        // limit are all the rows of the range, and one window counts it.
+        const facetsDone = dataDone.then((data) => {
+            if (ac.signal.aborted) {
+                return
+            }
+            if (!data || from === null || to === null || from >= to) {
+                facetsSpan.current = null
+                if (!keepFacets) {
+                    lastFacetsParams.current = null
+                    showFacetsCount(null)
+                    showFacetsOfRows(null)
+                    setFacetsLoading(false)
+                    setFacets(null)
+                }
+                return
+            }
+            if (rowFacets && data.facets) {
+                // More values of one are not read before the range is counted.
+                const columns = data.facets.columns.map((column) => ({ ...column, truncated: false }))
+                showFacetsCount(null)
+                showFacetsOfRows(data.rows.length)
+                setFacets({ ...data.facets, columns })
+                setFacetsRead((current) => ({ run: current.run + 1, narrow: '', params: null }))
+            }
+            const whole = data.rows.length < state.limit && !facetsParams.narrow_query && !data.message
+            facetsSpan.current = { from, to, anchor: whole ? from : shownRowsStart(data.rows) }
+            if (!keepFacets && facetsShown) {
+                return startFacetsCount(facetsParams)
+            }
+        })
         // The facets on screen stay until the new ones land, under a progress
         // bar, as the rows do. Hidden ones are dropped: opening the panel later
         // must read them afresh.
         if (!keepFacets) {
             lastFacetsParams.current = facetsShown ? facetsKey : null
+            if (!rowFacets) {
+                showFacetsOfRows(null)
+            }
             if (facetsShown) {
-                facetsDone = loadFacets(facetsParams, { delay: rowsHeadStartMs })
+                haltFacetsCount()
+                setFacetsLoading(true)
             } else {
+                showFacetsCount(null)
                 setFacets(null)
             }
         }
@@ -561,9 +659,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         state.timeZone,
         state.showGraph,
         state.graphGroupBy,
+        state.limit,
         commit,
         facetsShown,
         loadFacets,
+        startFacetsCount,
     ])
 
     // `run` changes identity whenever the controls change, which must NOT
@@ -641,6 +741,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         setLoading(false)
         setGraphLoading(false)
         setFacetsLoading(false)
+        haltFacetsCount()
         if (windowed?.running) {
             const stopped = cancelled(windowed)
             setWindowed(stopped)
@@ -671,70 +772,23 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         updateFacetPrefs({ open })
         if (open && facets === null && !facetsLoading && !loading && facetsRequest.current) {
             lastFacetsParams.current = JSON.stringify(facetsRequest.current)
-            void loadFacets(facetsRequest.current)
+            if (isCombinedMode(source.kind)) {
+                void loadFacets(facetsRequest.current)
+            } else {
+                void startFacetsCount(facetsRequest.current)
+            }
         }
     }
 
-    /**
-     * A change of the selection counts the values again at once, without
-     * Execute: under the query of the last run, not the one being typed, since
-     * that is what the counts on screen are of.
-     */
-    const narrowQuery = facetsParams.narrow_query ?? ''
-    const canRecount = !isCombinedMode(source.kind) && facetsShown && !failed && facets !== null
-    useEffect(() => {
-        if (!canRecount) {
+    /** Goes on from where the count stopped, with a new budget, under the query and selection of its run. */
+    const countMoreFacets = () => {
+        const count = facetsCountNow.current
+        const request = facetsCountRequest.current
+        if (!count || !request || count.running || facetsLoading) {
             return
         }
-        const next = () => {
-            if (!facetsRequest.current) {
-                return null
-            }
-            const params: FacetsParams = { ...facetsRequest.current }
-            delete params.narrow_query
-            if (narrowQuery) {
-                params.narrow_query = narrowQuery
-            }
-            const key = JSON.stringify(params)
-            return key === lastFacetsParams.current ? null : { params, key }
-        }
-        const now = next()
-        if (!now) {
-            return
-        }
-        if (!narrowQuery && facetsRange.current) {
-            facetsController.current?.abort()
-            setFacetsLoading(false)
-            setFacetsError('')
-            facetsRequest.current = now.params
-            lastFacetsParams.current = now.key
-            setFacets((current) => current && withoutNarrowedCounts(current))
-            setCountedNarrow('')
-            return
-        }
-        // The count in flight is of a selection that is gone: stopped now, not
-        // when the next one starts. The progress bar stays on until that one lands.
-        if (facetsLoading) {
-            facetsController.current?.abort()
-            lastFacetsParams.current = null
-        }
-        setRecountPending(true)
-        const timer = window.setTimeout(() => {
-            setRecountPending(false)
-            // A run in the meantime has already asked for these counts.
-            const due = next()
-            if (due) {
-                facetsRequest.current = due.params
-                lastFacetsParams.current = due.key
-                void loadFacets(due.params, { recount: true })
-            }
-        }, recountDelayMs)
-        return () => {
-            window.clearTimeout(timer)
-            setRecountPending(false)
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [narrowQuery, canRecount, loadFacets, setCountedNarrow])
+        void countFacets(request, { ...count, facets: facetsOnScreen.current })
+    }
 
     const changeSelectedFacets = setSelectedFacets
     const moveSelectedFacets = moveFacetsToQuery
@@ -965,8 +1019,24 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                             columns={facetColumns}
                             facets={facets}
                             valuesSource={facetValuesSource}
-                            loading={facetsPanelLoading || recountPending}
+                            loading={facetsPanelLoading}
                             error={facetsError}
+                            count={facetsCount}
+                            ofRows={facetsOfRows}
+                            searchMode={facetPrefs.search}
+                            onSearchModeChange={(search) => updateFacetPrefs({ search })}
+                            onCountMore={countMoreFacets}
+                            diagnostics={
+                                reportsQueries && (
+                                    <DiagnosticsButton
+                                        tab="facets"
+                                        compact
+                                        open={diagnosed?.tab === 'facets'}
+                                        onToggle={() => toggleDiagnostics('facets')}
+                                        run={facetsRun(facetsCount)}
+                                    />
+                                )
+                            }
                             severityColumn={source.severity_column}
                             severityRulesHref={severityFromRules(source.kind) ? `/sources/${source.slug}` : null}
                             width={facetPrefs.width}
@@ -1090,9 +1160,14 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             >
                 {diagnosed && (
                     <QueryDiagnosticsPanel
-                        runs={reportsQueries ? { logs: logsRead, graph: graphRun(windowed) } : undefined}
+                        runs={
+                            reportsQueries
+                                ? { logs: logsRead, graph: graphRun(windowed), facets: facetsRun(facetsCount) }
+                                : undefined
+                        }
+                        facets={facetColumns.length > 0}
                         reading={loading}
-                        onRetry={retryGraphQuery}
+                        onRetry={(tab, query) => (tab === 'facets' ? countMoreFacets() : retryGraphQuery(query))}
                         retryDisabled={busy}
                         source={source.slug}
                         quota={quota}

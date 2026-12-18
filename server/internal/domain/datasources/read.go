@@ -42,6 +42,7 @@ type ReadResult struct {
 	Cut            bool
 	StoppedAt      time.Time
 	Windows        []ReadWindow
+	Facets         *Facets
 }
 
 type ReadWindow struct {

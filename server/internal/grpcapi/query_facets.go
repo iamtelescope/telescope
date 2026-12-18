@@ -34,6 +34,7 @@ func (s *queryService) QueryFacets(ctx context.Context, req *telescopev1.QueryFa
 		Columns:   req.GetColumns(),
 		Key:       req.Key,
 		Search:    req.GetSearch(),
+		Like:      req.GetSearchMode() == telescopev1.FacetSearchMode_FACET_SEARCH_MODE_LIKE,
 		Narrow:    req.GetNarrowQuery(),
 	}
 	if req.Limit != nil {

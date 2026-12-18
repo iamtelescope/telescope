@@ -36,6 +36,17 @@ export function formatSpan(ms: number): string {
     return parts.join(' ') || '< 1 s'
 }
 
+/** 3 h 15 m -- the two largest units, the second one rounded: for a place with little room. */
+export function formatRoughSpan(ms: number): string {
+    const seconds = Math.round(ms / 1000)
+    const first = UNITS.findIndex(([, size]) => seconds >= size)
+    if (first < 0 || first === UNITS.length - 1) {
+        return formatSpan(ms)
+    }
+    const step = UNITS[first + 1][1]
+    return formatSpan(Math.round(seconds / step) * step * 1000)
+}
+
 export const formatCount = (count: number) => count.toLocaleString('en-US')
 
 export function windowRange(window: WindowState, timeZone: string): string {

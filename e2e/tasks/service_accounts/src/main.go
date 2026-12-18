@@ -986,6 +986,15 @@ func (r *run) agentGetsClearRefusals(tool func(string, map[string]any) (map[stri
 	if err != nil {
 		return err
 	}
+	if err := r.check("text that is not a number, compared with a number column, is refused before the source is read",
+		isError && strings.Contains(text, "the source was not read") && strings.Contains(text, "invalid number literal"),
+		"got %.400q", text); err != nil {
+		return err
+	}
+	_, text, isError, err = tool("count_logs", map[string]any{"source": source, "start": "now-3650d", "query": "SeverityNumber = '1.5'"})
+	if err != nil {
+		return err
+	}
 	if err := r.check("a value of the wrong type is refused in the words of the database, without its transport or version",
 		isError && strings.Contains(text, "The database of the source refused the query") && strings.Contains(text, "get_source shows the type") &&
 			!strings.Contains(text, "sendQuery") && !strings.Contains(text, "version") && !strings.Contains(text, "HTTP"),

@@ -32,9 +32,10 @@
 }
 
 /*
- * Its own scroll: the panel stays on screen while the rows scroll the page, and
- * a long list of facets scrolls without moving the rows. `clip` on the root,
- * not `hidden`, is what lets this stick to the page's scroll.
+ * The panel stays on screen while the rows scroll the page. `clip` on the root,
+ * not `hidden`, is what lets this stick to the page's scroll. The top row, the
+ * search and the line of the count stay in place; the list under them has the
+ * scroll.
  */
 .body {
     position: sticky;
@@ -42,23 +43,30 @@
     box-sizing: border-box;
     min-width: 0;
     max-height: 100vh;
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden;
     background: var(--g-color-base-background);
     padding: var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
 }
 
+.spanText {
+    min-width: 0;
+}
+
 /*
- * At the top of the panel however far it is scrolled. The height of nothing and
- * the negative margin, with the gap after it, leave the rest where it was.
+ * A long list of facets scrolls without moving the rows. As wide as the panel,
+ * with the padding of the body inside it, so the values still reach both edges
+ * and the scrollbar stands at the edge of the panel.
  */
-.progress {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    flex: none;
-    height: 0;
-    margin: calc(-1 * var(--g-spacing-2)) calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+.list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
+    min-height: 0;
+    margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
+    padding: 0 var(--g-spacing-3) 0 var(--g-spacing-2);
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .toggle {
@@ -215,6 +223,35 @@
 .count {
     flex: none;
     font-variant-numeric: tabular-nums;
+    transition: opacity 0.3s ease;
+}
+
+/* The counts of the rows on the page, while the range is being counted: not the final ones yet. */
+.list[data-of-rows='true'] .count {
+    opacity: 0.45;
+}
+
+/* A value or a key that the count of the range added to the ones on screen. */
+.value[data-fresh='true'],
+.facet[data-fresh='true'] {
+    animation: facet-appear 0.4s ease-out;
+}
+
+@keyframes facet-appear {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .count {
+        transition: none;
+    }
+
+    .value[data-fresh='true'],
+    .facet[data-fresh='true'] {
+        animation: none;
+    }
 }
 
 .actions {
@@ -263,6 +300,9 @@
  */
 .top {
     display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
     min-height: 28px;
     margin: 0 calc(-1 * var(--g-spacing-3)) 0 calc(-1 * var(--g-spacing-2));
     padding: 0 var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-2);
@@ -295,4 +335,32 @@
     font-size: var(--g-text-body-1-font-size);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+}
+
+/* How far back the counts go, and the button that takes them further. */
+.span {
+    flex: none;
+    min-height: 24px;
+}
+
+/* How many keys a Map column has: quieter than the number of the selected ones beside it. */
+.total {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 var(--g-spacing-1);
+    box-sizing: border-box;
+    border-radius: var(--g-border-radius-xs);
+    background: var(--g-color-base-generic);
+    color: var(--g-color-text-secondary);
+    font-size: var(--g-text-caption-2-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+.settings {
+    width: 280px;
+    padding: var(--g-spacing-3);
 }

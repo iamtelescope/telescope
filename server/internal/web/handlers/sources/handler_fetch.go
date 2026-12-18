@@ -22,21 +22,25 @@ const (
 )
 
 type readBody struct {
-	Columns        string          `json:"columns"`
-	Query          string          `json:"query"`
-	RawQuery       string          `json:"raw_query"`
-	From           json.RawMessage `json:"from"`
-	To             json.RawMessage `json:"to"`
-	Limit          int             `json:"limit"`
-	GroupBy        string          `json:"group_by"`
-	ContextColumns map[string]any  `json:"context_columns"`
-	StepFrom       int64           `json:"step_from"`
-	StepTo         int64           `json:"step_to"`
-	FacetColumns   []string        `json:"facet_columns"`
-	FacetLimit     int             `json:"facet_limit"`
-	NarrowQuery    string          `json:"narrow_query"`
-	FacetKey       *string         `json:"facet_key"`
-	FacetSearch    string          `json:"facet_search"`
+	Columns         string          `json:"columns"`
+	Query           string          `json:"query"`
+	RawQuery        string          `json:"raw_query"`
+	From            json.RawMessage `json:"from"`
+	To              json.RawMessage `json:"to"`
+	Limit           int             `json:"limit"`
+	GroupBy         string          `json:"group_by"`
+	ContextColumns  map[string]any  `json:"context_columns"`
+	StepFrom        int64           `json:"step_from"`
+	StepTo          int64           `json:"step_to"`
+	FacetColumns    []string        `json:"facet_columns"`
+	FacetLimit      int             `json:"facet_limit"`
+	NarrowQuery     string          `json:"narrow_query"`
+	FacetKey        *string         `json:"facet_key"`
+	FacetSearch     string          `json:"facet_search"`
+	FacetSearchMode string          `json:"facet_search_mode"`
+	FacetWindows    bool            `json:"facet_windows"`
+	FacetAnchor     int64           `json:"facet_anchor"`
+	RowFacets       bool            `json:"row_facets"`
 }
 
 func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
@@ -54,22 +58,36 @@ func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, ma
 		return "", sourcesdomain.ReadInput{}, nil, false
 	}
 	window, timeErrs := sourcesdomain.ParseTimeRange(b.From, b.To, time.Now())
+	if b.FacetSearchMode != "" && b.FacetSearchMode != "contains" && b.FacetSearchMode != "like" {
+		if timeErrs == nil {
+			timeErrs = map[string]string{}
+		}
+		timeErrs["facet_search_mode"] = `Expected "contains" or "like".`
+	}
+	var anchor time.Time
+	if b.FacetAnchor > 0 {
+		anchor = time.UnixMilli(b.FacetAnchor).UTC()
+	}
 	return slug, sourcesdomain.ReadInput{
-		Columns:        b.Columns,
-		Query:          b.Query,
-		RawQuery:       b.RawQuery,
-		Range:          window,
-		Limit:          b.Limit,
-		GroupBy:        b.GroupBy,
-		MaxGroups:      sourcesdomain.MaxHistogramGroups,
-		ContextColumns: b.ContextColumns,
-		Step:           sourcesdomain.StepOf(b.StepFrom, b.StepTo),
-		FacetColumns:   b.FacetColumns,
-		FacetLimit:     b.FacetLimit,
-		NarrowQuery:    b.NarrowQuery,
-		FacetKey:       b.FacetKey,
-		FacetSearch:    b.FacetSearch,
-		AllFacetValues: true,
+		Columns:         b.Columns,
+		Query:           b.Query,
+		RawQuery:        b.RawQuery,
+		Range:           window,
+		Limit:           b.Limit,
+		GroupBy:         b.GroupBy,
+		MaxGroups:       sourcesdomain.MaxHistogramGroups,
+		ContextColumns:  b.ContextColumns,
+		Step:            sourcesdomain.StepOf(b.StepFrom, b.StepTo),
+		FacetColumns:    b.FacetColumns,
+		FacetLimit:      b.FacetLimit,
+		NarrowQuery:     b.NarrowQuery,
+		FacetKey:        b.FacetKey,
+		FacetSearch:     b.FacetSearch,
+		FacetSearchLike: b.FacetSearchMode == "like",
+		AllFacetValues:  true,
+		FacetWindows:    b.FacetWindows,
+		FacetAnchor:     anchor,
+		RowFacets:       b.RowFacets,
 	}, timeErrs, true
 }
 

@@ -284,6 +284,19 @@ most; over 1000 only for one column, or one key of a `Map`). Every column is cou
 - `FacetSearch` keeps the values with a text in them, case ignored, and
   `FacetKey` one key of a `Map` column. Under a search `Other` is the rows of
   the matches alone: the branch sums them with a window function before the cut.
+  With `FacetSearchLike` the search is the FlyQL `ilike` on the value
+  (`FacetSearchLike` in `facets.go`): the SQL adapters put it through their
+  FlyQL generator, `FacetSearchMatcher` through the FlyQL matcher. Do not build
+  a LIKE pattern by hand.
+- `RowFacets` counts the facets of rows already read, for `ReadInput.RowFacets`
+  on `/data`: string, integer and bool values, and `Map` columns of them; a
+  column with other values is left out.
+- With `ReadInput.FacetWindows` the domain (`sources/facets.go`
+  `windowedFacets`) counts the range in parts, back from `FacetAnchor`, each
+  part three times longer (`NextFacetWindow`), and merges them
+  (`MergeFacets`). It stops at the range start, at a failed part (`Stopped`),
+  or at `FacetsBudget`: a part after the first one runs under that deadline and
+  is left out when it misses it. The whole count is one guardrail query.
 - `AllFacetValues`, which `/ui/v1` sets, lifts the default limit for stream
   sources: they have every value in memory already. An SQL source ignores it.
 - Every adapter ends a column with `FinishFacet`: values ordered by count, then

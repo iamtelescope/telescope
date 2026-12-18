@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import type { FacetColumnResult } from '@/api/explorer'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
-import { narrowFacet, plainFacet, type FacetRef } from './facets'
+import type { FacetRef, FacetSearchMode } from './facets'
 
 export interface FacetValuesRequest extends FacetRef {
     limit: number
@@ -17,6 +17,8 @@ export interface FacetValuesSource {
     run: number
     /** The selection the counts on screen are narrowed by. */
     narrow: string
+    /** How a search is matched with a value. */
+    mode: FacetSearchMode
     load: (request: FacetValuesRequest, signal: AbortSignal) => Promise<FacetValuesAnswer>
 }
 
@@ -24,7 +26,7 @@ interface Stored {
     run: number
     limit: number
     search: string
-    narrow: string
+    mode: FacetSearchMode
     facet: FacetColumnResult
 }
 
@@ -41,17 +43,18 @@ interface FacetValuesOptions {
 const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms))
 
 /**
- * The values of one facet past those that came with the run. They stay in place
- * as the panel's own do: a new selection changes only their narrowed counts.
+ * The values of one facet past those that came with the run, under the
+ * selection that the run was counted with.
  */
 export function useFacetValues({ source, facetRef, limit, search, enabled, delay = 0 }: FacetValuesOptions) {
-    const { run, narrow, load } = source
+    const { run, narrow, mode, load } = source
     const [stored, setStored] = useState<Stored | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [attempt, setAttempt] = useState(0)
 
-    const current = stored?.run === run && stored.search === search ? stored : null
+    const sameSearch = stored?.search === search && (search === '' || stored.mode === mode)
+    const current = stored?.run === run && sameSearch ? stored : null
 
     useAbortableEffect(
         (signal) => {
@@ -60,12 +63,7 @@ export function useFacetValues({ source, facetRef, limit, search, enabled, delay
             if (limit === 0 || !enabled) {
                 return
             }
-            const kept = current?.limit === limit ? current : null
-            if (kept && kept.narrow === narrow) {
-                return
-            }
-            if (kept && !narrow) {
-                setStored({ ...kept, narrow, facet: plainFacet(kept.facet) })
+            if (current?.limit === limit) {
                 return
             }
             setLoading(true)
@@ -83,9 +81,6 @@ export function useFacetValues({ source, facetRef, limit, search, enabled, delay
                 setLoading(false)
                 if (answer.error) {
                     setError(answer.error)
-                    if (kept) {
-                        setStored({ ...kept, narrow: '', facet: plainFacet(kept.facet) })
-                    }
                     return
                 }
                 const facet = answer.facet ?? {
@@ -95,11 +90,11 @@ export function useFacetValues({ source, facetRef, limit, search, enabled, delay
                     other: 0,
                     truncated: false,
                 }
-                setStored({ run, limit, search, narrow, facet: kept ? narrowFacet(kept.facet, facet) : facet })
+                setStored({ run, limit, search, mode, facet })
             }
             void read()
         },
-        [run, narrow, limit, search, enabled, attempt],
+        [run, narrow, limit, search, mode, enabled, attempt],
     )
 
     return {

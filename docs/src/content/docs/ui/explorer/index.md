@@ -139,19 +139,54 @@ has more values than that, the counts of the smaller groups are approximate.
 
 The facets panel, at the left of the table, shows the most frequent values of
 each column of the source with **Allow in Facets** on, and the number of rows
-with each value. The counts are for the whole time range and the query filter,
-not only for the rows on the page. On a source that does not run the query when
-the explorer opens, the panel appears after the first **Execute**.
+with each value. The counts are for the query filter, not only for the rows on
+the page. On a source that does not run the query when the explorer opens, the
+panel appears after the first **Execute**.
 
-Values you select in the panel narrow the rows and the graph. In ClickHouse and
-StarRocks the panel counts again as soon as you select a value, without
-**Execute**: each value then shows two numbers, such as `15 / 30` - its rows
-under the selection and all its rows. A value with none left is dimmed. The
-values and their order stay as they are, so you can select one more. Each new
-count is a query, and the [guardrails](/concepts/guardrails) of the source
-apply to it. In Docker and Kubernetes a
-selection does not change the counts, because a new count would read all the
-logs again.
+<img src="/_assets/explorer/facets_light.png" alt="The facets panel with one severity selected: each value shows its rows under the selection and all its rows" class="shot-light" />
+<img src="/_assets/explorer/facets_dark.png" alt="The facets panel with one severity selected: each value shows its rows under the selection and all its rows" class="shot-dark" />
+
+In ClickHouse and StarRocks the panel fills in two steps:
+
+1. With the rows, the panel shows the facets of those rows alone, and says so:
+   **Of the 50 rows on the page**. They need no query. A column whose values
+   the rows do not give as plain text, such as a date, waits for the second
+   step. So does the panel when you have selected values in it.
+2. Then one request counts the time range, and its numbers replace the first
+   ones. The server counts in parts, from the newest one back. The first part
+   is the time of the rows on the page, and each next part is three times
+   longer.
+
+Until the second step ends, the numbers are dimmed. Then the values go into
+the order of the range, most frequent first, and the values that the rows on
+the page did not have fade in.
+
+The count has 10 seconds. The first part always ends; a later part that is not
+done by then is stopped, and its rows are not counted. If the range is not
+finished, the panel shows how far the count went, such as **Counted: the newest
+6 h of 7 d**. **Count more** continues from there, with 10 more seconds.
+
+- When the rows on the page are all the rows of the range, one part counts the
+  range.
+- A column with more than 100 values keeps the 100 most frequent of each part,
+  so it can show more than 100 values. A value that is not among them in one
+  part has its rows of that part in **+N other**, so its number can be lower
+  than its rows in the range.
+
+**Load more** and the search in the values read the counted part of the range,
+not more. They are not there in the first step.
+
+For the [guardrails](/concepts/guardrails) of the source the count is one
+query, and **Count more** is one more. The diagnostics button of the panel
+shows the parts, and their SQL when you have the permission to see it.
+
+Values you select in the panel narrow the rows and the graph when you click
+**Execute**. A selection alone sends no query. In ClickHouse and StarRocks the
+count of that run is under the selection too: each value then shows two
+numbers, such as `15 / 30` - its rows under the selection and all its rows. A
+value with none left is dimmed. The values and their order stay as they are, so
+you can select one more. In Docker and Kubernetes a selection does not change
+the counts.
 
 - Click a value to select it, then click **Execute**: the rows then have that
   value. When you select more than one value of a column, the rows have one of
@@ -171,14 +206,29 @@ logs again.
   1000 values, then up to 10 000. Each time is a query. In Docker and
   Kubernetes a column has every value from the start.
 - A `Map` column (ClickHouse, StarRocks) has a facet for each of its keys, such
-  as `http.method` in `LogAttributes`: up to 200 keys, those in the most rows
-  first. Ten are shown, **Show all** opens the rest. A key is closed until you
-  click it. Its counts are of the rows that have the key.
+  as `http.method` in `LogAttributes`: the 200 keys that are in the most rows,
+  shown by name. Its header shows how many keys there are, and the header of
+  each other facet shows how many values it has: `100+` when not all are
+  loaded. Ten are shown, **Show all** opens the rest. With more than ten
+  keys the column has a search field for them. A key is closed until you click
+  it. Its counts are of the rows that have the key.
+- The columns of the panel are in the order of their names.
 - A column with more than 10 values has a search field for its values, in upper
   or lower case. When some values are not loaded, the search is a query, and it
   finds those values too. The
   field at the top of the panel finds a column, or a key of a `Map` column, by its
   name.
+- The button with arrows in the top row of the panel closes all the facets at
+  once. A `Map` column with more than one open key has such a button in its
+  header: it closes the keys of that column.
+- The gear button in the top row of the panel sets how the search of a column
+  finds values. **Contains** finds the values that have the text in them.
+  **Like** takes the text as a pattern for the whole value, as the FlyQL
+  operator `ilike` does: `%` is any text and `_` is one character, so `45%58`
+  finds `45858`, and `45858` finds only that value. `%` and `_` match a line
+  break too. Put `\` before `%` or `_` to search for the character; any other
+  `\` is itself. Upper and lower case are the same in the two modes. Telescope
+  keeps the mode in the browser, for each source.
 - The values of the severity column have the severity colors. On Docker and
   Kubernetes the severity comes from the severity rules of the source; when no
   line has one, the column says so and links to the source.
@@ -187,17 +237,19 @@ logs again.
   each source.
 
 Each selected value shows under the query editor as the FlyQL condition it
-adds, such as `level = "error"` or `level != "debug"`. Click its cross to release it. The merge button after them, **Move to query**, adds the
+adds, such as `level = "error"` or `level != "debug"`. A long condition is cut
+short; point at it to read it all. Click its cross to release it. The merge button after them, **Move to query**, adds the
 selected values to the query filter and releases them. The bin button,
 **Clear all facets**, releases them all. The selected values
 are in the page address, so a link shows them, but a saved view does not keep
 them: move them to the query first.
 
 The button is disabled when no column of the source has **Allow in Facets** on.
-For ClickHouse and StarRocks the facets are a query of their own, sent with
-the rows and the graph; Docker and Kubernetes count them while they read the
-rows. The same counts are in the gRPC API (`QueryFacets`) and in the MCP tool
-`list_facets`.
+For ClickHouse and StarRocks the count of the range is a request of its own,
+sent after the rows; Docker and Kubernetes count the facets while they read
+the rows. The gRPC
+API (`QueryFacets`) and the MCP tool `list_facets` count the whole time range
+that you give them, in one query.
 
 ### Result Table
 

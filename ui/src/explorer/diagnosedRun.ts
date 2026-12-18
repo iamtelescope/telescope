@@ -1,4 +1,5 @@
 import type { ReadWindow } from '@/api/explorer'
+import type { FacetsCount } from './windowedFacets'
 import type { WindowedGraph, WindowState } from './windowedGraph'
 import { formatCount, formatTook } from './windowText'
 
@@ -28,6 +29,18 @@ export function graphRun(graph: WindowedGraph | null): DiagnosedRun | null {
             elapsedMs: graph.elapsedMs,
             rows: graph.graph.total,
             running: graph.running,
+        }
+    )
+}
+
+/** The server counts the facets from the newest part back, and may stop before the last. */
+export function facetsRun(count: FacetsCount | null): DiagnosedRun | null {
+    return (
+        count && {
+            windows: count.windows,
+            elapsedMs: count.elapsedMs,
+            rows: count.windows.reduce((sum, { status, rows }) => sum + (status === 'done' ? (rows ?? 0) : 0), 0),
+            running: count.running,
         }
     )
 }

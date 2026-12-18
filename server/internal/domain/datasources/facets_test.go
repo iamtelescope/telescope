@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -174,4 +175,106 @@ func TestFacetCollector_SearchCountsOtherOfTheMatches(t *testing.T) {
 	assert.Equal(t, int64(3), col.Other)
 	assert.Equal(t, int64(1), col.NarrowedOther)
 	assert.True(t, col.Truncated)
+}
+
+func TestMergeFacets_SumsTheValuesAndKeepsTheKeysOfBoth(t *testing.T) {
+	a, b, k1, k2 := "a", "b", "k1", "k2"
+	left := Facets{Total: 5, Narrowed: true, NarrowedTotal: 2, MoreKeys: []string{"labels"}, Columns: []FacetColumn{
+		{Name: "level", Values: []FacetValue{{Value: &a, Count: 3, Narrowed: 1}, {Count: 1}}, Other: 1, NarrowedOther: 1},
+		{Name: "labels", Key: &k1, Values: []FacetValue{{Value: &a, Count: 2}}},
+	}}
+	right := Facets{Total: 7, MoreKeys: []string{"labels", "tags"}, Columns: []FacetColumn{
+		{Name: "level", Values: []FacetValue{{Value: &b, Count: 4}, {Value: &a, Count: 2, Narrowed: 2}, {Count: 1}}, Truncated: true},
+		{Name: "labels", Key: &k2, Values: []FacetValue{{Value: &b, Count: 1}}},
+	}}
+	got := MergeFacets(left, right)
+
+	assert.Equal(t, int64(12), got.Total)
+	assert.True(t, got.Narrowed)
+	assert.Equal(t, []string{"labels", "tags"}, got.MoreKeys)
+	require.Len(t, got.Columns, 3)
+	assert.Equal(t, []FacetValue{{Value: &a, Count: 5, Narrowed: 3}, {Value: &b, Count: 4}, {Count: 2}}, got.Columns[0].Values)
+	assert.Equal(t, int64(1), got.Columns[0].Other)
+	assert.True(t, got.Columns[0].Truncated)
+	assert.Equal(t, &k1, got.Columns[1].Key)
+	assert.Equal(t, &k2, got.Columns[2].Key)
+}
+
+func TestRowFacets_CountsWhatTheRowsHoldAndLeavesOutWhatItCannotName(t *testing.T) {
+	info := "INFO"
+	var none *string
+	res := ReadResult{
+		Columns: []Column{{Name: "level"}, {Name: "code"}, {Name: "at"}, {Name: "labels"}},
+		Rows: []Row{
+			{Values: []any{"INFO", uint16(200), time.Unix(1, 0), map[string]string{"env": "prod", "zone": "a"}}},
+			{Values: []any{&info, uint16(500), time.Unix(2, 0), map[string]string{"env": "dev"}}},
+			{Values: []any{none, uint16(200), time.Unix(3, 0), map[string]string{}}},
+		},
+	}
+	got := RowFacets(res, []string{"level", "code", "at", "labels", "gone"}, map[string]bool{"labels": true}, ReadInput{})
+
+	assert.Equal(t, int64(3), got.Total)
+	require.Len(t, got.Columns, 4)
+	assert.Equal(t, "level", got.Columns[0].Name)
+	assert.Equal(t, []FacetValue{{Value: &info, Count: 2}, {Count: 1}}, got.Columns[0].Values)
+	ok, failed := "200", "500"
+	assert.Equal(t, []FacetValue{{Value: &ok, Count: 2}, {Value: &failed, Count: 1}}, got.Columns[1].Values)
+	env, zone, prod, dev := "env", "zone", "prod", "dev"
+	assert.Equal(t, &env, got.Columns[2].Key)
+	assert.Equal(t, []FacetValue{{Value: &dev, Count: 1}, {Value: &prod, Count: 1}}, got.Columns[2].Values)
+	assert.Equal(t, &zone, got.Columns[3].Key)
+}
+
+func TestNextFacetWindow(t *testing.T) {
+	to := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	whole := TimeRange{From: to.Add(-time.Hour), To: to}
+
+	first := NextFacetWindow(whole, time.Time{}, nil)
+	assert.Equal(t, TimeRange{From: to.Add(-5 * time.Minute), To: to}, first)
+	second := NextFacetWindow(whole, time.Time{}, &first)
+	assert.Equal(t, TimeRange{From: to.Add(-20 * time.Minute), To: to.Add(-5 * time.Minute)}, second)
+	third := NextFacetWindow(whole, time.Time{}, &second)
+	assert.Equal(t, TimeRange{From: whole.From, To: to.Add(-20 * time.Minute)}, third)
+
+	assert.Equal(t, TimeRange{From: to.Add(-time.Second), To: to}, NextFacetWindow(whole, to.Add(-time.Second), nil))
+	assert.Equal(t, whole, NextFacetWindow(whole, whole.From, nil))
+	assert.Equal(t, whole, NextFacetWindow(whole, whole.From.Add(-time.Minute), nil))
+	assert.Equal(t, first, NextFacetWindow(whole, to, nil))
+}
+
+func TestFacetSearchMatcher(t *testing.T) {
+	contains := FacetSearchMatcher(ReadInput{FacetSearch: "5%"})
+	assert.True(t, contains("at 5% now"))
+	assert.False(t, contains("45858"))
+
+	for pattern, cases := range map[string]map[string]bool{
+		"45%58":    {"45858": true, "4558": true, "x45858": false, "45859": false},
+		"prod-_":   {"PROD-a": true, "prod-ab": false},
+		"45858":    {"45858": true, "458580": false},
+		`100\%`:    {"100%": true, "1000": false},
+		`a\_b`:     {"a_b": true, "axb": false},
+		"a.b(c)%":  {"a.b(c)d": true, "axb(c)": false},
+		`back\\%`:  {`back\%`: true, `back\slash`: false},
+		`trail\`:   {`trail\`: true},
+		`a\b`:      {`a\b`: true},
+		"%":        {"": true, "any": true},
+		"%line%":   {"two\nlines": true},
+		"_":        {"я": true, "яя": false},
+		"[a-z]{2}": {"[a-z]{2}": true, "ab": false},
+	} {
+		like := FacetSearchMatcher(ReadInput{FacetSearch: pattern, FacetSearchLike: true})
+		for value, want := range cases {
+			assert.Equal(t, want, like(value), "%q like %q", value, pattern)
+		}
+	}
+}
+
+func TestFacetCounter_SearchByAPattern(t *testing.T) {
+	c := NewFacetCounter([]string{"id"})
+	for _, id := range []string{"45858", "45958", "145858"} {
+		c.Add(map[string]any{"id": id})
+	}
+	got := c.Facets(ReadInput{FacetSearch: "45_58", FacetSearchLike: true})
+	require.Len(t, got.Columns, 1)
+	assert.Len(t, got.Columns[0].Values, 2)
 }

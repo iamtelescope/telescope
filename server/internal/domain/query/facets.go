@@ -21,6 +21,7 @@ type FacetsRequest struct {
 	MaxKeys   int
 	Key       *string
 	Search    string
+	Like      bool
 	Narrow    string
 }
 
@@ -56,16 +57,17 @@ func (svc *service) ReadFacets(ctx context.Context, u model.Principal, req Facet
 
 	f, fe, err := svc.sources.ReadFacets(ctx, u, req.Source, sourcesdomain.FacetsRequest{
 		Input: datasources.ReadInput{
-			Query:          sp.query,
-			RawQuery:       sp.rawQuery,
-			Range:          window,
-			ContextColumns: contextColumns(sp.contextColumns),
-			FacetColumns:   req.Columns,
-			FacetLimit:     limit,
-			FacetKeys:      req.MaxKeys,
-			FacetKey:       req.Key,
-			FacetSearch:    req.Search,
-			NarrowQuery:    strings.TrimSpace(req.Narrow),
+			Query:           sp.query,
+			RawQuery:        sp.rawQuery,
+			Range:           window,
+			ContextColumns:  contextColumns(sp.contextColumns),
+			FacetColumns:    req.Columns,
+			FacetLimit:      limit,
+			FacetKeys:       req.MaxKeys,
+			FacetKey:        req.Key,
+			FacetSearch:     req.Search,
+			FacetSearchLike: req.Like,
+			NarrowQuery:     strings.TrimSpace(req.Narrow),
 		},
 		InputErrs: inputErrs,
 	})

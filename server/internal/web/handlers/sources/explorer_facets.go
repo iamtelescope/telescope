@@ -27,6 +27,16 @@ type explorerFacetValue struct {
 	Narrowed *int64  `json:"narrowed,omitempty"`
 }
 
+type explorerFacetsAnswer struct {
+	Facets    explorerFacets `json:"facets"`
+	From      int64          `json:"from"`
+	To        int64          `json:"to"`
+	RangeFrom int64          `json:"range_from"`
+	Stopped   string         `json:"stopped,omitempty"`
+	explorerQueries
+	explorerWindows
+}
+
 func explorerFacetsView(f datasources.Facets) explorerFacets {
 	narrowed := func(n int64) *int64 {
 		if !f.Narrowed {
@@ -56,5 +66,20 @@ func (h *Handler) postFetchFacets(c *gin.Context) {
 		return
 	}
 	data, fieldErrs, err := h.svc.FetchFacets(c.Request.Context(), u, slug, in, inputErrs)
-	h.writeFetch(c, gin.H{"facets": explorerFacetsView(data), "from": in.Range.FromMilli(), "to": in.Range.ToMilli()}, fieldErrs, err)
+	if err != nil && len(data.Windows) > 0 {
+		h.writeReadErr(c, err, explorerWindowsView(data.Windows))
+		return
+	}
+	if err != nil && len(data.Queries) > 0 {
+		h.writeReadErr(c, err, explorerQueriesView(data.Queries))
+		return
+	}
+	from := in.Range.FromMilli()
+	if !data.From.IsZero() {
+		from = data.From.UnixMilli()
+	}
+	h.writeFetch(c, explorerFacetsAnswer{
+		Facets: explorerFacetsView(data), From: from, To: in.Range.ToMilli(), RangeFrom: in.Range.FromMilli(), Stopped: data.Stopped,
+		explorerQueries: explorerQueriesView(data.Queries), explorerWindows: explorerWindowsView(data.Windows),
+	}, fieldErrs, err)
 }

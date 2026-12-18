@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
@@ -127,15 +128,83 @@ func (svc *service) facets(ctx context.Context, u model.Principal, t fetchTarget
 		return datasources.Facets{}, fe, err
 	}
 	defer run.end()
-	res, fieldErrs, err := t.ds.FetchFacets(run.ctx, t.src, t.connData, in)
+	if in.FacetWindows && !datasources.IsLocal(t.ds, datasources.OperationFacets) {
+		return windowedFacets(run, t, in)
+	}
+	res, queries, fieldErrs, err := readFacets(run.ctx, t, in)
 	if err != nil {
-		return datasources.Facets{}, nil, run.fail(err)
+		return datasources.Facets{Queries: queries}, nil, run.fail(err)
 	}
 	if len(fieldErrs) > 0 {
 		run.invalid()
 		return datasources.Facets{}, fieldErrs, nil
 	}
+	res.Queries = queries
 	return res, nil, nil
+}
+
+func readFacets(ctx context.Context, t fetchTarget, in ReadInput) (datasources.Facets, []datasources.SentQuery, map[string]string, error) {
+	queries := func() []datasources.SentQuery { return nil }
+	if t.requestDiagnostics {
+		ctx, queries = datasources.RecordQueries(ctx)
+	}
+	res, fieldErrs, err := t.ds.FetchFacets(ctx, t.src, t.connData, in)
+	return res, queries(), fieldErrs, err
+}
+
+var facetsBudget = datasources.FacetsBudget
+
+const facetWindowGrowth = 3
+
+func windowedFacets(run *fetchRun, t fetchTarget, in ReadInput) (datasources.Facets, map[string]string, error) {
+	whole, began := in.Range, time.Now()
+	out := datasources.Facets{Columns: []datasources.FacetColumn{}, From: whole.To}
+	var windows []datasources.ReadWindow
+	var prev *datasources.TimeRange
+	for {
+		window := datasources.NextFacetWindow(whole, in.FacetAnchor, prev)
+		in.Range = window
+		ctx, cancel := run.ctx, context.CancelFunc(func() {})
+		if prev != nil {
+			ctx, cancel = context.WithDeadline(run.ctx, began.Add(facetsBudget))
+		}
+		started := time.Now()
+		res, queries, fieldErrs, err := readFacets(ctx, t, in)
+		took := time.Since(started)
+		cut := err != nil && ctx.Err() != nil && run.ctx.Err() == nil
+		cancel()
+		if cut {
+			break
+		}
+		if err == nil && len(fieldErrs) > 0 {
+			run.invalid()
+			return datasources.Facets{}, fieldErrs, nil
+		}
+		windows = append(windows, datasources.ReadWindow{Range: window, Took: took, Rows: int(res.Total), Failed: err != nil, Queries: queries})
+		if err != nil {
+			failure := run.fail(err)
+			if prev == nil {
+				return datasources.Facets{Windows: windows}, nil, failure
+			}
+			out.Stopped = failure.Error()
+			break
+		}
+		if prev == nil {
+			out = res
+		} else {
+			out = datasources.MergeFacets(out, res)
+		}
+		out.From = window.From
+		if !window.From.After(whole.From) {
+			break
+		}
+		prev = &window
+		if elapsed := time.Since(began); elapsed+took*facetWindowGrowth > facetsBudget {
+			break
+		}
+	}
+	out.Windows = windows
+	return out, nil, nil
 }
 
 func withFieldError(fe map[string]string, field, msg string) map[string]string {

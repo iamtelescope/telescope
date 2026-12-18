@@ -587,6 +587,10 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   alone.
 - **`search`** returns only the values with this text in them, in upper or lower
   case, 256 characters at most. `other` then counts only the rows of such values.
+- **`search_mode`** `FACET_SEARCH_MODE_LIKE` takes `search` as a pattern for the
+  whole value, as the FlyQL operator `ilike`: `%` is any text, `_` one
+  character, `\` before `%` or `_` makes it plain. Not set, or
+  `FACET_SEARCH_MODE_CONTAINS`, is the search for a part of the value.
 - **`narrow_query`** is a second filter. The values, their order and `count`
   stay those of the query; `narrowed`, `narrowed_other` and `narrowed_total`
   give the part that also matches this filter. A Docker or Kubernetes source
