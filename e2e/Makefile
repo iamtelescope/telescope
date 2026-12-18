@@ -205,7 +205,7 @@ update-docs-screenshots: run
 #
 WEBSITE_DIR ?= ../../website-telescope
 WEBSITE_ASSETS_DIR = $(WEBSITE_DIR)/public
-WEBSITE_SHOTS = explorer
+WEBSITE_SHOTS = explorer facets_selected
 
 update-website-screenshots: run
 	@test -d "$(WEBSITE_ASSETS_DIR)" || { \
