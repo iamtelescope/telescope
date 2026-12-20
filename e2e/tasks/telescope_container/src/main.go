@@ -294,8 +294,19 @@ const telescopeConfigTmpl = `http:
   # container through the published port, and the browser container through
   # the Docker network name; each is another origin and must be listed.
   csrf_trusted_origins: ["http://%s:%d", "http://%s:9898"]
+grpc:
+  public_url: "http://localhost:9900"
+oauth:
+  device_flow:
+    enabled: true
+    max_ttl: 24h
 ops:
   addr: ":9901"
+# The floors of both: the tail tasks wait seconds, not a poll of 2s and a
+# heartbeat of 15s.
+tail:
+  poll_interval: 500ms
+  heartbeat: 1s
 encryption:
   provider: local
   local:

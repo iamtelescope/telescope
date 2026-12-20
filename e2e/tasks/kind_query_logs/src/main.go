@@ -131,6 +131,9 @@ func (kindQueryLogs) Execute(ctx context.Context, in *kindquerylogspb.Input) (*k
 	if err := facets(ctx, c, r, src.GetSource(), prod.GetPod()); err != nil {
 		return nil, err
 	}
+	if err := streamsAndStatus(ctx, c, r, src.GetSource(), prod.GetPod()); err != nil {
+		return nil, err
+	}
 
 	sdk.Logger().Info("kubernetes logs checked", "checks", r.passed, "highest", newest)
 	return &kindquerylogspb.Output{ChecksPassed: int32(r.passed), HighestLine: int32(newest)}, nil
@@ -284,4 +287,61 @@ func facets(ctx context.Context, c *client.Client, r *checks, source, pod string
 		return err
 	}
 	return r.check("the namespace facet has the one namespace of the pod", len(res.GetFacets()[1].GetValues()) == 1, "got %v", res.GetFacets()[1].GetValues())
+}
+
+func streamsAndStatus(ctx context.Context, c *client.Client, r *checks, source, pod string) error {
+	meta, err := c.Sources.KubernetesMetadataStatus(ctx, &telescopev1.GetKubernetesMetadataStatusRequest{Slug: source})
+	if err != nil {
+		return fmt.Errorf("GetKubernetesMetadataStatus: %w", err)
+	}
+	if err := r.check("the metadata of the cluster is collected and the collector runs",
+		meta.GetReady() && meta.GetReadyContextCount() >= 1 && meta.GetCollector() == telescopev1.KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_RUNNING,
+		"got %v", meta); err != nil {
+		return err
+	}
+
+	tree, err := c.Query.KubernetesScope(ctx, &telescopev1.QueryKubernetesScopeRequest{
+		Source: source, Level: telescopev1.KubernetesScopeLevel_KUBERNETES_SCOPE_LEVEL_NAMESPACE, Filter: "labels.app = '" + pod + "'",
+	})
+	if err != nil || len(tree.GetEntries()) != 1 {
+		return fmt.Errorf("QueryKubernetesScope: %v, %v", tree, err)
+	}
+	scope := map[string]string{"scope": tree.GetEntries()[0].GetPath(), "containers_flyql_filter": "pod = '" + pod + "'"}
+	var streams []*telescopev1.KubernetesStream
+	for st, err := range c.Query.KubernetesStreamsAll(ctx, &telescopev1.QueryKubernetesStreamsRequest{Source: source, ContextColumns: scope, PageSize: 1}) {
+		if err != nil {
+			return fmt.Errorf("QueryKubernetesStreams: %w", err)
+		}
+		streams = append(streams, st)
+	}
+	names := make([]string, len(streams))
+	for i, st := range streams {
+		names[i] = st.GetContainer()
+	}
+	slices.Sort(names)
+	if err := r.check("the streams of the producer pod are its two containers, page by page",
+		len(streams) == 2 && slices.Contains(names, "writer") && streams[0].GetPod() == pod && streams[0].GetLabels()["app"] == pod,
+		"got %v", streams); err != nil {
+		return err
+	}
+	page, err := c.Query.KubernetesStreams(ctx, &telescopev1.QueryKubernetesStreamsRequest{Source: source, ContextColumns: scope})
+	if err := r.check("a page of streams counts the streams and the pods", err == nil && page.GetTotalSize() == 2 && page.GetPodCount() == 1,
+		"got %v, error %v", page, err); err != nil {
+		return err
+	}
+
+	st, err := c.Sources.Status(ctx, &telescopev1.GetSourceStatusRequest{Slug: source})
+	if err := r.check("the source has a status of kind Kubernetes", err == nil && st.GetKind() == telescopev1.ConnectionKind_CONNECTION_KIND_KUBERNETES,
+		"got %v, error %v", st, err); err != nil {
+		return err
+	}
+	conn := connectionOf(ctx, c, source)
+	tested, err := c.Connections.Test(ctx, &telescopev1.TestConnectionRequest{Slug: conn})
+	if err := r.check("the test of the connection names the contexts it matched",
+		err == nil && len(tested.GetMatchedContexts()) >= 1 && int(tested.GetTotalContexts()) >= len(tested.GetMatchedContexts()),
+		"got %v, error %v", tested, err); err != nil {
+		return err
+	}
+	values, err := c.Query.ColumnValues(ctx, &telescopev1.QueryColumnValuesRequest{Source: source, Column: "container"})
+	return r.check("a Kubernetes source offers no column values", err == nil && len(values.GetValues()) == 0, "got %v, error %v", values, err)
 }

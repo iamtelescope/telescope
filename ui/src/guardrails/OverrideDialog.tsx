@@ -42,6 +42,9 @@ const SHOWN_FIELDS = [
     'max_time_range',
     'mcp_logs_max_rows',
     'mcp_logs_max_bytes',
+    'max_streams_per_user',
+    'max_stream_bytes_per_minute',
+    'max_stream_targets',
 ]
 
 const SUBJECT_KINDS: { value: GuardrailSubjectKind; content: string }[] = [
@@ -139,6 +142,9 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
     const r = draft.ratePerUser
     const mcpRows = draft.mcpLogsMaxRows
     const mcpKiB = draft.mcpLogsMaxKiB
+    const streams = draft.maxStreamsPerUser
+    const streamKiB = draft.maxStreamKiBPerMinute
+    const targets = draft.maxStreamTargets
 
     return (
         <Dialog open onOpenChange={(next) => !next && onClose()} maxWidth="m" fullWidth qa="override-dialog">
@@ -297,6 +303,61 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
                         false,
                     )}
 
+                    {row(
+                        'max_streams_per_user',
+                        'Open live streams',
+                        streams.mode,
+                        (mode) => patch({ maxStreamsPerUser: { ...streams, mode } }),
+                        <NumberInput
+                            className={styles.number}
+                            value={streams.value}
+                            onUpdate={(value) => patch({ maxStreamsPerUser: { ...streams, value } })}
+                            min={1}
+                            validationState={errors.max_streams_per_user ? 'invalid' : undefined}
+                            qa="override-max_streams_per_user-value"
+                        />,
+                        errors.max_streams_per_user,
+                    )}
+
+                    {row(
+                        'max_stream_bytes_per_minute',
+                        'Data per stream',
+                        streamKiB.mode,
+                        (mode) => patch({ maxStreamKiBPerMinute: { ...streamKiB, mode } }),
+                        <Flex gap="spacing-3" alignItems="center">
+                            <NumberInput
+                                className={styles.number}
+                                value={streamKiB.value}
+                                onUpdate={(value) => patch({ maxStreamKiBPerMinute: { ...streamKiB, value } })}
+                                min={1}
+                                allowDecimal
+                                validationState={errors.max_stream_bytes_per_minute ? 'invalid' : undefined}
+                                qa="override-max_stream_bytes_per_minute-value"
+                            />
+                            <Text color="secondary">KiB per minute</Text>
+                        </Flex>,
+                        errors.max_stream_bytes_per_minute,
+                    )}
+
+                    {row(
+                        'max_stream_targets',
+                        'Containers per stream',
+                        targets.mode,
+                        (mode) => patch({ maxStreamTargets: { ...targets, mode } }),
+                        <Flex gap="spacing-3" alignItems="center">
+                            <NumberInput
+                                className={styles.number}
+                                value={targets.value}
+                                onUpdate={(value) => patch({ maxStreamTargets: { ...targets, value } })}
+                                min={1}
+                                validationState={errors.max_stream_targets ? 'invalid' : undefined}
+                                qa="override-max_stream_targets-value"
+                            />
+                            <Text color="secondary">containers</Text>
+                        </Flex>,
+                        errors.max_stream_targets,
+                    )}
+
                     <Flex direction="column" gap="spacing-1">
                         <Checkbox
                             checked={draft.bypassShared}
@@ -306,8 +367,8 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
                             Not stopped by the limits on everyone
                         </Checkbox>
                         <Text variant="body-1" color="secondary">
-                            Their queries still count against those limits, but are never refused by them: a way in for
-                            an administrator when the {kind} is overloaded. Only on this {kind}.
+                            Their queries and streams still count against those limits, but are never refused by them: a
+                            way in for an administrator when the {kind} is overloaded. Only on this {kind}.
                         </Text>
                     </Flex>
                 </Flex>

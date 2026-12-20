@@ -120,7 +120,8 @@ var (
 	ErrUnavailable        error = &codeError{codes.Unavailable}
 	ErrUnauthenticated    error = &codeError{codes.Unauthenticated}
 
-	ErrDataSource error = &reasonError{telescopev1.ErrorReason_DATA_SOURCE_ERROR}
+	ErrDataSource   error = &reasonError{telescopev1.ErrorReason_DATA_SOURCE_ERROR}
+	ErrEtagMismatch error = &reasonError{telescopev1.ErrorReason_ETAG_MISMATCH}
 
 	ErrQuotaExceeded error = &quotaError{}
 )

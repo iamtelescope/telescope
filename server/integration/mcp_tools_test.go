@@ -310,7 +310,7 @@ func TestMCPTools_AConnectionIsReadWithoutItsSecrets(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, fieldErrs)
-	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug) })
+	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug, "") })
 
 	session := f.session(t, issueToken(t, f.s, f.admin.ID, store.APITokenModeFull, nil))
 	assert.ElementsMatch(t, mcpAllTools, mcpToolNames(t, session))

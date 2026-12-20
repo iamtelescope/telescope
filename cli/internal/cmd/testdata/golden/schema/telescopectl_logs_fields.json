@@ -1,0 +1,119 @@
+{
+  "data": {
+    "command": "telescopectl logs fields",
+    "flags": [
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "name": "query",
+        "type": "string",
+        "usage": "FlyQL filter: look only at rows that match it"
+      },
+      {
+        "name": "sample-size",
+        "type": "int",
+        "usage": "How many of the newest rows to look at (default 1000)"
+      },
+      {
+        "name": "scope",
+        "type": "map",
+        "usage": "A context column of the source: KEY=VALUE; repeat the flag for more"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.QueryColumnKeysResponse",
+      "properties": {
+        "keys": {
+          "items": {
+            "description": "telescope.v1.ColumnKey",
+            "properties": {
+              "flyql_key": {
+                "type": "string"
+              },
+              "path": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "row_count": {
+                "type": "integer"
+              },
+              "types": {
+                "items": {
+                  "enum": [
+                    "VALUE_TYPE_UNSPECIFIED",
+                    "VALUE_TYPE_STRING",
+                    "VALUE_TYPE_INT",
+                    "VALUE_TYPE_UINT",
+                    "VALUE_TYPE_DOUBLE",
+                    "VALUE_TYPE_BOOL",
+                    "VALUE_TYPE_TIME",
+                    "VALUE_TYPE_BYTES",
+                    "VALUE_TYPE_LIST",
+                    "VALUE_TYPE_MAP"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "sampled_rows": {
+          "type": "integer"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "description": "telescope.v1.QueryWarning",
+            "properties": {
+              "code": {
+                "enum": [
+                  "QUERY_WARNING_CODE_UNSPECIFIED",
+                  "QUERY_WARNING_CODE_STREAMS_FAILED",
+                  "QUERY_WARNING_CODE_TIME_GROUP_TRUNCATED"
+                ],
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryColumnKeys"
+    ],
+    "short": "The keys inside a JSON or Map column, found in the newest rows of a window",
+    "usage": "telescopectl logs fields <source> <column> [flags]"
+  },
+  "next": []
+}

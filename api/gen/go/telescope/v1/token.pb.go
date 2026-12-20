@@ -715,15 +715,15 @@ var File_telescope_v1_token_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_token_proto_rawDesc = "" +
 	"\n" +
-	"\x18telescope/v1/token.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xce\x03\n" +
+	"\x18telescope/v1/token.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x18telescope/v1/field.proto\"\xd2\x03\n" +
 	"\x05Token\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
 	"\x04name\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04name\x121\n" +
 	"\x04mode\x18\x04 \x01(\x0e2\x17.telescope.v1.TokenModeB\x04\xe2A\x01\x02R\x04mode\x126\n" +
 	"\x06scopes\x18\x05 \x03(\v2\x18.telescope.v1.TokenScopeB\x04\xe2A\x01\x01R\x06scopes\x12\x1c\n" +
-	"\x06prefix\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\x06prefix\x12\x1c\n" +
-	"\x06secret\x18\a \x01(\tB\x04\xe2A\x01\x03R\x06secret\x12A\n" +
+	"\x06prefix\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\x06prefix\x12 \n" +
+	"\x06secret\x18\a \x01(\tB\b\xe2A\x01\x03\x88\xb5\x18\x01R\x06secret\x12A\n" +
 	"\vexpire_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x01R\n" +
 	"expireTime\x12D\n" +
 	"\rlast_use_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\vlastUseTime\x12A\n" +
@@ -768,11 +768,11 @@ const file_telescope_v1_token_proto_rawDesc = "" +
 	"\tTokenMode\x12\x1a\n" +
 	"\x16TOKEN_MODE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fTOKEN_MODE_FULL\x10\x01\x12\x15\n" +
-	"\x11TOKEN_MODE_SCOPED\x10\x022\xdd\x02\n" +
+	"\x11TOKEN_MODE_SCOPED\x10\x022\xe3\x02\n" +
 	"\fTokenService\x12O\n" +
 	"\n" +
-	"ListTokens\x12\x1f.telescope.v1.ListTokensRequest\x1a .telescope.v1.ListTokensResponse\x12D\n" +
-	"\vCreateToken\x12 .telescope.v1.CreateTokenRequest\x1a\x13.telescope.v1.Token\x12G\n" +
+	"ListTokens\x12\x1f.telescope.v1.ListTokensRequest\x1a .telescope.v1.ListTokensResponse\x12J\n" +
+	"\vCreateToken\x12 .telescope.v1.CreateTokenRequest\x1a\x13.telescope.v1.Token\"\x04\x90\xb5\x18\x01\x12G\n" +
 	"\vDeleteToken\x12 .telescope.v1.DeleteTokenRequest\x1a\x16.google.protobuf.Empty\x12m\n" +
 	"\x14ListTokenPermissions\x12).telescope.v1.ListTokenPermissionsRequest\x1a*.telescope.v1.ListTokenPermissionsResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
@@ -837,6 +837,7 @@ func file_telescope_v1_token_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
+	file_telescope_v1_field_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

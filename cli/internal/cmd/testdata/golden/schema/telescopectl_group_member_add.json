@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl group member add",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.AddGroupMembersResponse",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GroupService/AddGroupMembers"
+    ],
+    "short": "Add members (user/NAME, service-account/NAME)",
+    "usage": "telescopectl group member add <group> <subject>..."
+  },
+  "next": []
+}

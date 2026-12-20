@@ -9,6 +9,7 @@ import (
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 )
@@ -34,6 +35,7 @@ func toProtoGroup(g rbacdomain.Group) *telescopev1.Group {
 		Uid:         g.UID,
 		Name:        g.Name,
 		MemberCount: int32(g.UserCount),
+		Etag:        g.Etag,
 		CreateTime:  timestamppb.New(g.CreatedAt),
 		UpdateTime:  timestamppb.New(g.UpdatedAt),
 	}
@@ -99,6 +101,7 @@ func (s *groupService) CreateGroup(ctx context.Context, req *telescopev1.CreateG
 		return nil, err
 	}
 	in := req.GetGroup()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	g, fieldErrs, err := s.rbac.CreateGroup(ctx, caller, rbacdomain.CreateGroupInput{Slug: in.GetSlug(), Name: in.GetName()})
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -124,9 +127,13 @@ func (s *groupService) UpdateGroup(ctx context.Context, req *telescopev1.UpdateG
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
+		if err := conditional.Check(sent.GetEtag(), g.Etag); err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		return toProtoGroup(g), nil
 	}
-	g, fieldErrs, err := s.rbac.UpdateGroupName(ctx, caller, sent.GetSlug(), sent.GetName())
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	g, fieldErrs, err := s.rbac.UpdateGroupName(ctx, caller, sent.GetSlug(), sent.GetName(), sent.GetEtag())
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
@@ -141,7 +148,8 @@ func (s *groupService) DeleteGroup(ctx context.Context, req *telescopev1.DeleteG
 	if err != nil {
 		return nil, err
 	}
-	if err := s.rbac.DeleteGroup(ctx, caller, req.GetSlug()); err != nil {
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	if err := s.rbac.DeleteGroup(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

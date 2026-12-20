@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/auth"
+	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -48,6 +49,7 @@ type Service interface {
 
 type Store interface {
 	rbac.ReachStore
+	GetAPITokenAuthByID(ctx context.Context, id int64) (store.APITokenAuth, error)
 	GetUserByID(ctx context.Context, id int64) (store.User, error)
 	GetUserByUsername(ctx context.Context, username string) (store.User, error)
 	CreateUser(ctx context.Context, in store.CreateUserParams) (store.User, error)
@@ -70,6 +72,8 @@ type Identity struct {
 	Username       string
 	ServiceAccount bool
 	Permissions    []string
+	Grant          string
+	GrantSet       string
 }
 
 func (svc *service) WhoAmI(ctx context.Context, caller model.Principal) (Identity, error) {
@@ -77,7 +81,18 @@ func (svc *service) WhoAmI(ctx context.Context, caller model.Principal) (Identit
 	if err != nil {
 		return Identity{}, err
 	}
-	return Identity{Username: caller.Username, ServiceAccount: caller.Kind == store.UserKindServiceAccount, Permissions: perms}, nil
+	id := Identity{Username: caller.Username, ServiceAccount: caller.Kind == store.UserKindServiceAccount, Permissions: perms}
+	if caller.Method == common.AuthMethodOAuth && caller.TokenID != 0 {
+		t, err := svc.store.GetAPITokenAuthByID(ctx, caller.TokenID)
+		if err != nil {
+			return Identity{}, err
+		}
+		id.Grant = t.Token.Slug
+		if t.Token.GrantSet != nil {
+			id.GrantSet = *t.Token.GrantSet
+		}
+	}
+	return id, nil
 }
 
 func (svc *service) Reach(ctx context.Context, caller model.Principal) (rbac.Reach, error) {

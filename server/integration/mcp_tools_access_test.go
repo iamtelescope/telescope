@@ -35,8 +35,8 @@ func TestMCPTools_AnAgentMakesARoleGivesItToAGroupAndTakesItBack(t *testing.T) {
 	testutil.CreateSource(t, f.s, "docker", source, nil)
 	role, group := testutil.UniqueSlug(t, "reader"), testutil.UniqueSlug(t, "team")
 	t.Cleanup(func() {
-		_ = f.deps.Roles.Delete(ctx, f.admin, rbac.RoleKindSource, role)
-		_ = f.deps.RBAC.DeleteGroup(ctx, f.admin, group)
+		_ = f.deps.Roles.Delete(ctx, f.admin, rbac.RoleKindSource, role, "")
+		_ = f.deps.RBAC.DeleteGroup(ctx, f.admin, group, "")
 	})
 
 	perms := mcpJSON[mcpItems](t, session, "list_permissions", map[string]any{"kind": "source"})
@@ -169,7 +169,7 @@ func TestMCPTools_ServiceAccountsAndKeysWithoutASecret(t *testing.T) {
 	ctx := context.Background()
 	session := f.adminSession(t)
 	slug := testutil.UniqueSlug(t, "robot")
-	t.Cleanup(func() { _ = f.deps.Accounts.Delete(ctx, f.admin, slug) })
+	t.Cleanup(func() { _ = f.deps.Accounts.Delete(ctx, f.admin, slug, "") })
 
 	made := mcpJSON[map[string]any](t, session, "create_service_account", map[string]any{"slug": slug, "description": "made by an agent"})
 	assert.Equal(t, slug, made["slug"])

@@ -1,0 +1,85 @@
+{
+  "data": {
+    "command": "telescopectl diff",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "default": "[]",
+        "name": "filename",
+        "shorthand": "f",
+        "type": "stringArray",
+        "usage": "A manifest file, a directory of them, or - for stdin; repeat the flag for more"
+      }
+    ],
+    "long": "Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default.",
+    "output": {
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "diff": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "error": {},
+              "kind": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "reset": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "secrets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "address",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "short": "Show what apply would change; exit 3 when something differs",
+    "usage": "telescopectl diff -f FILE [flags]"
+  },
+  "next": []
+}

@@ -1,0 +1,31 @@
+Sign in through the browser on this machine (OAuth with PKCE, the answer comes to 127.0.0.1). With --device, sign in with a code typed on any device, when the server allows it. With --with-token, store an API key read from stdin, for CI and scripts.
+
+The sign-in is kept in the system keychain, one entry per context, and is sent only to the address it was made for. --read-only asks for read-only access, and the server gives no more.
+
+Usage:
+  telescopectl login [flags]
+
+Examples:
+  telescopectl login --server https://telescope.example.com
+  telescopectl login --server https://telescope.example.com --device --read-only
+  echo "$KEY" | telescopectl login --server https://telescope.example.com --with-token --context ci
+
+Flags:
+      --device             Sign in with a code typed on another device (the server must allow it)
+      --grpc-addr string   The gRPC address, host:port (TLS) or a URL, instead of the one the server names
+  -h, --help               help for login
+      --insecure-storage   Keep the sign-in in a file only you can read, not in the system keychain
+      --name string        The name of this sign-in on the server (default: telescopectl @ <host name>)
+      --plaintext          Allow gRPC without TLS on an address that is not loopback; the token goes in clear text
+      --read-only          Ask for read-only access: read sources and search logs, nothing else
+      --with-token         Read an API key (tlsc_...) from stdin and store it
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

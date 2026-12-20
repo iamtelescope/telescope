@@ -23,6 +23,13 @@ func RecordWindow(ctx context.Context, in ReadInput, result *ReadResult, window 
 	return err
 }
 
+func ReadWindows(ctx context.Context, in ReadInput, result *ReadResult, read func(TimeRange) error) error {
+	if in.OldestFirst {
+		return read(in.Range)
+	}
+	return ReadNewest(ctx, in, result, read)
+}
+
 func ReadNewest(ctx context.Context, in ReadInput, result *ReadResult, read func(TimeRange) error) error {
 	for _, window := range newestWindows(in.Range) {
 		found := len(result.Rows)

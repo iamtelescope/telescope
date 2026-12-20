@@ -22,6 +22,7 @@ type SavedView struct {
 
 	Permissions []string
 	Kind        string
+	Etag        string
 }
 
 type Data struct {
@@ -55,6 +56,8 @@ type UserRef struct {
 }
 
 type CreateInput struct {
+	Etag        string
+	Slug        string
 	Scope       string
 	Name        string
 	Description string

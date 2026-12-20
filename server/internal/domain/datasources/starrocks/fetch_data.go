@@ -80,7 +80,7 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 			strings.Join(selectExprs, ", "),
 			fromDBTable(catalog, database, table),
 			datasources.Where(windowClause(src, timeType, window), filterClause, rawWhere),
-			rowOrder(src), limit,
+			readOrder(src, in), limit,
 		)
 	}
 
@@ -140,7 +140,7 @@ func (c *starrocksDS) FetchData(ctx context.Context, src datasources.SourceConte
 	read := func(window datasources.TimeRange) error {
 		return datasources.RecordWindow(ctx, in, &result, window, readRows)
 	}
-	if err := datasources.ReadNewest(ctx, in, &result, read); err != nil {
+	if err := datasources.ReadWindows(ctx, in, &result, read); err != nil {
 		return datasources.ReadResult{Windows: result.Windows}, nil, err
 	}
 	return result, nil, nil

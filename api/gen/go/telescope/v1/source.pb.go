@@ -26,6 +26,64 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// The state of the worker that collects the pods of a Kubernetes source.
+type KubernetesCollectorState int32
+
+const (
+	// The server cannot tell: it could not read the state of the worker, or
+	// the source is not collected.
+	KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_UNSPECIFIED KubernetesCollectorState = 0
+	// A worker holds the source and reports on time.
+	KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_RUNNING KubernetesCollectorState = 1
+	// A worker held the source but has not reported for a while.
+	KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_STALE KubernetesCollectorState = 2
+	// No worker has taken the source: check that a worker runs.
+	KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_ABSENT KubernetesCollectorState = 3
+)
+
+// Enum value maps for KubernetesCollectorState.
+var (
+	KubernetesCollectorState_name = map[int32]string{
+		0: "KUBERNETES_COLLECTOR_STATE_UNSPECIFIED",
+		1: "KUBERNETES_COLLECTOR_STATE_RUNNING",
+		2: "KUBERNETES_COLLECTOR_STATE_STALE",
+		3: "KUBERNETES_COLLECTOR_STATE_ABSENT",
+	}
+	KubernetesCollectorState_value = map[string]int32{
+		"KUBERNETES_COLLECTOR_STATE_UNSPECIFIED": 0,
+		"KUBERNETES_COLLECTOR_STATE_RUNNING":     1,
+		"KUBERNETES_COLLECTOR_STATE_STALE":       2,
+		"KUBERNETES_COLLECTOR_STATE_ABSENT":      3,
+	}
+)
+
+func (x KubernetesCollectorState) Enum() *KubernetesCollectorState {
+	p := new(KubernetesCollectorState)
+	*p = x
+	return p
+}
+
+func (x KubernetesCollectorState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (KubernetesCollectorState) Descriptor() protoreflect.EnumDescriptor {
+	return file_telescope_v1_source_proto_enumTypes[0].Descriptor()
+}
+
+func (KubernetesCollectorState) Type() protoreflect.EnumType {
+	return &file_telescope_v1_source_proto_enumTypes[0]
+}
+
+func (x KubernetesCollectorState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use KubernetesCollectorState.Descriptor instead.
+func (KubernetesCollectorState) EnumDescriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{0}
+}
+
 // The way a SeverityExtractRule reads the record.
 type SeverityExtractRuleType int32
 
@@ -63,11 +121,11 @@ func (x SeverityExtractRuleType) String() string {
 }
 
 func (SeverityExtractRuleType) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_source_proto_enumTypes[0].Descriptor()
+	return file_telescope_v1_source_proto_enumTypes[1].Descriptor()
 }
 
 func (SeverityExtractRuleType) Type() protoreflect.EnumType {
-	return &file_telescope_v1_source_proto_enumTypes[0]
+	return &file_telescope_v1_source_proto_enumTypes[1]
 }
 
 func (x SeverityExtractRuleType) Number() protoreflect.EnumNumber {
@@ -76,7 +134,7 @@ func (x SeverityExtractRuleType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SeverityExtractRuleType.Descriptor instead.
 func (SeverityExtractRuleType) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{0}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{1}
 }
 
 // What the rows of a source are.
@@ -117,11 +175,11 @@ func (x SourceType) String() string {
 }
 
 func (SourceType) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_source_proto_enumTypes[1].Descriptor()
+	return file_telescope_v1_source_proto_enumTypes[2].Descriptor()
 }
 
 func (SourceType) Type() protoreflect.EnumType {
-	return &file_telescope_v1_source_proto_enumTypes[1]
+	return &file_telescope_v1_source_proto_enumTypes[2]
 }
 
 func (x SourceType) Number() protoreflect.EnumNumber {
@@ -130,7 +188,7 @@ func (x SourceType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceType.Descriptor instead.
 func (SourceType) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{1}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{2}
 }
 
 // Which sources ListSources returns.
@@ -170,11 +228,11 @@ func (x SourceAccess) String() string {
 }
 
 func (SourceAccess) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_source_proto_enumTypes[2].Descriptor()
+	return file_telescope_v1_source_proto_enumTypes[3].Descriptor()
 }
 
 func (SourceAccess) Type() protoreflect.EnumType {
-	return &file_telescope_v1_source_proto_enumTypes[2]
+	return &file_telescope_v1_source_proto_enumTypes[3]
 }
 
 func (x SourceAccess) Number() protoreflect.EnumNumber {
@@ -183,7 +241,7 @@ func (x SourceAccess) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceAccess.Descriptor instead.
 func (SourceAccess) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{2}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{3}
 }
 
 // The case of the values that a scope field offers.
@@ -223,11 +281,11 @@ func (x ScopeValueCase) String() string {
 }
 
 func (ScopeValueCase) Descriptor() protoreflect.EnumDescriptor {
-	return file_telescope_v1_source_proto_enumTypes[3].Descriptor()
+	return file_telescope_v1_source_proto_enumTypes[4].Descriptor()
 }
 
 func (ScopeValueCase) Type() protoreflect.EnumType {
-	return &file_telescope_v1_source_proto_enumTypes[3]
+	return &file_telescope_v1_source_proto_enumTypes[4]
 }
 
 func (x ScopeValueCase) Number() protoreflect.EnumNumber {
@@ -236,7 +294,7 @@ func (x ScopeValueCase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScopeValueCase.Descriptor instead.
 func (ScopeValueCase) EnumDescriptor() ([]byte, []int) {
-	return file_telescope_v1_source_proto_rawDescGZIP(), []int{3}
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{4}
 }
 
 // A source.
@@ -275,6 +333,11 @@ type Source struct {
 	// What the rows of the source are. Default on create: SOURCE_TYPE_LOGS.
 	// Never changes.
 	Type SourceType `protobuf:"varint,12,opt,name=type,proto3,enum=telescope.v1.SourceType" json:"type,omitempty"`
+	// What the caller may do with the source: `read`, `use`, `edit`,
+	// `delete`, `grant`, `raw_query`, `manage_guardrails`,
+	// `manage_saved_views` and the rest of RoleService.ListPermissions for
+	// sources.
+	Permissions []string `protobuf:"bytes,13,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	// Where the logs are. Exactly one branch is set, and it must be the kind
 	// of the connection. The branch chosen on create is the source's kind for
 	// good.
@@ -285,7 +348,11 @@ type Source struct {
 	//	*Source_Starrocks
 	//	*Source_Docker
 	//	*Source_Kubernetes
-	Config        isSource_Config `protobuf_oneof:"config"`
+	Config isSource_Config `protobuf_oneof:"config"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,24,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,6 +471,13 @@ func (x *Source) GetType() SourceType {
 	return SourceType_SOURCE_TYPE_UNSPECIFIED
 }
 
+func (x *Source) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 func (x *Source) GetConfig() isSource_Config {
 	if x != nil {
 		return x.Config
@@ -445,6 +519,13 @@ func (x *Source) GetKubernetes() *KubernetesSource {
 		}
 	}
 	return nil
+}
+
+func (x *Source) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 type isSource_Config interface {
@@ -1775,7 +1856,10 @@ func (x *GetSourceRequest) GetSlug() string {
 type CreateSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The source. Output-only fields are ignored.
-	Source        *Source `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	Source *Source `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1817,6 +1901,13 @@ func (x *CreateSourceRequest) GetSource() *Source {
 	return nil
 }
 
+func (x *CreateSourceRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for UpdateSource.
 type UpdateSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1825,7 +1916,10 @@ type UpdateSourceRequest struct {
 	// Fields to change, as paths in Source: `name`, `clickhouse.table`,
 	// `clickhouse.columns`, `clickhouse` (the whole branch). Repeated fields
 	// are replaced whole. Empty: every field set in `source`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1874,11 +1968,24 @@ func (x *UpdateSourceRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateSourceRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for DeleteSource.
 type DeleteSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the source.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1920,11 +2027,303 @@ func (x *DeleteSourceRequest) GetSlug() string {
 	return ""
 }
 
+func (x *DeleteSourceRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteSourceRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+// Request for GetSourceStatus.
+type GetSourceStatusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the source.
+	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSourceStatusRequest) Reset() {
+	*x = GetSourceStatusRequest{}
+	mi := &file_telescope_v1_source_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSourceStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSourceStatusRequest) ProtoMessage() {}
+
+func (x *GetSourceStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSourceStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetSourceStatusRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *GetSourceStatusRequest) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+// Request for GetKubernetesMetadataStatus.
+type GetKubernetesMetadataStatusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of a Kubernetes source.
+	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetKubernetesMetadataStatusRequest) Reset() {
+	*x = GetKubernetesMetadataStatusRequest{}
+	mi := &file_telescope_v1_source_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetKubernetesMetadataStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetKubernetesMetadataStatusRequest) ProtoMessage() {}
+
+func (x *GetKubernetesMetadataStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetKubernetesMetadataStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetKubernetesMetadataStatusRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *GetKubernetesMetadataStatusRequest) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
+// How far the server has got collecting the pods of a Kubernetes source.
+type KubernetesMetadataStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Every context of the source has been collected at least once.
+	Ready bool `protobuf:"varint,1,opt,name=ready,proto3" json:"ready,omitempty"`
+	// The source is collected by a worker. False when the server reads the
+	// clusters directly; then `ready` is true.
+	Collected bool `protobuf:"varint,2,opt,name=collected,proto3" json:"collected,omitempty"`
+	// Contexts of the source: the ones its connection reaches and its context
+	// filter keeps.
+	TotalContextCount int32 `protobuf:"varint,3,opt,name=total_context_count,json=totalContextCount,proto3" json:"total_context_count,omitempty"`
+	// Contexts collected and usable, some of them with errors.
+	ReadyContextCount int32 `protobuf:"varint,4,opt,name=ready_context_count,json=readyContextCount,proto3" json:"ready_context_count,omitempty"`
+	// Contexts not collected yet, by name, at most 20 of them.
+	PendingContexts []string `protobuf:"bytes,5,rep,name=pending_contexts,json=pendingContexts,proto3" json:"pending_contexts,omitempty"`
+	// How many contexts are not collected yet, with those left out of
+	// `pending_contexts`.
+	PendingContextCount int32 `protobuf:"varint,6,opt,name=pending_context_count,json=pendingContextCount,proto3" json:"pending_context_count,omitempty"`
+	// Contexts the worker failed to collect, with the error, at most 20 of
+	// them.
+	FailedContexts []*KubernetesContextError `protobuf:"bytes,7,rep,name=failed_contexts,json=failedContexts,proto3" json:"failed_contexts,omitempty"`
+	// How many contexts failed, with those left out of `failed_contexts`.
+	FailedContextCount int32 `protobuf:"varint,8,opt,name=failed_context_count,json=failedContextCount,proto3" json:"failed_context_count,omitempty"`
+	// The state of the worker that collects the source.
+	Collector KubernetesCollectorState `protobuf:"varint,9,opt,name=collector,proto3,enum=telescope.v1.KubernetesCollectorState" json:"collector,omitempty"`
+	// When the worker last reported. Not set when it never did.
+	CollectorSeenTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=collector_seen_time,json=collectorSeenTime,proto3" json:"collector_seen_time,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *KubernetesMetadataStatus) Reset() {
+	*x = KubernetesMetadataStatus{}
+	mi := &file_telescope_v1_source_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KubernetesMetadataStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KubernetesMetadataStatus) ProtoMessage() {}
+
+func (x *KubernetesMetadataStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KubernetesMetadataStatus.ProtoReflect.Descriptor instead.
+func (*KubernetesMetadataStatus) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *KubernetesMetadataStatus) GetReady() bool {
+	if x != nil {
+		return x.Ready
+	}
+	return false
+}
+
+func (x *KubernetesMetadataStatus) GetCollected() bool {
+	if x != nil {
+		return x.Collected
+	}
+	return false
+}
+
+func (x *KubernetesMetadataStatus) GetTotalContextCount() int32 {
+	if x != nil {
+		return x.TotalContextCount
+	}
+	return 0
+}
+
+func (x *KubernetesMetadataStatus) GetReadyContextCount() int32 {
+	if x != nil {
+		return x.ReadyContextCount
+	}
+	return 0
+}
+
+func (x *KubernetesMetadataStatus) GetPendingContexts() []string {
+	if x != nil {
+		return x.PendingContexts
+	}
+	return nil
+}
+
+func (x *KubernetesMetadataStatus) GetPendingContextCount() int32 {
+	if x != nil {
+		return x.PendingContextCount
+	}
+	return 0
+}
+
+func (x *KubernetesMetadataStatus) GetFailedContexts() []*KubernetesContextError {
+	if x != nil {
+		return x.FailedContexts
+	}
+	return nil
+}
+
+func (x *KubernetesMetadataStatus) GetFailedContextCount() int32 {
+	if x != nil {
+		return x.FailedContextCount
+	}
+	return 0
+}
+
+func (x *KubernetesMetadataStatus) GetCollector() KubernetesCollectorState {
+	if x != nil {
+		return x.Collector
+	}
+	return KubernetesCollectorState_KUBERNETES_COLLECTOR_STATE_UNSPECIFIED
+}
+
+func (x *KubernetesMetadataStatus) GetCollectorSeenTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CollectorSeenTime
+	}
+	return nil
+}
+
+// A context the worker failed to collect.
+type KubernetesContextError struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The context, by its name in the kubeconfig.
+	Context string `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
+	// What went wrong.
+	Error         string `protobuf:"bytes,2,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KubernetesContextError) Reset() {
+	*x = KubernetesContextError{}
+	mi := &file_telescope_v1_source_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KubernetesContextError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KubernetesContextError) ProtoMessage() {}
+
+func (x *KubernetesContextError) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_source_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KubernetesContextError.ProtoReflect.Descriptor instead.
+func (*KubernetesContextError) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_source_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *KubernetesContextError) GetContext() string {
+	if x != nil {
+		return x.Context
+	}
+	return ""
+}
+
+func (x *KubernetesContextError) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
 var File_telescope_v1_source_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_source_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xd9\x06\n" +
+	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x19telescope/v1/status.proto\"\x9b\a\n" +
 	"\x06Source\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -1942,7 +2341,8 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x122\n" +
-	"\x04type\x18\f \x01(\x0e2\x18.telescope.v1.SourceTypeB\x04\xe2A\x01\x05R\x04type\x12@\n" +
+	"\x04type\x18\f \x01(\x0e2\x18.telescope.v1.SourceTypeB\x04\xe2A\x01\x05R\x04type\x12&\n" +
+	"\vpermissions\x18\r \x03(\tB\x04\xe2A\x01\x03R\vpermissions\x12@\n" +
 	"\n" +
 	"clickhouse\x18\x14 \x01(\v2\x1e.telescope.v1.ClickHouseSourceH\x00R\n" +
 	"clickhouse\x12=\n" +
@@ -1950,7 +2350,8 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x06docker\x18\x16 \x01(\v2\x1a.telescope.v1.DockerSourceH\x00R\x06docker\x12@\n" +
 	"\n" +
 	"kubernetes\x18\x17 \x01(\v2\x1e.telescope.v1.KubernetesSourceH\x00R\n" +
-	"kubernetesB\b\n" +
+	"kubernetes\x12\x18\n" +
+	"\x04etag\x18\x18 \x01(\tB\x04\xe2A\x01\x01R\x04etagB\b\n" +
 	"\x06configB\x18\n" +
 	"\x16_execute_query_on_open\"\xd9\x02\n" +
 	"\x06Column\x12\x18\n" +
@@ -2064,15 +2465,43 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\",\n" +
 	"\x10GetSourceRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"I\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"t\n" +
 	"\x13CreateSourceRequest\x122\n" +
-	"\x06source\x18\x01 \x01(\v2\x14.telescope.v1.SourceB\x04\xe2A\x01\x02R\x06source\"\x8c\x01\n" +
+	"\x06source\x18\x01 \x01(\v2\x14.telescope.v1.SourceB\x04\xe2A\x01\x02R\x06source\x12)\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xb7\x01\n" +
 	"\x13UpdateSourceRequest\x122\n" +
 	"\x06source\x18\x01 \x01(\v2\x14.telescope.v1.SourceB\x04\xe2A\x01\x02R\x06source\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"/\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"t\n" +
 	"\x13DeleteSourceRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug*\x90\x01\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"2\n" +
+	"\x16GetSourceStatusRequest\x12\x18\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\">\n" +
+	"\"GetKubernetesMetadataStatusRequest\x12\x18\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xa6\x04\n" +
+	"\x18KubernetesMetadataStatus\x12\x14\n" +
+	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x1c\n" +
+	"\tcollected\x18\x02 \x01(\bR\tcollected\x12.\n" +
+	"\x13total_context_count\x18\x03 \x01(\x05R\x11totalContextCount\x12.\n" +
+	"\x13ready_context_count\x18\x04 \x01(\x05R\x11readyContextCount\x12)\n" +
+	"\x10pending_contexts\x18\x05 \x03(\tR\x0fpendingContexts\x122\n" +
+	"\x15pending_context_count\x18\x06 \x01(\x05R\x13pendingContextCount\x12M\n" +
+	"\x0ffailed_contexts\x18\a \x03(\v2$.telescope.v1.KubernetesContextErrorR\x0efailedContexts\x120\n" +
+	"\x14failed_context_count\x18\b \x01(\x05R\x12failedContextCount\x12J\n" +
+	"\tcollector\x18\t \x01(\x0e2&.telescope.v1.KubernetesCollectorStateB\x04\xe2A\x01\x03R\tcollector\x12J\n" +
+	"\x13collector_seen_time\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\x11collectorSeenTime\"H\n" +
+	"\x16KubernetesContextError\x12\x18\n" +
+	"\acontext\x18\x01 \x01(\tR\acontext\x12\x14\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error*\xbb\x01\n" +
+	"\x18KubernetesCollectorState\x12*\n" +
+	"&KUBERNETES_COLLECTOR_STATE_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"KUBERNETES_COLLECTOR_STATE_RUNNING\x10\x01\x12$\n" +
+	" KUBERNETES_COLLECTOR_STATE_STALE\x10\x02\x12%\n" +
+	"!KUBERNETES_COLLECTOR_STATE_ABSENT\x10\x03*\x90\x01\n" +
 	"\x17SeverityExtractRuleType\x12*\n" +
 	"&SEVERITY_EXTRACT_RULE_TYPE_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fSEVERITY_EXTRACT_RULE_TYPE_JSON\x10\x01\x12$\n" +
@@ -2089,13 +2518,15 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x0eScopeValueCase\x12 \n" +
 	"\x1cSCOPE_VALUE_CASE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16SCOPE_VALUE_CASE_LOWER\x10\x01\x12\x1a\n" +
-	"\x16SCOPE_VALUE_CASE_UPPER\x10\x022\x83\x03\n" +
+	"\x16SCOPE_VALUE_CASE_UPPER\x10\x022\xd5\x04\n" +
 	"\rSourceService\x12R\n" +
 	"\vListSources\x12 .telescope.v1.ListSourcesRequest\x1a!.telescope.v1.ListSourcesResponse\x12A\n" +
 	"\tGetSource\x12\x1e.telescope.v1.GetSourceRequest\x1a\x14.telescope.v1.Source\x12G\n" +
 	"\fCreateSource\x12!.telescope.v1.CreateSourceRequest\x1a\x14.telescope.v1.Source\x12G\n" +
 	"\fUpdateSource\x12!.telescope.v1.UpdateSourceRequest\x1a\x14.telescope.v1.Source\x12I\n" +
-	"\fDeleteSource\x12!.telescope.v1.DeleteSourceRequest\x1a\x16.google.protobuf.EmptyBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\fDeleteSource\x12!.telescope.v1.DeleteSourceRequest\x1a\x16.google.protobuf.Empty\x12W\n" +
+	"\x0fGetSourceStatus\x12$.telescope.v1.GetSourceStatusRequest\x1a\x1e.telescope.v1.DataSourceStatus\x12w\n" +
+	"\x1bGetKubernetesMetadataStatus\x120.telescope.v1.GetKubernetesMetadataStatusRequest\x1a&.telescope.v1.KubernetesMetadataStatusBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_source_proto_rawDescOnce sync.Once
@@ -2109,85 +2540,98 @@ func file_telescope_v1_source_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_source_proto_rawDescData
 }
 
-var file_telescope_v1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_telescope_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
+var file_telescope_v1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_telescope_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_telescope_v1_source_proto_goTypes = []any{
-	(SeverityExtractRuleType)(0),  // 0: telescope.v1.SeverityExtractRuleType
-	(SourceType)(0),               // 1: telescope.v1.SourceType
-	(SourceAccess)(0),             // 2: telescope.v1.SourceAccess
-	(ScopeValueCase)(0),           // 3: telescope.v1.ScopeValueCase
-	(*Source)(nil),                // 4: telescope.v1.Source
-	(*Column)(nil),                // 5: telescope.v1.Column
-	(*SeverityRules)(nil),         // 6: telescope.v1.SeverityRules
-	(*SeverityExtractRule)(nil),   // 7: telescope.v1.SeverityExtractRule
-	(*SeverityRemapRule)(nil),     // 8: telescope.v1.SeverityRemapRule
-	(*ClickHouseSource)(nil),      // 9: telescope.v1.ClickHouseSource
-	(*ScopeField)(nil),            // 10: telescope.v1.ScopeField
-	(*ScopeValueList)(nil),        // 11: telescope.v1.ScopeValueList
-	(*ScopeValueSource)(nil),      // 12: telescope.v1.ScopeValueSource
-	(*StarRocksSource)(nil),       // 13: telescope.v1.StarRocksSource
-	(*DockerSource)(nil),          // 14: telescope.v1.DockerSource
-	(*KubernetesSource)(nil),      // 15: telescope.v1.KubernetesSource
-	(*ListSourcesRequest)(nil),    // 16: telescope.v1.ListSourcesRequest
-	(*ListSourcesResponse)(nil),   // 17: telescope.v1.ListSourcesResponse
-	(*GetSourceRequest)(nil),      // 18: telescope.v1.GetSourceRequest
-	(*CreateSourceRequest)(nil),   // 19: telescope.v1.CreateSourceRequest
-	(*UpdateSourceRequest)(nil),   // 20: telescope.v1.UpdateSourceRequest
-	(*DeleteSourceRequest)(nil),   // 21: telescope.v1.DeleteSourceRequest
-	nil,                           // 22: telescope.v1.DockerSource.ColumnDescriptionsEntry
-	nil,                           // 23: telescope.v1.KubernetesSource.ColumnDescriptionsEntry
-	(ConnectionKind)(0),           // 24: telescope.v1.ConnectionKind
-	(*timestamppb.Timestamp)(nil), // 25: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),   // 26: google.protobuf.Duration
-	(*fieldmaskpb.FieldMask)(nil), // 27: google.protobuf.FieldMask
-	(*emptypb.Empty)(nil),         // 28: google.protobuf.Empty
+	(KubernetesCollectorState)(0),              // 0: telescope.v1.KubernetesCollectorState
+	(SeverityExtractRuleType)(0),               // 1: telescope.v1.SeverityExtractRuleType
+	(SourceType)(0),                            // 2: telescope.v1.SourceType
+	(SourceAccess)(0),                          // 3: telescope.v1.SourceAccess
+	(ScopeValueCase)(0),                        // 4: telescope.v1.ScopeValueCase
+	(*Source)(nil),                             // 5: telescope.v1.Source
+	(*Column)(nil),                             // 6: telescope.v1.Column
+	(*SeverityRules)(nil),                      // 7: telescope.v1.SeverityRules
+	(*SeverityExtractRule)(nil),                // 8: telescope.v1.SeverityExtractRule
+	(*SeverityRemapRule)(nil),                  // 9: telescope.v1.SeverityRemapRule
+	(*ClickHouseSource)(nil),                   // 10: telescope.v1.ClickHouseSource
+	(*ScopeField)(nil),                         // 11: telescope.v1.ScopeField
+	(*ScopeValueList)(nil),                     // 12: telescope.v1.ScopeValueList
+	(*ScopeValueSource)(nil),                   // 13: telescope.v1.ScopeValueSource
+	(*StarRocksSource)(nil),                    // 14: telescope.v1.StarRocksSource
+	(*DockerSource)(nil),                       // 15: telescope.v1.DockerSource
+	(*KubernetesSource)(nil),                   // 16: telescope.v1.KubernetesSource
+	(*ListSourcesRequest)(nil),                 // 17: telescope.v1.ListSourcesRequest
+	(*ListSourcesResponse)(nil),                // 18: telescope.v1.ListSourcesResponse
+	(*GetSourceRequest)(nil),                   // 19: telescope.v1.GetSourceRequest
+	(*CreateSourceRequest)(nil),                // 20: telescope.v1.CreateSourceRequest
+	(*UpdateSourceRequest)(nil),                // 21: telescope.v1.UpdateSourceRequest
+	(*DeleteSourceRequest)(nil),                // 22: telescope.v1.DeleteSourceRequest
+	(*GetSourceStatusRequest)(nil),             // 23: telescope.v1.GetSourceStatusRequest
+	(*GetKubernetesMetadataStatusRequest)(nil), // 24: telescope.v1.GetKubernetesMetadataStatusRequest
+	(*KubernetesMetadataStatus)(nil),           // 25: telescope.v1.KubernetesMetadataStatus
+	(*KubernetesContextError)(nil),             // 26: telescope.v1.KubernetesContextError
+	nil,                                        // 27: telescope.v1.DockerSource.ColumnDescriptionsEntry
+	nil,                                        // 28: telescope.v1.KubernetesSource.ColumnDescriptionsEntry
+	(ConnectionKind)(0),                        // 29: telescope.v1.ConnectionKind
+	(*timestamppb.Timestamp)(nil),              // 30: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),                // 31: google.protobuf.Duration
+	(*fieldmaskpb.FieldMask)(nil),              // 32: google.protobuf.FieldMask
+	(*emptypb.Empty)(nil),                      // 33: google.protobuf.Empty
+	(*DataSourceStatus)(nil),                   // 34: telescope.v1.DataSourceStatus
 }
 var file_telescope_v1_source_proto_depIdxs = []int32{
-	24, // 0: telescope.v1.Source.kind:type_name -> telescope.v1.ConnectionKind
-	5,  // 1: telescope.v1.Source.columns:type_name -> telescope.v1.Column
-	25, // 2: telescope.v1.Source.create_time:type_name -> google.protobuf.Timestamp
-	25, // 3: telescope.v1.Source.update_time:type_name -> google.protobuf.Timestamp
-	1,  // 4: telescope.v1.Source.type:type_name -> telescope.v1.SourceType
-	9,  // 5: telescope.v1.Source.clickhouse:type_name -> telescope.v1.ClickHouseSource
-	13, // 6: telescope.v1.Source.starrocks:type_name -> telescope.v1.StarRocksSource
-	14, // 7: telescope.v1.Source.docker:type_name -> telescope.v1.DockerSource
-	15, // 8: telescope.v1.Source.kubernetes:type_name -> telescope.v1.KubernetesSource
-	7,  // 9: telescope.v1.SeverityRules.extract:type_name -> telescope.v1.SeverityExtractRule
-	8,  // 10: telescope.v1.SeverityRules.remap:type_name -> telescope.v1.SeverityRemapRule
-	0,  // 11: telescope.v1.SeverityExtractRule.type:type_name -> telescope.v1.SeverityExtractRuleType
-	5,  // 12: telescope.v1.ClickHouseSource.columns:type_name -> telescope.v1.Column
-	10, // 13: telescope.v1.ClickHouseSource.scope:type_name -> telescope.v1.ScopeField
-	26, // 14: telescope.v1.ClickHouseSource.graph_window:type_name -> google.protobuf.Duration
-	11, // 15: telescope.v1.ScopeField.list:type_name -> telescope.v1.ScopeValueList
-	12, // 16: telescope.v1.ScopeField.source:type_name -> telescope.v1.ScopeValueSource
-	3,  // 17: telescope.v1.ScopeValueSource.letter_case:type_name -> telescope.v1.ScopeValueCase
-	5,  // 18: telescope.v1.StarRocksSource.columns:type_name -> telescope.v1.Column
-	10, // 19: telescope.v1.StarRocksSource.scope:type_name -> telescope.v1.ScopeField
-	26, // 20: telescope.v1.StarRocksSource.graph_window:type_name -> google.protobuf.Duration
-	6,  // 21: telescope.v1.DockerSource.severity_rules:type_name -> telescope.v1.SeverityRules
-	22, // 22: telescope.v1.DockerSource.column_descriptions:type_name -> telescope.v1.DockerSource.ColumnDescriptionsEntry
-	6,  // 23: telescope.v1.KubernetesSource.severity_rules:type_name -> telescope.v1.SeverityRules
-	23, // 24: telescope.v1.KubernetesSource.column_descriptions:type_name -> telescope.v1.KubernetesSource.ColumnDescriptionsEntry
-	2,  // 25: telescope.v1.ListSourcesRequest.access:type_name -> telescope.v1.SourceAccess
-	4,  // 26: telescope.v1.ListSourcesResponse.sources:type_name -> telescope.v1.Source
-	4,  // 27: telescope.v1.CreateSourceRequest.source:type_name -> telescope.v1.Source
-	4,  // 28: telescope.v1.UpdateSourceRequest.source:type_name -> telescope.v1.Source
-	27, // 29: telescope.v1.UpdateSourceRequest.update_mask:type_name -> google.protobuf.FieldMask
-	16, // 30: telescope.v1.SourceService.ListSources:input_type -> telescope.v1.ListSourcesRequest
-	18, // 31: telescope.v1.SourceService.GetSource:input_type -> telescope.v1.GetSourceRequest
-	19, // 32: telescope.v1.SourceService.CreateSource:input_type -> telescope.v1.CreateSourceRequest
-	20, // 33: telescope.v1.SourceService.UpdateSource:input_type -> telescope.v1.UpdateSourceRequest
-	21, // 34: telescope.v1.SourceService.DeleteSource:input_type -> telescope.v1.DeleteSourceRequest
-	17, // 35: telescope.v1.SourceService.ListSources:output_type -> telescope.v1.ListSourcesResponse
-	4,  // 36: telescope.v1.SourceService.GetSource:output_type -> telescope.v1.Source
-	4,  // 37: telescope.v1.SourceService.CreateSource:output_type -> telescope.v1.Source
-	4,  // 38: telescope.v1.SourceService.UpdateSource:output_type -> telescope.v1.Source
-	28, // 39: telescope.v1.SourceService.DeleteSource:output_type -> google.protobuf.Empty
-	35, // [35:40] is the sub-list for method output_type
-	30, // [30:35] is the sub-list for method input_type
-	30, // [30:30] is the sub-list for extension type_name
-	30, // [30:30] is the sub-list for extension extendee
-	0,  // [0:30] is the sub-list for field type_name
+	29, // 0: telescope.v1.Source.kind:type_name -> telescope.v1.ConnectionKind
+	6,  // 1: telescope.v1.Source.columns:type_name -> telescope.v1.Column
+	30, // 2: telescope.v1.Source.create_time:type_name -> google.protobuf.Timestamp
+	30, // 3: telescope.v1.Source.update_time:type_name -> google.protobuf.Timestamp
+	2,  // 4: telescope.v1.Source.type:type_name -> telescope.v1.SourceType
+	10, // 5: telescope.v1.Source.clickhouse:type_name -> telescope.v1.ClickHouseSource
+	14, // 6: telescope.v1.Source.starrocks:type_name -> telescope.v1.StarRocksSource
+	15, // 7: telescope.v1.Source.docker:type_name -> telescope.v1.DockerSource
+	16, // 8: telescope.v1.Source.kubernetes:type_name -> telescope.v1.KubernetesSource
+	8,  // 9: telescope.v1.SeverityRules.extract:type_name -> telescope.v1.SeverityExtractRule
+	9,  // 10: telescope.v1.SeverityRules.remap:type_name -> telescope.v1.SeverityRemapRule
+	1,  // 11: telescope.v1.SeverityExtractRule.type:type_name -> telescope.v1.SeverityExtractRuleType
+	6,  // 12: telescope.v1.ClickHouseSource.columns:type_name -> telescope.v1.Column
+	11, // 13: telescope.v1.ClickHouseSource.scope:type_name -> telescope.v1.ScopeField
+	31, // 14: telescope.v1.ClickHouseSource.graph_window:type_name -> google.protobuf.Duration
+	12, // 15: telescope.v1.ScopeField.list:type_name -> telescope.v1.ScopeValueList
+	13, // 16: telescope.v1.ScopeField.source:type_name -> telescope.v1.ScopeValueSource
+	4,  // 17: telescope.v1.ScopeValueSource.letter_case:type_name -> telescope.v1.ScopeValueCase
+	6,  // 18: telescope.v1.StarRocksSource.columns:type_name -> telescope.v1.Column
+	11, // 19: telescope.v1.StarRocksSource.scope:type_name -> telescope.v1.ScopeField
+	31, // 20: telescope.v1.StarRocksSource.graph_window:type_name -> google.protobuf.Duration
+	7,  // 21: telescope.v1.DockerSource.severity_rules:type_name -> telescope.v1.SeverityRules
+	27, // 22: telescope.v1.DockerSource.column_descriptions:type_name -> telescope.v1.DockerSource.ColumnDescriptionsEntry
+	7,  // 23: telescope.v1.KubernetesSource.severity_rules:type_name -> telescope.v1.SeverityRules
+	28, // 24: telescope.v1.KubernetesSource.column_descriptions:type_name -> telescope.v1.KubernetesSource.ColumnDescriptionsEntry
+	3,  // 25: telescope.v1.ListSourcesRequest.access:type_name -> telescope.v1.SourceAccess
+	5,  // 26: telescope.v1.ListSourcesResponse.sources:type_name -> telescope.v1.Source
+	5,  // 27: telescope.v1.CreateSourceRequest.source:type_name -> telescope.v1.Source
+	5,  // 28: telescope.v1.UpdateSourceRequest.source:type_name -> telescope.v1.Source
+	32, // 29: telescope.v1.UpdateSourceRequest.update_mask:type_name -> google.protobuf.FieldMask
+	26, // 30: telescope.v1.KubernetesMetadataStatus.failed_contexts:type_name -> telescope.v1.KubernetesContextError
+	0,  // 31: telescope.v1.KubernetesMetadataStatus.collector:type_name -> telescope.v1.KubernetesCollectorState
+	30, // 32: telescope.v1.KubernetesMetadataStatus.collector_seen_time:type_name -> google.protobuf.Timestamp
+	17, // 33: telescope.v1.SourceService.ListSources:input_type -> telescope.v1.ListSourcesRequest
+	19, // 34: telescope.v1.SourceService.GetSource:input_type -> telescope.v1.GetSourceRequest
+	20, // 35: telescope.v1.SourceService.CreateSource:input_type -> telescope.v1.CreateSourceRequest
+	21, // 36: telescope.v1.SourceService.UpdateSource:input_type -> telescope.v1.UpdateSourceRequest
+	22, // 37: telescope.v1.SourceService.DeleteSource:input_type -> telescope.v1.DeleteSourceRequest
+	23, // 38: telescope.v1.SourceService.GetSourceStatus:input_type -> telescope.v1.GetSourceStatusRequest
+	24, // 39: telescope.v1.SourceService.GetKubernetesMetadataStatus:input_type -> telescope.v1.GetKubernetesMetadataStatusRequest
+	18, // 40: telescope.v1.SourceService.ListSources:output_type -> telescope.v1.ListSourcesResponse
+	5,  // 41: telescope.v1.SourceService.GetSource:output_type -> telescope.v1.Source
+	5,  // 42: telescope.v1.SourceService.CreateSource:output_type -> telescope.v1.Source
+	5,  // 43: telescope.v1.SourceService.UpdateSource:output_type -> telescope.v1.Source
+	33, // 44: telescope.v1.SourceService.DeleteSource:output_type -> google.protobuf.Empty
+	34, // 45: telescope.v1.SourceService.GetSourceStatus:output_type -> telescope.v1.DataSourceStatus
+	25, // 46: telescope.v1.SourceService.GetKubernetesMetadataStatus:output_type -> telescope.v1.KubernetesMetadataStatus
+	40, // [40:47] is the sub-list for method output_type
+	33, // [33:40] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_source_proto_init() }
@@ -2196,6 +2640,7 @@ func file_telescope_v1_source_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
+	file_telescope_v1_status_proto_init()
 	file_telescope_v1_source_proto_msgTypes[0].OneofWrappers = []any{
 		(*Source_Clickhouse)(nil),
 		(*Source_Starrocks)(nil),
@@ -2211,8 +2656,8 @@ func file_telescope_v1_source_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_source_proto_rawDesc), len(file_telescope_v1_source_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   20,
+			NumEnums:      5,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

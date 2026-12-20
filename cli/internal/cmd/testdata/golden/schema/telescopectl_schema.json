@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl schema",
+    "flags": [],
+    "long": "With no arguments, list every command with the global flags, the exit codes, the error codes and the envelope. With a command path, such as `schema version`, describe that command: its flags, the RPCs it calls and the JSON Schema of its data.",
+    "short": "Describe the commands, flags, output and error codes, without a server",
+    "usage": "telescopectl schema [command...] [flags]"
+  },
+  "next": []
+}

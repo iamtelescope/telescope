@@ -43,6 +43,8 @@ data:
         cert_file: /etc/telescope-grpc-tls/tls.crt
         key_file: /etc/telescope-grpc-tls/tls.key
       {{- end }}
+      public_url: {{ .Values.grpc.publicUrl | quote }}
+      allow_insecure_public_url: {{ .Values.grpc.allowInsecurePublicUrl }}
     {{- if .Values.ops.enabled }}
     ops:
       addr: ":{{ .Values.ops.port }}"
@@ -179,17 +181,30 @@ data:
         max_rows: {{ .Values.config.mcp.logs.max_rows }}
         default_bytes: {{ .Values.config.mcp.logs.default_bytes | int64 }}
         max_bytes: {{ .Values.config.mcp.logs.max_bytes | int64 }}
-      oauth:
-        access_token_ttl: {{ .Values.config.mcp.oauth.access_token_ttl | quote }}
-        refresh_token_ttl: {{ .Values.config.mcp.oauth.refresh_token_ttl | quote }}
-        manage_max_ttl: {{ .Values.config.mcp.oauth.manage_max_ttl | quote }}
-        client_documents:
-          enabled: {{ .Values.config.mcp.oauth.client_documents.enabled }}
-          timeout: {{ .Values.config.mcp.oauth.client_documents.timeout | quote }}
-          max_bytes: {{ .Values.config.mcp.oauth.client_documents.max_bytes | int64 }}
-          cache_ttl: {{ .Values.config.mcp.oauth.client_documents.cache_ttl | quote }}
-          cache_entries: {{ .Values.config.mcp.oauth.client_documents.cache_entries | int64 }}
-          max_concurrent: {{ .Values.config.mcp.oauth.client_documents.max_concurrent | int64 }}
+    {{- $oauth := deepCopy .Values.config.oauth }}
+    {{- with .Values.config.mcp.oauth }}
+    {{- $oauth = mergeOverwrite $oauth (deepCopy .) }}
+    {{- end }}
+    oauth:
+      access_token_ttl: {{ $oauth.access_token_ttl | quote }}
+      refresh_token_ttl: {{ $oauth.refresh_token_ttl | quote }}
+      manage_max_ttl: {{ $oauth.manage_max_ttl | quote }}
+      refresh_reuse_window: {{ $oauth.refresh_reuse_window | quote }}
+      client_documents:
+        enabled: {{ $oauth.client_documents.enabled }}
+        timeout: {{ $oauth.client_documents.timeout | quote }}
+        max_bytes: {{ $oauth.client_documents.max_bytes | int64 }}
+        cache_ttl: {{ $oauth.client_documents.cache_ttl | quote }}
+        cache_entries: {{ $oauth.client_documents.cache_entries | int64 }}
+        max_concurrent: {{ $oauth.client_documents.max_concurrent | int64 }}
+      device_flow:
+        enabled: {{ $oauth.device_flow.enabled }}
+        max_ttl: {{ $oauth.device_flow.max_ttl | quote }}
+    tail:
+      max_duration: {{ .Values.config.tail.max_duration | quote }}
+      poll_interval: {{ .Values.config.tail.poll_interval | quote }}
+      heartbeat: {{ .Values.config.tail.heartbeat | quote }}
+      recheck: {{ .Values.config.tail.recheck | quote }}
     privacy:
       client_ip: {{ .Values.config.privacy.client_ip | quote }}
       user_agent: {{ .Values.config.privacy.user_agent }}

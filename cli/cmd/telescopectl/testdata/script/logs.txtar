@@ -1,0 +1,155 @@
+# Rows for a person: one line each, local time with its offset across the switch to summer time, control characters shown escaped.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+exitcode 0 telescopectl logs query app --since 1h30m --tz Europe/Berlin
+stdout '^2026-03-29T03:00:01.000\+02:00 error disk \\e\[31mfull\\e\[0m 18446744073709551615$'
+stdout '^2026-03-29T03:00:00.000\+02:00 info started 7$'
+! stdout '\x1b'
+stderr 'More rows: telescopectl logs query app --since 1h30m --tz Europe/Berlin --page-token p2'
+grep 'QueryLogs req=.*"start":"now-5400s".*"page_size":100' calls.log
+
+# The next page; its warning goes to stderr.
+exitcode 0 telescopectl logs query app --since 1h30m --tz Europe/Berlin --page-token p2
+stdout '^2026-03-29T01:59:59.000\+01:00 warn slow, "quoted" 1$'
+stderr 'Warning: one stream failed'
+! stderr 'More rows'
+
+# JSON: UTC, a 64-bit integer whole, ESC as \u001b, and the next page as argv.
+exitcode 0 telescopectl logs query app -q 'level = "error"' --scope region=eu --columns 'time, level, message, bytes' -o json
+stdout '"bytes": 18446744073709551615'
+stdout '"log_time": "2026-03-29T01:00:01Z"'
+stdout '"message": "disk \\u001b\[31mfull\\u001b\[0m"'
+stdout '"truncated": true'
+stdout '"--page-token",'
+grep 'QueryLogs req=.*"query":\{"query":"level=\\"error\\"","columns":"time,level,message,bytes","context_columns":\{"region":"eu"\}\}' calls.log
+
+# A query from a file (@FILE) or from stdin (-); a file is read only below the working directory, with no link.
+exitcode 0 telescopectl logs query app -q @queries/warn.flyql -o json
+grep 'QueryLogs req=.*"query":\{"query":"level=\\"warn\\""' calls.log
+stdin queries/raw.sql
+exitcode 0 telescopectl logs query app -q 'level = "info"' --raw - -o json
+grep 'QueryLogs req=.*"query":"level=\\"info\\"","raw_query":"bytes>1"' calls.log
+stdout '"--raw",\s+"bytes > 1",' 
+exitcode 2 telescopectl logs query app -q - --raw -
+stderr 'Only one flag can read from stdin'
+exitcode 2 telescopectl logs query app -q @../outside.flyql
+stderr 'outside the working directory'
+[!windows] symlink queries/linked.flyql -> ../outside.flyql
+[!windows] exitcode 2 telescopectl logs query app -q @queries/linked.flyql
+[!windows] stderr 'does not follow links'
+[!windows] ! stderr secret
+exitcode 2 telescopectl logs query app -q @queries/missing.flyql
+stderr 'Cannot read the query'
+
+exitcode 0 telescopectl logs query app -o ndjson
+stdout '^\{"log_time":"2026-03-29T01:00:01Z","values":\{"bytes":18446744073709551615,'
+exitcode 0 telescopectl logs query app -o table --tz UTC
+stdout '^TIME\s+TIME\s+LEVEL\s+MESSAGE\s+BYTES$'
+
+# An AI agent gets 50 rows and JSON.
+env AI_AGENT=test
+exitcode 0 telescopectl logs query app
+stdout '"items": \['
+grep 'QueryLogs req=.*"page_size":50' calls.log
+env AI_AGENT=
+
+# Time: local times in --tz, and times that do not exist or happen twice.
+exitcode 0 telescopectl logs query app --from '2026-03-29 01:30' --to '2026-03-29 03:30' --tz Europe/Berlin -o json
+grep 'QueryLogs req=.*"start":"2026-03-29T00:30:00Z","end":"2026-03-29T01:30:00Z"' calls.log
+exitcode 2 telescopectl logs query app --from '2026-03-29 02:30' --tz Europe/Berlin
+stderr 'does not exist in Europe/Berlin'
+exitcode 2 telescopectl logs query app --from '2026-10-25 02:30' --tz Europe/Berlin
+stderr 'happens twice in Europe/Berlin'
+exitcode 0 telescopectl logs query app --from '2026-10-25T02:30:00+01:00' -o json
+grep 'QueryLogs req=.*"start":"2026-10-25T01:30:00Z"' calls.log
+exitcode 2 telescopectl logs query app --since 1h --from now-2h
+stderr 'Use --since or --from, not both'
+exitcode 2 telescopectl logs query app --since 1x
+stderr 'is not a duration'
+exitcode 2 telescopectl logs query app --view errors -q 'x = 1'
+stderr '--view takes the query'
+
+# --url: the same query in the web interface, nothing read.
+exitcode 1 telescopectl logs query app --url
+stderr 'has no web address'
+exec sh -c 'printf "current-context: web\ncontexts:\n  - name: web\n    server: https://telescope.example.com\n    grpc: %s\n" "$FAKE_GRPC" > $XDG_CONFIG_HOME/telescope/config.yaml'
+exitcode 0 telescopectl logs query app -q 'level = "error"' --since 15m --scope region=eu --tz UTC --url
+stdout '^https://telescope.example.com/explore/logs/app\?ctx_region=eu&from=now-900s&query=level\+%3D\+%22error%22&timeZone=UTC$'
+
+# Counts and facets.
+exitcode 0 telescopectl logs histogram app --tz UTC
+stdout '^2026-03-29T00:59:59.000Z\s+2$'
+stdout 'Total: 6, step 1m0s'
+exitcode 0 telescopectl logs histogram app --group level -o json
+stdout '"group": "error"'
+stdout '"others": true'
+stdout '"total": 6'
+exitcode 0 telescopectl logs histogram app --jq .data.total
+stdout '^6$'
+exitcode 0 telescopectl logs facets app
+stdout '^level$'
+stdout '^\s+6\s+error$'
+exitcode 0 telescopectl logs facets app -o json --jq '.data.facets[0].values[0].count'
+stdout '^6$'
+
+# Validation: exit 1 with the diagnostics.
+exitcode 0 telescopectl logs validate app -q 'level = "error"'
+stdout '^valid$'
+exitcode 1 telescopectl logs validate app -q 'nosuch = 1' -o json
+stdout '"code": "invalid_argument"'
+stdout '"unknown_column"'
+
+# Keys, values and the scope.
+exitcode 0 telescopectl logs fields app body
+stdout 'body.http.status\s+int\s+9'
+exitcode 0 telescopectl logs values app level -o name
+stdout '^error$'
+exitcode 0 telescopectl logs scope values app region
+stdout '^eu$'
+exitcode 0 telescopectl logs scope tree k8s --level namespace
+grep 'QueryKubernetesScope req=.*"level":"KUBERNETES_SCOPE_LEVEL_NAMESPACE"' calls.log
+stdout 'prod:payments:api:\*'
+exitcode 0 telescopectl logs scope streams k8s --scope scope=prod:payments:api:*
+grep 'QueryKubernetesStreams req=.*"context_columns":\{"scope":"prod:payments:api:\*"\}' calls.log
+stdout 'api-1'
+exitcode 0 telescopectl logs scope containers docker --filter 'state = "running"'
+stdout 'web\s+running'
+
+# Export: every page, NDJSON or CSV, to a new file.
+exitcode 0 telescopectl logs export app --file rows.ndjson
+stderr 'Exported 3 rows'
+stderr 'Warning: one stream failed'
+exec wc -l rows.ndjson
+stdout '3 rows.ndjson'
+[!windows] exec sh -c 'stat -c %a rows.ndjson 2>/dev/null || stat -f %Lp rows.ndjson'
+[!windows] stdout '^600$'
+exitcode 0 telescopectl logs export app --format csv
+stdout '^log_time,time,level,message,bytes$'
+stdout '^2026-03-29T00:59:59Z,2026-03-29T00:59:59Z,warn,"slow, ""quoted""",1$'
+exitcode 2 telescopectl logs export app --file rows.ndjson
+stderr 'Cannot create rows.ndjson'
+env TELESCOPE_TOKEN=tlsc_not_a_key
+exitcode 4 telescopectl logs export app --file denied.csv --format csv
+! exists denied.csv
+[!windows] exec sh -c 'ls -A | grep -c part || true'
+[!windows] stdout '^0$'
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+
+# Tail: a break is told and the stream goes on after the last row; a gap is a line of its own; a lost permission ends it.
+exitcode 1 telescopectl logs tail app -o ndjson
+stdout '"message":"first"'
+stdout '"message":"second"'
+stdout '^\{"gap":\{"dropped_rows":3,"message":"3 rows over the byte limit","reason":"bytes-limit"\}\}$'
+stderr 'The stream broke \(the server shuts down\); opening it again in 1s, from the last row'
+stderr 'permission on the source is gone'
+grep 'TailLogs req=.*"resume_token":"r1"' calls.log
+exitcode 1 telescopectl logs tail app --tz UTC
+stdout '^2026-03-29T00:59:59.000Z info first 1$'
+stderr 'Gap: 3 rows over the byte limit'
+exitcode 2 telescopectl logs tail app -o json
+stdout 'tail is a stream'
+-- queries/warn.flyql --
+level = "warn"
+-- queries/raw.sql --
+bytes > 1
+-- outside.flyql --
+secret = "do not send"

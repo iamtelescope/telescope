@@ -15,6 +15,8 @@ func TestEffective(t *testing.T) {
 		MaxConcurrentPerUser: ptr(5),
 		Rate:                 &Rate{Requests: 100, Period: time.Minute},
 		Timeout:              time.Minute,
+		MaxStreams:           ptr(40),
+		MaxStreamTargets:     ptr(200),
 	}
 	src := Limits{
 		MaxConcurrentPerUser: ptr(10),
@@ -22,6 +24,8 @@ func TestEffective(t *testing.T) {
 		RatePerUser:          &Rate{Requests: 10, Period: time.Minute},
 		Timeout:              30 * time.Second,
 		MaxTimeRange:         ptr(24 * time.Hour),
+		MaxStreamsPerUser:    ptr(3),
+		MaxStreamTargets:     ptr(50),
 	}
 
 	e := effective(conn, src, cr, sr, DefaultMCPLogConfig)
@@ -32,6 +36,10 @@ func TestEffective(t *testing.T) {
 	assert.Equal(t, &EffectiveRate{Value: Rate{Requests: 10, Period: time.Minute}, From: sr}, e.RatePerUser)
 	assert.Equal(t, EffectiveDuration{Value: 30 * time.Second, From: sr}, e.Timeout)
 	assert.Equal(t, &EffectiveDuration{Value: 24 * time.Hour, From: sr}, e.MaxTimeRange)
+	assert.Equal(t, &EffectiveCount{Value: 40, From: cr}, e.MaxStreams)
+	assert.Equal(t, &EffectiveCount{Value: 3, From: sr}, e.MaxStreamsPerUser)
+	assert.Equal(t, &EffectiveCount{Value: 50, From: sr}, e.MaxStreamTargets)
+	assert.Nil(t, e.MaxStreamBytesPerMin)
 
 	same := effective(Limits{Timeout: time.Minute}, Limits{Timeout: time.Minute}, cr, sr, DefaultMCPLogConfig)
 	assert.Equal(t, cr, same.Timeout.From, "a tie names the connection, like the quota does")

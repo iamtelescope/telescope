@@ -1,0 +1,3 @@
+name: tail_clickhouse
+description: Follow a ClickHouse source with TailLogs - new rows in order, the query, resume, heartbeats.
+revertable: false

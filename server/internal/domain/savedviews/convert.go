@@ -30,6 +30,7 @@ func savedViewFromStore(r store.SavedView, owner, updatedBy *UserRef, u model.Pr
 		Version:     r.Version,
 		Permissions: viewPermissions(r, u, sourcePerms),
 		Kind:        viewKind(r, u),
+		Etag:        r.Etag,
 	}, nil
 }
 

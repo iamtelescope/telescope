@@ -13,6 +13,7 @@ import (
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/store"
 	"github.com/iamtelescope/telescope/internal/testutil"
 )
 
@@ -193,4 +194,47 @@ func mustJSON(t *testing.T, v any) string {
 	raw, err := json.Marshal(v)
 	require.NoError(t, err)
 	return string(raw)
+}
+
+func TestKubernetesCredentials_UncheckedSecrets(t *testing.T) {
+	s := requireStore(t)
+	c := newGRPCClients(t, s)
+	_, ctx := grpcManager(t, s)
+	api := newFakeAPIServer(t)
+	slug := testutil.UniqueSlug(t, "k8s")
+	dropConnection(t, c, ctx, slug)
+
+	noToken := credentialsConnection(slug, api.URL, api.caPEM(), "")
+	_, err := c.conns.CreateConnection(ctx, &telescopev1.CreateConnectionRequest{Connection: noToken, ValidateOnly: true})
+	assert.Contains(t, violations(t, err), "connection.kubernetes.credentials.token", "a dry run without the token fails as the real call would")
+
+	_, err = c.conns.CreateConnection(ctx, &telescopev1.CreateConnectionRequest{Connection: noToken, ValidateOnly: true, UncheckedSecrets: []string{"token"}})
+	require.NoError(t, err, "a token that the real call will send counts as sent")
+	_, err = s.GetConnectionBySlug(ctx, slug)
+	require.ErrorIs(t, err, store.ErrNotFound)
+
+	_, err = c.conns.CreateConnection(ctx, &telescopev1.CreateConnectionRequest{Connection: noToken, UncheckedSecrets: []string{"token"}})
+	assert.Contains(t, violations(t, err), "unchecked_secrets", "a real call sends its secrets")
+
+	_, err = c.conns.CreateConnection(ctx, &telescopev1.CreateConnectionRequest{Connection: credentialsConnection(slug, api.URL, api.caPEM(), k8sStoredToken)})
+	require.NoError(t, err)
+
+	moved := &telescopev1.UpdateConnectionRequest{
+		Connection:   credentialsConnection(slug, "https://other.example:6443", "", ""),
+		UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"kubernetes.credentials.server"}},
+		ValidateOnly: true,
+	}
+	_, err = c.conns.UpdateConnection(ctx, moved)
+	assert.Contains(t, violations(t, err)["connection.kubernetes.credentials.token"], "must be supplied again")
+
+	moved.UncheckedSecrets = []string{"token"}
+	_, err = c.conns.UpdateConnection(ctx, moved)
+	require.NoError(t, err, "the token sent again satisfies the rule in a dry run")
+
+	got, err := c.conns.GetConnection(ctx, &telescopev1.GetConnectionRequest{Slug: slug})
+	require.NoError(t, err)
+	assert.Equal(t, api.URL, got.GetKubernetes().GetCredentials().GetServer())
+	row, err := s.GetConnectionBySlug(ctx, slug)
+	require.NoError(t, err)
+	assert.Equal(t, k8sStoredToken, resolvedSecrets(t, s, row.ID)["token"], "the stored token is kept")
 }

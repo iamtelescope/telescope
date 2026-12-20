@@ -32,6 +32,8 @@ type Config struct {
 	Datasources DatasourcesConfig `yaml:"datasources"`
 	Audit       AuditConfig       `yaml:"audit"`
 	MCP         MCPConfig         `yaml:"mcp"`
+	OAuth       *OAuthConfig      `yaml:"oauth"`
+	Tail        TailConfig        `yaml:"tail"`
 	Privacy     PrivacyConfig     `yaml:"privacy"`
 	Log         LogConfig         `yaml:"log"`
 	Ops         OpsConfig         `yaml:"ops"`
@@ -169,8 +171,10 @@ type HTTPConfig struct {
 const DefaultGRPCAddr = ":9900"
 
 type GRPCConfig struct {
-	Addr *string       `yaml:"addr"`
-	TLS  GRPCTLSConfig `yaml:"tls"`
+	Addr                   *string       `yaml:"addr"`
+	TLS                    GRPCTLSConfig `yaml:"tls"`
+	PublicURL              string        `yaml:"public_url"`
+	AllowInsecurePublicURL bool          `yaml:"allow_insecure_public_url"`
 }
 
 type GRPCTLSConfig struct {
@@ -197,7 +201,38 @@ func (g GRPCConfig) validate(httpAddr string) error {
 	if addr != "" && addr == httpAddr {
 		return fmt.Errorf("grpc.addr %q is the same as http.addr", addr)
 	}
+	return g.validatePublicURL()
+}
+
+func (g GRPCConfig) validatePublicURL() error {
+	if g.PublicURL == "" {
+		if g.AllowInsecurePublicURL {
+			return errors.New("grpc.allow_insecure_public_url is set, but grpc.public_url is not")
+		}
+		return nil
+	}
+	u, err := url.Parse(g.PublicURL)
+	if err != nil || u.Host == "" || u.Hostname() == "" {
+		return fmt.Errorf("grpc.public_url %q is not a URL; use the form https://host:port", g.PublicURL)
+	}
+	if u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("grpc.public_url %q must be a scheme, a host and a port only", g.PublicURL)
+	}
+	switch {
+	case u.Scheme == "https":
+	case u.Scheme == "http" && (isLoopbackHost(u.Hostname()) || g.AllowInsecurePublicURL):
+	case u.Scheme == "http":
+		return fmt.Errorf("grpc.public_url %q uses http on a host that is not loopback: set grpc.allow_insecure_public_url=true "+
+			"to allow it, which sends every token to the gRPC API in the clear", g.PublicURL)
+	default:
+		return fmt.Errorf("grpc.public_url %q must be an https:// or http:// URL", g.PublicURL)
+	}
 	return nil
+}
+
+func (g GRPCConfig) InsecurePublicURL() bool {
+	u, err := url.Parse(g.PublicURL)
+	return err == nil && u.Scheme == "http" && !isLoopbackHost(u.Hostname())
 }
 
 type DatabaseConfig struct {
@@ -296,6 +331,11 @@ func Load(path string) (Config, error) {
 		}
 		return Config{}, fmt.Errorf("parse config %s: %w", path, err)
 	}
+	if err := cfg.resolveOAuth(); err != nil {
+		return Config{}, fmt.Errorf("validate config %s: %w", path, err)
+	}
+	cfg.OAuth.applyDefaults()
+	cfg.Tail.applyDefaults()
 	cfg.Frontend.applyDefaults()
 	cfg.Datasources.applyDefaults()
 	cfg.Audit.applyDefaults()
@@ -340,6 +380,12 @@ func (c Config) validate() error {
 		return err
 	}
 	if err := c.MCP.validate(); err != nil {
+		return err
+	}
+	if err := c.Tail.validate(); err != nil {
+		return err
+	}
+	if err := c.OAuth.validate(); err != nil {
 		return err
 	}
 	if err := c.Privacy.validate(); err != nil {

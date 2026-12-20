@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl context rename",
+    "flags": [],
+    "short": "Rename a context; its sign-in moves with it",
+    "usage": "telescopectl context rename <old> <new>"
+  },
+  "next": []
+}

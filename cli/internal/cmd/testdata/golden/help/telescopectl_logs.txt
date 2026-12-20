@@ -1,0 +1,30 @@
+Read the logs of a source: query, count, follow and export
+
+Usage:
+  telescopectl logs [command]
+
+Available Commands:
+  export      Write every row of a window, all pages, as NDJSON or CSV
+  facets      The most frequent values of the facet columns of a source in a window
+  fields      The keys inside a JSON or Map column, found in the newest rows of a window
+  histogram   Count the rows of a source in each interval of a window
+  query       Read rows of a source, newest first, a page at a time
+  scope       What --scope can choose: values of scope fields, Kubernetes workloads and streams, Docker containers
+  tail        Follow the rows of a source as they arrive, until Ctrl-C
+  validate    Check a query, a columns expression and a group column against the columns of a source
+  values      Values of a column of a ClickHouse or StarRocks source in a window, at most 500
+
+Flags:
+  -h, --help   help for logs
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl logs [command] --help" for more information about a command.

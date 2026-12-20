@@ -31,6 +31,17 @@ service AccessService {
   // Takes a role away from a subject. OK when the subject did not hold it.
   // Needs the same permission as GrantRole.
   rpc RevokeRole(RevokeRoleRequest) returns (google.protobuf.Empty);
+  // The roles of the kind of a resource, each with the permissions the
+  // caller would need to grant it there and does not have: a role with
+  // none missing can be granted. A caller can grant only roles whose
+  // permissions it holds itself. Needs the same permission as GrantRole.
+  rpc ListGrantableRoles(ListGrantableRolesRequest) returns (ListGrantableRolesResponse);
+  // The users, groups or service accounts to pick from for a grant or a
+  // guardrail override: names only. Needs the global permission to read
+  // users (for users and service accounts) or groups, or else `grant` on
+  // at least one source, connection or service account, or
+  // `manage_guardrails` on at least one source or connection.
+  rpc ListSubjects(ListSubjectsRequest) returns (ListSubjectsResponse);
 }
 
 // A role held by a subject on a resource.
@@ -99,4 +110,81 @@ message RevokeRoleRequest {
   Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
   // Slug of the role; built-in roles start with tlsc-.
   string role = 3 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for ListGrantableRoles.
+message ListGrantableRolesRequest {
+  // The resource to grant on.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of GrantableRole, by their names
+  // here: `grantable = true and role ~ "^tlsc-"`. At most 2048 characters.
+  string filter = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a list, optionally followed by
+  // ` desc`. Default: `role`.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGrantableRoles.
+message ListGrantableRolesResponse {
+  // The page.
+  repeated GrantableRole grantable_roles = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of roles across all pages.
+  int32 total_size = 3;
+}
+
+// A role, and whether the caller can grant it on a resource.
+message GrantableRole {
+  // Slug of the role; built-in roles start with tlsc-.
+  string role = 1;
+  // Name of the role, for people.
+  string name = 2;
+  // Permissions of the role the caller does not hold on the resource.
+  // Empty: the caller can grant the role.
+  repeated string missing_permissions = 3;
+  // Whether the caller can grant the role: `missing_permissions` is
+  // empty.
+  bool grantable = 4;
+}
+
+// Request for ListSubjects.
+message ListSubjectsRequest {
+  // The kind of subjects to list.
+  SubjectKind kind = 1 [(google.api.field_behavior) = REQUIRED];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of SubjectSummary, by their names
+  // here: `display_name ~ "^Ann"`. At most 2048 characters.
+  string filter = 4 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default:
+  // `subject.name`.
+  string order_by = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListSubjects.
+message ListSubjectsResponse {
+  // The page.
+  repeated SubjectSummary subjects = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of subjects across all pages.
+  int32 total_size = 3;
+}
+
+// A subject to pick, by name.
+message SubjectSummary {
+  // The subject.
+  Subject subject = 1;
+  // Full name of a person or name of a group, for people. Empty for a
+  // service account.
+  string display_name = 2;
 }

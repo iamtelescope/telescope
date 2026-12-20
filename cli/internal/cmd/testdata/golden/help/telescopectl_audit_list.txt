@@ -1,0 +1,29 @@
+Without --from or --since it shows the last 24 hours; without --to, up to now. --filter takes FlyQL over the fields that audit schema lists. --resource, --subject and --mine show the history of one object or person.
+
+Usage:
+  telescopectl audit list [flags]
+
+Flags:
+      --all                 Read every page
+      --filter string       FlyQL filter on the fields of the list
+      --from time           Events from this time: RFC 3339 time, now-1h, or a duration from now such as 720h
+  -h, --help                help for list
+      --limit int           Items per page (default: the server's page size)
+      --mine                Your own history
+      --order-by string     Sort order, such as "name desc"
+      --page-token string   Continue from this page token
+      --resource resource   The history of this object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global
+      --settled             Only events older than the write delay, so that pages do not move
+      --since duration      Events of this last period, such as 24h
+      --subject subject     The history of this subject: kind/name: user/NAME, group/NAME or service-account/NAME
+      --to time             Events before this time: RFC 3339 time, now-1h, or a duration from now such as 720h
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

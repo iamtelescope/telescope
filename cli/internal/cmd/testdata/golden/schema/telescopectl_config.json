@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl config",
+    "flags": [],
+    "long": "The settings live in the config file with the contexts and the aliases; it holds no secrets. Settings: current-context.",
+    "short": "Read and change the settings of telescopectl",
+    "usage": "telescopectl config"
+  },
+  "next": []
+}

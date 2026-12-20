@@ -190,6 +190,13 @@ func queryHints(ctx context.Context, sourceData json.RawMessage) string {
 	return fmt.Sprintf("/*+ SET_VAR(%s) */ ", strings.Join(vars, ", "))
 }
 
+func readOrder(src datasources.SourceContext, in datasources.ReadInput) string {
+	if in.OldestFirst {
+		return "`" + quoteIdent(src.TimeColumn) + "` ASC"
+	}
+	return rowOrder(src)
+}
+
 func rowOrder(src datasources.SourceContext) string {
 	if order := datasources.SourceOrderBy(src.Data); order != "" {
 		return order

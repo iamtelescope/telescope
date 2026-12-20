@@ -1,0 +1,32 @@
+{
+  "data": {
+    "command": "telescopectl logout",
+    "flags": [],
+    "long": "Revoke the sign-in on the server and remove it from this machine. The context stays, so telescopectl login --context signs in again.\n\nAn API key stored with --with-token is only removed from this machine: the key itself stays valid until it is deleted on the server.",
+    "output": {
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "key_still_valid": {
+          "type": "boolean"
+        },
+        "removed": {
+          "type": "boolean"
+        },
+        "revoked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "context",
+        "removed",
+        "revoked"
+      ],
+      "type": "object"
+    },
+    "short": "End the sign-in of a context",
+    "usage": "telescopectl logout"
+  },
+  "next": []
+}

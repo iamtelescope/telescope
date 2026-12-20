@@ -1,0 +1,24 @@
+{
+  "data": {
+    "command": "telescopectl connection delete",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.ConnectionService/DeleteConnection"
+    ],
+    "short": "Delete a connection",
+    "usage": "telescopectl connection delete <slug> [flags]"
+  },
+  "next": []
+}

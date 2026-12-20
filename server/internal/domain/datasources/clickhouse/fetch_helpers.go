@@ -150,6 +150,21 @@ func newestFirst(timeCol, dateCol string) string {
 	return order
 }
 
+func oldestFirst(timeCol, dateCol string) string {
+	order := "`" + quoteIdent(timeCol) + "` ASC"
+	if dateCol != "" && dateCol != timeCol {
+		order = "`" + quoteIdent(dateCol) + "` ASC, " + order
+	}
+	return order
+}
+
+func readOrder(src datasources.SourceContext, in datasources.ReadInput) string {
+	if in.OldestFirst {
+		return oldestFirst(src.TimeColumn, src.DateColumn)
+	}
+	return rowOrder(src)
+}
+
 func rowOrder(src datasources.SourceContext) string {
 	if order := datasources.SourceOrderBy(src.Data); order != "" {
 		return order

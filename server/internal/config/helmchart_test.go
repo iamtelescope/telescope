@@ -69,15 +69,30 @@ func TestHelmChart_DefaultsLoad(t *testing.T) {
 	assert.Equal(t, 500, *cfg.MCP.Logs.MaxRows)
 	assert.Equal(t, 32768, *cfg.MCP.Logs.DefaultBytes)
 	assert.Equal(t, 131072, *cfg.MCP.Logs.MaxBytes)
-	assert.Equal(t, time.Hour, cfg.MCP.OAuth.AccessTokenTTL)
-	assert.Equal(t, 720*time.Hour, cfg.MCP.OAuth.RefreshTokenTTL)
-	assert.Equal(t, 720*time.Hour, cfg.MCP.OAuth.ManageMaxTTL)
-	assert.True(t, cfg.MCP.OAuth.ClientDocuments.IsEnabled())
-	assert.Equal(t, 5*time.Second, cfg.MCP.OAuth.ClientDocuments.Timeout)
-	assert.Equal(t, 65536, *cfg.MCP.OAuth.ClientDocuments.MaxBytes)
-	assert.Equal(t, 15*time.Minute, cfg.MCP.OAuth.ClientDocuments.CacheTTL)
-	assert.Equal(t, 1000, *cfg.MCP.OAuth.ClientDocuments.CacheEntries)
-	assert.Equal(t, 4, *cfg.MCP.OAuth.ClientDocuments.MaxConcurrent)
+	assert.Equal(t, time.Hour, cfg.OAuth.AccessTokenTTL)
+	assert.Equal(t, 720*time.Hour, cfg.OAuth.RefreshTokenTTL)
+	assert.Equal(t, 720*time.Hour, cfg.OAuth.ManageMaxTTL)
+	assert.True(t, cfg.OAuth.ClientDocuments.IsEnabled())
+	assert.Equal(t, 5*time.Second, cfg.OAuth.ClientDocuments.Timeout)
+	assert.Equal(t, 65536, *cfg.OAuth.ClientDocuments.MaxBytes)
+	assert.Equal(t, 15*time.Minute, cfg.OAuth.ClientDocuments.CacheTTL)
+	assert.Equal(t, 1000, *cfg.OAuth.ClientDocuments.CacheEntries)
+	assert.Equal(t, 4, *cfg.OAuth.ClientDocuments.MaxConcurrent)
+	assert.False(t, cfg.OAuth.DeviceFlow.Enabled)
+	assert.Equal(t, 168*time.Hour, cfg.OAuth.DeviceFlow.MaxTTL)
+	assert.Empty(t, cfg.DeprecatedKeys())
+}
+
+func TestHelmChart_TheOldPlaceOfOAuthStillWorks(t *testing.T) {
+	t.Setenv("TELESCOPE_ENCRYPTION_KEY", "3q2+796tvu/erb7v3q2+796tvu/erb7v3q2+796tvu8=")
+	cfg, err := Load(renderChartConfig(t,
+		"config.mcp.oauth.access_token_ttl=15m",
+		"config.mcp.oauth.client_documents.enabled=false",
+	))
+	require.NoError(t, err)
+	assert.Equal(t, 15*time.Minute, cfg.OAuth.AccessTokenTTL)
+	assert.False(t, cfg.OAuth.ClientDocuments.IsEnabled())
+	assert.Equal(t, 720*time.Hour, cfg.OAuth.RefreshTokenTTL, "a key the old block does not name keeps its value")
 }
 
 func TestHelmChart_EveryKeyReachesTheServer(t *testing.T) {
@@ -141,15 +156,18 @@ func TestHelmChart_EveryKeyReachesTheServer(t *testing.T) {
 		"config.mcp.logs.max_rows=200",
 		"config.mcp.logs.default_bytes=16384",
 		"config.mcp.logs.max_bytes=65536",
-		"config.mcp.oauth.access_token_ttl=15m",
-		"config.mcp.oauth.refresh_token_ttl=168h",
-		"config.mcp.oauth.manage_max_ttl=48h",
-		"config.mcp.oauth.client_documents.enabled=false",
-		"config.mcp.oauth.client_documents.timeout=3s",
-		"config.mcp.oauth.client_documents.max_bytes=8192",
-		"config.mcp.oauth.client_documents.cache_ttl=1h",
-		"config.mcp.oauth.client_documents.cache_entries=50",
-		"config.mcp.oauth.client_documents.max_concurrent=2",
+		"config.oauth.access_token_ttl=15m",
+		"config.oauth.refresh_token_ttl=168h",
+		"config.oauth.manage_max_ttl=48h",
+		"config.oauth.client_documents.enabled=false",
+		"config.oauth.client_documents.timeout=3s",
+		"config.oauth.client_documents.max_bytes=8192",
+		"config.oauth.client_documents.cache_ttl=1h",
+		"config.oauth.client_documents.cache_entries=50",
+		"config.oauth.client_documents.max_concurrent=2",
+		"config.oauth.refresh_reuse_window=10s",
+		"config.oauth.device_flow.enabled=true",
+		"config.oauth.device_flow.max_ttl=24h",
 		"config.privacy.client_ip=masked",
 		"config.privacy.user_agent=false",
 		"config.log.level=debug",
@@ -201,15 +219,18 @@ func TestHelmChart_EveryKeyReachesTheServer(t *testing.T) {
 	assert.Equal(t, 200, *cfg.MCP.Logs.MaxRows)
 	assert.Equal(t, 16384, *cfg.MCP.Logs.DefaultBytes)
 	assert.Equal(t, 65536, *cfg.MCP.Logs.MaxBytes)
-	assert.Equal(t, 15*time.Minute, cfg.MCP.OAuth.AccessTokenTTL)
-	assert.Equal(t, 168*time.Hour, cfg.MCP.OAuth.RefreshTokenTTL)
-	assert.Equal(t, 48*time.Hour, cfg.MCP.OAuth.ManageMaxTTL)
-	assert.False(t, cfg.MCP.OAuth.ClientDocuments.IsEnabled())
-	assert.Equal(t, 3*time.Second, cfg.MCP.OAuth.ClientDocuments.Timeout)
-	assert.Equal(t, 8192, *cfg.MCP.OAuth.ClientDocuments.MaxBytes)
-	assert.Equal(t, time.Hour, cfg.MCP.OAuth.ClientDocuments.CacheTTL)
-	assert.Equal(t, 50, *cfg.MCP.OAuth.ClientDocuments.CacheEntries)
-	assert.Equal(t, 2, *cfg.MCP.OAuth.ClientDocuments.MaxConcurrent)
+	assert.Equal(t, 15*time.Minute, cfg.OAuth.AccessTokenTTL)
+	assert.Equal(t, 168*time.Hour, cfg.OAuth.RefreshTokenTTL)
+	assert.Equal(t, 48*time.Hour, cfg.OAuth.ManageMaxTTL)
+	assert.False(t, cfg.OAuth.ClientDocuments.IsEnabled())
+	assert.Equal(t, 3*time.Second, cfg.OAuth.ClientDocuments.Timeout)
+	assert.Equal(t, 8192, *cfg.OAuth.ClientDocuments.MaxBytes)
+	assert.Equal(t, time.Hour, cfg.OAuth.ClientDocuments.CacheTTL)
+	assert.Equal(t, 50, *cfg.OAuth.ClientDocuments.CacheEntries)
+	assert.Equal(t, 2, *cfg.OAuth.ClientDocuments.MaxConcurrent)
+	assert.Equal(t, 10*time.Second, *cfg.OAuth.RefreshReuseWindow)
+	assert.True(t, cfg.OAuth.DeviceFlow.Enabled)
+	assert.Equal(t, 24*time.Hour, cfg.OAuth.DeviceFlow.MaxTTL)
 	assert.Equal(t, ClientIPMasked, cfg.Privacy.ClientIP)
 	assert.False(t, *cfg.Privacy.UserAgent)
 	assert.Equal(t, "debug", cfg.Log.Level)
@@ -371,6 +392,8 @@ var chartSetsTheseItself = map[string]string{
 	"grpc.addr":                           "grpc.port",
 	"grpc.tls.cert_file":                  "the Secret named in grpc.tls.secretName",
 	"grpc.tls.key_file":                   "the Secret named in grpc.tls.secretName",
+	"grpc.public_url":                     "grpc.publicUrl",
+	"grpc.allow_insecure_public_url":      "grpc.allowInsecurePublicUrl",
 	"ops.addr":                            "ops.enabled and ops.port",
 	"database.host":                       "database.host, at the top level of the values",
 	"database.port":                       "database.port, at the top level of the values",

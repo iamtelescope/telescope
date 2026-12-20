@@ -30,11 +30,13 @@ type quotaCounterOut struct {
 }
 
 type quotaOut struct {
-	Timeout      string            `json:"timeout"`
-	MaxTimeRange string            `json:"max_time_range,omitempty"`
-	MaxRows      int               `json:"max_rows,omitempty"`
-	MaxBytes     int               `json:"max_bytes,omitempty"`
-	Counters     []quotaCounterOut `json:"counters"`
+	Timeout       string            `json:"timeout"`
+	MaxTimeRange  string            `json:"max_time_range,omitempty"`
+	MaxRows       int               `json:"max_rows,omitempty"`
+	MaxBytes      int               `json:"max_bytes,omitempty"`
+	StreamBytes   int               `json:"max_stream_bytes_per_minute,omitempty"`
+	StreamTargets int               `json:"max_stream_targets,omitempty"`
+	Counters      []quotaCounterOut `json:"counters"`
 }
 
 func durationText(d time.Duration) string {
@@ -70,6 +72,12 @@ func (d Deps) quotaTools() []mcpapi.Tool {
 			}
 			if q.MaxTimeRange != nil {
 				out.MaxTimeRange = durationText(*q.MaxTimeRange)
+			}
+			if q.StreamBytes != nil {
+				out.StreamBytes = q.StreamBytes.Value
+			}
+			if q.StreamTargets != nil {
+				out.StreamTargets = q.StreamTargets.Value
 			}
 			for _, c := range q.Counters {
 				out.Counters = append(out.Counters, quotaCounterOut{

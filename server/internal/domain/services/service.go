@@ -30,6 +30,7 @@ func (e *DataSourceError) Unwrap() error { return e.Err }
 type Service interface {
 	TestConnection(ctx context.Context, caller model.Principal, kind string, payload json.RawMessage) (any, datasources.FieldErrors, error)
 	TestExistingConnection(ctx context.Context, caller model.Principal, slug string, in ConnectionOverrides, rt connections.Retarget) (datasources.TestConnectionResult, datasources.FieldErrors, error)
+	TestDraftConnection(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (datasources.TestConnectionResult, datasources.FieldErrors, error)
 	GetSchema(ctx context.Context, caller model.Principal, kind string, in SchemaInput) (any, datasources.FieldErrors, error)
 	ListDatabases(ctx context.Context, caller model.Principal, in BrowseInput) ([]string, datasources.FieldErrors, error)
 	ListTables(ctx context.Context, caller model.Principal, in BrowseInput) ([]string, datasources.FieldErrors, error)
@@ -124,6 +125,28 @@ func (svc *service) TestExistingConnection(ctx context.Context, caller model.Pri
 		if err != nil {
 			return datasources.TestConnectionResult{}, nil, err
 		}
+	}
+	res, fieldErrs, err := ds.TestConnection(ctx, connData)
+	if err != nil {
+		return datasources.TestConnectionResult{}, nil, &DataSourceError{Err: err}
+	}
+	if len(fieldErrs) > 0 {
+		return datasources.TestConnectionResult{}, fieldErrs, nil
+	}
+	return res, nil, nil
+}
+
+func (svc *service) TestDraftConnection(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
+	if err := svc.requireGlobal(ctx, caller, rbac.PermGlobalCreateConnection); err != nil {
+		return datasources.TestConnectionResult{}, nil, err
+	}
+	ds, err := datasources.Get(kind)
+	if err != nil {
+		return datasources.TestConnectionResult{}, nil, mapKindErr(err)
+	}
+	connData, fieldErrs, err := connections.DraftData(kind, in.Data, in.Secrets)
+	if err != nil || len(fieldErrs) > 0 {
+		return datasources.TestConnectionResult{}, fieldErrs, err
 	}
 	res, fieldErrs, err := ds.TestConnection(ctx, connData)
 	if err != nil {

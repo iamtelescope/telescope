@@ -10,11 +10,15 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
+	"github.com/iamtelescope/telescope/internal/store"
 )
 
 const (
 	SetExplore = "explore"
 	SetManage  = "manage"
+	SetFull    = "full"
+
+	OnlySetProblem = "telescope_grant_set may only be explore, and only for telescopectl"
 
 	ManageDefaultTTL = 24 * time.Hour
 
@@ -61,7 +65,14 @@ type SetInfo struct {
 	PicksSources  bool
 }
 
-func (svc *service) sets(ctx context.Context, owner model.Principal) ([]SetInfo, error) {
+func (svc *service) sets(ctx context.Context, owner model.Principal, cli bool, only string) ([]SetInfo, error) {
+	explore := SetInfo{Name: SetExplore, Source: slices.Clone(exploreSource), PicksSources: true}
+	if cli {
+		if only == SetExplore {
+			return []SetInfo{explore}, nil
+		}
+		return []SetInfo{explore, {Name: SetFull}}, nil
+	}
 	held, err := rbac.GlobalPermissionsFor(ctx, svc.store, model.Principal{ID: owner.ID, Username: owner.Username, Kind: owner.Kind})
 	if err != nil {
 		return nil, err
@@ -81,21 +92,21 @@ func (svc *service) sets(ctx context.Context, owner model.Principal) ([]SetInfo,
 			manage.GlobalMissing = append(manage.GlobalMissing, p)
 		}
 	}
-	return []SetInfo{
-		{Name: SetExplore, Source: slices.Clone(exploreSource), PicksSources: true},
-		manage,
-	}, nil
+	return []SetInfo{explore, manage}, nil
 }
 
-func (svc *service) scopesOf(ctx context.Context, owner model.Principal, g Grant, now time.Time) ([]apitokens.ScopeInput, FieldErrors, error) {
+func (svc *service) scopesOf(ctx context.Context, owner model.Principal, cli bool, only string, g Grant, now time.Time) ([]apitokens.ScopeInput, FieldErrors, error) {
 	errs := FieldErrors{}
-	sets, err := svc.sets(ctx, owner)
+	sets, err := svc.sets(ctx, owner, cli, only)
 	if err != nil {
 		return nil, nil, err
 	}
 	i := slices.IndexFunc(sets, func(s SetInfo) bool { return s.Name == g.Set })
 	if i < 0 {
 		errs["set"] = "choose what the client may do"
+		if only != "" {
+			errs["set"] = "this sign-in asked for read-only access; to give more, sign in again without --read-only"
+		}
 		return nil, errs, nil
 	}
 	set := sets[i]
@@ -106,7 +117,7 @@ func (svc *service) scopesOf(ctx context.Context, owner model.Principal, g Grant
 	sources := slices.Compact(slices.Sorted(slices.Values(g.Sources)))
 	switch {
 	case len(sources) > 0 && !set.PicksSources:
-		errs["sources"] = "the manage set is for every source"
+		errs["sources"] = "the " + set.Name + " set is for every source"
 	case len(sources) > maxGrantSources:
 		errs["sources"] = "too many sources; choose fewer, or all of them"
 	case slices.Contains(sources, ""):
@@ -122,6 +133,9 @@ func (svc *service) scopesOf(ctx context.Context, owner model.Principal, g Grant
 	}
 	if len(errs) > 0 {
 		return nil, errs, nil
+	}
+	if set.Name == SetFull {
+		return nil, nil, nil
 	}
 
 	sourcePerms := slices.Clone(set.Source)
@@ -144,6 +158,13 @@ func (svc *service) scopesOf(ctx context.Context, owner model.Principal, g Grant
 	return out, nil, nil
 }
 
+func modeOf(set string) string {
+	if set == SetFull {
+		return store.APITokenModeFull
+	}
+	return store.APITokenModeScoped
+}
+
 func cleanName(raw string) (string, string) {
 	name := strings.TrimSpace(raw)
 	switch {
@@ -157,4 +178,27 @@ func cleanName(raw string) (string, string) {
 
 func IsDangerous(kind, permission string) bool {
 	return kind == rbac.RoleKindSource && slices.Contains(dangerousSource, permission)
+}
+
+func GrantOf(c Connection) Grant {
+	g := Grant{Name: c.Name, Set: c.Set, Until: c.ExpiresAt}
+	for _, sc := range c.Scopes {
+		if sc.Kind != rbac.RoleKindSource {
+			continue
+		}
+		if sc.SourceSlug != nil {
+			g.Sources = append(g.Sources, *sc.SourceSlug)
+		}
+		if c.Set == SetManage && slices.Contains(sc.Permissions, rbac.PermSourceRawQuery) {
+			g.RawQuery = true
+		}
+	}
+	return g
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

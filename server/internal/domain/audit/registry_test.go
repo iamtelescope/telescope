@@ -12,7 +12,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-var reads = regexp.MustCompile(`^(Get|List|Count|Find|Has|Is|Any|Ping|WithTx|AfterCommit|Lookup|Search|Exists)`)
+var reads = regexp.MustCompile(`^(Get|List|Count|Find|Has|Is|Any|Ping|WithTx|KeepIf|AfterCommit|Lookup|Search|Exists)`)
 
 var audited = map[string]string{
 	"PurgeAuditEvents":              "audit.cleanup",
@@ -29,6 +29,7 @@ var audited = map[string]string{
 	"UpdateOAuthConnection":         "user.mcp_connection.update",
 	"DeleteOAuthConnection":         "user.mcp_connection.revoke / replay",
 	"DecideOAuthRequest":            "user.mcp_connection.approve; a refusal is not recorded",
+	"DecideOAuthDeviceRequest":      "user.mcp_connection.approve; a refusal is not recorded",
 	"EndSession":                    "user.logout",
 	"CreateConnection":              "connection.create",
 	"UpdateConnection":              "connection.update",
@@ -103,6 +104,8 @@ var exempt = map[string]string{
 	"WithLease":                         "worker coordination",
 	"AcquireQuery":                      "guardrail counters",
 	"ReleaseQuery":                      "guardrail counters",
+	"AcquireStream":                     "guardrail counters",
+	"RenewStreamLease":                  "guardrail counters",
 	"LockGuardrails":                    "a row lock",
 	"LockGuardrailOverride":             "a row lock",
 	"LockSystemGuardrails":              "a row lock",
@@ -134,8 +137,14 @@ var exempt = map[string]string{
 	"RevokeSourceRoleFromGroup":         "a building block of GrantRoleBinding / RevokeRoleBinding",
 	"CreateOAuthRequest":                "OAuth protocol state, gone in a day",
 	"ConsumeOAuthCode":                  "OAuth protocol state, gone in a day",
+	"CreateOAuthDeviceRequest":          "OAuth protocol state, gone in a day",
+	"ClaimOAuthDeviceRequest":           "OAuth protocol state: the person who typed the code, gone in a day",
+	"PollOAuthDeviceRequest":            "OAuth protocol state: the time of the last poll",
+	"ConsumeOAuthDeviceRequest":         "OAuth protocol state; the connection it gives is audited as user.mcp_connection.create",
+	"SetOAuthDeviceRequestToken":        "OAuth protocol state: which connection the code gave",
 	"SetOAuthRequestToken":              "OAuth protocol state, gone in a day",
 	"RotateOAuthRefresh":                "a refresh changes the secret of a connection, not what it may do",
+	"ReissueOAuthPair":                  "a refresh changes the secret of a connection, not what it may do",
 }
 
 func TestEveryStoreWriteIsAuditedOrExempt(t *testing.T) {

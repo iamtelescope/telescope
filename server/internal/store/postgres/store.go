@@ -94,6 +94,30 @@ func (s *Store) WithTx(ctx context.Context, fn func(tx store.Store) error) error
 	return nil
 }
 
+func (s *Store) KeepIf(ctx context.Context, fn func(tx store.Store) (bool, error)) error {
+	tx, ok := s.q.(pgx.Tx)
+	if !ok {
+		return errors.New("postgres: KeepIf outside a transaction")
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("postgres: savepoint: %w", err)
+	}
+	defer func() { _ = sp.Rollback(ctx) }()
+	hooks := []func(){}
+	keep, err := fn(&Store{q: sp, afterCommit: &hooks})
+	if err != nil || !keep {
+		return err
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return fmt.Errorf("postgres: release savepoint: %w", err)
+	}
+	for _, hook := range hooks {
+		s.AfterCommit(hook)
+	}
+	return nil
+}
+
 func (s *Store) AfterCommit(fn func()) {
 	if s.afterCommit == nil {
 		fn()

@@ -1,0 +1,33 @@
+Change the guardrails of connection/SLUG or source/SLUG
+
+Usage:
+  telescopectl guardrails update <resource> [flags]
+
+Flags:
+      --allow-env strings                 Also allow secret references to these environment variables (glob patterns), besides allow-env of the context
+      --allow-file strings                Also allow secret references to files in these directories, besides allow-file of the context
+      --dry-run                           Run every check on the server and change nothing
+  -f, --filename string                   Read the guardrails from a manifest file (YAML or JSON; - for stdin); flags change its fields
+  -h, --help                              help for update
+      --max-concurrent int                Queries at once, for everyone
+      --max-concurrent-per-user int       Queries at once, per user
+      --max-stream-bytes-per-minute int   Bytes a stream sends per minute
+      --max-stream-targets int            Containers or pods in one stream
+      --max-streams int                   Live streams at once, for everyone
+      --max-streams-per-user int          Live streams at once, per user
+      --max-time-range duration           Widest time window of a query: a duration such as 30s, 5m or 1h30m
+      --mcp-logs-max-bytes int            Bytes an MCP client gets per query
+      --mcp-logs-max-rows int             Rows an MCP client gets per query
+      --rate rate                         Queries per period, for everyone: REQUESTS/PERIOD, such as 100/1m
+      --rate-per-user rate                Queries per period, per user: REQUESTS/PERIOD, such as 100/1m
+      --timeout duration                  Longest query: a duration such as 30s, 5m or 1h30m
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

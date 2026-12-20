@@ -12,6 +12,10 @@ const base: Limits = {
     max_time_range_ms: null,
     mcp_logs_max_rows: null,
     mcp_logs_max_bytes: null,
+    max_streams: null,
+    max_streams_per_user: 3,
+    max_stream_bytes_per_minute: null,
+    max_stream_targets: 50,
 }
 
 const override = (patch: Partial<GuardrailOverride>): GuardrailOverride => ({
@@ -24,6 +28,9 @@ const override = (patch: Partial<GuardrailOverride>): GuardrailOverride => ({
     max_time_range_ms: null,
     mcp_logs_max_rows: null,
     mcp_logs_max_bytes: null,
+    max_streams_per_user: null,
+    max_stream_bytes_per_minute: null,
+    max_stream_targets: null,
     bypass_shared: false,
     create_time: '',
     update_time: '',
@@ -44,6 +51,9 @@ describe('override drafts', () => {
             max_time_range_ms: null,
             mcp_logs_max_rows: null,
             mcp_logs_max_bytes: null,
+            max_streams_per_user: null,
+            max_stream_bytes_per_minute: null,
+            max_stream_targets: null,
             bypass_shared: false,
         })
     })
@@ -94,6 +104,25 @@ describe('override drafts', () => {
         expect(body.mcp_logs_max_bytes).toBe(8192)
     })
 
+    it('has three states for the stream limits, with the data in KiB per minute', () => {
+        const fresh = draftFromOverride(null, base)
+        expect(fresh.maxStreamsPerUser).toEqual({ mode: 'inherit', value: 3 })
+        expect(fresh.maxStreamKiBPerMinute).toEqual({ mode: 'inherit', value: 1024 })
+        expect(fresh.maxStreamTargets).toEqual({ mode: 'inherit', value: 50 })
+
+        const d = draftFromOverride(
+            override({ max_streams_per_user: 0, max_stream_bytes_per_minute: 2048, max_stream_targets: 7 }),
+            base,
+        )
+        expect(d.maxStreamsPerUser.mode).toBe('none')
+        expect(d.maxStreamKiBPerMinute).toEqual({ mode: 'own', value: 2 })
+        expect(d.maxStreamTargets).toEqual({ mode: 'own', value: 7 })
+        const body = bodyFromDraft(d)
+        expect(body.max_streams_per_user).toBe(0)
+        expect(body.max_stream_bytes_per_minute).toBe(2048)
+        expect(body.max_stream_targets).toBe(7)
+    })
+
     it('never turns an emptied "own" MCP log limit into "as on"', () => {
         const d = draftFromOverride(null, base)
         d.mcpLogsMaxRows = { mode: 'own', value: null }
@@ -115,5 +144,11 @@ describe('overrideText', () => {
         expect(overrideText(o, 'mcp_logs_max_rows')).toBeNull()
         expect(overrideText(override({ mcp_logs_max_rows: 20 }), 'mcp_logs_max_rows')).toBe('20')
         expect(overrideText(override({ mcp_logs_max_bytes: 16_384 }), 'mcp_logs_max_bytes')).toBe('16 KiB')
+        expect(overrideText(o, 'max_streams_per_user')).toBeNull()
+        expect(overrideText(override({ max_streams_per_user: 0 }), 'max_streams_per_user')).toBe('No limit')
+        expect(overrideText(override({ max_stream_targets: 9 }), 'max_stream_targets')).toBe('9')
+        expect(overrideText(override({ max_stream_bytes_per_minute: 1_048_576 }), 'max_stream_bytes_per_minute')).toBe(
+            '1 MiB per minute',
+        )
     })
 })

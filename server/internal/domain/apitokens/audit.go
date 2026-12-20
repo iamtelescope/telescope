@@ -78,7 +78,7 @@ func RecordRevoked(ctx context.Context, rec *audit.Recorder, tx scopeReader, act
 	for _, t := range tokens {
 		action := revoke
 		if t.Origin == store.APITokenOriginOAuth {
-			action = audit.UserMCPConnectionRevoke
+			action = GrantAction(t.ClientID, audit.UserMCPConnectionRevoke)
 		}
 		if err := rec.Change(ctx, tx, audit.Event{
 			Action: action, Reason: reason, Actor: actor, Target: target, Details: tokenDetails(t),
@@ -87,6 +87,25 @@ func RecordRevoked(ctx context.Context, rec *audit.Recorder, tx scopeReader, act
 		}
 	}
 	return nil
+}
+
+const CLIClientID = "telescopectl"
+
+var cliActions = map[audit.Action]audit.Action{
+	audit.UserMCPConnectionApprove: audit.UserCLILoginApprove,
+	audit.UserMCPConnectionCreate:  audit.UserCLILoginCreate,
+	audit.UserMCPConnectionUpdate:  audit.UserCLILoginUpdate,
+	audit.UserMCPConnectionRevoke:  audit.UserCLILoginRevoke,
+	audit.UserMCPConnectionReplay:  audit.UserCLILoginReplay,
+}
+
+func GrantAction(clientID *string, mcp audit.Action) audit.Action {
+	if clientID != nil && *clientID == CLIClientID {
+		if a, ok := cliActions[mcp]; ok {
+			return a
+		}
+	}
+	return mcp
 }
 
 func RecordConnection(ctx context.Context, rec *audit.Recorder, tx scopeReader, ev audit.Event, t store.APIToken, made bool) error {

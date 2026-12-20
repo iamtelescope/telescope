@@ -64,7 +64,7 @@ func (f *fakeSvc) Update(_ context.Context, _ model.Principal, _ string, _ conns
 	f.updateRetarget = rt
 	return connsdomain.Connection{Slug: f.updateOut}, f.updateFieldErrs, f.updateErr
 }
-func (f *fakeSvc) Delete(context.Context, model.Principal, string) (int, error) {
+func (f *fakeSvc) Delete(context.Context, model.Principal, string, string) (int, error) {
 	return f.deleteSrcCount, f.deleteErr
 }
 func (f *fakeSvc) GrantableRoles(context.Context, model.Principal, string) ([]rbac.GrantableRole, error) {

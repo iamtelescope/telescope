@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"strings"
@@ -362,5 +363,48 @@ func TestNewFromConn(t *testing.T) {
 	_, err = c.Sources.Get(context.Background(), &telescopev1.GetSourceRequest{Slug: "nope"})
 	if !errors.Is(err, client.ErrNotFound) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestTokenSourceIsAskedOnEveryCall(t *testing.T) {
+	h := newHarness(t)
+	var asked int
+	c := h.client(t, client.WithTokenSource(func(context.Context) (string, error) {
+		asked++
+		return fmt.Sprintf("tok_%d", asked), nil
+	}))
+	for want := 1; want <= 2; want++ {
+		if _, err := c.Identity.WhoAmI(context.Background(), &telescopev1.WhoAmiRequest{}); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.identity.md.Get("authorization"); len(got) != 1 || got[0] != fmt.Sprintf("Bearer tok_%d", want) {
+			t.Errorf("call %d: authorization = %v", want, got)
+		}
+	}
+
+	failing := h.client(t, client.WithTokenSource(func(context.Context) (string, error) {
+		return "", errors.New("no sign-in")
+	}))
+	_, err := failing.Identity.WhoAmI(context.Background(), &telescopev1.WhoAmiRequest{})
+	if err == nil || !strings.Contains(err.Error(), "no sign-in") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestInvokeByName(t *testing.T) {
+	h := newHarness(t)
+	c := h.client(t)
+	ctx := context.Background()
+	out := &telescopev1.ListSourcesResponse{}
+	if err := c.Invoke(ctx, "/telescope.v1.SourceService/ListSources", &telescopev1.ListSourcesRequest{}, out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.GetSources()) != 2 || out.GetNextPageToken() != "p2" {
+		t.Errorf("out = %v", out)
+	}
+	err := c.Invoke(ctx, "/telescope.v1.SourceService/GetSource", &telescopev1.GetSourceRequest{Slug: "nope"}, &telescopev1.Source{})
+	var e *client.Error
+	if !errors.As(err, &e) || !errors.Is(err, client.ErrNotFound) {
+		t.Errorf("a call by name gets the same errors: %v", err)
 	}
 }

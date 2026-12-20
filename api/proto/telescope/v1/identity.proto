@@ -3,6 +3,7 @@ syntax = "proto3";
 package telescope.v1;
 
 import "telescope/v1/common.proto";
+import "telescope/v1/oauth_grant.proto";
 
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
@@ -31,6 +32,12 @@ message WhoAmiResponse {
   // Global permissions in effect for this call: the owner's, narrowed to
   // the token's scope when the token is scoped.
   repeated string permissions = 3;
+  // The slug of the OAuth grant, when the call was made with a token of a
+  // sign-in. Read on every call, so a change of the grant shows at once.
+  string oauth_grant = 4;
+  // What the OAuth grant gives, when the call was made with a token of a
+  // sign-in.
+  OAuthGrantSet oauth_grant_set = 5;
 }
 
 // Request for GetVersion.

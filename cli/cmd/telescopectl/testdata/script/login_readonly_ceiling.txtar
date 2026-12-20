@@ -1,0 +1,11 @@
+# A server that gives more than read-only access: the sign-in is revoked, nothing is stored.
+exitcode 4 telescopectl login --server $FAKE_SERVER --read-only --insecure-storage --context ro -o json
+stdout '"code": "sign_in_failed"'
+stdout 'more than read-only'
+grep 'oauth revoke refresh' calls.log
+! exists .config/telescope/credentials/ro.json
+exitcode 0 telescopectl context list --jq '[.data.items[].name] | join(" ")'
+stdout '^fake gone$'
+
+-- fake.json --
+{"IgnoreReadOnly": true}

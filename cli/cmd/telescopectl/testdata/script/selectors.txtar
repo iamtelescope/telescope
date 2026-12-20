@@ -1,0 +1,21 @@
+# Two contexts on one server: --server alone does not choose between them.
+stdin key.txt
+exitcode 0 telescopectl login --server $FAKE_SERVER --with-token --insecure-storage --context a
+stdin key.txt
+exitcode 0 telescopectl login --server $FAKE_SERVER --with-token --insecure-storage --context b
+exitcode 2 telescopectl whoami --server $FAKE_SERVER
+stderr 'all point to'
+exitcode 0 telescopectl whoami --context b --server $FAKE_SERVER --jq .data.context
+stdout '^b$'
+
+# --context and --server that disagree: refused, nothing is sent.
+exitcode 2 telescopectl whoami --context a --server https://elsewhere.example.com
+stderr 'not to https://elsewhere.example.com'
+env TELESCOPE_CONTEXT=a
+exitcode 2 telescopectl whoami --server https://elsewhere.example.com
+! grep 'elsewhere' calls.log
+
+-- key.txt --
+tlsc_fake_token
+-- fake.json --
+{}

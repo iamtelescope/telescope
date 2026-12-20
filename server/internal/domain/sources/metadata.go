@@ -12,10 +12,10 @@ import (
 )
 
 type MetadataStatusProvider interface {
-	GetMetadataStatus(ctx context.Context, src datasources.SourceContext, connData json.RawMessage) (any, error)
+	GetMetadataStatus(ctx context.Context, src datasources.SourceContext, connData json.RawMessage) (datasources.MetadataStatus, error)
 }
 
-func (svc *service) GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (any, error) {
+func (svc *service) GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (*datasources.MetadataStatus, error) {
 	row, err := svc.store.GetSourceBySlug(ctx, slug)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -67,7 +67,7 @@ func (svc *service) GetMetadataStatus(ctx context.Context, u model.Principal, sl
 	if err != nil {
 		return nil, dataSourceError(ctx, row.Slug, row.Kind, err)
 	}
-	return status, nil
+	return &status, nil
 }
 
 func (svc *service) GetStatus(ctx context.Context, u model.Principal, slug string) (datasources.Status, error) {

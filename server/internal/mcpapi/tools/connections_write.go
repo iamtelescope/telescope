@@ -228,7 +228,7 @@ func (d Deps) connectionWriteTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindConnection, rbac.PermConnectionDelete),
 			Errors:      connectionWriteErrors,
 		}, func(ctx context.Context, caller model.Principal, in connectionSlugIn) (string, error) {
-			if _, err := d.Connections.Delete(ctx, caller, in.Slug); err != nil {
+			if _, err := d.Connections.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})

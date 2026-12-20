@@ -1,0 +1,116 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/timestamp.proto";
+import "telescope/v1/common.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// The state of a connection or a source on the replica that answers. Each
+// replica keeps its own pool and counts its own queries, so two calls can
+// answer differently.
+message DataSourceStatus {
+  // The kind of data source.
+  ConnectionKind kind = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Host name of the replica that answered.
+  string replica = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The pool of connections to the data source. Not set for a kind without
+  // a pool: Docker and Kubernetes.
+  ConnectionPoolStatus pool = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Queries running now through the connection, or from the source, on
+  // every replica.
+  int32 running_queries = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // The `max_concurrent` guardrail of the connection, or of the source. Not
+  // set when there is none.
+  optional int32 max_concurrent = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Source only: the queries running through its connection, from every
+  // source, and the connection's `max_concurrent`. Not set when the
+  // connection has no such guardrail.
+  ConnectionLoad connection_load = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the data source says about itself, a block per subject: the
+  // server, the table, the limits of the account. Which blocks there are
+  // depends on the kind and can change from one version to the next.
+  repeated StatusBlock blocks = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// The pool of connections from this replica to a data source.
+message ConnectionPoolStatus {
+  // Whether the pool is open: it opens on the first query.
+  bool open = 1;
+  // Connections running a query now.
+  int32 busy = 2;
+  // Connections open and waiting.
+  int32 idle = 3;
+  // Most connections the pool opens.
+  int32 max_open = 4;
+  // Queries the pool has run since it opened.
+  int64 query_count = 5;
+  // When the pool last ran a query.
+  google.protobuf.Timestamp last_use_time = 6;
+  // The last error of the pool. Empty when there was none.
+  string last_error = 7;
+  // When the last error happened.
+  google.protobuf.Timestamp last_error_time = 8;
+}
+
+// The queries running through a connection and its limit.
+message ConnectionLoad {
+  // Queries running now through the connection, from every source.
+  int32 running_queries = 1;
+  // The `max_concurrent` guardrail of the connection.
+  int32 max_concurrent = 2;
+}
+
+// One subject of a status: values and charts.
+message StatusBlock {
+  // What the block is about, for example `server` or `table`. Stable from
+  // one version to the next.
+  string key = 1;
+  // The block's title, for people.
+  string title = 2;
+  // The values, in the order to show them.
+  repeated StatusItem items = 3;
+  // The charts, in the order to show them.
+  repeated StatusChart charts = 4;
+  // Why the block could not be filled, for example a permission the
+  // account of the connection does not have. Empty when it was.
+  string error = 5;
+}
+
+// One value of a status block. Text for people: a script should not parse
+// it.
+message StatusItem {
+  // What the value is.
+  string label = 1;
+  // The value.
+  string value = 2;
+  // More about the value, for example the setting it comes from.
+  string note = 3;
+  // The value needs attention.
+  bool warning = 4;
+}
+
+// A chart of a status block: series of values over time.
+message StatusChart {
+  // What the chart shows. Stable from one version to the next.
+  string key = 1;
+  // The chart's title, for people.
+  string title = 2;
+  // The points in time, in milliseconds since the Unix epoch.
+  repeated int64 timestamps = 3;
+  // The series, each with a value for every point in time.
+  repeated StatusSeries series = 4;
+  // The series add up: show them stacked.
+  bool stacked = 5;
+}
+
+// One series of a chart.
+message StatusSeries {
+  // Name of the series.
+  string name = 1;
+  // A value for each point in time of the chart, in the same order. NaN
+  // where the point has no value.
+  repeated double values = 2;
+}

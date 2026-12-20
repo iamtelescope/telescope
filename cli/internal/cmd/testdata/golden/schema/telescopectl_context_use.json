@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl context use",
+    "flags": [],
+    "short": "Make a context the current one",
+    "usage": "telescopectl context use <name>"
+  },
+  "next": []
+}

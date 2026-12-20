@@ -1,0 +1,12 @@
+{
+  "data": {
+    "aliases": [
+      "conn"
+    ],
+    "command": "telescopectl connection",
+    "flags": [],
+    "short": "Connections to data sources: ClickHouse, StarRocks, Docker, Kubernetes",
+    "usage": "telescopectl connection"
+  },
+  "next": []
+}

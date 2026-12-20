@@ -20,11 +20,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	SourceService_ListSources_FullMethodName  = "/telescope.v1.SourceService/ListSources"
-	SourceService_GetSource_FullMethodName    = "/telescope.v1.SourceService/GetSource"
-	SourceService_CreateSource_FullMethodName = "/telescope.v1.SourceService/CreateSource"
-	SourceService_UpdateSource_FullMethodName = "/telescope.v1.SourceService/UpdateSource"
-	SourceService_DeleteSource_FullMethodName = "/telescope.v1.SourceService/DeleteSource"
+	SourceService_ListSources_FullMethodName                 = "/telescope.v1.SourceService/ListSources"
+	SourceService_GetSource_FullMethodName                   = "/telescope.v1.SourceService/GetSource"
+	SourceService_CreateSource_FullMethodName                = "/telescope.v1.SourceService/CreateSource"
+	SourceService_UpdateSource_FullMethodName                = "/telescope.v1.SourceService/UpdateSource"
+	SourceService_DeleteSource_FullMethodName                = "/telescope.v1.SourceService/DeleteSource"
+	SourceService_GetSourceStatus_FullMethodName             = "/telescope.v1.SourceService/GetSourceStatus"
+	SourceService_GetKubernetesMetadataStatus_FullMethodName = "/telescope.v1.SourceService/GetKubernetesMetadataStatus"
 )
 
 // SourceServiceClient is the client API for SourceService service.
@@ -49,6 +51,18 @@ type SourceServiceClient interface {
 	UpdateSource(ctx context.Context, in *UpdateSourceRequest, opts ...grpc.CallOption) (*Source, error)
 	// Deletes a source.
 	DeleteSource(ctx context.Context, in *DeleteSourceRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// The state of the source on the replica that answers: the pool of its
+	// connection, the queries running from it and what the data source says
+	// about its table. Needs `edit` on the source.
+	// (-- api-linter: core::0131::response-message-name=disabled
+	//     aip.dev/not-precedent: a connection and a source share one status
+	//     message. --)
+	GetSourceStatus(ctx context.Context, in *GetSourceStatusRequest, opts ...grpc.CallOption) (*DataSourceStatus, error)
+	// How far the server has got collecting the pods of a Kubernetes source:
+	// the scope, the column keys of `labels` and `annotations` and the
+	// streams to read come from what it has collected. Needs `read` on the
+	// source. FAILED_PRECONDITION for a source of another kind.
+	GetKubernetesMetadataStatus(ctx context.Context, in *GetKubernetesMetadataStatusRequest, opts ...grpc.CallOption) (*KubernetesMetadataStatus, error)
 }
 
 type sourceServiceClient struct {
@@ -109,6 +123,26 @@ func (c *sourceServiceClient) DeleteSource(ctx context.Context, in *DeleteSource
 	return out, nil
 }
 
+func (c *sourceServiceClient) GetSourceStatus(ctx context.Context, in *GetSourceStatusRequest, opts ...grpc.CallOption) (*DataSourceStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DataSourceStatus)
+	err := c.cc.Invoke(ctx, SourceService_GetSourceStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *sourceServiceClient) GetKubernetesMetadataStatus(ctx context.Context, in *GetKubernetesMetadataStatusRequest, opts ...grpc.CallOption) (*KubernetesMetadataStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(KubernetesMetadataStatus)
+	err := c.cc.Invoke(ctx, SourceService_GetKubernetesMetadataStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SourceServiceServer is the server API for SourceService service.
 // All implementations must embed UnimplementedSourceServiceServer
 // for forward compatibility.
@@ -131,6 +165,18 @@ type SourceServiceServer interface {
 	UpdateSource(context.Context, *UpdateSourceRequest) (*Source, error)
 	// Deletes a source.
 	DeleteSource(context.Context, *DeleteSourceRequest) (*emptypb.Empty, error)
+	// The state of the source on the replica that answers: the pool of its
+	// connection, the queries running from it and what the data source says
+	// about its table. Needs `edit` on the source.
+	// (-- api-linter: core::0131::response-message-name=disabled
+	//     aip.dev/not-precedent: a connection and a source share one status
+	//     message. --)
+	GetSourceStatus(context.Context, *GetSourceStatusRequest) (*DataSourceStatus, error)
+	// How far the server has got collecting the pods of a Kubernetes source:
+	// the scope, the column keys of `labels` and `annotations` and the
+	// streams to read come from what it has collected. Needs `read` on the
+	// source. FAILED_PRECONDITION for a source of another kind.
+	GetKubernetesMetadataStatus(context.Context, *GetKubernetesMetadataStatusRequest) (*KubernetesMetadataStatus, error)
 	mustEmbedUnimplementedSourceServiceServer()
 }
 
@@ -155,6 +201,12 @@ func (UnimplementedSourceServiceServer) UpdateSource(context.Context, *UpdateSou
 }
 func (UnimplementedSourceServiceServer) DeleteSource(context.Context, *DeleteSourceRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteSource not implemented")
+}
+func (UnimplementedSourceServiceServer) GetSourceStatus(context.Context, *GetSourceStatusRequest) (*DataSourceStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetSourceStatus not implemented")
+}
+func (UnimplementedSourceServiceServer) GetKubernetesMetadataStatus(context.Context, *GetKubernetesMetadataStatusRequest) (*KubernetesMetadataStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetKubernetesMetadataStatus not implemented")
 }
 func (UnimplementedSourceServiceServer) mustEmbedUnimplementedSourceServiceServer() {}
 func (UnimplementedSourceServiceServer) testEmbeddedByValue()                       {}
@@ -267,6 +319,42 @@ func _SourceService_DeleteSource_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _SourceService_GetSourceStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSourceStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SourceServiceServer).GetSourceStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SourceService_GetSourceStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SourceServiceServer).GetSourceStatus(ctx, req.(*GetSourceStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _SourceService_GetKubernetesMetadataStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetKubernetesMetadataStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SourceServiceServer).GetKubernetesMetadataStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: SourceService_GetKubernetesMetadataStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SourceServiceServer).GetKubernetesMetadataStatus(ctx, req.(*GetKubernetesMetadataStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // SourceService_ServiceDesc is the grpc.ServiceDesc for SourceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -293,6 +381,14 @@ var SourceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteSource",
 			Handler:    _SourceService_DeleteSource_Handler,
+		},
+		{
+			MethodName: "GetSourceStatus",
+			Handler:    _SourceService_GetSourceStatus_Handler,
+		},
+		{
+			MethodName: "GetKubernetesMetadataStatus",
+			Handler:    _SourceService_GetKubernetesMetadataStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

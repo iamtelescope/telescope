@@ -128,7 +128,7 @@ func (h *Handler) deleteRole(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if roleFailed(c, h.roles.Delete(c.Request.Context(), u, c.Param("kind"), c.Param("slug"))) {
+	if roleFailed(c, h.roles.Delete(c.Request.Context(), u, c.Param("kind"), c.Param("slug"), "")) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().AddMessage("role deleted"))

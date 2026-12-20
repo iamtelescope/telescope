@@ -1,0 +1,142 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/api/field_behavior.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+// The caller's own OAuth grants: sign-ins of telescopectl and connections of
+// MCP clients. A grant is what the user approved on the consent screen, with
+// the tokens the client holds for it.
+//
+// Every RPC needs `manage_own_tokens`, as TokenService does: a person holds
+// it; a sign-in of telescopectl with every permission of its user has it; a
+// read-only sign-in, an MCP connection and a scoped token have it only when
+// their scopes name it. PERMISSION_DENIED otherwise. Without it a client
+// still ends its own grant through the revocation endpoint of the server
+// (RFC 7009). Nobody sees the grants of another user, an admin included.
+// FAILED_PRECONDITION when OAuth is off on the server.
+service OAuthGrantService {
+  // The caller's grants, a page at a time.
+  rpc ListOAuthGrants(ListOAuthGrantsRequest) returns (ListOAuthGrantsResponse);
+  // One of the caller's grants. NOT_FOUND when there is none with this slug.
+  rpc GetOAuthGrant(GetOAuthGrantRequest) returns (OAuthGrant);
+  // Changes the name, the permissions or the end of access of a grant,
+  // within what its user can do. The tokens of the client stay. NOT_FOUND
+  // when there is none with this slug.
+  rpc UpdateOAuthGrant(UpdateOAuthGrantRequest) returns (OAuthGrant);
+  // Ends a grant: its tokens stop working at once. NOT_FOUND when there is
+  // none with this slug.
+  rpc DeleteOAuthGrant(DeleteOAuthGrantRequest) returns (google.protobuf.Empty);
+}
+
+// A grant to an OAuth client.
+message OAuthGrant {
+  // Identifier, unique among the user's grants and tokens. Never changes.
+  string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
+  // Name for people, up to 255 characters.
+  string name = 2 [(google.api.field_behavior) = REQUIRED];
+  // The `client_id` of the client: `telescopectl`, `telescope-mcp`, or the
+  // address of the metadata document of the client.
+  string client_id = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What kind of client holds the grant.
+  OAuthClientKind client_kind = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the client may do. A sign-in of telescopectl takes
+  // OAUTH_GRANT_SET_EXPLORE or OAUTH_GRANT_SET_FULL; an MCP client takes
+  // OAUTH_GRANT_SET_EXPLORE or OAUTH_GRANT_SET_MANAGE.
+  OAuthGrantSet set = 5 [(google.api.field_behavior) = REQUIRED];
+  // OAUTH_GRANT_SET_MANAGE only: the client may also run raw SQL.
+  bool raw_query = 6 [(google.api.field_behavior) = OPTIONAL];
+  // OAUTH_GRANT_SET_EXPLORE only: slugs of the sources the client may read.
+  // Empty: every source the user can read.
+  repeated string sources = 7 [(google.api.field_behavior) = OPTIONAL];
+  // When the access ends, whatever the tokens. Not set: never. Required for
+  // OAUTH_GRANT_SET_MANAGE. Must be in the future.
+  google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OPTIONAL];
+  // When the grant was made.
+  google.protobuf.Timestamp create_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When a token of the grant was last used.
+  google.protobuf.Timestamp last_use_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the grant ends if the client does not refresh its tokens.
+  google.protobuf.Timestamp refresh_expire_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+}
+
+// Request for ListOAuthGrants.
+message ListOAuthGrantsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of OAuthGrant, by their names here:
+  // `client_kind = "OAUTH_CLIENT_KIND_CLI"`. At most 2048 characters.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, other than a list, optionally followed by
+  // ` desc`. Default: `create_time desc`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListOAuthGrants.
+message ListOAuthGrantsResponse {
+  // The page.
+  repeated OAuthGrant oauth_grants = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of grants across all pages.
+  int32 total_size = 3;
+}
+
+// Request for GetOAuthGrant.
+message GetOAuthGrantRequest {
+  // Slug of the grant.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for UpdateOAuthGrant.
+message UpdateOAuthGrantRequest {
+  // The grant, with `slug` naming it. Output-only fields are ignored.
+  // (-- api-linter: core::0134::request-resource-field=disabled
+  //     aip.dev/not-precedent: OAuth is one word, not O-Auth. --)
+  OAuthGrant oauth_grant = 1 [(google.api.field_behavior) = REQUIRED];
+  // The fields to change: `name`, `set`, `raw_query`, `sources`,
+  // `expire_time`. Empty: all of them.
+  google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for DeleteOAuthGrant.
+message DeleteOAuthGrantRequest {
+  // Slug of the grant.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// What a grant lets its client do.
+enum OAuthGrantSet {
+  // Not set. Never valid.
+  // (-- api-linter: core::0126::unspecified=disabled
+  //     aip.dev/not-precedent: OAuth is one word, not O-Auth. --)
+  OAUTH_GRANT_SET_UNSPECIFIED = 0;
+  // Read sources and their logs.
+  OAUTH_GRANT_SET_EXPLORE = 1;
+  // Read, change and delete sources and connections, for a limited time.
+  OAUTH_GRANT_SET_MANAGE = 2;
+  // Everything the user can do, as a session in the browser.
+  OAUTH_GRANT_SET_FULL = 3;
+}
+
+// The kind of an OAuth client.
+enum OAuthClientKind {
+  // Not set.
+  // (-- api-linter: core::0126::unspecified=disabled
+  //     aip.dev/not-precedent: OAuth is one word, not O-Auth. --)
+  OAUTH_CLIENT_KIND_UNSPECIFIED = 0;
+  // telescopectl.
+  OAUTH_CLIENT_KIND_CLI = 1;
+  // A local program that calls itself an MCP client (`telescope-mcp`).
+  OAUTH_CLIENT_KIND_LOCAL_MCP = 2;
+  // An MCP client named by the address of its metadata document.
+  OAUTH_CLIENT_KIND_MCP = 3;
+}

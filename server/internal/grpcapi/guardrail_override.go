@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/store"
 )
@@ -58,10 +59,14 @@ func overrideAddress(res *telescopev1.Resource, sub *telescopev1.Subject, prefix
 
 func overrideLimitsFromProto(p *telescopev1.GuardrailOverride) guardrailsdomain.OverrideLimits {
 	out := guardrailsdomain.OverrideLimits{
+		Etag:                 p.GetEtag(),
 		MaxConcurrentPerUser: optionalInt(p.MaxConcurrentPerUser),
 		BypassShared:         p.GetBypassShared(),
 		MCPLogsMaxRows:       optionalInt(p.McpLogsMaxRows),
 		MCPLogsMaxBytes:      optionalInt(p.McpLogsMaxBytes),
+		MaxStreamsPerUser:    optionalInt(p.MaxStreamsPerUser),
+		MaxStreamBytesPerMin: optionalInt(p.MaxStreamBytesPerMinute),
+		MaxStreamTargets:     optionalInt(p.MaxStreamTargets),
 	}
 	if r := p.GetRatePerUser(); r != nil {
 		out.RatePerUser = &guardrailsdomain.Rate{Requests: int(r.GetRequests()), Period: r.GetPeriod().AsDuration()}
@@ -79,16 +84,20 @@ func overrideLimitsFromProto(p *telescopev1.GuardrailOverride) guardrailsdomain.
 
 func overrideToProto(o guardrailsdomain.Override) *telescopev1.GuardrailOverride {
 	out := &telescopev1.GuardrailOverride{
-		Resource:             guardrailResourceToProto(o.Resource),
-		Subject:              &telescopev1.Subject{Kind: subjectKindToProto(o.SubjectKind), Name: o.Subject},
-		MaxConcurrentPerUser: optionalInt32(o.Limits.MaxConcurrentPerUser),
-		Timeout:              durationOrNil(o.Limits.Timeout),
-		MaxTimeRange:         durationOrNil(o.Limits.MaxTimeRange),
-		BypassShared:         o.Limits.BypassShared,
-		McpLogsMaxRows:       optionalInt32(o.Limits.MCPLogsMaxRows),
-		McpLogsMaxBytes:      optionalInt32(o.Limits.MCPLogsMaxBytes),
-		CreateTime:           timestamppb.New(o.CreateTime),
-		UpdateTime:           timestamppb.New(o.UpdateTime),
+		Resource:                guardrailResourceToProto(o.Resource),
+		Subject:                 &telescopev1.Subject{Kind: subjectKindToProto(o.SubjectKind), Name: o.Subject},
+		MaxConcurrentPerUser:    optionalInt32(o.Limits.MaxConcurrentPerUser),
+		Timeout:                 durationOrNil(o.Limits.Timeout),
+		MaxTimeRange:            durationOrNil(o.Limits.MaxTimeRange),
+		BypassShared:            o.Limits.BypassShared,
+		McpLogsMaxRows:          optionalInt32(o.Limits.MCPLogsMaxRows),
+		McpLogsMaxBytes:         optionalInt32(o.Limits.MCPLogsMaxBytes),
+		MaxStreamsPerUser:       optionalInt32(o.Limits.MaxStreamsPerUser),
+		MaxStreamBytesPerMinute: optionalInt32(o.Limits.MaxStreamBytesPerMin),
+		MaxStreamTargets:        optionalInt32(o.Limits.MaxStreamTargets),
+		CreateTime:              timestamppb.New(o.CreateTime),
+		UpdateTime:              timestamppb.New(o.UpdateTime),
+		Etag:                    o.Limits.Etag,
 	}
 	out.RatePerUser = overrideRateToProto(o.Limits.RatePerUser)
 	return out
@@ -184,6 +193,7 @@ func (s *guardrailService) CreateGuardrailOverride(ctx context.Context, req *tel
 	if err != nil {
 		return nil, err
 	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	o, fieldErrs, err := s.limits.CreateOverride(ctx, caller, res, subject, overrideLimitsFromProto(p))
 	if err != nil {
 		return nil, s.failOverride(ctx, err)
@@ -204,6 +214,7 @@ func (s *guardrailService) UpdateGuardrailOverride(ctx context.Context, req *tel
 	if err != nil {
 		return nil, err
 	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	o, fieldErrs, err := s.limits.UpdateOverride(ctx, caller, res, subject, overrideLimitsFromProto(p), req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.failOverride(ctx, err)
@@ -223,7 +234,8 @@ func (s *guardrailService) DeleteGuardrailOverride(ctx context.Context, req *tel
 	if err != nil {
 		return nil, err
 	}
-	if err := s.limits.DeleteOverride(ctx, caller, res, subject); err != nil {
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	if err := s.limits.DeleteOverride(ctx, caller, res, subject, req.GetEtag()); err != nil {
 		return nil, s.failOverride(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

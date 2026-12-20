@@ -21,6 +21,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	GuardrailService_GetGuardrails_FullMethodName                 = "/telescope.v1.GuardrailService/GetGuardrails"
+	GuardrailService_ListGuardrails_FullMethodName                = "/telescope.v1.GuardrailService/ListGuardrails"
 	GuardrailService_UpdateGuardrails_FullMethodName              = "/telescope.v1.GuardrailService/UpdateGuardrails"
 	GuardrailService_ListGuardrailUsage_FullMethodName            = "/telescope.v1.GuardrailService/ListGuardrailUsage"
 	GuardrailService_GetQuota_FullMethodName                      = "/telescope.v1.GuardrailService/GetQuota"
@@ -63,6 +64,10 @@ const (
 type GuardrailServiceClient interface {
 	// The guardrails of a connection or a source. Needs `read` on it.
 	GetGuardrails(ctx context.Context, in *GetGuardrailsRequest, opts ...grpc.CallOption) (*Guardrails, error)
+	// The guardrails of every connection and source, a page at a time:
+	// where which limits are set. Needs the global `view_guardrail_usage`
+	// permission.
+	ListGuardrails(ctx context.Context, in *ListGuardrailsRequest, opts ...grpc.CallOption) (*ListGuardrailsResponse, error)
 	// Changes the guardrails of a connection or a source. Needs
 	// `manage_guardrails` on it.
 	// Unlike the other Update calls, an empty `update_mask` replaces every
@@ -140,6 +145,16 @@ func (c *guardrailServiceClient) GetGuardrails(ctx context.Context, in *GetGuard
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Guardrails)
 	err := c.cc.Invoke(ctx, GuardrailService_GetGuardrails_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *guardrailServiceClient) ListGuardrails(ctx context.Context, in *ListGuardrailsRequest, opts ...grpc.CallOption) (*ListGuardrailsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListGuardrailsResponse)
+	err := c.cc.Invoke(ctx, GuardrailService_ListGuardrails_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -330,6 +345,10 @@ func (c *guardrailServiceClient) GetSystemQuota(ctx context.Context, in *GetSyst
 type GuardrailServiceServer interface {
 	// The guardrails of a connection or a source. Needs `read` on it.
 	GetGuardrails(context.Context, *GetGuardrailsRequest) (*Guardrails, error)
+	// The guardrails of every connection and source, a page at a time:
+	// where which limits are set. Needs the global `view_guardrail_usage`
+	// permission.
+	ListGuardrails(context.Context, *ListGuardrailsRequest) (*ListGuardrailsResponse, error)
 	// Changes the guardrails of a connection or a source. Needs
 	// `manage_guardrails` on it.
 	// Unlike the other Update calls, an empty `update_mask` replaces every
@@ -405,6 +424,9 @@ type UnimplementedGuardrailServiceServer struct{}
 
 func (UnimplementedGuardrailServiceServer) GetGuardrails(context.Context, *GetGuardrailsRequest) (*Guardrails, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetGuardrails not implemented")
+}
+func (UnimplementedGuardrailServiceServer) ListGuardrails(context.Context, *ListGuardrailsRequest) (*ListGuardrailsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListGuardrails not implemented")
 }
 func (UnimplementedGuardrailServiceServer) UpdateGuardrails(context.Context, *UpdateGuardrailsRequest) (*Guardrails, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateGuardrails not implemented")
@@ -489,6 +511,24 @@ func _GuardrailService_GetGuardrails_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(GuardrailServiceServer).GetGuardrails(ctx, req.(*GetGuardrailsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GuardrailService_ListGuardrails_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListGuardrailsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GuardrailServiceServer).ListGuardrails(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GuardrailService_ListGuardrails_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GuardrailServiceServer).ListGuardrails(ctx, req.(*ListGuardrailsRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -791,6 +831,10 @@ var GuardrailService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGuardrails",
 			Handler:    _GuardrailService_GetGuardrails_Handler,
+		},
+		{
+			MethodName: "ListGuardrails",
+			Handler:    _GuardrailService_ListGuardrails_Handler,
 		},
 		{
 			MethodName: "UpdateGuardrails",

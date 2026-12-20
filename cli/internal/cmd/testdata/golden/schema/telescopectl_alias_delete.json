@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl alias delete",
+    "flags": [],
+    "short": "Remove an alias",
+    "usage": "telescopectl alias delete <name>"
+  },
+  "next": []
+}

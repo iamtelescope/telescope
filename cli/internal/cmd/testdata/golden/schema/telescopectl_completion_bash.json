@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl completion bash",
+    "flags": [
+      {
+        "default": "false",
+        "name": "no-descriptions",
+        "type": "bool",
+        "usage": "disable completion descriptions"
+      }
+    ],
+    "long": "Generate the autocompletion script for the bash shell.\n\nThis script depends on the 'bash-completion' package.\nIf it is not installed already, you can install it via your OS's package manager.\n\nTo load completions in your current shell session:\n\n\tsource <(telescopectl completion bash)\n\nTo load completions for every new session, execute once:\n\n#### Linux:\n\n\ttelescopectl completion bash > /etc/bash_completion.d/telescopectl\n\n#### macOS:\n\n\ttelescopectl completion bash > $(brew --prefix)/etc/bash_completion.d/telescopectl\n\nYou will need to start a new shell for this setup to take effect.\n",
+    "short": "Generate the autocompletion script for bash",
+    "usage": "telescopectl completion bash"
+  },
+  "next": []
+}

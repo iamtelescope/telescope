@@ -106,3 +106,28 @@ func CollectStatus(ctx context.Context, kind string, connData json.RawMessage, t
 	}
 	return out, nil
 }
+
+const (
+	CollectorRunning = "running"
+	CollectorStale   = "stale"
+	CollectorAbsent  = "absent"
+	CollectorUnknown = "unknown"
+)
+
+type ContextIssue struct {
+	Context string `json:"context"`
+	Error   string `json:"error"`
+}
+
+type MetadataStatus struct {
+	Ready           bool           `json:"ready"`
+	Collected       bool           `json:"collected"`
+	TotalContexts   int            `json:"total_contexts"`
+	ReadyContexts   int            `json:"ready_contexts"`
+	Pending         []string       `json:"pending"`
+	PendingTotal    int            `json:"pending_total"`
+	Failed          []ContextIssue `json:"failed"`
+	FailedTotal     int            `json:"failed_total"`
+	Collector       string         `json:"collector"`
+	CollectorSeenAt *time.Time     `json:"collector_seen_at,omitempty"`
+}

@@ -1,0 +1,40 @@
+# Contexts: list, use, rename (the sign-in moves), delete (the sign-in ends).
+stdin key.txt
+exitcode 0 telescopectl login --grpc-addr $FAKE_GRPC --with-token --insecure-storage --context ci
+exitcode 0 telescopectl context list --jq '[.data.items[] | .name + ":" + (.signed_in|tostring)] | join(" ")'
+stdout '^fake:false gone:false ci:true$'
+exitcode 0 telescopectl context use ci
+exitcode 0 telescopectl config get current-context --jq .data.value
+stdout '^ci$'
+exitcode 0 telescopectl context rename ci robot
+exists .config/telescope/credentials/robot.json
+! exists .config/telescope/credentials/ci.json
+exitcode 0 telescopectl whoami --jq .data.context
+stdout '^robot$'
+exitcode 5 telescopectl context delete robot
+exitcode 0 telescopectl context delete robot --yes
+! exists .config/telescope/credentials/robot.json
+exitcode 0 telescopectl config get current-context --jq .data.value
+stdout '^$'
+
+# Settings.
+exitcode 2 telescopectl config set output yaml
+exitcode 2 telescopectl config get output
+exitcode 2 telescopectl config set colour on
+
+# Aliases: a stored start of a command; a command of telescopectl cannot be hidden.
+exitcode 0 telescopectl alias set v -- version --client
+exitcode 0 telescopectl v --jq .data.client.version
+stdout '^dev$'
+exitcode 2 telescopectl alias set login -- version
+stderr 'cannot hide it'
+exitcode 2 telescopectl alias set x -- nosuch
+exitcode 0 telescopectl alias list --jq '.data.items[0].command | join(" ")'
+stdout '^version --client$'
+exitcode 0 telescopectl alias delete v
+exitcode 2 telescopectl v
+
+-- key.txt --
+tlsc_fake_token
+-- fake.json --
+{}

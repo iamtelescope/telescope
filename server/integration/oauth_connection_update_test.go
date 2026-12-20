@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 	"time"
@@ -11,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/iamtelescope/telescope/internal/common"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	oauthdomain "github.com/iamtelescope/telescope/internal/domain/oauth"
+	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/testutil"
 )
 
@@ -154,16 +158,24 @@ func TestOAuth_AnUpdateKeepsTheRulesOfTheConsent(t *testing.T) {
 	assert.NotEqual(t, "taken", other.onlyConnection(t).Name)
 	require.NoError(t, other.check(theirs.AccessToken))
 
-	byKey := f.caller
-	byKey.Method = common.AuthMethodAPIToken
-	_, err = f.svc.UpdateConnection(ctx, byKey, slug, oauthdomain.Grant{Name: "n", Set: oauthdomain.SetExplore})
+	byScopedKey := f.caller
+	byScopedKey.Method = common.AuthMethodAPIToken
+	byScopedKey.TokenScope = &common.TokenScope{Global: []string{}}
+	_, err = f.svc.UpdateConnection(ctx, byScopedKey, slug, oauthdomain.Grant{Name: "n", Set: oauthdomain.SetExplore})
 	assert.ErrorIs(t, err, oauthdomain.ErrForbidden)
-	_, err = f.svc.Connection(ctx, byKey, slug)
+	_, err = f.svc.Connection(ctx, byScopedKey, slug)
 	assert.ErrorIs(t, err, oauthdomain.ErrForbidden)
 	byConnection := f.caller
 	byConnection.Method = common.AuthMethodOAuth
+	byConnection.TokenScope = &common.TokenScope{Global: []string{}, Sources: common.ObjectScope{All: []string{"read", "use"}}}
 	_, err = f.svc.UpdateConnection(ctx, byConnection, slug, oauthdomain.Grant{Name: "n", Set: oauthdomain.SetManage, Until: in(time.Hour)})
-	assert.ErrorIs(t, err, oauthdomain.ErrForbidden, "a connection cannot give itself more")
+	assert.ErrorIs(t, err, oauthdomain.ErrForbidden, "a connection without manage_own_tokens cannot give itself more")
+
+	byFullKey := f.caller
+	byFullKey.Method = common.AuthMethodAPIToken
+	errs, err := f.svc.UpdateConnection(ctx, byFullKey, slug, oauthdomain.Grant{Name: "by key", Set: oauthdomain.SetExplore})
+	require.NoError(t, err, "a key with every permission of its owner manages the grants of the owner")
+	assert.Empty(t, errs)
 }
 
 func TestOAuthHTTP_AConnectionIsReadAndUpdated(t *testing.T) {
@@ -219,4 +231,100 @@ func TestOAuthHTTP_AConnectionIsReadAndUpdated(t *testing.T) {
 	require.NoError(t, err)
 	_ = readAndClose(t, resp)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode, "a connection cannot read or change connections")
+}
+
+func TestOAuth_AGrantWhoseLastSourceIsDeletedIsRevoked(t *testing.T) {
+	f := newOAuthFixture(t)
+	ctx := context.Background()
+	rec := testutil.AuditRecorder()
+	sources := sourcesdomain.NewService(f.s, testutil.NewSecrets(t), guardrails.NewService(f.s, rec), rec)
+	first, second, other := f.ownedSource(t, "first"), f.ownedSource(t, "second"), f.ownedSource(t, "other")
+	tokens := f.grant(t, oauthdomain.Grant{Set: oauthdomain.SetExplore, Sources: []string{first, second}})
+	slug := f.onlyConnection(t).Slug
+
+	require.NoError(t, sources.Delete(ctx, f.caller, first, ""))
+	require.NoError(t, f.check(tokens.AccessToken), "one source is left")
+	assert.Equal(t, map[string][]string{"source:" + second: {"read", "use"}}, f.scopes(t))
+
+	errs, err := f.svc.UpdateConnectionWith(ctx, f.caller, slug, func(g oauthdomain.Grant) oauthdomain.Grant {
+		g.Name = "renamed"
+		return g
+	})
+	require.NoError(t, err)
+	require.Empty(t, errs)
+	assert.Equal(t, map[string][]string{"source:" + second: {"read", "use"}}, f.scopes(t), "a new name keeps the sources")
+
+	require.NoError(t, sources.Delete(ctx, f.caller, second, ""))
+	require.Error(t, f.check(tokens.AccessToken), "the grant has no source left")
+	_, err = f.svc.Connection(ctx, f.caller, slug)
+	require.ErrorIs(t, err, oauthdomain.ErrConnectionNotFound)
+	assert.Contains(t, f.audited(t), "user.mcp_connection.revoke / source "+second+" deleted")
+
+	_, err = f.svc.UpdateConnectionWith(ctx, f.caller, slug, func(g oauthdomain.Grant) oauthdomain.Grant {
+		g.Name = "again"
+		return g
+	})
+	require.ErrorIs(t, err, oauthdomain.ErrConnectionNotFound, "no edit brings it back")
+
+	every := f.grant(t, oauthdomain.Grant{Set: oauthdomain.SetExplore})
+	require.NoError(t, sources.Delete(ctx, f.caller, other, ""))
+	require.NoError(t, f.check(every.AccessToken), "a grant for every source is not touched")
+}
+
+func TestOAuth_TwoSourcesDeletedAtOnceRevokeTheGrant(t *testing.T) {
+	rec := testutil.AuditRecorder()
+	for range 10 {
+		f := newOAuthFixture(t)
+		ctx := context.Background()
+		sources := sourcesdomain.NewService(f.s, testutil.NewSecrets(t), guardrails.NewService(f.s, rec), rec)
+		first, second := f.ownedSource(t, "first"), f.ownedSource(t, "second")
+		tokens := f.grant(t, oauthdomain.Grant{Set: oauthdomain.SetExplore, Sources: []string{first, second}})
+		slug := f.onlyConnection(t).Slug
+
+		start := make(chan struct{})
+		errs := make(chan error, 2)
+		for _, src := range []string{first, second} {
+			go func() {
+				<-start
+				errs <- sources.Delete(ctx, f.caller, src, "")
+			}()
+		}
+		edited := make(chan error, 1)
+		go func() {
+			<-start
+			_, err := f.svc.UpdateConnectionWith(ctx, f.caller, slug, func(g oauthdomain.Grant) oauthdomain.Grant {
+				g.Name = "edited at once"
+				return g
+			})
+			edited <- err
+		}()
+		close(start)
+		require.NoError(t, <-errs)
+		require.NoError(t, <-errs)
+		if err := <-edited; err != nil {
+			require.True(t, errors.Is(err, oauthdomain.ErrConnectionNotFound) || errors.Is(err, conditional.ErrEtagMismatch), "no deadlock: %v", err)
+		}
+
+		require.Error(t, f.check(tokens.AccessToken), "no source is left")
+		_, err := f.svc.UpdateConnectionWith(ctx, f.caller, slug, func(g oauthdomain.Grant) oauthdomain.Grant {
+			g.Name = "renamed"
+			return g
+		})
+		require.ErrorIs(t, err, oauthdomain.ErrConnectionNotFound)
+	}
+}
+
+func TestOAuth_AScopedGrantWithNoSourceIsNeverEdited(t *testing.T) {
+	f := newOAuthFixture(t)
+	ctx := context.Background()
+	f.grant(t, oauthdomain.Grant{Set: oauthdomain.SetExplore, Sources: []string{f.ownedSource(t, "only")}})
+	c := f.onlyConnection(t)
+	exec(t, f.s, `DELETE FROM api_token_scopes WHERE kind = 'source' AND token_id = (SELECT id FROM api_tokens WHERE slug = $1)`, c.Slug)
+
+	_, err := f.svc.UpdateConnectionWith(ctx, f.caller, c.Slug, func(g oauthdomain.Grant) oauthdomain.Grant {
+		g.Name = "renamed"
+		return g
+	})
+	require.ErrorIs(t, err, oauthdomain.ErrConnectionNotFound)
+	assert.Empty(t, f.scopes(t), "the grant is not widened to every source")
 }

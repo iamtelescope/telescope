@@ -649,7 +649,7 @@ func TestService_UpdateGroupName_PassThrough(t *testing.T) {
 	fake := groupFake(42, "qa")
 	svc := rbacdomain.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
-	_, fieldErrs, err := svc.UpdateGroupName(context.Background(), manager, "qa", "qa2")
+	_, fieldErrs, err := svc.UpdateGroupName(context.Background(), manager, "qa", "qa2", "")
 	require.NoError(t, err)
 	assert.Empty(t, fieldErrs)
 	assert.Equal(t, int64(42), fake.updatedGroupID)
@@ -660,7 +660,7 @@ func TestService_UpdateGroupName_UsesTheLimit(t *testing.T) {
 	fake := groupFake(42, "qa")
 	svc := rbacdomain.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
-	_, fieldErrs, err := svc.UpdateGroupName(context.Background(), manager, "qa", strings.Repeat("a", 65))
+	_, fieldErrs, err := svc.UpdateGroupName(context.Background(), manager, "qa", strings.Repeat("a", 65), "")
 	require.NoError(t, err)
 	assert.Equal(t, "name must be 64 chars or fewer", fieldErrs["name"])
 	assert.Empty(t, fake.updatedGroupName)
@@ -699,7 +699,7 @@ func TestService_WithoutManageRBAC_EverythingIsForbidden(t *testing.T) {
 			return err
 		},
 		"UpdateGroupName": func(s rbacdomain.Service) error {
-			_, _, err := s.UpdateGroupName(ctx, outsider, "dev", "qa")
+			_, _, err := s.UpdateGroupName(ctx, outsider, "dev", "qa", "")
 			return err
 		},
 		"ListGlobalRoleBindings": func(s rbacdomain.Service) error {
@@ -710,7 +710,7 @@ func TestService_WithoutManageRBAC_EverythingIsForbidden(t *testing.T) {
 			_, _, _, err := s.GrantGlobalRole(ctx, outsider, rolebinding.Subject{Kind: "user", Name: "bob"}, "tlsc-admin")
 			return err
 		},
-		"DeleteGroup":          func(s rbacdomain.Service) error { return s.DeleteGroup(ctx, outsider, "dev") },
+		"DeleteGroup":          func(s rbacdomain.Service) error { return s.DeleteGroup(ctx, outsider, "dev", "") },
 		"AddUsersToGroup":      func(s rbacdomain.Service) error { return s.AddUsersToGroup(ctx, outsider, "dev", []string{"bob"}) },
 		"RemoveUsersFromGroup": func(s rbacdomain.Service) error { return s.RemoveUsersFromGroup(ctx, outsider, "dev", []string{"bob"}) },
 		"ListRoles":            func(s rbacdomain.Service) error { _, err := s.ListRoles(ctx, outsider); return err },
@@ -764,7 +764,7 @@ func TestService_DeleteGroup_PassThrough(t *testing.T) {
 	fake := groupFake(42, "qa")
 	svc := rbacdomain.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
-	require.NoError(t, svc.DeleteGroup(context.Background(), manager, "qa"))
+	require.NoError(t, svc.DeleteGroup(context.Background(), manager, "qa", ""))
 	assert.Equal(t, int64(42), fake.deletedGroupID)
 }
 
@@ -878,6 +878,10 @@ func (t fakeTx) RemoveUsersFromGroup(ctx context.Context, id int64, ids []int64)
 }
 
 func (t fakeTx) LockGroup(context.Context, int64) error { return nil }
+
+func (t fakeTx) GetGroupWithDetailsByID(ctx context.Context, id int64) (store.GroupWithDetails, error) {
+	return t.f.GetGroupWithDetailsByID(ctx, id)
+}
 
 func (t fakeTx) GetGroupByID(ctx context.Context, id int64) (store.Group, error) {
 	g, err := t.f.GetGroupWithDetailsByID(ctx, id)

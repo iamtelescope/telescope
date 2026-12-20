@@ -31,6 +31,10 @@ option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;t
 service GuardrailService {
   // The guardrails of a connection or a source. Needs `read` on it.
   rpc GetGuardrails(GetGuardrailsRequest) returns (Guardrails);
+  // The guardrails of every connection and source, a page at a time:
+  // where which limits are set. Needs the global `view_guardrail_usage`
+  // permission.
+  rpc ListGuardrails(ListGuardrailsRequest) returns (ListGuardrailsResponse);
   // Changes the guardrails of a connection or a source. Needs
   // `manage_guardrails` on it.
   // Unlike the other Update calls, an empty `update_mask` replaces every
@@ -97,8 +101,9 @@ service GuardrailService {
 }
 
 // The guardrails of one connection or source: its limits. A limit that is not set does not
-// apply. A new source starts with `max_concurrent_per_user` = 15 and a
-// timeout of 60s; a new connection with a timeout of 60s.
+// apply. A new source starts with `max_concurrent_per_user` = 15,
+// `max_streams_per_user` = 3, `max_stream_targets` = 50 and a timeout of 60s;
+// a new connection with a timeout of 60s.
 message Guardrails {
   // The connection or the source.
   Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
@@ -128,6 +133,24 @@ message Guardrails {
   // to the server's own maximum (`mcp.logs.max_bytes`, 131072 by default).
   // Not set: the server's maximum.
   optional int32 mcp_logs_max_bytes = 10 [(google.api.field_behavior) = OPTIONAL];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 11 [(google.api.field_behavior) = OPTIONAL];
+  // Most live log streams (TailLogs) open at once, from everyone together.
+  // 1 to 10000. A stream does not count toward `max_concurrent`, and a
+  // query does not count toward this.
+  optional int32 max_streams = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Most live log streams open at once from one person or service account.
+  // 1 to 10000. A new source starts with 3.
+  optional int32 max_streams_per_user = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Most bytes one live log stream may send per minute, 1024 to
+  // 1073741824. Over it the stream is not closed: rows are skipped and the
+  // client is told about the gap.
+  optional int32 max_stream_bytes_per_minute = 14 [(google.api.field_behavior) = OPTIONAL];
+  // Most Docker containers or Kubernetes pod containers one live log stream
+  // may follow. 1 to 10000. A new source starts with 50.
+  optional int32 max_stream_targets = 15 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // So many queries per period. The whole allowance can be spent at once;
@@ -145,15 +168,46 @@ message GetGuardrailsRequest {
   Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
+// Request for ListGuardrails.
+message ListGuardrailsRequest {
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 1 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page. The other fields, except
+  // `page_size`, must be the same as on the first page.
+  string page_token = 2 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL expression over the fields of Guardrails, by their names here,
+  // nested ones with a dot: `resource.kind = "RESOURCE_KIND_SOURCE" and
+  // max_concurrent > 0`. The durations cannot be filtered on. At most 2048
+  // characters.
+  string filter = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A field the filter takes, optionally followed by ` desc`. Default:
+  // connections first, then by `resource.name`.
+  string order_by = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of ListGuardrails.
+message ListGuardrailsResponse {
+  // The page.
+  repeated Guardrails guardrails = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of connections and sources across all pages.
+  int32 total_size = 3;
+}
+
 // Request for UpdateGuardrails.
 message UpdateGuardrailsRequest {
   // The guardrails, addressed by `resource`.
   Guardrails guardrails = 1 [(google.api.field_behavior) = REQUIRED];
   // Limits to change: `max_concurrent`, `max_concurrent_per_user`, `rate`,
   // `rate_per_user`, `timeout`, `max_time_range`, `mcp_logs_max_rows`,
-  // `mcp_logs_max_bytes`. A limit in the mask but
-  // not set in `guardrails` is removed. Empty: replace every limit.
+  // `mcp_logs_max_bytes`, `max_streams`, `max_streams_per_user`,
+  // `max_stream_bytes_per_minute`, `max_stream_targets`. A limit in the mask
+  // but not set in `guardrails` is removed. Empty: replace every limit.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGuardrailUsage.
@@ -193,17 +247,18 @@ message GuardrailUsage {
   GuardrailCounter counter = 2;
   // Whose counter, for a per-user limit; not set for a limit on everyone.
   Subject subject = 3;
-  // Tokens the running queries came with; empty for queries from a UI
-  // session. Concurrency counters only.
+  // Tokens the running queries or open streams came with; empty for those
+  // from a UI session. Concurrency and stream counters only.
   repeated string token_slugs = 4;
-  // Queries running now, or spent from the rate allowance.
+  // Queries running now, streams open now, or spent from the rate
+  // allowance.
   int32 used = 5;
   // The limit.
   int32 limit = 6;
   // The period of a rate limit.
   google.protobuf.Duration period = 7;
-  // When the oldest of the running queries started. Concurrency counters
-  // only.
+  // When the oldest of the running queries or open streams started.
+  // Concurrency and stream counters only.
   google.protobuf.Timestamp oldest_start_time = 8;
   // When the whole rate allowance is back. Rate counters only.
   google.protobuf.Timestamp reset_time = 9;
@@ -248,6 +303,18 @@ message Quota {
   // The connection or the source `mcp_logs_max_bytes` is set on; not set
   // when it is the server's own maximum.
   Resource mcp_logs_max_bytes_resource = 10;
+  // Most bytes one live log stream of the caller may send per minute: the
+  // stricter of the connection's and the source's. Not set when there is no
+  // limit.
+  optional int32 max_stream_bytes_per_minute = 11;
+  // The connection or the source `max_stream_bytes_per_minute` is set on.
+  Resource max_stream_bytes_per_minute_resource = 12;
+  // Most containers one live log stream of the caller may follow: the
+  // stricter of the connection's and the source's. Not set when there is no
+  // limit.
+  optional int32 max_stream_targets = 13;
+  // The connection or the source `max_stream_targets` is set on.
+  Resource max_stream_targets_resource = 14;
 }
 
 // One limit and how much of it is used.
@@ -256,7 +323,8 @@ message QuotaCounter {
   Resource resource = 1;
   // Which limit.
   GuardrailCounter counter = 2;
-  // Queries running now, or spent from the rate allowance.
+  // Queries running now, streams open now, or spent from the rate
+  // allowance.
   int32 used = 3;
   // The limit.
   int32 limit = 4;
@@ -288,9 +356,9 @@ message GuardrailOverride {
   // Longest window a query of this subject may cover: 0 (no limit) or 1m to
   // 365d.
   google.protobuf.Duration max_time_range = 6 [(google.api.field_behavior) = OPTIONAL];
-  // The resource's limits on everyone count this subject's queries but never
-  // refuse them: a way in for an administrator when the source is overloaded.
-  // On this resource only.
+  // The resource's limits on everyone count this subject's queries and
+  // streams but never refuse them: a way in for an administrator when the
+  // source is overloaded. On this resource only.
   bool bypass_shared = 7 [(google.api.field_behavior) = OPTIONAL];
   // When the override was made.
   google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -303,6 +371,19 @@ message GuardrailOverride {
   // Largest answer, in bytes, one log query of this subject through MCP may
   // return: 1024 up to the server's maximum. There is no "no limit" here.
   optional int32 mcp_logs_max_bytes = 11 [(google.api.field_behavior) = OPTIONAL];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 12 [(google.api.field_behavior) = OPTIONAL];
+  // Most live log streams open at once from this subject. 0 (no limit) or
+  // 1 to 10000.
+  optional int32 max_streams_per_user = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Most bytes one live log stream of this subject may send per minute. 0
+  // (no limit) or 1024 to 1073741824.
+  optional int32 max_stream_bytes_per_minute = 14 [(google.api.field_behavior) = OPTIONAL];
+  // Most containers one live log stream of this subject may follow. 0 (no
+  // limit) or 1 to 10000.
+  optional int32 max_stream_targets = 15 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGuardrailOverrides. Exactly one of `resource` and `subject`.
@@ -348,6 +429,9 @@ message GetGuardrailOverrideRequest {
 message CreateGuardrailOverrideRequest {
   // The override, addressed by `resource` and `subject`.
   GuardrailOverride guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateGuardrailOverride.
@@ -356,9 +440,14 @@ message UpdateGuardrailOverrideRequest {
   GuardrailOverride guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
   // Fields to change: `max_concurrent_per_user`, `rate_per_user`,
   // `timeout`, `max_time_range`, `bypass_shared`, `mcp_logs_max_rows`,
-  // `mcp_logs_max_bytes`. A field in the mask but not
-  // set goes back to the resource's value. Empty: replace every field.
+  // `mcp_logs_max_bytes`, `max_streams_per_user`,
+  // `max_stream_bytes_per_minute`, `max_stream_targets`. A field in the mask
+  // but not set goes back to the resource's value. Empty: replace every
+  // field.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteGuardrailOverride.
@@ -367,6 +456,12 @@ message DeleteGuardrailOverrideRequest {
   Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
   // The person or service account.
   Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The system guardrails: limits on calls to Telescope itself. A limit that
@@ -379,6 +474,10 @@ message SystemGuardrails {
   RateLimit mcp_rate_per_user = 2 [(google.api.field_behavior) = OPTIONAL];
   // When the limits were last changed.
   google.protobuf.Timestamp update_time = 3 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for GetSystemGuardrails.
@@ -392,6 +491,9 @@ message UpdateSystemGuardrailsRequest {
   // the mask but not set in `system_guardrails` is removed. Empty: replace
   // every limit.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // One person's or service account's own system limits. Each value, when
@@ -409,6 +511,10 @@ message SystemGuardrailOverride {
   google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When it was last changed.
   google.protobuf.Timestamp update_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 6 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListSystemGuardrailOverrides.
@@ -448,6 +554,9 @@ message GetSystemGuardrailOverrideRequest {
 message CreateSystemGuardrailOverrideRequest {
   // The override, addressed by `subject`.
   SystemGuardrailOverride system_guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateSystemGuardrailOverride.
@@ -458,12 +567,21 @@ message UpdateSystemGuardrailOverrideRequest {
   // the mask but not set goes back to the limit for everyone. Empty: replace
   // every field.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteSystemGuardrailOverride.
 message DeleteSystemGuardrailOverrideRequest {
   // The person or service account.
   Subject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for GetSystemQuota.
@@ -515,4 +633,8 @@ enum GuardrailCounter {
   GUARDRAIL_COUNTER_RATE = 3;
   // `rate_per_user`.
   GUARDRAIL_COUNTER_RATE_PER_USER = 4;
+  // `max_streams`.
+  GUARDRAIL_COUNTER_STREAMS = 5;
+  // `max_streams_per_user`.
+  GUARDRAIL_COUNTER_STREAMS_PER_USER = 6;
 }

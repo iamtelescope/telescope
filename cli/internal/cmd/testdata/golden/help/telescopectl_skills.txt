@@ -1,0 +1,24 @@
+The skills are built into this binary, so they always match its version. They go to .claude/skills and .agents/skills, in the current directory (--scope project) or in your home directory (--scope global). A file you changed is never overwritten without --force.
+
+Usage:
+  telescopectl skills [command]
+
+Available Commands:
+  install     Write the skills; a file you changed is kept unless --force
+  status      Show which skills are installed, outdated or changed by you
+  uninstall   Remove the skills telescopectl wrote; a file you changed is kept unless --force
+
+Flags:
+  -h, --help   help for skills
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl skills [command] --help" for more information about a command.

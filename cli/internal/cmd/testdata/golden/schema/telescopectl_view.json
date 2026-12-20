@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl view",
+    "flags": [],
+    "short": "Saved views: a stored query of a source",
+    "usage": "telescopectl view"
+  },
+  "next": []
+}

@@ -54,6 +54,7 @@ type Service interface {
 	List(ctx context.Context, caller model.Principal, q Query) (Page, error)
 	History(ctx context.Context, caller model.Principal, obj Object, q Query) (Page, error)
 	Mine(ctx context.Context, caller model.Principal, q Query) (Page, error)
+	FilterSchema(ctx context.Context, caller model.Principal) ([]audit.FilterField, error)
 }
 
 func NewService(s store.Store) Service {
@@ -71,6 +72,20 @@ func (svc *service) readsWholeLog(ctx context.Context, caller model.Principal) (
 		return false, err
 	}
 	return slices.Contains(perms, rbac.PermViewAuditLog), nil
+}
+
+func (svc *service) FilterSchema(ctx context.Context, caller model.Principal) ([]audit.FilterField, error) {
+	whole, err := svc.readsWholeLog(ctx, caller)
+	if err != nil {
+		return nil, err
+	}
+	fields := audit.FilterSchema()
+	if whole {
+		return fields, nil
+	}
+	return slices.DeleteFunc(fields, func(f audit.FilterField) bool {
+		return slices.Contains(audit.ClientFields, f.Name)
+	}), nil
 }
 
 func (svc *service) List(ctx context.Context, caller model.Principal, q Query) (Page, error) {

@@ -30,6 +30,8 @@ const (
 	guardrailOverridesConnectionKey = "guardrail_overrides_connection_key"
 	guardrailOverridesSourceKey     = "guardrail_overrides_source_key"
 	systemOverridesSubjectKey       = "system_guardrail_overrides_subject_key"
+
+	deviceUserCodeKey = "oauth_device_requests_user_code_hash_key"
 )
 
 func mapErr(err error) error {
@@ -60,6 +62,8 @@ func mapErr(err error) error {
 			return store.ErrSavedViewSlugTaken
 		case guardrailOverridesConnectionKey, guardrailOverridesSourceKey, systemOverridesSubjectKey:
 			return store.ErrGuardrailOverrideExists
+		case deviceUserCodeKey:
+			return store.ErrUserCodeTaken
 		}
 	}
 	return err

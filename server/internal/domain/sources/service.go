@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -39,7 +40,7 @@ type Service interface {
 	Get(ctx context.Context, u model.Principal, slug string) (Source, error)
 	Create(ctx context.Context, u model.Principal, in Input) (Source, FieldErrors, error)
 	Update(ctx context.Context, u model.Principal, slug string, in Input, m patch.Mask) (Source, FieldErrors, error)
-	Delete(ctx context.Context, u model.Principal, slug string) error
+	Delete(ctx context.Context, u model.Principal, slug, etag string) error
 
 	ListRoleBindings(ctx context.Context, u model.Principal, slug string, q RoleBindingQuery) (listing.Result[RoleBinding], error)
 	GrantableRoles(ctx context.Context, u model.Principal, slug string) ([]rbac.GrantableRole, error)
@@ -55,15 +56,18 @@ type Service interface {
 	FetchDataAndGraph(ctx context.Context, u model.Principal, slug string, in ReadInput, inputErrs map[string]string) (data datasources.DataAndGraph, fieldErrs map[string]string, err error)
 	FetchFacets(ctx context.Context, u model.Principal, slug string, in ReadInput, inputErrs map[string]string) (data datasources.Facets, fieldErrs map[string]string, err error)
 	ReadPage(ctx context.Context, u model.Principal, slug string, req PageRequest) (Page, map[string]string, error)
+	PrepareTail(ctx context.Context, u model.Principal, slug string, req TailInput) (*Tail, map[string]string, error)
 	ReadHistogram(ctx context.Context, u model.Principal, slug string, req HistogramRequest) (Histogram, map[string]string, error)
 	ReadFacets(ctx context.Context, u model.Principal, slug string, req FacetsRequest) (datasources.Facets, map[string]string, error)
 	SampleColumn(ctx context.Context, u model.Principal, slug string, req ColumnSampleRequest) (ColumnSample, map[string]string, error)
 	ValidateQuery(ctx context.Context, u model.Principal, slug string, in datasources.QueryCheck) ([]datasources.Diagnostic, error)
 	ScopeValues(ctx context.Context, u model.Principal, slug string, req ScopeValuesRequest) (datasources.DistinctResult, map[string]string, error)
 	ListScope(ctx context.Context, u model.Principal, slug string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error)
+	ListStreams(ctx context.Context, u model.Principal, slug string, req datasources.StreamListQuery) (datasources.StreamList, error)
+	ListContainers(ctx context.Context, u model.Principal, slug string) ([]datasources.Container, error)
 	GetContextColumnData(ctx context.Context, u model.Principal, slug string, body []byte) (data any, fieldErrs map[string]string, err error)
 	GetAllContextColumnsData(ctx context.Context, u model.Principal, slug string) (data any, err error)
-	GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (data any, err error)
+	GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (*datasources.MetadataStatus, error)
 	GetStatus(ctx context.Context, u model.Principal, slug string) (datasources.Status, error)
 }
 
@@ -242,24 +246,29 @@ func (svc *service) Get(ctx context.Context, u model.Principal, slug string) (So
 	if err != nil {
 		return Source{}, err
 	}
-	if out.Connection, err = svc.connectionRef(ctx, u, row.ConnectionID); err != nil {
+	if out.Connection, err = connectionRef(ctx, svc.store, u, row.ConnectionID); err != nil {
 		return Source{}, err
 	}
 	return out, nil
 }
 
-func (svc *service) connectionRef(ctx context.Context, u model.Principal, id *int64) (*ConnectionRef, error) {
+type connectionReader interface {
+	rbac.ConnectionRBACStore
+	GetConnection(ctx context.Context, id int64) (store.Connection, error)
+}
+
+func connectionRef(ctx context.Context, s connectionReader, u model.Principal, id *int64) (*ConnectionRef, error) {
 	if id == nil {
 		return nil, nil
 	}
-	perms, err := rbac.ConnectionPermissionsFor(ctx, svc.store, u, *id)
+	perms, err := rbac.ConnectionPermissionsFor(ctx, s, u, *id)
 	if err != nil {
 		return nil, err
 	}
 	if !contains(perms, rbac.PermConnectionRead) {
 		return nil, nil
 	}
-	conn, err := svc.store.GetConnection(ctx, *id)
+	conn, err := s.GetConnection(ctx, *id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, nil
@@ -345,6 +354,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 		return Source{}, fieldErrs, nil
 	}
 
+	var out Source
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		if fieldErrs, err = svc.checkScopeLinks(ctx, tx, u, validated.Scope, nil); err != nil || len(fieldErrs) > 0 {
 			return err
@@ -368,13 +378,17 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 		if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.SourceCreate, Actor: actor, Target: target}, nil, after); err != nil {
 			return err
 		}
-		_, err = svc.audit.Record(ctx, tx, audit.Event{
+		if _, err := svc.audit.Record(ctx, tx, audit.Event{
 			Action:  audit.SourceRoleGrant,
 			Actor:   actor,
 			Target:  target,
 			Subject: audit.SubjectOf(u.Kind, u.ID, u.Username),
 			Details: map[string]any{"role": rbac.RoleSourceOwner},
-		})
+		}); err != nil {
+			return err
+		}
+		tx.AfterCommit(datasources.NotifyConfigChanged)
+		out, err = load(ctx, tx, u, created.Slug)
 		return err
 	})
 	if err != nil {
@@ -386,8 +400,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 	if len(fieldErrs) > 0 {
 		return Source{}, fieldErrs, nil
 	}
-	datasources.NotifyConfigChanged()
-	return svc.load(ctx, u, validated.Slug)
+	return out, nil, nil
 }
 
 func (svc *service) sourceSlugTaken(ctx context.Context, slug string) (bool, error) {
@@ -422,9 +435,13 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 
 	var fieldErrs FieldErrors
 	var warnings []string
+	var out Source
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		existing, err := tx.GetSourceForUpdate(ctx, row.ID)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(in.Etag, existing.Etag); err != nil {
 			return err
 		}
 		current, err := inputFromRow(ctx, tx, existing)
@@ -471,19 +488,30 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateSource(ctx, params); err != nil {
-			return err
-		}
-		updated, err := tx.GetSourceForUpdate(ctx, row.ID)
+		err = tx.KeepIf(ctx, func(tx store.Store) (bool, error) {
+			if err := tx.UpdateSource(ctx, params); err != nil {
+				return false, err
+			}
+			updated, err := tx.GetSourceForUpdate(ctx, row.ID)
+			if err != nil {
+				return false, err
+			}
+			if updated.Etag == existing.Etag {
+				return false, nil
+			}
+			after, err := projectSource(ctx, tx, updated)
+			if err != nil {
+				return false, err
+			}
+			tx.AfterCommit(datasources.NotifyConfigChanged)
+			return true, svc.audit.Change(ctx, tx,
+				audit.Event{Action: audit.SourceUpdate, Actor: audit.ActorFrom(u), Target: sourceTarget(updated)}, before, after)
+		})
 		if err != nil {
 			return err
 		}
-		after, err := projectSource(ctx, tx, updated)
-		if err != nil {
-			return err
-		}
-		return svc.audit.Change(ctx, tx,
-			audit.Event{Action: audit.SourceUpdate, Actor: audit.ActorFrom(u), Target: sourceTarget(updated)}, before, after)
+		out, err = load(ctx, tx, u, slug)
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -494,35 +522,33 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	if len(fieldErrs) > 0 {
 		return Source{}, fieldErrs, nil
 	}
-	datasources.NotifyConfigChanged()
-	out, fieldErrs, err := svc.load(ctx, u, slug)
 	out.Warnings = warnings
-	return out, fieldErrs, err
-}
-
-func (svc *service) load(ctx context.Context, u model.Principal, slug string) (Source, FieldErrors, error) {
-	row, err := svc.store.GetSourceBySlug(ctx, slug)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return Source{}, nil, ErrNotFound
-		}
-		return Source{}, nil, err
-	}
-	perms, err := rbac.SourcePermissionsFor(ctx, svc.store, u, row.ID)
-	if err != nil {
-		return Source{}, nil, err
-	}
-	out, err := sourceFromStore(row, perms)
-	if err != nil {
-		return Source{}, nil, err
-	}
-	if out.Connection, err = svc.connectionRef(ctx, u, row.ConnectionID); err != nil {
-		return Source{}, nil, err
-	}
 	return out, nil, nil
 }
 
-func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) error {
+func load(ctx context.Context, s store.Store, u model.Principal, slug string) (Source, error) {
+	row, err := s.GetSourceBySlug(ctx, slug)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return Source{}, ErrNotFound
+		}
+		return Source{}, err
+	}
+	perms, err := rbac.SourcePermissionsFor(ctx, s, u, row.ID)
+	if err != nil {
+		return Source{}, err
+	}
+	out, err := sourceFromStore(row, perms)
+	if err != nil {
+		return Source{}, err
+	}
+	if out.Connection, err = connectionRef(ctx, s, u, row.ConnectionID); err != nil {
+		return Source{}, err
+	}
+	return out, nil
+}
+
+func (svc *service) Delete(ctx context.Context, u model.Principal, slug, etag string) error {
 	row, err := svc.store.GetSourceBySlug(ctx, slug)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -541,8 +567,14 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 		return err
 	}
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		if _, err := tx.ListOAuthConnectionIDsOfSourceForUpdate(ctx, row.ID); err != nil {
+			return err
+		}
 		existing, err := tx.GetSourceForUpdate(ctx, row.ID)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, existing.Etag); err != nil {
 			return err
 		}
 		if used, err := tx.CountScopeReferences(ctx, existing.Slug); err != nil {
@@ -571,6 +603,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 				return err
 			}
 		}
+		if err := revokeGrantsOnlyFor(ctx, svc.audit, tx, actor, existing, reason); err != nil {
+			return err
+		}
 		if err := svc.audit.TokenScopesGone(ctx, tx, actor, audit.TargetSource, existing.ID, existing.Slug); err != nil {
 			return err
 		}
@@ -581,6 +616,7 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 			audit.Event{Action: audit.SourceDelete, Actor: actor, Target: sourceTarget(existing)}, before, nil); err != nil {
 			return err
 		}
+		tx.AfterCommit(datasources.NotifyConfigChanged)
 		return svc.audit.Deleted(ctx, tx, audit.TargetSource, existing.ID)
 	})
 	if err != nil {
@@ -589,7 +625,6 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 		}
 		return err
 	}
-	datasources.NotifyConfigChanged()
 	return nil
 }
 

@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl completion zsh",
+    "flags": [
+      {
+        "default": "false",
+        "name": "no-descriptions",
+        "type": "bool",
+        "usage": "disable completion descriptions"
+      }
+    ],
+    "long": "Generate the autocompletion script for the zsh shell.\n\nIf shell completion is not already enabled in your environment you will need\nto enable it.  You can execute the following once:\n\n\techo \"autoload -U compinit; compinit\" >> ~/.zshrc\n\nTo load completions in your current shell session:\n\n\tsource <(telescopectl completion zsh)\n\nTo load completions for every new session, execute once:\n\n#### Linux:\n\n\ttelescopectl completion zsh > \"${fpath[1]}/_telescopectl\"\n\n#### macOS:\n\n\ttelescopectl completion zsh > $(brew --prefix)/share/zsh/site-functions/_telescopectl\n\nYou will need to start a new shell for this setup to take effect.\n",
+    "short": "Generate the autocompletion script for zsh",
+    "usage": "telescopectl completion zsh [flags]"
+  },
+  "next": []
+}

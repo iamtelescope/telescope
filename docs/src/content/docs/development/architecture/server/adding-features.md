@@ -208,7 +208,8 @@ not the explorer's JSON. The adapter fills it and nothing else:
 
 - `Columns` - every column of the source, in a fixed order, with its native
   type (`Type`) and whether it is a text column holding JSON (`JSONString`).
-- `Rows` - newest first. `Time` is the full timestamp of the row, nanoseconds
+- `Rows` - newest first (oldest first when `ReadInput.OldestFirst` is set, see
+  [Streams](#streams)). `Time` is the full timestamp of the row, nanoseconds
   included; `Values` follows `Columns` and holds the driver's own Go values -
   `uint64`, `time.Time`, maps, `nil` - never a pre-rendered string. A
   `JSONString` column stays a string here.
@@ -329,6 +330,58 @@ paging is built on `FetchData` and the `[From, To)` window.
 
 `clickhouse` and `starrocks` are the closest pair to copy from: same shape, one
 speaks HTTP and the other the MySQL protocol.
+
+### Streams
+
+`TailLogs` (`domain/query/tail.go`) follows a source in one of two ways:
+
+- **Poll.** A kind that is not a `datasources.Follower` (ClickHouse,
+  StarRocks) is read every `tail.poll_interval` through `sources.Tail.Poll`:
+  `FetchData` over `[cursor, now]` with `ReadInput.OldestFirst` set. The
+  adapter must then give the rows oldest first (`readOrder`) and read the
+  range as one window (`datasources.ReadWindows`), not from the newest.
+- **Follow.** A kind that implements `datasources.Follower` (Docker,
+  Kubernetes) keeps its own connections open: `Follow(ctx, src, connData,
+FollowInput, FollowSink)` sends rows per stream to `sink.Rows` and problems
+  to `sink.Gap`, and returns when `ctx` ends. It lists its targets again on a
+  timer, stops at `FollowInput.MaxTargets` with a `targets_limit` gap, and
+  starts each stream from its cursor in `FollowInput.Cursors` (or `Start`).
+  `datasources.Batch` groups the rows of a stream every 200 ms or 500 rows.
+
+A cursor (`datasources.StreamCursor`) is a time and how many rows of that time
+were sent. `CursorTracker` moves it, `CursorFilter` skips what it already
+covers, so a source whose API rounds the start (Kubernetes `sinceTime` is in
+seconds) gives no row twice. The resume token is the cursors, the start and
+the saved view's version, with a fingerprint of the request.
+
+One goroutine (`tailService.loop`) owns the gRPC send: rows, gaps,
+heartbeats, the recheck of the token and the rights every `tail.recheck` (30 s by default)
+(`auth.RecheckToken`, `ResolveForFetch`), the renewal of the stream lease
+(`guardrails.StreamGrant.Renew`), `tail.max_duration` and the shutdown
+(`TailService.Drain`, called by `grpcapi.Server.Shutdown`). The producers
+write to a buffered channel through the `emitter`, which applies the bytes
+budget and turns a full channel into a `slow_client` gap. The lease is
+renewed in the recheck, so `tail.recheck` is at most `1m`, well under the
+90 s of `guardrails.StreamLeaseTTL`.
+
+The loop hands each event to a send goroutine and starts the next one only
+when that send is done, so there is never more than one send. While a send
+waits on a client that does not read, the loop still runs the recheck, the
+lease renewal and the timers. A failed recheck returns from the handler at
+once; gRPC then closes the stream and the waiting send returns with an error.
+A normal end (`max_duration`, shutdown, the producer done) waits at most
+`tailSlowWait` for the send before it returns.
+
+The recheck resolves the rights with a new `rbac.WithRoleBook`, because the
+role book of the stream's context was filled when the stream opened and would
+keep a custom role as it was then. Before it sends a row or a heartbeat, the
+loop runs a recheck that is due, so no row goes out more than `tail.recheck` after a
+good check. A failed recheck ends the stream without
+sending what is still in the channel. The `sources.Tail` keeps the ids and
+etags of the source and the connection it was prepared from; a recheck that
+finds others ends the stream with `ErrStreamEnded`, so the client opens it
+again on the new target, with the rights checked for it. The poll limit takes at most
+`tailMaxSeen` rows of the cursor's time, whatever the resume token says.
 
 ## Variation: read-only / no-DB feature
 

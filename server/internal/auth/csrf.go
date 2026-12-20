@@ -43,7 +43,9 @@ var csrfSkipPathExacts = map[string]struct{}{
 	"/favicon.ico":  {},
 	"/oauth/token":  {},
 	"/oauth/revoke": {},
-	"/mcp":          {},
+
+	"/oauth/device_authorization": {},
+	"/mcp":                        {},
 }
 
 const csrfHeaderOnlyPrefix = "/ui/v1/"

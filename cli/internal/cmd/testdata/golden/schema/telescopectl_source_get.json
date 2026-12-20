@@ -1,0 +1,561 @@
+{
+  "data": {
+    "command": "telescopectl source get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.Source",
+      "properties": {
+        "clickhouse": {
+          "description": "telescope.v1.ClickHouseSource",
+          "properties": {
+            "columns": {
+              "items": {
+                "description": "telescope.v1.Column",
+                "properties": {
+                  "autocomplete": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "facet": {
+                    "type": "boolean"
+                  },
+                  "group_by": {
+                    "type": "boolean"
+                  },
+                  "json_string": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "suggest": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "database": {
+              "type": "string"
+            },
+            "date_column": {
+              "type": "string"
+            },
+            "default_chosen_columns": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "graph_parallel_queries": {
+              "type": "integer"
+            },
+            "graph_window": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "order_by": {
+              "type": "string"
+            },
+            "scope": {
+              "items": {
+                "description": "telescope.v1.ScopeField",
+                "properties": {
+                  "allow_other_values": {
+                    "type": "boolean"
+                  },
+                  "column": {
+                    "type": "string"
+                  },
+                  "depends_on": {
+                    "type": "string"
+                  },
+                  "list": {
+                    "description": "telescope.v1.ScopeValueList",
+                    "properties": {
+                      "values": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "description": "telescope.v1.ScopeValueSource",
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "filter": {
+                        "type": "string"
+                      },
+                      "letter_case": {
+                        "enum": [
+                          "SCOPE_VALUE_CASE_UNSPECIFIED",
+                          "SCOPE_VALUE_CASE_LOWER",
+                          "SCOPE_VALUE_CASE_UPPER"
+                        ],
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "settings": {
+              "type": "string"
+            },
+            "severity_column": {
+              "type": "string"
+            },
+            "table": {
+              "type": "string"
+            },
+            "time_column": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "columns": {
+          "items": {
+            "description": "telescope.v1.Column",
+            "properties": {
+              "autocomplete": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "facet": {
+                "type": "boolean"
+              },
+              "group_by": {
+                "type": "boolean"
+              },
+              "json_string": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "suggest": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "connection": {
+          "type": "string"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "docker": {
+          "description": "telescope.v1.DockerSource",
+          "properties": {
+            "column_descriptions": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "default_chosen_columns": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "severity_rules": {
+              "description": "telescope.v1.SeverityRules",
+              "properties": {
+                "extract": {
+                  "items": {
+                    "description": "telescope.v1.SeverityExtractRule",
+                    "properties": {
+                      "case_insensitive": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "type": "integer"
+                      },
+                      "path": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "SEVERITY_EXTRACT_RULE_TYPE_UNSPECIFIED",
+                          "SEVERITY_EXTRACT_RULE_TYPE_JSON",
+                          "SEVERITY_EXTRACT_RULE_TYPE_REGEX"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remap": {
+                  "items": {
+                    "description": "telescope.v1.SeverityRemapRule",
+                    "properties": {
+                      "case_insensitive": {
+                        "type": "boolean"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "execute_query_on_open": {
+          "type": "boolean"
+        },
+        "kind": {
+          "enum": [
+            "CONNECTION_KIND_UNSPECIFIED",
+            "CONNECTION_KIND_CLICKHOUSE",
+            "CONNECTION_KIND_STARROCKS",
+            "CONNECTION_KIND_DOCKER",
+            "CONNECTION_KIND_KUBERNETES"
+          ],
+          "type": "string"
+        },
+        "kubernetes": {
+          "description": "telescope.v1.KubernetesSource",
+          "properties": {
+            "column_descriptions": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "default_chosen_columns": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "max_streams": {
+              "type": "integer"
+            },
+            "namespace": {
+              "type": "string"
+            },
+            "namespace_field_selector": {
+              "type": "string"
+            },
+            "namespace_label_selector": {
+              "type": "string"
+            },
+            "pod_field_selector": {
+              "type": "string"
+            },
+            "pod_label_selector": {
+              "type": "string"
+            },
+            "severity_rules": {
+              "description": "telescope.v1.SeverityRules",
+              "properties": {
+                "extract": {
+                  "items": {
+                    "description": "telescope.v1.SeverityExtractRule",
+                    "properties": {
+                      "case_insensitive": {
+                        "type": "boolean"
+                      },
+                      "group": {
+                        "type": "integer"
+                      },
+                      "path": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "SEVERITY_EXTRACT_RULE_TYPE_UNSPECIFIED",
+                          "SEVERITY_EXTRACT_RULE_TYPE_JSON",
+                          "SEVERITY_EXTRACT_RULE_TYPE_REGEX"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "remap": {
+                  "items": {
+                    "description": "telescope.v1.SeverityRemapRule",
+                    "properties": {
+                      "case_insensitive": {
+                        "type": "boolean"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "starrocks": {
+          "description": "telescope.v1.StarRocksSource",
+          "properties": {
+            "catalog": {
+              "type": "string"
+            },
+            "columns": {
+              "items": {
+                "description": "telescope.v1.Column",
+                "properties": {
+                  "autocomplete": {
+                    "type": "boolean"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "facet": {
+                    "type": "boolean"
+                  },
+                  "group_by": {
+                    "type": "boolean"
+                  },
+                  "json_string": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "suggest": {
+                    "type": "boolean"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "database": {
+              "type": "string"
+            },
+            "date_column": {
+              "type": "string"
+            },
+            "default_chosen_columns": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "graph_parallel_queries": {
+              "type": "integer"
+            },
+            "graph_window": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "order_by": {
+              "type": "string"
+            },
+            "scope": {
+              "items": {
+                "description": "telescope.v1.ScopeField",
+                "properties": {
+                  "allow_other_values": {
+                    "type": "boolean"
+                  },
+                  "column": {
+                    "type": "string"
+                  },
+                  "depends_on": {
+                    "type": "string"
+                  },
+                  "list": {
+                    "description": "telescope.v1.ScopeValueList",
+                    "properties": {
+                      "values": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "source": {
+                    "description": "telescope.v1.ScopeValueSource",
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "filter": {
+                        "type": "string"
+                      },
+                      "letter_case": {
+                        "enum": [
+                          "SCOPE_VALUE_CASE_UNSPECIFIED",
+                          "SCOPE_VALUE_CASE_LOWER",
+                          "SCOPE_VALUE_CASE_UPPER"
+                        ],
+                        "type": "string"
+                      },
+                      "source": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "settings": {
+              "type": "string"
+            },
+            "severity_column": {
+              "type": "string"
+            },
+            "table": {
+              "type": "string"
+            },
+            "time_column": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "support_raw_query": {
+          "type": "boolean"
+        },
+        "type": {
+          "enum": [
+            "SOURCE_TYPE_UNSPECIFIED",
+            "SOURCE_TYPE_LOGS",
+            "SOURCE_TYPE_GENERIC"
+          ],
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SourceService/GetSource"
+    ],
+    "short": "Show a source; -o yaml gives a manifest",
+    "usage": "telescopectl source get <slug>"
+  },
+  "next": []
+}

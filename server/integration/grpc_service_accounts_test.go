@@ -94,6 +94,19 @@ func TestGRPCServiceAccounts_Lifecycle(t *testing.T) {
 	assert.False(t, updated.GetActive())
 	assert.Equal(t, "deploys", updated.GetDescription(), "a field outside the mask stays")
 
+	reset, err := c.accounts.UpdateServiceAccount(admin, &telescopev1.UpdateServiceAccountRequest{
+		ServiceAccount: &telescopev1.ServiceAccount{Slug: slug},
+		UpdateMask:     &fieldmaskpb.FieldMask{Paths: []string{"active"}},
+	})
+	require.NoError(t, err)
+	assert.True(t, reset.GetActive(), "active named in the mask without a value goes back to what create gives")
+
+	_, err = c.accounts.UpdateServiceAccount(admin, &telescopev1.UpdateServiceAccountRequest{
+		ServiceAccount: &telescopev1.ServiceAccount{Slug: slug, Active: &off},
+		UpdateMask:     &fieldmaskpb.FieldMask{Paths: []string{"active"}},
+	})
+	require.NoError(t, err)
+
 	tokenReq := &telescopev1.CreateServiceAccountTokenRequest{
 		ServiceAccount: slug,
 		Token: scopedToken("CI", &telescopev1.TokenScope{
@@ -452,7 +465,7 @@ func TestGRPCServiceAccounts_AnUpdateTouchesOnlyItsMask(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	stale.Description = "renamed"
+	stale.Description, stale.Etag = "renamed", ""
 	got, err := c.accounts.UpdateServiceAccount(admin, &telescopev1.UpdateServiceAccountRequest{
 		ServiceAccount: stale,
 		UpdateMask:     &fieldmaskpb.FieldMask{Paths: []string{"description"}},

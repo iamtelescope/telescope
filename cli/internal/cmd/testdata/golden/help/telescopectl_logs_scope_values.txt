@@ -1,0 +1,19 @@
+Values of a scope field of a source, the first 100; --search finds the others
+
+Usage:
+  telescopectl logs scope values <source> <column> [flags]
+
+Flags:
+  -h, --help            help for values
+      --scope map       What is chosen in the other scope fields: KEY=VALUE; repeat the flag for more
+      --search string   Only values that contain this text, in any case
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

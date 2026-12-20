@@ -1,0 +1,85 @@
+# A context made with --grpc-addr alone has no web address, so no /mcp.
+exitcode 1 telescopectl mcp install --cursor
+stderr 'has no web address'
+
+exec sh -c 'printf "current-context: web\ncontexts:\n  - name: web\n    server: https://telescope.example.com\n    grpc: %s\n" "$FAKE_GRPC" > $XDG_CONFIG_HOME/telescope/config.yaml'
+
+# Claude Code and Codex: their own commands, run without a shell; never a key.
+env PATH=$WORK/bin:$PATH
+chmod 0755 bin/claude
+chmod 0755 bin/codex
+exitcode 0 telescopectl mcp install --claude
+stdout 'claude\s+project\s+https://telescope.example.com/mcp\s+run /mcp in Claude Code and sign in'
+grep '^claude mcp add --transport http --client-id telescope-mcp --scope project telescope https://telescope.example.com/mcp$' calls.txt
+exitcode 0 telescopectl mcp install --claude --codex --scope global --name prod -o json
+grep '^claude mcp add --transport http --client-id telescope-mcp --scope user prod https://telescope.example.com/mcp$' calls.txt
+grep '^codex mcp add prod --url https://telescope.example.com/mcp --oauth-client-id telescope-mcp$' calls.txt
+stdout '"then": "run codex mcp login prod"'
+! grep 'tlsc_|Bearer' calls.txt
+exitcode 2 telescopectl mcp install --codex
+stderr 'add --scope global'
+
+# The command of the client fails: its output is shown.
+env FAIL_CLIENT=1
+exitcode 1 telescopectl mcp install --claude
+stderr 'claude mcp add .* failed .*: server telescope already exists'
+env FAIL_CLIENT=
+
+# Cursor: the file gets the address and keeps its other keys.
+exitcode 0 telescopectl mcp install --cursor
+cmp .cursor/mcp.json want/new.json
+cp want/existing.json .cursor/mcp.json
+exitcode 0 telescopectl mcp install --cursor
+cmp .cursor/mcp.json want/merged.json
+cp want/broken.json .cursor/mcp.json
+exitcode 1 telescopectl mcp install --cursor
+stderr 'is not valid JSON .*; it was not changed'
+cmp .cursor/mcp.json want/broken.json
+exitcode 2 telescopectl mcp install
+stderr 'Name the client'
+
+# A link in place of the file of Cursor is not followed: the file it points to is not copied.
+exec rm .cursor/mcp.json
+symlink .cursor/mcp.json -> $WORK/private.json
+exitcode 1 telescopectl mcp install --cursor
+stderr 'does not follow links'
+cmp private.json want/private.json
+
+-- bin/claude --
+#!/bin/sh
+echo "claude $*" >> "$WORK/calls.txt"
+if [ -n "$FAIL_CLIENT" ]; then echo "server telescope already exists" >&2; exit 1; fi
+-- bin/codex --
+#!/bin/sh
+echo "codex $*" >> "$WORK/calls.txt"
+-- want/new.json --
+{
+  "mcpServers": {
+    "telescope": {
+      "url": "https://telescope.example.com/mcp"
+    }
+  }
+}
+-- want/existing.json --
+{"theme": "dark", "mcpServers": {"other": {"command": "x", "args": [1.50]}, "telescope": {"url": "https://old/mcp", "headers": {"Authorization": "Bearer tlsc_old"}}}}
+-- want/merged.json --
+{
+  "mcpServers": {
+    "other": {
+      "args": [
+        1.50
+      ],
+      "command": "x"
+    },
+    "telescope": {
+      "url": "https://telescope.example.com/mcp"
+    }
+  },
+  "theme": "dark"
+}
+-- private.json --
+{"secret": "s3"}
+-- want/private.json --
+{"secret": "s3"}
+-- want/broken.json --
+{"mcpServers":

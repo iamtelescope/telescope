@@ -1,7 +1,7 @@
 import { Flex, Label, Progress, Text } from '@gravity-ui/uikit'
 
 import type { GuardrailResource, Quota } from '@/api/guardrails'
-import { counterLabel, fillLevel, formatDuration, isRate } from './limitsMath'
+import { counterLabel, fillLevel, formatDuration, isRate, streamBytesText } from './limitsMath'
 
 const PROGRESS_THEME = { ok: 'success', warning: 'warning', danger: 'danger' } as const
 
@@ -66,6 +66,22 @@ export function QuotaDetails({ source, quota }: { source: string; quota: Quota }
                         Longest time range: {formatDuration(quota.max_time_range_ms)}{' '}
                         <Text as="span" color="secondary">
                             on {where(quota.max_time_range_from)}
+                        </Text>
+                    </Text>
+                )}
+                {quota.max_stream_bytes_per_minute && (
+                    <Text>
+                        Live stream data: {streamBytesText(quota.max_stream_bytes_per_minute.value)}{' '}
+                        <Text as="span" color="secondary">
+                            on {where(quota.max_stream_bytes_per_minute.from)}
+                        </Text>
+                    </Text>
+                )}
+                {quota.max_stream_targets && (
+                    <Text>
+                        Containers per live stream: {quota.max_stream_targets.value}{' '}
+                        <Text as="span" color="secondary">
+                            on {where(quota.max_stream_targets.from)}
                         </Text>
                     </Text>
                 )}

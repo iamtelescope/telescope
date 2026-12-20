@@ -44,7 +44,7 @@ func TestCustomRoles_ChangingARoleNeedsItsPermissionsOnEveryObject(t *testing.T)
 		name := testutil.UniqueSlug(t, "role")
 		r, errs, err := svc.Create(ctx, caller, roles.CreateInput{Kind: kind, Name: name, Permissions: perms})
 		if err == nil && errs == nil {
-			t.Cleanup(func() { _ = svc.Delete(ctx, full, kind, r.Slug) })
+			t.Cleanup(func() { _ = svc.Delete(ctx, full, kind, r.Slug, "") })
 		}
 		return r, errs, err
 	}
@@ -56,7 +56,7 @@ func TestCustomRoles_ChangingARoleNeedsItsPermissionsOnEveryObject(t *testing.T)
 			Permissions: []string{rbac.PermSourceUse, rbac.PermSourceRead, rbac.PermSourceRawQuery, rbac.PermViewHistory}})
 		require.NoError(t, err)
 		require.Nil(t, errs)
-		t.Cleanup(func() { _ = svc.Delete(ctx, full, rbac.RoleKindSource, r.Slug) })
+		t.Cleanup(func() { _ = svc.Delete(ctx, full, rbac.RoleKindSource, r.Slug, "") })
 		assert.Regexp(t, `^log-readers-`, r.Slug)
 		assert.Equal(t, []string{rbac.PermSourceRawQuery, rbac.PermSourceRead, rbac.PermSourceUse, rbac.PermViewHistory}, r.Permissions)
 	})
@@ -84,7 +84,7 @@ func TestCustomRoles_ChangingARoleNeedsItsPermissionsOnEveryObject(t *testing.T)
 		_, _, err = svc.Update(ctx, scoped(admin, sourceGrant...), rbac.RoleKindSource, r.Slug,
 			roles.UpdateInput{Permissions: &[]string{rbac.PermSourceRead, rbac.PermSourceUse}})
 		requireRoleChangeDenied(t, err, rbac.PermGlobalRawQuerySource)
-		err = svc.Delete(ctx, scoped(admin, sourceGrant...), rbac.RoleKindSource, r.Slug)
+		err = svc.Delete(ctx, scoped(admin, sourceGrant...), rbac.RoleKindSource, r.Slug, "")
 		requireRoleChangeDenied(t, err, rbac.PermGlobalRawQuerySource)
 
 		renamed, errs, err := svc.Update(ctx, scoped(admin, sourceGrant...), rbac.RoleKindSource, r.Slug, roles.UpdateInput{Name: strp("Renamed " + r.Slug)})
@@ -115,15 +115,15 @@ func TestCustomRoles_ChangingARoleNeedsItsPermissionsOnEveryObject(t *testing.T)
 		require.NoError(t, err)
 		_, _, err = svc.Update(ctx, scoped(admin, rbac.PermGlobalCreateRole, rbac.PermGlobalGrantSource), rbac.RoleKindSource, r.Slug, roles.UpdateInput{Name: strp("x")})
 		assert.ErrorIs(t, err, roles.ErrForbidden)
-		err = svc.Delete(ctx, scoped(admin, rbac.PermGlobalEditRole, rbac.PermGlobalGrantSource), rbac.RoleKindSource, r.Slug)
+		err = svc.Delete(ctx, scoped(admin, rbac.PermGlobalEditRole, rbac.PermGlobalGrantSource), rbac.RoleKindSource, r.Slug, "")
 		assert.ErrorIs(t, err, roles.ErrForbidden)
 	})
 
 	t.Run("built-in roles cannot be changed", func(t *testing.T) {
 		_, _, err := svc.Update(ctx, full, rbac.RoleKindSource, rbac.RoleSourceOwner, roles.UpdateInput{Name: strp("Boss")})
 		assert.ErrorIs(t, err, roles.ErrBuiltin)
-		assert.ErrorIs(t, svc.Delete(ctx, full, rbac.RoleKindGlobal, rbac.RoleGlobalAdmin), roles.ErrBuiltin)
-		assert.ErrorIs(t, svc.Delete(ctx, full, rbac.RoleKindGlobal, "tlsc-nothing"), roles.ErrNotFound)
+		assert.ErrorIs(t, svc.Delete(ctx, full, rbac.RoleKindGlobal, rbac.RoleGlobalAdmin, ""), roles.ErrBuiltin)
+		assert.ErrorIs(t, svc.Delete(ctx, full, rbac.RoleKindGlobal, "tlsc-nothing", ""), roles.ErrNotFound)
 	})
 
 	t.Run("what a role may hold", func(t *testing.T) {
@@ -190,7 +190,7 @@ func TestCustomRoles_DeletingARoleRevokesItsBindings(t *testing.T) {
 	stored, err := c.s.GetRole(ctx, rbac.RoleKindSource, r.Slug)
 	require.NoError(t, err)
 
-	require.NoError(t, svc.Delete(ctx, full, rbac.RoleKindSource, r.Slug))
+	require.NoError(t, svc.Delete(ctx, full, rbac.RoleKindSource, r.Slug, ""))
 	n, err = c.s.CountRoleBindings(ctx, rbac.RoleKindSource, r.Slug)
 	require.NoError(t, err)
 	assert.Zero(t, n, "the role's bindings went with it")

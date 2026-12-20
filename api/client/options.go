@@ -14,8 +14,11 @@ import (
 
 type Option func(*config)
 
+type TokenSource func(ctx context.Context) (string, error)
+
 type config struct {
 	token     string
+	source    TokenSource
 	insecure  bool
 	tls       *tls.Config
 	unary     []grpc.UnaryClientInterceptor
@@ -37,6 +40,10 @@ func newConfig(opts []Option) *config {
 
 func WithToken(token string) Option {
 	return func(c *config) { c.token = token }
+}
+
+func WithTokenSource(src TokenSource) Option {
+	return func(c *config) { c.source = src }
 }
 
 func WithInsecure() Option {
@@ -94,7 +101,10 @@ func (c *config) dialOptions() []grpc.DialOption {
 		grpc.WithTransportCredentials(creds),
 		grpc.WithUserAgent(userAgent(c.userAgent)),
 	}
-	if c.token != "" {
+	switch {
+	case c.source != nil:
+		opts = append(opts, grpc.WithPerRPCCredentials(bearer{source: c.source, secure: !c.insecure}))
+	case c.token != "":
 		opts = append(opts, grpc.WithPerRPCCredentials(bearer{token: c.token, secure: !c.insecure}))
 	}
 
@@ -124,11 +134,20 @@ func (c *config) dialOptions() []grpc.DialOption {
 
 type bearer struct {
 	token  string
+	source TokenSource
 	secure bool
 }
 
-func (b bearer) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
-	return map[string]string{"authorization": "Bearer " + b.token}, nil
+func (b bearer) GetRequestMetadata(ctx context.Context, _ ...string) (map[string]string, error) {
+	token := b.token
+	if b.source != nil {
+		t, err := b.source(ctx)
+		if err != nil {
+			return nil, err
+		}
+		token = t
+	}
+	return map[string]string{"authorization": "Bearer " + token}, nil
 }
 
 func (b bearer) RequireTransportSecurity() bool {

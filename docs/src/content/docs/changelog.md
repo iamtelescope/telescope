@@ -2,6 +2,134 @@
 title: Changelog
 ---
 
+## 2026.12.21
+
+Version: **1.1.0**
+
+:::caution[Caution]
+
+This release requires database migrations to be run. See
+[Database migrations](/howto/migrations) for instructions.
+
+:::
+
+### API
+
+- The gRPC API can do all that the web interface does, so a script or a
+  command line tool needs no other way in. New methods:
+  - `TestConnection` tests settings that are not saved, alone or over a stored
+    connection with its secrets. For Kubernetes it names the matched contexts.
+  - `GetConnectionStatus`, `GetSourceStatus` and
+    `GetKubernetesMetadataStatus` show the state of a connection, a source and
+    the collector of Kubernetes pods.
+  - `QueryColumnValues` lists the values of a column, for completion.
+  - `QueryKubernetesStreams` lists the containers a Kubernetes read goes to,
+    and `QueryDockerContainers` the containers of a Docker daemon.
+  - `ListGrantableRoles` tells which roles the caller can grant on a resource.
+  - `ListSubjects` lists the users, groups or service accounts to pick for a
+    grant, by name only. A caller who may grant a role somewhere can use it
+    without the global permission to read users or groups.
+  - `GetOrphanedServiceAccounts` tells which service accounts a change would
+    leave without an active owner.
+  - `ListGuardrails` lists the guardrails of every connection and source.
+  - `GetAuditFilterSchema` lists the fields of the audit log filter.
+- A connection, a source, a saved view and a service account show the
+  caller's `permissions` on it.
+- Every object you can change has an `etag`. Send it with an update or a
+  delete, and if the object changed after you read it, the call fails with
+  `ABORTED` and nothing is written.
+- Create, update and delete take `validate_only`: the server makes every check,
+  permissions included, and saves nothing. With `unchecked_secrets` a dry run
+  of a connection counts the named secrets as sent without their values.
+- An update that changes nothing writes nothing: no audit event and no new
+  `etag`. A password sent again with the same value is no change.
+- A field named in `update_mask` without a value gets what create would give
+  it. `UpdateServiceAccount` with `active` in the mask and no value now makes
+  the account active; it used to disable it.
+- `CreateSavedView` keeps the `slug` it is given, and refuses one the source
+  already has with `ALREADY_EXISTS`. Without a slug the server still builds
+  one from the name.
+- The Go client takes `WithTokenSource`, which asks for the token before every
+  call, for a token that is renewed while the client lives.
+- The Go client has `Invoke` and `NewStream`: a call of any method by its full
+  name, with the same errors and retries as the typed methods.
+- A field the server shows only once, such as the secret of a new key or an
+  invite code, has the field option `(telescope.v1.output_secret)` in
+  `telescope/v1/field.proto`, and a method that issues it has the method option
+  `(telescope.v1.issues_secret)`, so that a client can find both itself.
+- See [gRPC API](/api).
+
+### telescopectl
+
+- New command line client `telescopectl`: everything the web interface does,
+  over the gRPC API, for people, scripts and AI agents. It signs in with the
+  browser, a code typed on another device, or an API key. It comes in the
+  release with the same version as the server: Homebrew
+  (`brew install iamtelescope/tap/telescopectl`), archives for Linux, macOS
+  and Windows, deb and rpm, and the image
+  `ghcr.io/iamtelescope/telescopectl`. See [telescopectl](/cli).
+
+### Sign-in
+
+- New server keys `grpc.public_url` (the gRPC address that clients are told)
+  and `grpc.allow_insecure_public_url` (an `http://` address on a host that is
+  not loopback, for a test stand). The sign-in of `telescopectl` is off until
+  `grpc.public_url` is set. The Helm chart has them as `grpc.publicUrl` and
+  `grpc.allowInsecurePublicUrl`. See [grpc](/setup/config#grpc).
+- The sign-in with a code typed on another device is off until
+  `oauth.device_flow.enabled` is set, and ends after
+  `oauth.device_flow.max_ttl` (default `168h`) at the latest. See
+  [Sign-in with a code](/setup/config#sign-in-with-a-code).
+- An OAuth token of `telescopectl` works on the gRPC API only, and a token of
+  an MCP client does not work on gRPC. The sign-ins of `telescopectl` are in
+  the audit log as `user.cli_login.*`; a refused change of a sign-in is there
+  too.
+- `OAuthGrantService` lists, changes and ends your own sign-ins of MCP clients
+  and of `telescopectl`. It and **Settings → MCP connections** now need
+  `manage_own_tokens`, so a scoped key cannot manage them.
+- A client whose answer to a refresh was lost can send the old refresh token
+  again within `oauth.refresh_reuse_window` (default `30s`). Before, any
+  repeat ended the connection.
+- A sign-in limited to some sources ends when the last of them is deleted.
+  Before, it was left with no source, and a change of its name made it a
+  sign-in for every source. Such sign-ins are ended on upgrade.
+
+### Live log streams
+
+- New gRPC method `TailLogs` follows the logs of a source as they are written,
+  like `tail -f`. It works on every kind: ClickHouse and StarRocks are read
+  every `tail.poll_interval`, Docker and Kubernetes follow the logs of each
+  container. Rows that the stream skips come as a gap with the reason. Every
+  message has a resume token, and a stream opened again from it gives no row
+  twice and loses none. The Go client's `TailAll` opens it again by itself.
+  See [Following logs](/api#following-logs).
+- A stream checks the token, the rights of its caller and the source every
+  `tail.recheck` (default `30s`) and ends when the rights are gone. A change of
+  the source or of its connection ends it with `UNAVAILABLE`; the client opens
+  it again on the new target.
+- New guardrails: `max_streams` and `max_streams_per_user` (open streams; a
+  new source allows 3 per user), `max_stream_bytes_per_minute` and
+  `max_stream_targets` (containers or pods one stream follows; 50 on a new
+  source). Existing sources get the same values. See
+  [Guardrails](/concepts/guardrails).
+
+### Configuration
+
+- The OAuth keys moved from `mcp.oauth` to their own block, `oauth`, since they
+  serve `telescopectl` too. `mcp.oauth` still works until 2.0, with a warning
+  in the log at each start; setting both is an error. The Helm chart has the
+  block as `config.oauth`, and `config.mcp.oauth` still works too. See
+  [oauth](/setup/config#oauth).
+- New block `tail` with `max_duration` (default `1h`), `poll_interval`
+  (default `2s`), `heartbeat` (default `15s`) and `recheck` (default `30s`)
+  for live log streams. The Helm chart has it as `config.tail`. See
+  [tail](/setup/config#tail).
+
+### Dependencies
+
+- The server and `telescopectl` are built with Go `1.27.5` and
+  `golang.org/x/net` `0.64.0`; the server takes `andybalholm/brotli` `1.2.7`.
+
 ## 2026.12.18
 
 Version: **1.0.3**

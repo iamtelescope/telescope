@@ -288,7 +288,7 @@ func (h *Handler) deleteSystemOverride(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if err := h.svc.DeleteSystemOverride(c.Request.Context(), u, systemPathSubject(c)); err != nil {
+	if err := h.svc.DeleteSystemOverride(c.Request.Context(), u, systemPathSubject(c), ""); err != nil {
 		h.fail(c, err)
 		return
 	}

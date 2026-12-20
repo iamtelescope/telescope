@@ -132,6 +132,10 @@ func (f *fakeSvc) ListSimpleGroups(_ context.Context, _ model.Principal, q rbacd
 	return page(f.simpleGroups), nil
 }
 
+func (f *fakeSvc) ListSubjects(_ context.Context, _ model.Principal, _ rbacdomain.SubjectQuery) (listing.Result[rbacdomain.SubjectSummary], error) {
+	return listing.Result[rbacdomain.SubjectSummary]{}, f.err
+}
+
 func (f *fakeSvc) ListGroups(_ context.Context, _ model.Principal, gq rbacdomain.GroupListQuery) (listing.Result[rbacdomain.Group], error) {
 	f.lastQuery = gq.ListQuery
 	if f.forbidden {
@@ -190,7 +194,7 @@ func (f *fakeSvc) CreateGroup(_ context.Context, _ model.Principal, in rbacdomai
 	return rbacdomain.Group{Slug: in.Slug, Name: in.Name}, nil, nil
 }
 
-func (f *fakeSvc) UpdateGroupName(_ context.Context, _ model.Principal, slug string, name string) (rbacdomain.Group, rbacdomain.FieldErrors, error) {
+func (f *fakeSvc) UpdateGroupName(_ context.Context, _ model.Principal, slug, name, _ string) (rbacdomain.Group, rbacdomain.FieldErrors, error) {
 	if f.forbidden {
 		return rbacdomain.Group{}, nil, rbacdomain.ErrForbidden
 	}
@@ -236,7 +240,7 @@ func (f *fakeSvc) RevokeGlobalRole(_ context.Context, _ model.Principal, s roleb
 	return f.globalRoleErrs, f.revokeErr
 }
 
-func (f *fakeSvc) DeleteGroup(_ context.Context, _ model.Principal, slug string) error {
+func (f *fakeSvc) DeleteGroup(_ context.Context, _ model.Principal, slug, _ string) error {
 	if f.forbidden {
 		return rbacdomain.ErrForbidden
 	}

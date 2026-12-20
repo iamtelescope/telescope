@@ -1,0 +1,105 @@
+{
+  "data": {
+    "command": "telescopectl role create",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "usage": "Free-form description"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the role from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "usage": "The kind of object the role is for: one of global, source, connection, service-account"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "Name for people"
+      },
+      {
+        "name": "permissions",
+        "type": "strings",
+        "usage": "Permissions of the role (see role permissions): separated by commas, or repeat the flag"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.Role",
+      "properties": {
+        "binding_count": {
+          "type": "integer"
+        },
+        "builtin": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "RESOURCE_KIND_UNSPECIFIED",
+            "RESOURCE_KIND_GLOBAL",
+            "RESOURCE_KIND_SOURCE",
+            "RESOURCE_KIND_CONNECTION",
+            "RESOURCE_KIND_SERVICE_ACCOUNT"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.RoleService/CreateRole"
+    ],
+    "short": "Create a custom role",
+    "usage": "telescopectl role create [slug] [flags]"
+  },
+  "next": []
+}

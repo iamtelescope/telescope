@@ -1,0 +1,108 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system override create",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "name": "api-rate-per-user",
+        "type": "rate",
+        "usage": "gRPC calls per period, per user: REQUESTS/PERIOD, such as 100/1m"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the systemguardrailoverride from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "mcp-rate-per-user",
+        "type": "rate",
+        "usage": "MCP calls per period, per user: REQUESTS/PERIOD, such as 100/1m"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.SystemGuardrailOverride",
+      "properties": {
+        "api_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "mcp_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/CreateSystemGuardrailOverride"
+    ],
+    "short": "Create a system override",
+    "usage": "telescopectl guardrails system override create <subject> [flags]"
+  },
+  "next": []
+}

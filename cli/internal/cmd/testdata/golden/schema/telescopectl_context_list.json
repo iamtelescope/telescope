@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl context list",
+    "flags": [],
+    "short": "List the contexts",
+    "usage": "telescopectl context list"
+  },
+  "next": []
+}

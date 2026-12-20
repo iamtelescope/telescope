@@ -36,6 +36,24 @@ service QueryService {
   // larger than 4 MiB: ask for a smaller `page_size` or fewer columns.
   rpc QueryLogs(QueryLogsRequest) returns (QueryLogsResponse);
 
+  // Rows of a source as they arrive, oldest first, until the call is
+  // cancelled. Docker and Kubernetes sources follow their containers, and a
+  // container that starts to match the scope later is followed from then on.
+  // ClickHouse and StarRocks sources are read by the server every
+  // `tail.poll_interval`; rows that share a timestamp are told apart by
+  // their count only, and a row written late with an older time is not
+  // sent. So the rows are not promised to be complete: use QueryLogs for a
+  // whole window. A known loss comes as a `gap`. Every message carries a
+  // `resume_token`: after any break, send the same request with it to go on
+  // from there. The first `rows` message holds the columns. A raw query is
+  // not accepted. The stream counts against the stream guardrails of the
+  // connection and the source; the sign-in, its owner and the permissions on
+  // the source are checked again every 30 seconds, and the stream ends with
+  // UNAUTHENTICATED or PERMISSION_DENIED when one of them is gone. The
+  // server ends a stream with UNAVAILABLE after `tail.max_duration` and when
+  // it shuts down: open it again with the last `resume_token`.
+  rpc TailLogs(TailLogsRequest) returns (stream TailLogsResponse);
+
   // How many rows of a source fall in each interval of a window, in one or
   // more series. Every interval of the window is in the response, empty
   // ones with a count of 0. Intervals start at whole multiples of `step`
@@ -76,6 +94,25 @@ service QueryService {
   // cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
   // source of another kind.
   rpc QueryKubernetesScope(QueryKubernetesScopeRequest) returns (QueryKubernetesScopeResponse);
+
+  // The log streams a read of a Kubernetes source would take with the
+  // scope in `context_columns`: one for each container of each pod, a page
+  // at a time. It comes from the pods the server knows, so no cluster is
+  // asked. FAILED_PRECONDITION for a source of another kind.
+  rpc QueryKubernetesStreams(QueryKubernetesStreamsRequest) returns (QueryKubernetesStreamsResponse);
+
+  // The containers of the Docker daemon of a Docker source, running ones
+  // first, a page at a time: what `container` in `context_columns` can
+  // name. The daemon is asked now. FAILED_PRECONDITION for a source of
+  // another kind.
+  rpc QueryDockerContainers(QueryDockerContainersRequest) returns (QueryDockerContainersResponse);
+
+  // Values of one column of a ClickHouse or StarRocks source in a window,
+  // the ones that contain a text: what the explorer offers while a query is
+  // typed. At most 500 values, by value. A Docker or Kubernetes source has
+  // no such read and answers with no values. The read counts against the
+  // guardrails of the source as autocomplete.
+  rpc QueryColumnValues(QueryColumnValuesRequest) returns (QueryColumnValuesResponse);
 
   // Checks a FlyQL query, a columns expression and a group column against
   // the columns of a source, without reading the source and without
@@ -274,6 +311,114 @@ message KubernetesScopeEntry {
   repeated string container_names = 8;
 }
 
+// Request for QueryService.QueryKubernetesStreams.
+message QueryKubernetesStreamsRequest {
+  // Slug of a Kubernetes source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // The scope, as in LogQuery: `scope` with the paths of
+  // QueryKubernetesScope, and `containers_flyql_filter`. Empty: every
+  // container of the source.
+  map<string, string> context_columns = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryKubernetesStreams.
+message QueryKubernetesStreamsResponse {
+  // The page, by context, namespace, pod and container.
+  repeated KubernetesStream streams = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of streams across all pages: the containers.
+  int32 total_size = 3;
+  // Number of pods the streams are in.
+  int32 pod_count = 4;
+}
+
+// One log stream of Kubernetes: a container of a pod.
+message KubernetesStream {
+  // The cluster, by its name in the kubeconfig.
+  string context = 1;
+  // The namespace.
+  string namespace = 2;
+  // The name of the workload that owns the pod. Empty for a pod with no
+  // controller.
+  string workload = 3;
+  // The pod.
+  string pod = 4;
+  // The container.
+  string container = 5;
+  // Labels of the pod.
+  map<string, string> labels = 6;
+  // Annotations of the pod.
+  map<string, string> annotations = 7;
+}
+
+// Request for QueryService.QueryDockerContainers.
+message QueryDockerContainersRequest {
+  // Slug of a Docker source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // A FlyQL expression over the fields of DockerContainer, by their names
+  // here: `state = "running" and labels.app = "api"`. At most 2048
+  // characters.
+  string filter = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Most items to return: 0 means 25, values above 200 mean 200.
+  int32 page_size = 3 [(google.api.field_behavior) = OPTIONAL];
+  // `next_page_token` of the previous page.
+  string page_token = 4 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryDockerContainers.
+message QueryDockerContainersResponse {
+  // The page.
+  repeated DockerContainer containers = 1;
+  // Token of the next page; empty on the last one.
+  string next_page_token = 2;
+  // Number of containers across all pages.
+  int32 total_size = 3;
+}
+
+// A container of a Docker daemon.
+message DockerContainer {
+  // The name, without the leading slash.
+  string name = 1;
+  // The first 12 characters of the container's ID.
+  string short_id = 2;
+  // The state as Docker gives it: `running`, `exited`, `paused` and so on.
+  string state = 3;
+  // Labels of the container.
+  map<string, string> labels = 4;
+}
+
+// Request for QueryService.QueryColumnValues.
+message QueryColumnValuesRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Name of a column of the source.
+  string column = 2 [(google.api.field_behavior) = REQUIRED];
+  // Only values that contain this text, case as written. Empty: any
+  // value.
+  string search = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Context columns of the source, as in LogQuery.
+  map<string, string> context_columns = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Start of the window, included. Same forms and default as in
+  // QueryLogsRequest.
+  string start = 5 [(google.api.field_behavior) = OPTIONAL];
+  // End of the window, not included. Same forms and default as in
+  // QueryLogsRequest.
+  string end = 6 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of QueryService.QueryColumnValues.
+message QueryColumnValuesResponse {
+  // The values, as text.
+  repeated string values = 1;
+  // The limit of 500 was reached: there may be more values.
+  bool incomplete = 2;
+}
+
 // What to read, with the same fields a saved view keeps.
 message LogQuery {
   // FlyQL filter. Empty reads every row of the window.
@@ -328,6 +473,77 @@ message QueryLogsResponse {
   string next_page_token = 3;
   // Why the rows may be incomplete. None: they are complete.
   repeated QueryWarning warnings = 4;
+}
+
+// Request for QueryService.TailLogs.
+message TailLogsRequest {
+  // Slug of the source.
+  string source = 1 [(google.api.field_behavior) = REQUIRED];
+  // What to read: a query, or a saved view of the source. `raw_query` must
+  // be empty, also in the saved view.
+  oneof spec {
+    // The query.
+    LogQuery query = 2;
+    // Slug of a saved view of `source` that the caller can see. Its columns,
+    // query and context columns are used; its window is not.
+    string saved_view = 3;
+  }
+  // Where the stream starts: `now` (the default: new rows only), `now-5m`
+  // (units d, h, m, s) or an RFC 3339 time. The time from `start` to now
+  // counts against `max_time_range`. Not used with `resume_token`.
+  string start = 4 [(google.api.field_behavior) = OPTIONAL];
+  // `resume_token` of a message of an earlier stream with the same request:
+  // the stream goes on after the rows that one had sent.
+  string resume_token = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// One message of QueryService.TailLogs.
+message TailLogsResponse {
+  // What happened. Exactly one is set.
+  oneof event {
+    // New rows.
+    TailRows rows = 1;
+    // Rows that were not sent, and why.
+    TailGap gap = 2;
+    // The stream is alive and has nothing new.
+    TailHeartbeat heartbeat = 3;
+  }
+  // Send it in a new request to go on after this message.
+  string resume_token = 4;
+}
+
+// Rows of QueryService.TailLogs.
+message TailRows {
+  // The columns of every row, in the order of the columns expression. Only
+  // in the first `rows` message of a stream.
+  repeated LogColumn columns = 1;
+  // Rows, oldest first within one log stream. Rows of different Docker or
+  // Kubernetes containers come as they arrive.
+  repeated LogRow rows = 2;
+}
+
+// Rows that the stream skipped.
+message TailGap {
+  // Why.
+  TailGapReason reason = 1;
+  // The same, for people.
+  string message = 2;
+  // Time of the first row skipped, when known.
+  google.protobuf.Timestamp start_time = 3;
+  // Time of the last row skipped, when known.
+  google.protobuf.Timestamp end_time = 4;
+  // How many rows were skipped; 0 when not known.
+  int64 dropped_rows = 5;
+  // The Docker container or the Kubernetes container
+  // (`context/namespace/pod/container`) it is about; empty for the whole
+  // stream.
+  string log_stream = 6;
+}
+
+// The stream is alive.
+message TailHeartbeat {
+  // When the server sent it.
+  google.protobuf.Timestamp send_time = 1;
 }
 
 // A column of the result.
@@ -633,4 +849,23 @@ enum QueryDiagnosticSeverity {
   QUERY_DIAGNOSTIC_SEVERITY_ERROR = 1;
   // The read goes on, but the result may not be what was meant.
   QUERY_DIAGNOSTIC_SEVERITY_WARNING = 2;
+}
+
+// Why a stream skipped rows.
+enum TailGapReason {
+  // Not set. Never sent.
+  TAIL_GAP_REASON_UNSPECIFIED = 0;
+  // More bytes per minute than `max_stream_bytes_per_minute` of the
+  // connection or the source.
+  TAIL_GAP_REASON_BYTES_LIMIT = 1;
+  // The client read too slowly and the buffer of the server was full.
+  TAIL_GAP_REASON_SLOW_CLIENT = 2;
+  // The source wrote faster than the stream can read it; the server jumped
+  // ahead.
+  TAIL_GAP_REASON_BACKLOG = 3;
+  // A container could not be read; it is tried again.
+  TAIL_GAP_REASON_STREAM_FAILED = 4;
+  // A container is not followed: the stream already follows
+  // `max_stream_targets` containers.
+  TAIL_GAP_REASON_TARGETS_LIMIT = 5;
 }

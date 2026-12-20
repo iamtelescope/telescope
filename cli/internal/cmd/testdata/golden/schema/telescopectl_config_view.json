@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl config view",
+    "flags": [],
+    "short": "Show the whole config file",
+    "usage": "telescopectl config view"
+  },
+  "next": []
+}

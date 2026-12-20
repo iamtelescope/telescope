@@ -59,6 +59,10 @@ message Group {
   google.protobuf.Timestamp create_time = 5 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the group was last changed.
   google.protobuf.Timestamp update_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 7 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A member of a group.
@@ -109,6 +113,9 @@ message GetGroupRequest {
 message CreateGroupRequest {
   // The group. Output-only fields are ignored.
   Group group = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateGroup.
@@ -117,12 +124,21 @@ message UpdateGroupRequest {
   Group group = 1 [(google.api.field_behavior) = REQUIRED];
   // Fields to change: only `name`. Empty: every field set in `group`.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteGroup.
 message DeleteGroupRequest {
   // Slug of the group.
   string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGroupMembers.

@@ -36,6 +36,8 @@ type requestResponse struct {
 	ClientID    string    `json:"client_id"`
 	ClientName  string    `json:"client_name"`
 	Builtin     bool      `json:"builtin"`
+	CLI         bool      `json:"cli"`
+	NameHint    string    `json:"name_hint"`
 	RedirectURI string    `json:"redirect_uri"`
 	ExpiresAt   time.Time `json:"expires_at"`
 }
@@ -80,6 +82,7 @@ type connectionResponse struct {
 	Name             string          `json:"name"`
 	ClientID         string          `json:"client_id"`
 	Builtin          bool            `json:"builtin"`
+	CLI              bool            `json:"cli"`
 	Set              string          `json:"set"`
 	Scopes           []scopeResponse `json:"scopes"`
 	CreatedAt        time.Time       `json:"created_at"`
@@ -102,7 +105,8 @@ type objectRef struct {
 func isConsentPath(p string) bool {
 	parts := strings.FieldsFunc(p, func(r rune) bool { return r == '/' || r == '\\' })
 	n := len(parts)
-	return n >= 2 && strings.EqualFold(parts[n-2], "oauth") && strings.EqualFold(parts[n-1], "consent")
+	return n >= 2 && strings.EqualFold(parts[n-2], "oauth") &&
+		(strings.EqualFold(parts[n-1], "consent") || strings.EqualFold(parts[n-1], "device"))
 }
 
 func noFraming(c *gin.Context) {
@@ -198,7 +202,7 @@ func (h *Handler) getConnections(c *gin.Context) {
 		Search: params.Search, Sort: params.Sort, Page: params.Page,
 	})
 	if errors.Is(err, oauthdomain.ErrForbidden) {
-		c.JSON(http.StatusOK, response.New().MarkFailedMessage("only a signed-in user sees connections"))
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("manage_own_tokens is needed to see connections"))
 		return
 	}
 	if err != nil {
@@ -222,7 +226,7 @@ func (h *Handler) connectionRefused(c *gin.Context, err error) bool {
 	case errors.Is(err, oauthdomain.ErrConnectionNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("connection not found"))
 	case errors.Is(err, oauthdomain.ErrForbidden):
-		c.JSON(http.StatusOK, response.New().MarkFailedMessage("only a signed-in user manages connections"))
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("manage_own_tokens is needed to manage connections"))
 	case err != nil:
 		webresp.Internal(c, err)
 	default:
@@ -279,7 +283,7 @@ func (h *Handler) deleteConnection(c *gin.Context) {
 	case errors.Is(err, oauthdomain.ErrConnectionNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("connection not found"))
 	case errors.Is(err, oauthdomain.ErrForbidden):
-		c.JSON(http.StatusOK, response.New().MarkFailedMessage("only a signed-in user revokes connections"))
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("manage_own_tokens is needed to revoke connections"))
 	case err != nil:
 		webresp.Internal(c, err)
 	default:
@@ -294,6 +298,8 @@ func toConsentResponse(in oauthdomain.Consent) consentResponse {
 			ClientID:    in.Request.ClientID,
 			ClientName:  in.Request.ClientName,
 			Builtin:     in.Builtin,
+			CLI:         in.CLI,
+			NameHint:    in.Request.NameHint,
 			RedirectURI: in.Request.RedirectURI,
 			ExpiresAt:   in.Request.ExpiresAt.UTC(),
 		},
@@ -345,6 +351,7 @@ func toConnectionResponse(in oauthdomain.Connection) connectionResponse {
 		Name:             in.Name,
 		ClientID:         in.ClientID,
 		Builtin:          in.Builtin,
+		CLI:              in.CLI,
 		Set:              in.Set,
 		Scopes:           make([]scopeResponse, 0, len(in.Scopes)),
 		CreatedAt:        in.CreatedAt.UTC(),

@@ -1,0 +1,157 @@
+{
+  "data": {
+    "command": "telescopectl logs facets",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "column",
+        "type": "stringSlice",
+        "usage": "Columns to count (default: every facet column); separated by commas, or repeat the flag"
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "name": "key",
+        "type": "string",
+        "usage": "Count one key of a Map column; --column must name that column alone"
+      },
+      {
+        "default": "false",
+        "name": "like",
+        "type": "bool",
+        "usage": "Match --search as a pattern of the whole value: % is any text, _ is one character"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Most values for each column (default 100)"
+      },
+      {
+        "name": "narrow",
+        "type": "string",
+        "usage": "A second FlyQL filter: for each value, also count the rows that match it"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter, such as 'level = \"error\" and message ~ \"timeout\"'; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "raw",
+        "type": "string",
+        "usage": "Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin"
+      },
+      {
+        "default": "[]",
+        "name": "scope",
+        "type": "stringArray",
+        "usage": "A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more"
+      },
+      {
+        "name": "search",
+        "type": "string",
+        "usage": "Only values that contain this text, in any case"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      },
+      {
+        "name": "view",
+        "type": "string",
+        "usage": "Read as this saved view of the source: its query, columns, scope and window"
+      }
+    ],
+    "long": "Without --from or --since it counts the last 5 minutes. Only columns with facet set can be counted.",
+    "output": {
+      "properties": {
+        "facets": {
+          "items": {
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              },
+              "narrowed_other": {
+                "type": "integer"
+              },
+              "other": {
+                "type": "integer"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "values": {
+                "items": {
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "narrowed": {
+                      "type": "integer"
+                    },
+                    "value": {}
+                  },
+                  "required": [
+                    "value",
+                    "count"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "column",
+              "values",
+              "other"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "more_keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "narrowed_total": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "facets"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryFacets"
+    ],
+    "short": "The most frequent values of the facet columns of a source in a window",
+    "usage": "telescopectl logs facets <source> [flags]"
+  },
+  "next": []
+}

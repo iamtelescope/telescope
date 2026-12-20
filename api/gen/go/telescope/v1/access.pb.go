@@ -388,6 +388,435 @@ func (x *RevokeRoleRequest) GetRole() string {
 	return ""
 }
 
+// Request for ListGrantableRoles.
+type ListGrantableRolesRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The resource to grant on.
+	Resource *Resource `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	// Most items to return: 0 means 25, values above 200 mean 200.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// `next_page_token` of the previous page. The other fields, except
+	// `page_size`, must be the same as on the first page.
+	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// A FlyQL expression over the fields of GrantableRole, by their names
+	// here: `grantable = true and role ~ "^tlsc-"`. At most 2048 characters.
+	Filter string `protobuf:"bytes,4,opt,name=filter,proto3" json:"filter,omitempty"`
+	// A field the filter takes, other than a list, optionally followed by
+	// ` desc`. Default: `role`.
+	OrderBy       string `protobuf:"bytes,5,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGrantableRolesRequest) Reset() {
+	*x = ListGrantableRolesRequest{}
+	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGrantableRolesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGrantableRolesRequest) ProtoMessage() {}
+
+func (x *ListGrantableRolesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGrantableRolesRequest.ProtoReflect.Descriptor instead.
+func (*ListGrantableRolesRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ListGrantableRolesRequest) GetResource() *Resource {
+	if x != nil {
+		return x.Resource
+	}
+	return nil
+}
+
+func (x *ListGrantableRolesRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListGrantableRolesRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListGrantableRolesRequest) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *ListGrantableRolesRequest) GetOrderBy() string {
+	if x != nil {
+		return x.OrderBy
+	}
+	return ""
+}
+
+// Response of ListGrantableRoles.
+type ListGrantableRolesResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The page.
+	GrantableRoles []*GrantableRole `protobuf:"bytes,1,rep,name=grantable_roles,json=grantableRoles,proto3" json:"grantable_roles,omitempty"`
+	// Token of the next page; empty on the last one.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// Number of roles across all pages.
+	TotalSize     int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGrantableRolesResponse) Reset() {
+	*x = ListGrantableRolesResponse{}
+	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGrantableRolesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGrantableRolesResponse) ProtoMessage() {}
+
+func (x *ListGrantableRolesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGrantableRolesResponse.ProtoReflect.Descriptor instead.
+func (*ListGrantableRolesResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *ListGrantableRolesResponse) GetGrantableRoles() []*GrantableRole {
+	if x != nil {
+		return x.GrantableRoles
+	}
+	return nil
+}
+
+func (x *ListGrantableRolesResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListGrantableRolesResponse) GetTotalSize() int32 {
+	if x != nil {
+		return x.TotalSize
+	}
+	return 0
+}
+
+// A role, and whether the caller can grant it on a resource.
+type GrantableRole struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the role; built-in roles start with tlsc-.
+	Role string `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	// Name of the role, for people.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// Permissions of the role the caller does not hold on the resource.
+	// Empty: the caller can grant the role.
+	MissingPermissions []string `protobuf:"bytes,3,rep,name=missing_permissions,json=missingPermissions,proto3" json:"missing_permissions,omitempty"`
+	// Whether the caller can grant the role: `missing_permissions` is
+	// empty.
+	Grantable     bool `protobuf:"varint,4,opt,name=grantable,proto3" json:"grantable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GrantableRole) Reset() {
+	*x = GrantableRole{}
+	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GrantableRole) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GrantableRole) ProtoMessage() {}
+
+func (x *GrantableRole) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GrantableRole.ProtoReflect.Descriptor instead.
+func (*GrantableRole) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *GrantableRole) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+func (x *GrantableRole) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *GrantableRole) GetMissingPermissions() []string {
+	if x != nil {
+		return x.MissingPermissions
+	}
+	return nil
+}
+
+func (x *GrantableRole) GetGrantable() bool {
+	if x != nil {
+		return x.Grantable
+	}
+	return false
+}
+
+// Request for ListSubjects.
+type ListSubjectsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The kind of subjects to list.
+	Kind SubjectKind `protobuf:"varint,1,opt,name=kind,proto3,enum=telescope.v1.SubjectKind" json:"kind,omitempty"`
+	// Most items to return: 0 means 25, values above 200 mean 200.
+	PageSize int32 `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// `next_page_token` of the previous page. The other fields, except
+	// `page_size`, must be the same as on the first page.
+	PageToken string `protobuf:"bytes,3,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// A FlyQL expression over the fields of SubjectSummary, by their names
+	// here: `display_name ~ "^Ann"`. At most 2048 characters.
+	Filter string `protobuf:"bytes,4,opt,name=filter,proto3" json:"filter,omitempty"`
+	// A field the filter takes, optionally followed by ` desc`. Default:
+	// `subject.name`.
+	OrderBy       string `protobuf:"bytes,5,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSubjectsRequest) Reset() {
+	*x = ListSubjectsRequest{}
+	mi := &file_telescope_v1_access_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSubjectsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSubjectsRequest) ProtoMessage() {}
+
+func (x *ListSubjectsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSubjectsRequest.ProtoReflect.Descriptor instead.
+func (*ListSubjectsRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListSubjectsRequest) GetKind() SubjectKind {
+	if x != nil {
+		return x.Kind
+	}
+	return SubjectKind_SUBJECT_KIND_UNSPECIFIED
+}
+
+func (x *ListSubjectsRequest) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListSubjectsRequest) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListSubjectsRequest) GetFilter() string {
+	if x != nil {
+		return x.Filter
+	}
+	return ""
+}
+
+func (x *ListSubjectsRequest) GetOrderBy() string {
+	if x != nil {
+		return x.OrderBy
+	}
+	return ""
+}
+
+// Response of ListSubjects.
+type ListSubjectsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The page.
+	Subjects []*SubjectSummary `protobuf:"bytes,1,rep,name=subjects,proto3" json:"subjects,omitempty"`
+	// Token of the next page; empty on the last one.
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// Number of subjects across all pages.
+	TotalSize     int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListSubjectsResponse) Reset() {
+	*x = ListSubjectsResponse{}
+	mi := &file_telescope_v1_access_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListSubjectsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListSubjectsResponse) ProtoMessage() {}
+
+func (x *ListSubjectsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListSubjectsResponse.ProtoReflect.Descriptor instead.
+func (*ListSubjectsResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListSubjectsResponse) GetSubjects() []*SubjectSummary {
+	if x != nil {
+		return x.Subjects
+	}
+	return nil
+}
+
+func (x *ListSubjectsResponse) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
+func (x *ListSubjectsResponse) GetTotalSize() int32 {
+	if x != nil {
+		return x.TotalSize
+	}
+	return 0
+}
+
+// A subject to pick, by name.
+type SubjectSummary struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The subject.
+	Subject *Subject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	// Full name of a person or name of a group, for people. Empty for a
+	// service account.
+	DisplayName   string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubjectSummary) Reset() {
+	*x = SubjectSummary{}
+	mi := &file_telescope_v1_access_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubjectSummary) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubjectSummary) ProtoMessage() {}
+
+func (x *SubjectSummary) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubjectSummary.ProtoReflect.Descriptor instead.
+func (*SubjectSummary) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *SubjectSummary) GetSubject() *Subject {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *SubjectSummary) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
 var File_telescope_v1_access_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_access_proto_rawDesc = "" +
@@ -419,12 +848,46 @@ const file_telescope_v1_access_proto_rawDesc = "" +
 	"\x11RevokeRoleRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
-	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role2\x81\x02\n" +
+	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\"\xdc\x01\n" +
+	"\x19ListGrantableRolesRequest\x128\n" +
+	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x12!\n" +
+	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12\x1c\n" +
+	"\x06filter\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12\x1f\n" +
+	"\border_by\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\xa9\x01\n" +
+	"\x1aListGrantableRolesResponse\x12D\n" +
+	"\x0fgrantable_roles\x18\x01 \x03(\v2\x1b.telescope.v1.GrantableRoleR\x0egrantableRoles\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
+	"\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\x86\x01\n" +
+	"\rGrantableRole\x12\x12\n" +
+	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12/\n" +
+	"\x13missing_permissions\x18\x03 \x03(\tR\x12missingPermissions\x12\x1c\n" +
+	"\tgrantable\x18\x04 \x01(\bR\tgrantable\"\xd1\x01\n" +
+	"\x13ListSubjectsRequest\x123\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x19.telescope.v1.SubjectKindB\x04\xe2A\x01\x02R\x04kind\x12!\n" +
+	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
+	"\n" +
+	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12\x1c\n" +
+	"\x06filter\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12\x1f\n" +
+	"\border_by\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\x97\x01\n" +
+	"\x14ListSubjectsResponse\x128\n" +
+	"\bsubjects\x18\x01 \x03(\v2\x1c.telescope.v1.SubjectSummaryR\bsubjects\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
+	"\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"d\n" +
+	"\x0eSubjectSummary\x12/\n" +
+	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectR\asubject\x12!\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName2\xc1\x03\n" +
 	"\rAccessService\x12a\n" +
 	"\x10ListRoleBindings\x12%.telescope.v1.ListRoleBindingsRequest\x1a&.telescope.v1.ListRoleBindingsResponse\x12F\n" +
 	"\tGrantRole\x12\x1e.telescope.v1.GrantRoleRequest\x1a\x19.telescope.v1.RoleBinding\x12E\n" +
 	"\n" +
-	"RevokeRole\x12\x1f.telescope.v1.RevokeRoleRequest\x1a\x16.google.protobuf.EmptyBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"RevokeRole\x12\x1f.telescope.v1.RevokeRoleRequest\x1a\x16.google.protobuf.Empty\x12g\n" +
+	"\x12ListGrantableRoles\x12'.telescope.v1.ListGrantableRolesRequest\x1a(.telescope.v1.ListGrantableRolesResponse\x12U\n" +
+	"\fListSubjects\x12!.telescope.v1.ListSubjectsRequest\x1a\".telescope.v1.ListSubjectsResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_access_proto_rawDescOnce sync.Once
@@ -438,40 +901,56 @@ func file_telescope_v1_access_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_access_proto_rawDescData
 }
 
-var file_telescope_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_telescope_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_telescope_v1_access_proto_goTypes = []any{
-	(*RoleBinding)(nil),              // 0: telescope.v1.RoleBinding
-	(*ListRoleBindingsRequest)(nil),  // 1: telescope.v1.ListRoleBindingsRequest
-	(*ListRoleBindingsResponse)(nil), // 2: telescope.v1.ListRoleBindingsResponse
-	(*GrantRoleRequest)(nil),         // 3: telescope.v1.GrantRoleRequest
-	(*RevokeRoleRequest)(nil),        // 4: telescope.v1.RevokeRoleRequest
-	(*Resource)(nil),                 // 5: telescope.v1.Resource
-	(*Subject)(nil),                  // 6: telescope.v1.Subject
-	(*timestamppb.Timestamp)(nil),    // 7: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),            // 8: google.protobuf.Empty
+	(*RoleBinding)(nil),                // 0: telescope.v1.RoleBinding
+	(*ListRoleBindingsRequest)(nil),    // 1: telescope.v1.ListRoleBindingsRequest
+	(*ListRoleBindingsResponse)(nil),   // 2: telescope.v1.ListRoleBindingsResponse
+	(*GrantRoleRequest)(nil),           // 3: telescope.v1.GrantRoleRequest
+	(*RevokeRoleRequest)(nil),          // 4: telescope.v1.RevokeRoleRequest
+	(*ListGrantableRolesRequest)(nil),  // 5: telescope.v1.ListGrantableRolesRequest
+	(*ListGrantableRolesResponse)(nil), // 6: telescope.v1.ListGrantableRolesResponse
+	(*GrantableRole)(nil),              // 7: telescope.v1.GrantableRole
+	(*ListSubjectsRequest)(nil),        // 8: telescope.v1.ListSubjectsRequest
+	(*ListSubjectsResponse)(nil),       // 9: telescope.v1.ListSubjectsResponse
+	(*SubjectSummary)(nil),             // 10: telescope.v1.SubjectSummary
+	(*Resource)(nil),                   // 11: telescope.v1.Resource
+	(*Subject)(nil),                    // 12: telescope.v1.Subject
+	(*timestamppb.Timestamp)(nil),      // 13: google.protobuf.Timestamp
+	(SubjectKind)(0),                   // 14: telescope.v1.SubjectKind
+	(*emptypb.Empty)(nil),              // 15: google.protobuf.Empty
 }
 var file_telescope_v1_access_proto_depIdxs = []int32{
-	5,  // 0: telescope.v1.RoleBinding.resource:type_name -> telescope.v1.Resource
-	6,  // 1: telescope.v1.RoleBinding.subject:type_name -> telescope.v1.Subject
-	7,  // 2: telescope.v1.RoleBinding.create_time:type_name -> google.protobuf.Timestamp
-	5,  // 3: telescope.v1.ListRoleBindingsRequest.resource:type_name -> telescope.v1.Resource
-	6,  // 4: telescope.v1.ListRoleBindingsRequest.subject:type_name -> telescope.v1.Subject
+	11, // 0: telescope.v1.RoleBinding.resource:type_name -> telescope.v1.Resource
+	12, // 1: telescope.v1.RoleBinding.subject:type_name -> telescope.v1.Subject
+	13, // 2: telescope.v1.RoleBinding.create_time:type_name -> google.protobuf.Timestamp
+	11, // 3: telescope.v1.ListRoleBindingsRequest.resource:type_name -> telescope.v1.Resource
+	12, // 4: telescope.v1.ListRoleBindingsRequest.subject:type_name -> telescope.v1.Subject
 	0,  // 5: telescope.v1.ListRoleBindingsResponse.role_bindings:type_name -> telescope.v1.RoleBinding
-	5,  // 6: telescope.v1.GrantRoleRequest.resource:type_name -> telescope.v1.Resource
-	6,  // 7: telescope.v1.GrantRoleRequest.subject:type_name -> telescope.v1.Subject
-	5,  // 8: telescope.v1.RevokeRoleRequest.resource:type_name -> telescope.v1.Resource
-	6,  // 9: telescope.v1.RevokeRoleRequest.subject:type_name -> telescope.v1.Subject
-	1,  // 10: telescope.v1.AccessService.ListRoleBindings:input_type -> telescope.v1.ListRoleBindingsRequest
-	3,  // 11: telescope.v1.AccessService.GrantRole:input_type -> telescope.v1.GrantRoleRequest
-	4,  // 12: telescope.v1.AccessService.RevokeRole:input_type -> telescope.v1.RevokeRoleRequest
-	2,  // 13: telescope.v1.AccessService.ListRoleBindings:output_type -> telescope.v1.ListRoleBindingsResponse
-	0,  // 14: telescope.v1.AccessService.GrantRole:output_type -> telescope.v1.RoleBinding
-	8,  // 15: telescope.v1.AccessService.RevokeRole:output_type -> google.protobuf.Empty
-	13, // [13:16] is the sub-list for method output_type
-	10, // [10:13] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 6: telescope.v1.GrantRoleRequest.resource:type_name -> telescope.v1.Resource
+	12, // 7: telescope.v1.GrantRoleRequest.subject:type_name -> telescope.v1.Subject
+	11, // 8: telescope.v1.RevokeRoleRequest.resource:type_name -> telescope.v1.Resource
+	12, // 9: telescope.v1.RevokeRoleRequest.subject:type_name -> telescope.v1.Subject
+	11, // 10: telescope.v1.ListGrantableRolesRequest.resource:type_name -> telescope.v1.Resource
+	7,  // 11: telescope.v1.ListGrantableRolesResponse.grantable_roles:type_name -> telescope.v1.GrantableRole
+	14, // 12: telescope.v1.ListSubjectsRequest.kind:type_name -> telescope.v1.SubjectKind
+	10, // 13: telescope.v1.ListSubjectsResponse.subjects:type_name -> telescope.v1.SubjectSummary
+	12, // 14: telescope.v1.SubjectSummary.subject:type_name -> telescope.v1.Subject
+	1,  // 15: telescope.v1.AccessService.ListRoleBindings:input_type -> telescope.v1.ListRoleBindingsRequest
+	3,  // 16: telescope.v1.AccessService.GrantRole:input_type -> telescope.v1.GrantRoleRequest
+	4,  // 17: telescope.v1.AccessService.RevokeRole:input_type -> telescope.v1.RevokeRoleRequest
+	5,  // 18: telescope.v1.AccessService.ListGrantableRoles:input_type -> telescope.v1.ListGrantableRolesRequest
+	8,  // 19: telescope.v1.AccessService.ListSubjects:input_type -> telescope.v1.ListSubjectsRequest
+	2,  // 20: telescope.v1.AccessService.ListRoleBindings:output_type -> telescope.v1.ListRoleBindingsResponse
+	0,  // 21: telescope.v1.AccessService.GrantRole:output_type -> telescope.v1.RoleBinding
+	15, // 22: telescope.v1.AccessService.RevokeRole:output_type -> google.protobuf.Empty
+	6,  // 23: telescope.v1.AccessService.ListGrantableRoles:output_type -> telescope.v1.ListGrantableRolesResponse
+	9,  // 24: telescope.v1.AccessService.ListSubjects:output_type -> telescope.v1.ListSubjectsResponse
+	20, // [20:25] is the sub-list for method output_type
+	15, // [15:20] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_access_proto_init() }
@@ -486,7 +965,7 @@ func file_telescope_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_access_proto_rawDesc), len(file_telescope_v1_access_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

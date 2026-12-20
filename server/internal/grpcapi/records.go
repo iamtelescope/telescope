@@ -1,6 +1,8 @@
 package grpcapi
 
 import (
+	"slices"
+
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -74,4 +76,10 @@ func keepInMemory[T proto.Message](set *filtering.Set, filter, orderBy string, i
 		out[i] = items[k]
 	}
 	return out, nil
+}
+
+func sortedPermissions(perms []string) []string {
+	out := slices.Clone(perms)
+	slices.Sort(out)
+	return slices.Compact(out)
 }

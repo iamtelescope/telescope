@@ -20,14 +20,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ServiceAccountService_ListServiceAccounts_FullMethodName       = "/telescope.v1.ServiceAccountService/ListServiceAccounts"
-	ServiceAccountService_GetServiceAccount_FullMethodName         = "/telescope.v1.ServiceAccountService/GetServiceAccount"
-	ServiceAccountService_CreateServiceAccount_FullMethodName      = "/telescope.v1.ServiceAccountService/CreateServiceAccount"
-	ServiceAccountService_UpdateServiceAccount_FullMethodName      = "/telescope.v1.ServiceAccountService/UpdateServiceAccount"
-	ServiceAccountService_DeleteServiceAccount_FullMethodName      = "/telescope.v1.ServiceAccountService/DeleteServiceAccount"
-	ServiceAccountService_ListServiceAccountTokens_FullMethodName  = "/telescope.v1.ServiceAccountService/ListServiceAccountTokens"
-	ServiceAccountService_CreateServiceAccountToken_FullMethodName = "/telescope.v1.ServiceAccountService/CreateServiceAccountToken"
-	ServiceAccountService_DeleteServiceAccountToken_FullMethodName = "/telescope.v1.ServiceAccountService/DeleteServiceAccountToken"
+	ServiceAccountService_ListServiceAccounts_FullMethodName        = "/telescope.v1.ServiceAccountService/ListServiceAccounts"
+	ServiceAccountService_GetServiceAccount_FullMethodName          = "/telescope.v1.ServiceAccountService/GetServiceAccount"
+	ServiceAccountService_CreateServiceAccount_FullMethodName       = "/telescope.v1.ServiceAccountService/CreateServiceAccount"
+	ServiceAccountService_UpdateServiceAccount_FullMethodName       = "/telescope.v1.ServiceAccountService/UpdateServiceAccount"
+	ServiceAccountService_DeleteServiceAccount_FullMethodName       = "/telescope.v1.ServiceAccountService/DeleteServiceAccount"
+	ServiceAccountService_ListServiceAccountTokens_FullMethodName   = "/telescope.v1.ServiceAccountService/ListServiceAccountTokens"
+	ServiceAccountService_CreateServiceAccountToken_FullMethodName  = "/telescope.v1.ServiceAccountService/CreateServiceAccountToken"
+	ServiceAccountService_DeleteServiceAccountToken_FullMethodName  = "/telescope.v1.ServiceAccountService/DeleteServiceAccountToken"
+	ServiceAccountService_GetOrphanedServiceAccounts_FullMethodName = "/telescope.v1.ServiceAccountService/GetOrphanedServiceAccounts"
 )
 
 // ServiceAccountServiceClient is the client API for ServiceAccountService service.
@@ -64,6 +65,11 @@ type ServiceAccountServiceClient interface {
 	CreateServiceAccountToken(ctx context.Context, in *CreateServiceAccountTokenRequest, opts ...grpc.CallOption) (*Token, error)
 	// Revokes a token of a service account; needs `manage_tokens` on it.
 	DeleteServiceAccountToken(ctx context.Context, in *DeleteServiceAccountTokenRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// The service accounts that a change would leave without an active
+	// owner: what to check before the change is made. Nothing is changed.
+	// An account with no owner can still be managed by whoever has a global
+	// role over service accounts.
+	GetOrphanedServiceAccounts(ctx context.Context, in *GetOrphanedServiceAccountsRequest, opts ...grpc.CallOption) (*OrphanedServiceAccounts, error)
 }
 
 type serviceAccountServiceClient struct {
@@ -154,6 +160,16 @@ func (c *serviceAccountServiceClient) DeleteServiceAccountToken(ctx context.Cont
 	return out, nil
 }
 
+func (c *serviceAccountServiceClient) GetOrphanedServiceAccounts(ctx context.Context, in *GetOrphanedServiceAccountsRequest, opts ...grpc.CallOption) (*OrphanedServiceAccounts, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(OrphanedServiceAccounts)
+	err := c.cc.Invoke(ctx, ServiceAccountService_GetOrphanedServiceAccounts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ServiceAccountServiceServer is the server API for ServiceAccountService service.
 // All implementations must embed UnimplementedServiceAccountServiceServer
 // for forward compatibility.
@@ -188,6 +204,11 @@ type ServiceAccountServiceServer interface {
 	CreateServiceAccountToken(context.Context, *CreateServiceAccountTokenRequest) (*Token, error)
 	// Revokes a token of a service account; needs `manage_tokens` on it.
 	DeleteServiceAccountToken(context.Context, *DeleteServiceAccountTokenRequest) (*emptypb.Empty, error)
+	// The service accounts that a change would leave without an active
+	// owner: what to check before the change is made. Nothing is changed.
+	// An account with no owner can still be managed by whoever has a global
+	// role over service accounts.
+	GetOrphanedServiceAccounts(context.Context, *GetOrphanedServiceAccountsRequest) (*OrphanedServiceAccounts, error)
 	mustEmbedUnimplementedServiceAccountServiceServer()
 }
 
@@ -221,6 +242,9 @@ func (UnimplementedServiceAccountServiceServer) CreateServiceAccountToken(contex
 }
 func (UnimplementedServiceAccountServiceServer) DeleteServiceAccountToken(context.Context, *DeleteServiceAccountTokenRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteServiceAccountToken not implemented")
+}
+func (UnimplementedServiceAccountServiceServer) GetOrphanedServiceAccounts(context.Context, *GetOrphanedServiceAccountsRequest) (*OrphanedServiceAccounts, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetOrphanedServiceAccounts not implemented")
 }
 func (UnimplementedServiceAccountServiceServer) mustEmbedUnimplementedServiceAccountServiceServer() {}
 func (UnimplementedServiceAccountServiceServer) testEmbeddedByValue()                               {}
@@ -387,6 +411,24 @@ func _ServiceAccountService_DeleteServiceAccountToken_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ServiceAccountService_GetOrphanedServiceAccounts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetOrphanedServiceAccountsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ServiceAccountServiceServer).GetOrphanedServiceAccounts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ServiceAccountService_GetOrphanedServiceAccounts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ServiceAccountServiceServer).GetOrphanedServiceAccounts(ctx, req.(*GetOrphanedServiceAccountsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ServiceAccountService_ServiceDesc is the grpc.ServiceDesc for ServiceAccountService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -425,6 +467,10 @@ var ServiceAccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteServiceAccountToken",
 			Handler:    _ServiceAccountService_DeleteServiceAccountToken_Handler,
+		},
+		{
+			MethodName: "GetOrphanedServiceAccounts",
+			Handler:    _ServiceAccountService_GetOrphanedServiceAccounts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

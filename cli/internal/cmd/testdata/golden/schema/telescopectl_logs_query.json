@@ -1,0 +1,151 @@
+{
+  "data": {
+    "command": "telescopectl logs query",
+    "flags": [
+      {
+        "name": "columns",
+        "type": "string",
+        "usage": "FlyQL columns expression, such as 'time, level, body|firstline as line' (default: the columns of the source)"
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Rows per page (default 100, or 50 for an AI agent)"
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter, such as 'level = \"error\" and message ~ \"timeout\"'; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "raw",
+        "type": "string",
+        "usage": "Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin"
+      },
+      {
+        "default": "[]",
+        "name": "scope",
+        "type": "stringArray",
+        "usage": "A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      },
+      {
+        "default": "false",
+        "name": "url",
+        "type": "bool",
+        "usage": "Print the link to the same query in the web interface; read nothing"
+      },
+      {
+        "name": "view",
+        "type": "string",
+        "usage": "Read as this saved view of the source: its query, columns, scope and window"
+      }
+    ],
+    "long": "Without --from or --since it reads the last 5 minutes. Times are shown in the local time zone, or in --tz; JSON has RFC 3339 UTC. -o ndjson prints one row per line.",
+    "output": {
+      "properties": {
+        "columns": {
+          "items": {
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "source_type": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "type"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "log_time": {
+                "type": "string"
+              },
+              "values": {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            },
+            "required": [
+              "log_time",
+              "values"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "items": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "columns",
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryLogs"
+    ],
+    "short": "Read rows of a source, newest first, a page at a time",
+    "usage": "telescopectl logs query <source> [flags]"
+  },
+  "next": []
+}

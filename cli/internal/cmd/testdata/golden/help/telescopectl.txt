@@ -1,0 +1,54 @@
+telescopectl works with a Telescope server over its gRPC API: logs, connections, sources, access and settings.
+
+Output is a table for a person and JSON for an agent; -o json always has the envelope {"data"|"error", "next"}.
+Exit codes: 0 success, 1 error, 2 usage error, 3 differences (diff), 4 sign-in needed, 5 confirmation needed.
+
+Usage:
+  telescopectl [command]
+
+Available Commands:
+  alias          Name a command you run often
+  api            Call any RPC of the Telescope API with a JSON body
+  apply          Make objects match manifests: create the missing ones, update the others
+  audit          The audit log
+  auth           Check the sign-in, or print its token
+  binding        Role bindings: who holds which role on which object
+  completion     Generate the autocompletion script for the specified shell
+  config         Read and change the settings of telescopectl
+  connection     Connections to data sources: ClickHouse, StarRocks, Docker, Kubernetes
+  context        List, choose, rename and delete contexts (one per Telescope server and sign-in)
+  diff           Show what apply would change; exit 3 when something differs
+  edit           Change an object in your editor; the write fails if someone changed it meanwhile
+  grant          Your sign-ins of telescopectl and MCP clients (OAuth grants)
+  group          Groups of users and service accounts
+  guardrails     Guardrails: query limits of connections and sources, and their overrides
+  help           Help about any command
+  login          Sign in to a Telescope server
+  logout         End the sign-in of a context
+  logs           Read the logs of a source: query, count, follow and export
+  mcp            Connect an AI client to the MCP server of Telescope
+  quota          Your limits and what is left of them
+  role           Roles: named sets of permissions on one kind of object
+  schema         Describe the commands, flags, output and error codes, without a server
+  serviceaccount Service accounts: robots with roles and API keys
+  settings       System settings of the server
+  skills         Install the skills that teach an AI agent to use telescopectl
+  source         Sources: the logs of a table, a set of containers or pods
+  token          Your API keys
+  user           Users: people who sign in
+  version        Show the versions of telescopectl and of the server
+  view           Saved views: a stored query of a source
+  whoami         Show who the server takes you for, and your global permissions
+
+Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+  -h, --help             help for telescopectl
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl [command] --help" for more information about a command.

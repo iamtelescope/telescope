@@ -16,6 +16,7 @@ var savedViewScopes = map[string]telescopev1.SavedViewScope{
 }
 
 var savedViewFieldPaths = map[string]string{
+	"slug":                "saved_view.slug",
 	"name":                "saved_view.name",
 	"description":         "saved_view.description",
 	"scope":               "saved_view.scope",
@@ -66,6 +67,8 @@ func toProtoSavedView(v svdomain.SavedView) *telescopev1.SavedView {
 		Name:             v.Name,
 		Description:      v.Description,
 		Scope:            savedViewScopes[v.Scope],
+		Permissions:      sortedPermissions(v.Permissions),
+		Etag:             v.Etag,
 		Shared:           v.Shared,
 		Columns:          v.Data.Columns,
 		Query:            v.Data.Query,

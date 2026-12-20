@@ -122,3 +122,46 @@ func addObjectScope(o *common.ObjectScope, id *int64, perms []string) {
 	}
 	o.ByID[*id] = append(o.ByID[*id], perms...)
 }
+
+func RecheckToken(ctx context.Context, s store.Store, info common.UserInfo, resource string) (*common.UserInfo, error) {
+	if info.TokenID == 0 {
+		return nil, ErrTokenUnknown
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, tokenLookupTimeout)
+	defer cancel()
+	found, err := s.GetAPITokenAuthByID(lookupCtx, info.TokenID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrTokenUnknown
+		}
+		return nil, err
+	}
+	if found.User.ID != info.ID {
+		return nil, ErrTokenUnknown
+	}
+	if !found.User.IsActive {
+		return nil, ErrTokenOwnerDisabled
+	}
+	now := time.Now().UTC()
+	if found.Token.ExpiresAt != nil && !now.Before(*found.Token.ExpiresAt) {
+		return nil, ErrTokenExpired
+	}
+	if info.Method == common.AuthMethodOAuth {
+		if found.Token.Origin != store.APITokenOriginOAuth {
+			return nil, ErrTokenUnknown
+		}
+		if found.Token.RefreshExpiresAt == nil || !now.Before(*found.Token.RefreshExpiresAt) {
+			return nil, ErrTokenExpired
+		}
+		if found.Token.Resource == nil || *found.Token.Resource != resource {
+			return nil, ErrTokenAudience
+		}
+	} else if found.Token.Origin != store.APITokenOriginKey {
+		return nil, ErrTokenUnknown
+	}
+	out := info
+	out.Username = found.User.Username
+	out.Kind = found.User.Kind
+	out.TokenScope = tokenScope(found)
+	return &out, nil
+}

@@ -170,7 +170,7 @@ func (h *Handler) deleteOne(c *gin.Context) {
 	}
 	slug := c.Param("slug")
 	viewSlug := c.Param("view_slug")
-	if err := h.svc.Delete(c.Request.Context(), u, slug, viewSlug); err != nil {
+	if err := h.svc.Delete(c.Request.Context(), u, slug, viewSlug, ""); err != nil {
 		switch {
 		case errors.Is(err, svdomain.ErrInsufficientPermissions):
 			c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))

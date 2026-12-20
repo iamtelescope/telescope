@@ -2,14 +2,17 @@ package connections
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -40,7 +43,7 @@ type Service interface {
 	Get(ctx context.Context, u model.Principal, slug string) (Connection, error)
 	Create(ctx context.Context, u model.Principal, in Input) (Connection, FieldErrors, error)
 	Update(ctx context.Context, u model.Principal, slug string, in Input, m patch.Mask, rt Retarget) (Connection, FieldErrors, error)
-	Delete(ctx context.Context, u model.Principal, slug string) (sourceCount int, err error)
+	Delete(ctx context.Context, u model.Principal, slug, etag string) (sourceCount int, err error)
 
 	ListRoleBindings(ctx context.Context, u model.Principal, slug string, q RoleBindingQuery) (listing.Result[RoleBinding], error)
 	GrantableRoles(ctx context.Context, u model.Principal, slug string) ([]rbac.GrantableRole, error)
@@ -211,6 +214,10 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 		}
 		return Connection{}, nil, err
 	}
+	var unchecked FieldErrors
+	if in.Secrets, unchecked = withUnchecked(ctx, in.Secrets, in.Unchecked); unchecked != nil {
+		return Connection{}, unchecked, nil
+	}
 
 	if in.Slug == "" {
 		generated, err := common.GenerateSlug(ctx, in.Name, "conn", svc.slugTaken)
@@ -242,7 +249,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 		return Connection{}, nil, err
 	}
 
-	var id int64
+	var out Connection
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		row, err := tx.CreateConnection(ctx, store.CreateConnectionParams{
 			Kind:        in.Kind,
@@ -254,7 +261,6 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 		if err != nil {
 			return err
 		}
-		id = row.ID
 		sealed, err := svc.secrets.seal(ctx, row.ID, row.Kind, bag)
 		if err != nil {
 			return err
@@ -272,13 +278,17 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 			nil, projectConnection(row.Kind, row.Name, row.Description, in.Data, bag)); err != nil {
 			return err
 		}
-		_, err = svc.audit.Record(ctx, tx, audit.Event{
+		if _, err := svc.audit.Record(ctx, tx, audit.Event{
 			Action:  audit.ConnectionRoleGrant,
 			Actor:   actor,
 			Target:  target,
 			Subject: audit.SubjectOf(u.Kind, u.ID, u.Username),
 			Details: map[string]any{"role": rbac.RoleConnectionOwner},
-		})
+		}); err != nil {
+			return err
+		}
+		tx.AfterCommit(datasources.NotifyConfigChanged)
+		out, err = load(ctx, tx, u, row.ID)
 		return err
 	})
 	if err != nil {
@@ -287,20 +297,18 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 		}
 		return Connection{}, nil, err
 	}
-	datasources.NotifyConfigChanged()
-	out, err := svc.load(ctx, u, id)
-	return out, nil, err
+	return out, nil, nil
 }
 
-func (svc *service) load(ctx context.Context, u model.Principal, id int64) (Connection, error) {
-	row, err := svc.store.GetConnection(ctx, id)
+func load(ctx context.Context, s store.Store, u model.Principal, id int64) (Connection, error) {
+	row, err := s.GetConnection(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return Connection{}, ErrNotFound
 		}
 		return Connection{}, err
 	}
-	perms, err := rbac.ConnectionPermissionsFor(ctx, svc.store, u, id)
+	perms, err := rbac.ConnectionPermissionsFor(ctx, s, u, id)
 	if err != nil {
 		return Connection{}, err
 	}
@@ -331,14 +339,22 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		}
 		return Connection{}, nil, err
 	}
+	if _, errs := withUnchecked(ctx, nil, in.Unchecked); errs != nil {
+		return Connection{}, errs, nil
+	}
 	if in.Slug != "" && in.Slug != current.Slug {
 		return Connection{}, FieldErrors{"slug": common.SlugImmutableMessage}, nil
 	}
 
 	var fieldErrs FieldErrors
+	var out Connection
+	etag, unchecked := in.Etag, in.Unchecked
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		existing, err := tx.GetConnectionForUpdate(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, existing.Etag); err != nil {
 			return err
 		}
 		storedData, _ := decodeStoredData(existing.Kind, existing.Data)
@@ -348,6 +364,7 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			return nil
 		}
 		in = merged
+		in.Secrets, _ = withUnchecked(ctx, in.Secrets, unchecked)
 		if errs, err := checkAuthModeSwitch(ctx, tx, u, storedData, in.Data); err != nil {
 			return err
 		} else if len(errs) > 0 {
@@ -412,10 +429,16 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			}
 		}
 		before := stored
+		beforeReadable := true
 		if reseal {
 			if before, err = svc.secrets.open(ctx, existing); err != nil {
 				before = unreadableSecrets(bag)
+				beforeReadable = false
 			}
+		}
+		if beforeReadable && unchanged(existing, in, data, before, bag) {
+			out, err = load(ctx, tx, u, id)
+			return err
 		}
 		if err := tx.UpdateConnection(ctx, store.UpdateConnectionParams{
 			ID:          id,
@@ -430,10 +453,15 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		if err := RecordRetarget(ctx, svc.audit, tx, u, existing, RetargetOnUpdate, retargeted); err != nil {
 			return err
 		}
-		return svc.audit.Change(ctx, tx,
+		if err := svc.audit.Change(ctx, tx,
 			audit.Event{Action: audit.ConnectionUpdate, Actor: audit.ActorFrom(u), Target: connectionTarget(existing)},
 			projectConnection(existing.Kind, existing.Name, existing.Description, storedData, before),
-			projectConnection(in.Kind, in.Name, in.Description, in.Data, bag))
+			projectConnection(in.Kind, in.Name, in.Description, in.Data, bag)); err != nil {
+			return err
+		}
+		tx.AfterCommit(datasources.NotifyConfigChanged)
+		out, err = load(ctx, tx, u, id)
+		return err
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -444,12 +472,23 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	if len(fieldErrs) > 0 {
 		return Connection{}, fieldErrs, nil
 	}
-	datasources.NotifyConfigChanged()
-	out, err := svc.load(ctx, u, id)
-	return out, nil, err
+	return out, nil, nil
 }
 
-func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) (int, error) {
+func unchanged(existing store.Connection, in Input, data []byte, before, after secretBag) bool {
+	return existing.Kind == in.Kind && existing.Name == in.Name && existing.Description == in.Description &&
+		sameJSON(existing.Data, data) && maps.Equal(before, after)
+}
+
+func sameJSON(a, b []byte) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
+}
+
+func (svc *service) Delete(ctx context.Context, u model.Principal, slug, etag string) (int, error) {
 	row, err := svc.resolve(ctx, slug)
 	if err != nil {
 		return 0, err
@@ -470,6 +509,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		existing, err := tx.GetConnectionForUpdate(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, existing.Etag); err != nil {
 			return err
 		}
 		n, err := tx.CountSourcesByConnection(ctx, id)
@@ -497,6 +539,7 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 			projectConnection(existing.Kind, existing.Name, existing.Description, storedData, bag), nil); err != nil {
 			return err
 		}
+		tx.AfterCommit(datasources.NotifyConfigChanged)
 		return svc.audit.Deleted(ctx, tx, audit.TargetConnection, id)
 	})
 	if err != nil {
@@ -508,7 +551,6 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug string) 
 		}
 		return 0, err
 	}
-	datasources.NotifyConfigChanged()
 	return 0, nil
 }
 

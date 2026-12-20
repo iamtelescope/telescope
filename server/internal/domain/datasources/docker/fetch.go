@@ -180,23 +180,7 @@ func (f *fetcher) fetchRows(ctx context.Context, src datasources.SourceContext, 
 			if !p.OK || !in.Range.Contains(p.Time) {
 				continue
 			}
-			labels := datasources.StringMapValue(c.Labels)
-			row := dockerRow{
-				t:       p.Time.UTC(),
-				message: p.Message,
-				data: map[string]any{
-					"time": p.Time.UTC(),
-
-					"severity":           severityRules.Apply(p.Message),
-					"container_id":       c.ID,
-					"container_short_id": shortContainerID(c.ID),
-					"container_name":     primaryName(c.Names),
-					"body":               datasources.ParseJSONStringValue(p.Message),
-					"status":             c.State,
-					"stream":             frame.stream,
-					"labels":             labels,
-				},
-			}
+			row := makeRow(containerInfo{id: c.ID, names: c.Names, state: string(c.State), labels: c.Labels}, frame.stream, p, severityRules)
 			if root != nil {
 				match, err := evaluator.Evaluate(root, flymatcher.NewRecord(row.data))
 				if err != nil {
@@ -220,6 +204,31 @@ func (f *fetcher) fetchRows(ctx context.Context, src datasources.SourceContext, 
 			failures.attempted, failures.first)
 	}
 	return rows, parsedCols, failures, nil, nil
+}
+
+type containerInfo struct {
+	id     string
+	names  []string
+	state  string
+	labels map[string]string
+}
+
+func makeRow(c containerInfo, stream string, p parsedLogLine, rules *severity.Extractor) dockerRow {
+	return dockerRow{
+		t:       p.Time.UTC(),
+		message: p.Message,
+		data: map[string]any{
+			"time":               p.Time.UTC(),
+			"severity":           rules.Apply(p.Message),
+			"container_id":       c.id,
+			"container_short_id": shortContainerID(c.id),
+			"container_name":     primaryName(c.names),
+			"body":               datasources.ParseJSONStringValue(p.Message),
+			"status":             c.state,
+			"stream":             stream,
+			"labels":             datasources.StringMapValue(c.labels),
+		},
+	}
 }
 
 func containerNameFilter(ctxCols map[string]any) []string {

@@ -1,0 +1,35 @@
+Change the fields of a saved view
+
+Usage:
+  telescopectl view update <slug> [flags]
+
+Flags:
+      --allow-env strings           Also allow secret references to these environment variables (glob patterns), besides allow-env of the context
+      --allow-file strings          Also allow secret references to files in these directories, besides allow-file of the context
+      --columns string              Columns, separated by commas
+      --description string          Free-form description
+      --dry-run                     Run every check on the server and change nothing
+      --end string                  End of the window, such as now
+  -f, --filename string             Read the savedview from a manifest file (YAML or JSON; - for stdin); flags change its fields
+      --graph-group-column string   Column the graph is grouped by
+  -h, --help                        help for update
+      --limit int                   Rows to show
+      --name string                 Name for people
+      --query string                FlyQL query
+      --raw-query string            Raw SQL condition
+      --scope enum                  Who sees the view: one of personal, source
+      --shared                      Share a personal view
+      --show-graph                  Show the graph
+      --source string               Slug of the source
+      --start string                Start of the window, such as now-1h
+      --time-zone string            Time zone, such as Europe/Berlin
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

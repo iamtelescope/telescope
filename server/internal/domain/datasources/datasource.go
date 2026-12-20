@@ -81,10 +81,17 @@ type ParsedColumn struct {
 }
 
 type TestConnectionResult struct {
-	Result          bool   `json:"result"`
-	Error           string `json:"error"`
-	MatchedContexts any    `json:"matched_contexts,omitempty"`
-	TotalContexts   int    `json:"total_contexts,omitempty"`
+	Result          bool             `json:"result"`
+	Error           string           `json:"error"`
+	MatchedContexts []MatchedContext `json:"matched_contexts,omitempty"`
+	TotalContexts   int              `json:"total_contexts,omitempty"`
+}
+
+type MatchedContext struct {
+	Name      string `json:"name"`
+	Cluster   string `json:"cluster"`
+	User      string `json:"user"`
+	Namespace string `json:"namespace"`
 }
 
 type SchemaColumn struct {

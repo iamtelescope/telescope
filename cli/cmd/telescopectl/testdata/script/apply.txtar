@@ -1,0 +1,185 @@
+# apply creates what is missing; a creation needs no confirmation.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+env TELESCOPE_SECRET_CH=s3cret
+exitcode 0 telescopectl apply -f m/prod.yaml -o json
+stdout '"status": "applied"'
+stdout '"note": "created"'
+grep 'CreateConnection req=.*"slug":"prod".*"password":"s3cret"' calls.log
+
+# What get prints, apply takes back as it is.
+exitcode 0 telescopectl connection get prod -o yaml
+cp stdout got.yaml
+exitcode 0 telescopectl apply -f got.yaml
+stdout 'Connection\s+prod\s+unchanged'
+exitcode 0 telescopectl diff -f got.yaml
+stderr 'No differences.'
+
+# A secret reference alone is not a difference: the server compares it at apply.
+exitcode 0 telescopectl diff -f m/prod.yaml
+stdout 'Secret clickhouse.password ← \{env: TELESCOPE_SECRET_CH\} → ch:9440 \(compared at apply\)'
+stderr 'No differences.'
+
+# A changed field is a difference; a field missing from the file goes back to its default.
+exitcode 3 telescopectl diff -f m/changed.yaml
+stdout '~ Connection prod'
+stdout '- description: the main one'
+stdout '\+ name: Renamed'
+stdout 'Not in the file, so back to the default: description'
+exitcode 3 telescopectl diff -f m/changed.yaml -o json
+stdout '"status": "update"'
+
+# Changing an existing object needs a confirmation; the update carries the etag and an explicit mask.
+exitcode 5 telescopectl apply -f m/changed.yaml
+exitcode 0 telescopectl apply -f m/changed.yaml --yes
+stdout 'Connection\s+prod\s+applied\s+updated'
+grep 'UpdateConnection req=.*"etag":"etag-[0-9a-f]+".*"update_mask":"[A-Za-z_.,]*description[A-Za-z_.,]*"' calls.log
+! grep 'UpdateConnection req=.*"update_mask":"[A-Za-z_.,]*password' calls.log
+exitcode 0 telescopectl apply -f m/changed.yaml
+stdout 'unchanged'
+
+# --dry-run reads no secret and writes nothing.
+env TELESCOPE_SECRET_CH=
+exitcode 0 telescopectl apply -f m/prod.yaml --dry-run --yes
+stdout 'Connection\s+prod\s+applied'
+grep 'UpdateConnection req=.*"validate_only":true.*"unchecked_secrets":\["password"\]' calls.log
+exitcode 0 telescopectl connection get prod -o yaml
+stdout 'name: Renamed'
+
+# Secret references stay narrow: no TELESCOPE_TOKEN, no file through a symlink out of the directory.
+env TELESCOPE_SECRET_CH=s3cret
+exitcode 2 telescopectl apply -f m/token.yaml
+stderr 'TELESCOPE_TOKEN is not allowed'
+symlink m/key.lnk -> ../outside.key
+exitcode 2 telescopectl apply -f m/link.yaml
+stderr 'outside the directory of the manifest \(symlinks are followed\)'
+exitcode 2 telescopectl apply -f m/unknown.yaml
+stderr 'the kind is not one telescopectl can apply'
+! stderr Gadget
+exitcode 2 telescopectl apply -f m/twice.yaml
+stderr 'both describe Connection twice'
+
+# The first failure stops apply: one envelope, the failed object with its error, the rest skipped.
+exitcode 1 telescopectl apply -f m/fails.yaml -o json
+stdout '"status": "failed"'
+stdout '"connection.name": "This field may not be blank."'
+stdout '"address": "after",\s+"kind": "Connection",\s+"status": "skipped"'
+stderr 'Error: Connection nameless: invalid request; connection.name: This field may not be blank.'
+stderr 'apply stopped at the first failure'
+exitcode 1 telescopectl connection get after
+
+# The context can widen the references, and the flags add to it; a relative allow-file is refused.
+env CH_PASS=fromcontext
+exitcode 2 telescopectl diff -f m/wide.yaml
+stderr 'CH_PASS is not allowed'
+exec sh -c 'cp $XDG_CONFIG_HOME/telescope/config.yaml saved.yaml'
+exec sh -c 'printf "current-context: fake\ncontexts:\n  - name: fake\n    grpc: %s\n    allow-env: [\"CH_*\"]\n" "$FAKE_GRPC" > $XDG_CONFIG_HOME/telescope/config.yaml'
+exitcode 0 telescopectl apply -f m/wide.yaml --yes
+grep 'UpdateConnection req=.*"password":"fromcontext"' calls.log
+exec sh -c 'printf "current-context: fake\ncontexts:\n  - name: fake\n    grpc: %s\n    allow-file: [relative]\n" "$FAKE_GRPC" > $XDG_CONFIG_HOME/telescope/config.yaml'
+exitcode 1 telescopectl diff -f m/wide.yaml
+stderr 'allow-file "relative" must be an absolute path'
+exec sh -c 'cp saved.yaml $XDG_CONFIG_HOME/telescope/config.yaml'
+exitcode 0 telescopectl diff -f m/wide.yaml --allow-env 'CH_*'
+
+# edit: an unchanged file writes nothing.
+env EDITOR=true
+exitcode 0 telescopectl edit connection/prod
+stderr 'Nothing changed; nothing was written.'
+
+# edit: a change made meanwhile wins, and the edited version is kept.
+env EDITOR='sh '$WORK/conflict.sh
+exitcode 1 telescopectl edit connection/prod
+stderr 'changed while you edited it; nothing was written. Your version is kept in .*connection.yaml; run edit again.'
+exitcode 0 telescopectl connection get prod -o yaml
+stdout 'description: meanwhile'
+! stdout 'name: Edited'
+
+# --force writes over it.
+exitcode 0 telescopectl edit connection/prod --force
+stdout 'Status:\s+applied'
+exitcode 0 telescopectl connection get prod -o yaml
+stdout 'name: Edited'
+
+# edit: addresses are checked; an agent is sent to apply.
+exitcode 2 telescopectl edit gadget/x
+stderr 'edit takes KIND/ADDRESS'
+exitcode 2 telescopectl edit connection
+stderr 'the address of a Connection is slug'
+exitcode 2 telescopectl edit connection/prod --agent
+stdout 'an agent uses get -o yaml, then apply -f'
+
+-- outside.key --
+nope
+-- conflict.sh --
+telescopectl connection update prod --description meanwhile >/dev/null
+sed -i.bak 's/name: .*/name: Edited/' "$1"
+-- m/prod.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: prod
+spec:
+  name: Prod
+  description: the main one
+  clickhouse:
+    host: ch
+    port: 9440
+    user: default
+    password: {env: TELESCOPE_SECRET_CH}
+-- m/changed.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: prod
+spec:
+  name: Renamed
+  clickhouse:
+    host: ch
+    port: 9440
+    user: default
+-- m/token.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: prod}
+spec:
+  name: Prod
+  clickhouse: {host: ch, password: {env: TELESCOPE_TOKEN}}
+-- m/link.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: prod}
+spec:
+  name: Prod
+  clickhouse: {host: ch, password: {file: key.lnk}}
+-- m/unknown.yaml --
+apiVersion: telescope/v1
+kind: Gadget
+metadata: {slug: x}
+spec: {}
+-- m/twice.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: twice}
+spec: {name: One, clickhouse: {host: ch}}
+---
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: twice}
+spec: {name: Two, clickhouse: {host: ch}}
+-- m/fails.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: nameless}
+spec: {clickhouse: {host: ch}}
+---
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: after}
+spec: {name: After, clickhouse: {host: ch}}
+-- m/wide.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: prod}
+spec:
+  name: Renamed
+  clickhouse: {host: ch, port: 9440, user: default, password: {env: CH_PASS}}

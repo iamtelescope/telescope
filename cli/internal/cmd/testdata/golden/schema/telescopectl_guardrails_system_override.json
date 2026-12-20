@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system override",
+    "flags": [],
+    "short": "System guardrails of one subject",
+    "usage": "telescopectl guardrails system override"
+  },
+  "next": []
+}

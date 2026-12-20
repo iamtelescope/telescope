@@ -7,6 +7,7 @@ import "google/api/field_info.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 import "telescope/v1/common.proto";
+import "telescope/v1/field.proto";
 
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
@@ -26,7 +27,9 @@ service TokenService {
   // the calling token's scopes: a scoped token given `manage_own_tokens` can
   // issue a full one. ALREADY_EXISTS when the owner already has a token with
   // this slug.
-  rpc CreateToken(CreateTokenRequest) returns (Token);
+  rpc CreateToken(CreateTokenRequest) returns (Token) {
+    option (telescope.v1.issues_secret) = true;
+  }
   // Revokes one of the caller's tokens. NOT_FOUND when there is none with
   // this slug.
   rpc DeleteToken(DeleteTokenRequest) returns (google.protobuf.Empty);
@@ -55,7 +58,10 @@ message Token {
   // The first characters of the secret, to tell tokens apart.
   string prefix = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // The secret. Only in the response of the call that created the token.
-  string secret = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string secret = 7 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (telescope.v1.output_secret) = true
+  ];
   // When the token stops working. Not set: never. Must be in the future.
   google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OPTIONAL];
   // When the token was last used.

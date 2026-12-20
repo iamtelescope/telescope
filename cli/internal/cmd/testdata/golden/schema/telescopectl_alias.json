@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl alias",
+    "flags": [],
+    "long": "An alias stands for the start of a command: telescopectl <alias> [more arguments] runs the stored command with the arguments added. An alias cannot take the name of a command of telescopectl.",
+    "short": "Name a command you run often",
+    "usage": "telescopectl alias"
+  },
+  "next": []
+}

@@ -9,7 +9,13 @@ export interface GuardrailResource {
     name: string
 }
 
-export type GuardrailCounter = 'concurrent' | 'concurrent_per_user' | 'rate' | 'rate_per_user'
+export type GuardrailCounter =
+    | 'concurrent'
+    | 'concurrent_per_user'
+    | 'rate'
+    | 'rate_per_user'
+    | 'streams'
+    | 'streams_per_user'
 
 export interface RateLimit {
     requests: number
@@ -28,6 +34,11 @@ export interface Limits {
     /** MCP log queries: `null` is the server's maximum. A value can only lower it. */
     mcp_logs_max_rows: number | null
     mcp_logs_max_bytes: number | null
+    /** Live log streams (tails): counted apart from the queries. */
+    max_streams: number | null
+    max_streams_per_user: number | null
+    max_stream_bytes_per_minute: number | null
+    max_stream_targets: number | null
     update_time?: string
 }
 
@@ -47,6 +58,10 @@ export interface EffectiveGuardrails {
     /** `from` is null when the value is the server's maximum. */
     mcp_logs_max_rows: { value: number; from: GuardrailResource | null }
     mcp_logs_max_bytes: { value: number; from: GuardrailResource | null }
+    max_streams: EffectiveValue<number> | null
+    max_streams_per_user: EffectiveValue<number> | null
+    max_stream_bytes_per_minute: EffectiveValue<number> | null
+    max_stream_targets: EffectiveValue<number> | null
 }
 
 export interface SourceGuardrails {
@@ -70,6 +85,9 @@ export interface Quota {
     max_time_range_from: GuardrailResource | null
     mcp_logs_max_rows: number
     mcp_logs_max_bytes: number
+    /** `null` when no limit is set on the connection or the source. */
+    max_stream_bytes_per_minute: EffectiveValue<number> | null
+    max_stream_targets: EffectiveValue<number> | null
     counters: QuotaCounter[]
     /** Where the caller has an override: its per-user limits there are its own. */
     personal: GuardrailResource[]
@@ -178,6 +196,9 @@ export interface GuardrailOverride {
     /** `null` is as on the resource; there is no "no limit" for these two. */
     mcp_logs_max_rows: number | null
     mcp_logs_max_bytes: number | null
+    max_streams_per_user: number | null
+    max_stream_bytes_per_minute: number | null
+    max_stream_targets: number | null
     bypass_shared: boolean
     create_time: string
     update_time: string
@@ -193,6 +214,9 @@ export interface GuardrailOverrideBody {
     /** `null` is as on the resource; there is no "no limit" for these two. */
     mcp_logs_max_rows: number | null
     mcp_logs_max_bytes: number | null
+    max_streams_per_user: number | null
+    max_stream_bytes_per_minute: number | null
+    max_stream_targets: number | null
     bypass_shared: boolean
 }
 

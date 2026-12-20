@@ -261,6 +261,12 @@ func (grpcAPI) Execute(ctx context.Context, in *grpcapipb.Input) (*grpcapipb.Out
 	if err := r.filters(sourceSlug); err != nil {
 		return nil, err
 	}
+	if err := r.parity(me, sourceSlug); err != nil {
+		return nil, err
+	}
+	if err := r.conditional(); err != nil {
+		return nil, err
+	}
 	return &grpcapipb.Output{ChecksPassed: int32(r.passed)}, nil
 }
 
@@ -760,6 +766,9 @@ func (r *run) connectionsAndSources(sourceSlug string) error {
 		return err
 	}
 	if err := r.savedViews(srcSlug); err != nil {
+		return err
+	}
+	if err := r.dockerSource(srcSlug); err != nil {
 		return err
 	}
 
@@ -1829,4 +1838,296 @@ func (r *run) filters(sourceSlug string) error {
 		return err
 	}
 	return r.check("the refusal names page_token", st.names("page_token"), "got %+v", st)
+}
+
+func (st rpcError) text() string {
+	raw, _ := json.Marshal(st.Details)
+	return st.Message + " " + string(raw)
+}
+
+func (r *run) dockerSource(srcSlug string) error {
+	st, err := r.refused(true, "QueryService/QueryDockerContainers", map[string]any{"source": srcSlug, "filter": `state = "running"`})
+	if err != nil {
+		return err
+	}
+	if err := r.check("the containers of a Docker source without a daemon are UNAVAILABLE", st.Code == codeUnavailable && strings.Contains(st.text(), "DATA_SOURCE_ERROR"),
+		"got %d: %s", st.Code, st.text()); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a Docker source has no Kubernetes streams", codeFailedPrecondition, true, "QueryService/QueryKubernetesStreams", map[string]any{"source": srcSlug}); err != nil {
+		return err
+	}
+
+	target := source(srcSlug)
+	if err := r.call("GuardrailService/UpdateGuardrails", map[string]any{
+		"guardrails": map[string]any{"resource": target, "maxConcurrent": 7}, "updateMask": map[string]any{"paths": []string{"max_concurrent"}},
+	}, nil); err != nil {
+		return err
+	}
+	var listed struct {
+		Guardrails []struct {
+			Resource      resource `json:"resource"`
+			MaxConcurrent int      `json:"maxConcurrent"`
+		} `json:"guardrails"`
+	}
+	if err := r.call("GuardrailService/ListGuardrails", map[string]any{"filter": `resource.name = "` + srcSlug + `" and max_concurrent = 7`}, &listed); err != nil {
+		return err
+	}
+	if err := r.check("ListGuardrails finds the guardrails of the source by a filter",
+		len(listed.Guardrails) == 1 && listed.Guardrails[0].Resource.Name == srcSlug && listed.Guardrails[0].MaxConcurrent == 7, "got %+v", listed.Guardrails); err != nil {
+		return err
+	}
+	_, err = r.refusedWith("a duration cannot be filtered on", codeInvalidArgument, true, "GuardrailService/ListGuardrails", map[string]any{"filter": "timeout = 1"})
+	return err
+}
+
+func (r *run) parity(me subject, sourceSlug string) error {
+	var src struct {
+		Connection  string   `json:"connection"`
+		Permissions []string `json:"permissions"`
+	}
+	if err := r.call("SourceService/GetSource", map[string]any{"slug": sourceSlug}, &src); err != nil {
+		return err
+	}
+	if err := r.check("a source names what the caller may do with it", slices.Contains(src.Permissions, "read") && slices.IsSorted(src.Permissions),
+		"got %v", src.Permissions); err != nil {
+		return err
+	}
+	var conn map[string]any
+	if err := r.call("ConnectionService/GetConnection", map[string]any{"slug": src.Connection}, &conn); err != nil {
+		return err
+	}
+	ch, _ := conn["clickhouse"].(map[string]any)
+	if err := r.check("a connection names what the caller may do with it", ch != nil && conn["permissions"] != nil, "got %v", conn); err != nil {
+		return err
+	}
+
+	if err := r.call("ConnectionService/TestConnection", map[string]any{"slug": src.Connection, "connection": map[string]any{"clickhouse": ch}}, nil); err != nil {
+		return err
+	}
+	const secret = "e2e-draft-secret"
+	draft := map[string]any{"host": ch["host"], "port": 1, "user": ch["user"], "ssl": false, "verify": false, "password": secret}
+	st, err := r.refusedWith("a draft that reaches nothing is FAILED_PRECONDITION", codeFailedPrecondition, true, "ConnectionService/TestConnection",
+		map[string]any{"connection": map[string]any{"clickhouse": draft}})
+	if err != nil {
+		return err
+	}
+	if err := r.check("the refusal of a draft does not carry its password", !strings.Contains(st.text(), secret), "got %s", st.Message); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a test with neither slug nor connection is INVALID_ARGUMENT", codeInvalidArgument, true, "ConnectionService/TestConnection", map[string]any{}); err != nil {
+		return err
+	}
+
+	type block struct {
+		Key   string `json:"key"`
+		Error string `json:"error"`
+	}
+	var status struct {
+		Kind   string  `json:"kind"`
+		Blocks []block `json:"blocks"`
+	}
+	if err := r.call("ConnectionService/GetConnectionStatus", map[string]any{"slug": src.Connection}, &status); err != nil {
+		return err
+	}
+	hasServer := slices.ContainsFunc(status.Blocks, func(b block) bool { return b.Key == "server" && b.Error == "" })
+	if err := r.check("the status of a ClickHouse connection has a server block", status.Kind == "CONNECTION_KIND_CLICKHOUSE" && hasServer, "got %+v", status); err != nil {
+		return err
+	}
+	status.Blocks = nil
+	if err := r.call("SourceService/GetSourceStatus", map[string]any{"slug": sourceSlug}, &status); err != nil {
+		return err
+	}
+	hasTable := slices.ContainsFunc(status.Blocks, func(b block) bool { return b.Key == "table" })
+	if err := r.check("the status of a ClickHouse source has a table block", hasTable, "got %+v", status); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a ClickHouse source has no Kubernetes metadata", codeFailedPrecondition, true, "SourceService/GetKubernetesMetadataStatus", map[string]any{"slug": sourceSlug}); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a ClickHouse source has no Docker containers", codeFailedPrecondition, true, "QueryService/QueryDockerContainers", map[string]any{"source": sourceSlug}); err != nil {
+		return err
+	}
+
+	var values struct {
+		Values []string `json:"values"`
+	}
+	if err := r.call("QueryService/QueryColumnValues", map[string]any{"source": sourceSlug, "column": "ServiceName", "start": "now-3650d"}, &values); err != nil {
+		return err
+	}
+	if err := r.check("QueryColumnValues reads the values of a column", len(values.Values) > 0, "got %v", values.Values); err != nil {
+		return err
+	}
+	st, err = r.refusedWith("a bad start is INVALID_ARGUMENT", codeInvalidArgument, true, "QueryService/QueryColumnValues",
+		map[string]any{"source": sourceSlug, "column": "ServiceName", "start": "yesterday-ish"})
+	if err != nil {
+		return err
+	}
+	if err := r.check("the refusal names start", st.names("start"), "got %+v", st); err != nil {
+		return err
+	}
+
+	var grantable struct {
+		GrantableRoles []struct {
+			Role      string `json:"role"`
+			Grantable bool   `json:"grantable"`
+		} `json:"grantableRoles"`
+		TotalSize int `json:"totalSize"`
+	}
+	if err := r.call("AccessService/ListGrantableRoles", map[string]any{"resource": source(sourceSlug), "filter": `role = "tlsc-owner"`}, &grantable); err != nil {
+		return err
+	}
+	if err := r.check("the admin may grant the owner role on a source",
+		len(grantable.GrantableRoles) == 1 && grantable.GrantableRoles[0].Role == "tlsc-owner" && grantable.GrantableRoles[0].Grantable, "got %+v", grantable); err != nil {
+		return err
+	}
+
+	var subjects struct {
+		Subjects []struct {
+			Subject subject `json:"subject"`
+		} `json:"subjects"`
+	}
+	if err := r.call("AccessService/ListSubjects", map[string]any{"kind": "SUBJECT_KIND_USER", "filter": `subject.name = "` + me.Name + `"`}, &subjects); err != nil {
+		return err
+	}
+	if err := r.check("ListSubjects finds the caller by name", len(subjects.Subjects) == 1 && subjects.Subjects[0].Subject == me, "got %+v", subjects.Subjects); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("ListSubjects needs a kind", codeInvalidArgument, true, "AccessService/ListSubjects", map[string]any{}); err != nil {
+		return err
+	}
+
+	if err := r.call("ServiceAccountService/GetOrphanedServiceAccounts", map[string]any{"disabledUser": me.Name}, nil); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("an unknown user is NOT_FOUND", codeNotFound, true, "ServiceAccountService/GetOrphanedServiceAccounts", map[string]any{"disabledUser": runID("e2e-nobody-")}); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a request without a change is INVALID_ARGUMENT", codeInvalidArgument, true, "ServiceAccountService/GetOrphanedServiceAccounts", map[string]any{}); err != nil {
+		return err
+	}
+
+	var schema struct {
+		Fields []struct {
+			Name string `json:"name"`
+		} `json:"fields"`
+	}
+	if err := r.call("AuditService/GetAuditFilterSchema", struct{}{}, &schema); err != nil {
+		return err
+	}
+	hasIP := slices.ContainsFunc(schema.Fields, func(f struct {
+		Name string `json:"name"`
+	}) bool {
+		return f.Name == "ip"
+	})
+	return r.check("the admin's audit filter schema has the client fields", hasIP, "got %+v", schema.Fields)
+}
+
+func (st rpcError) reason(reason string) bool {
+	raw, _ := json.Marshal(st.Details)
+	return strings.Contains(string(raw), `"reason":"`+reason+`"`)
+}
+
+func (r *run) conditional() error {
+	type connection struct {
+		Slug        string `json:"slug"`
+		Description string `json:"description"`
+		Etag        string `json:"etag"`
+	}
+	slug := runID("e2e-grpc-cond-")
+	body := map[string]any{"slug": slug, "name": slug, "docker": map[string]any{"address": "unix:///var/run/docker.sock"}}
+	get := func() (connection, error) {
+		var c connection
+		return c, r.call("ConnectionService/GetConnection", map[string]any{"slug": slug}, &c)
+	}
+	update := func(description, etag string, validate bool) error {
+		return r.call("ConnectionService/UpdateConnection", map[string]any{
+			"connection":   map[string]any{"slug": slug, "description": description, "etag": etag},
+			"updateMask":   map[string]any{"paths": []string{"description"}},
+			"validateOnly": validate,
+		}, nil)
+	}
+
+	if err := r.call("ConnectionService/CreateConnection", map[string]any{"connection": body, "validateOnly": true}, nil); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("validate_only creates nothing", 5, true, "ConnectionService/GetConnection", map[string]any{"slug": slug}); err != nil {
+		return err
+	}
+	if err := r.call("ConnectionService/CreateConnection", map[string]any{"connection": body}, nil); err != nil {
+		return err
+	}
+	deleted := false
+	defer func() {
+		if !deleted {
+			_ = r.call("ConnectionService/DeleteConnection", map[string]any{"slug": slug}, nil)
+		}
+	}()
+	first, err := get()
+	if err != nil {
+		return err
+	}
+	if err := r.check("a connection has an etag", first.Etag != "", "got %+v", first); err != nil {
+		return err
+	}
+	if err := update("dry", first.Etag, true); err != nil {
+		return err
+	}
+	if err := update(first.Description, "", false); err != nil {
+		return err
+	}
+	same, err := get()
+	if err != nil {
+		return err
+	}
+	if err := r.check("validate_only and an update without a change keep the etag", same.Etag == first.Etag && same.Description == first.Description, "got %+v, was %+v", same, first); err != nil {
+		return err
+	}
+	if err := update("changed", first.Etag, false); err != nil {
+		return err
+	}
+	changed, err := get()
+	if err != nil {
+		return err
+	}
+	if err := r.check("a change gives a new etag", changed.Etag != first.Etag, "etag stayed %s", first.Etag); err != nil {
+		return err
+	}
+	st, err := r.refusedWith("an update with a stale etag is aborted", 10, true, "ConnectionService/UpdateConnection", map[string]any{
+		"connection": map[string]any{"slug": slug, "description": "stale", "etag": first.Etag},
+		"updateMask": map[string]any{"paths": []string{"description"}},
+	})
+	if err != nil {
+		return err
+	}
+	if err := r.check("the refusal names ETAG_MISMATCH", st.reason("ETAG_MISMATCH"), "got %s", st.text()); err != nil {
+		return err
+	}
+	if _, err := r.refusedWith("a delete with a stale etag is aborted", 10, true, "ConnectionService/DeleteConnection", map[string]any{"slug": slug, "etag": first.Etag}); err != nil {
+		return err
+	}
+	if err := r.call("ConnectionService/DeleteConnection", map[string]any{"slug": slug, "etag": changed.Etag, "validateOnly": true}, nil); err != nil {
+		return err
+	}
+	if _, err := get(); err != nil {
+		return r.check("validate_only deletes nothing", false, "%v", err)
+	}
+	if err := r.call("ConnectionService/DeleteConnection", map[string]any{"slug": slug, "etag": changed.Etag}, nil); err != nil {
+		return err
+	}
+	deleted = true
+
+	cluster := map[string]any{"slug": runID("e2e-grpc-k8s-"), "name": "e2e k8s", "kubernetes": map[string]any{
+		"credentials": map[string]any{"server": "https://kubernetes.example:6443"},
+	}}
+	if _, err := r.refusedWith("a dry run without the token fails as the real call would", 3, true, "ConnectionService/CreateConnection",
+		map[string]any{"connection": cluster, "validateOnly": true}); err != nil {
+		return err
+	}
+	if err := r.call("ConnectionService/CreateConnection", map[string]any{"connection": cluster, "validateOnly": true, "uncheckedSecrets": []string{"token"}}, nil); err != nil {
+		return r.check("a token named in unchecked_secrets counts as sent", false, "%v", err)
+	}
+	_, err = r.refusedWith("unchecked_secrets goes only with validate_only", 3, true, "ConnectionService/CreateConnection",
+		map[string]any{"connection": cluster, "uncheckedSecrets": []string{"token"}})
+	return err
 }

@@ -49,9 +49,13 @@ const SHOWN_FIELDS = [
     'max_time_range',
     'mcp_logs_max_rows',
     'mcp_logs_max_bytes',
+    'max_streams',
+    'max_streams_per_user',
+    'max_stream_bytes_per_minute',
+    'max_stream_targets',
 ]
 
-const GROUPS = ['Concurrent queries', 'Queries per period', 'Time', 'MCP log queries']
+const GROUPS = ['Concurrent queries', 'Queries per period', 'Time', 'MCP log queries', 'Live log streams']
 
 const EVERYONE = 'Everyone together'
 const PER_USER = 'Per person or service account'
@@ -62,6 +66,22 @@ const MCP_LABELS: Record<McpLogKey, string> = {
     mcp_logs_max_rows: 'Most rows',
     mcp_logs_max_bytes: 'Largest answer',
 }
+
+const STREAMS_NOTE =
+    'Live tails of logs. A stream is counted apart from the queries; opening one counts once against the queries per period.'
+const STREAM_LABELS = {
+    max_streams: 'Open streams, everyone together',
+    max_streams_per_user: 'Open streams per person or service account',
+    max_stream_bytes_per_minute: 'Data per stream',
+    max_stream_targets: 'Containers per stream',
+} as const
+const STREAM_HINTS = {
+    max_streams: 'Most streams open at one time on this ',
+    max_streams_per_user: 'Most streams one person or service account may have open at one time.',
+    max_stream_bytes_per_minute:
+        'Over it the stream stays open: rows are skipped and the reader is told about the gap.',
+    max_stream_targets: 'Most Docker containers or Kubernetes pod containers one stream follows.',
+} as const
 
 function concurrentNote(kind: GuardrailResourceKind): string {
     return kind === 'connection'
@@ -314,6 +334,14 @@ function GuardrailsSummary({ kind, limits, effective, onEdit }: SummaryProps) {
                         {mcpItem('mcp_logs_max_bytes')}
                     </DefinitionList>
                 </Group>
+                <Group title="Live log streams" note={STREAMS_NOTE}>
+                    <DefinitionList responsive>
+                        {item('max_streams', STREAM_LABELS.max_streams)}
+                        {item('max_streams_per_user', STREAM_LABELS.max_streams_per_user)}
+                        {item('max_stream_bytes_per_minute', STREAM_LABELS.max_stream_bytes_per_minute)}
+                        {item('max_stream_targets', STREAM_LABELS.max_stream_targets)}
+                    </DefinitionList>
+                </Group>
             </div>
         </Section>
     )
@@ -368,7 +396,18 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
         onSaved(response.data, fresh)
     }
 
-    const countRow = (field: 'maxConcurrent' | 'maxConcurrentPerUser', key: LimitKey, label: string) => {
+    const countRow = (
+        field:
+            | 'maxConcurrent'
+            | 'maxConcurrentPerUser'
+            | 'maxStreams'
+            | 'maxStreamsPerUser'
+            | 'maxStreamKiBPerMinute'
+            | 'maxStreamTargets',
+        key: LimitKey,
+        label: string,
+        extra?: { unit?: string; hint?: string; decimal?: boolean },
+    ) => {
         const c: CountDraft = draft[field]
         return (
             <FormField label={label} error={errors[key]} qa={`guardrails-${key}`}>
@@ -381,15 +420,22 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
                                 value={c.on ? c.value : null}
                                 onUpdate={(value) => patch({ [field]: { ...c, value } })}
                                 min={1}
+                                allowDecimal={extra?.decimal}
                                 disabled={!c.on}
                                 validationState={errors[key] ? 'invalid' : undefined}
                             />
+                            {extra?.unit && <Text color="secondary">{extra.unit}</Text>}
                             <Switch
                                 checked={!c.on}
                                 onUpdate={(noLimit) => patch({ [field]: { ...c, on: !noLimit } })}
                                 content="No limit"
                             />
                         </div>
+                        {extra?.hint && (
+                            <Text variant="body-1" color="secondary" className={styles.hint} as="div">
+                                {extra.hint}
+                            </Text>
+                        )}
                         <InEffectHint limits={typed} effective={effective} field={key} />
                     </>
                 )}
@@ -572,6 +618,30 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
                                     </>
                                 )}
                             </FormField>
+                        </div>
+                    </Group>
+                    <Group title="Live log streams" note={STREAMS_NOTE}>
+                        <div className={styles.fields}>
+                            {countRow('maxStreams', 'max_streams', STREAM_LABELS.max_streams, {
+                                hint: STREAM_HINTS.max_streams + kind + '.',
+                            })}
+                            {countRow('maxStreamsPerUser', 'max_streams_per_user', STREAM_LABELS.max_streams_per_user, {
+                                hint: STREAM_HINTS.max_streams_per_user,
+                            })}
+                            {countRow(
+                                'maxStreamKiBPerMinute',
+                                'max_stream_bytes_per_minute',
+                                STREAM_LABELS.max_stream_bytes_per_minute,
+                                {
+                                    unit: 'KiB per minute',
+                                    hint: STREAM_HINTS.max_stream_bytes_per_minute,
+                                    decimal: true,
+                                },
+                            )}
+                            {countRow('maxStreamTargets', 'max_stream_targets', STREAM_LABELS.max_stream_targets, {
+                                unit: 'containers',
+                                hint: STREAM_HINTS.max_stream_targets,
+                            })}
                         </div>
                     </Group>
                 </div>

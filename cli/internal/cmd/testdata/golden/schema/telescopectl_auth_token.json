@@ -1,0 +1,33 @@
+{
+  "data": {
+    "command": "telescopectl auth token",
+    "flags": [
+      {
+        "name": "secret-file",
+        "type": "string",
+        "usage": "Write the token to this new file, readable only by you"
+      },
+      {
+        "default": "false",
+        "name": "show-secret",
+        "type": "bool",
+        "usage": "Print the token to stdout"
+      }
+    ],
+    "long": "Print a valid access token of the sign-in (renewed first when needed), or the stored API key. The token is a secret, so it is given only with --show-secret (stdout holds the token alone) or --secret-file (a new file only you can read).",
+    "output": {
+      "properties": {
+        "secret_file": {
+          "type": "string"
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "short": "Print the token of the sign-in, for another program",
+    "usage": "telescopectl auth token [flags]"
+  },
+  "next": []
+}

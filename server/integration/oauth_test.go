@@ -37,9 +37,10 @@ import (
 )
 
 const (
-	oauthIssuer   = "https://telescope.test"
-	oauthResource = oauthIssuer + "/mcp"
+	oauthIssuer   = testutil.OAuthIssuer
+	oauthResource = testutil.OAuthMCPResource
 	oauthRedirect = "http://127.0.0.1:53124/callback"
+	oauthGRPCURL  = "https://grpc.telescope.test:9900"
 	oauthVerifier = "a-verifier-that-is-long-enough-for-pkce-0123456789"
 	oauthPassword = "p@ssword12"
 )
@@ -74,13 +75,7 @@ func newOAuthService(s store.Store) oauthdomain.Service {
 }
 
 func newOAuthServiceWith(s store.Store, clients oauthdomain.Clients) oauthdomain.Service {
-	return oauthdomain.NewService(s, clients, apitokens.NewScopeResolver(s), testutil.AuditRecorder(), oauthdomain.Config{
-		Issuer:       oauthIssuer,
-		Resource:     oauthResource,
-		AccessTTL:    time.Hour,
-		RefreshTTL:   30 * 24 * time.Hour,
-		ManageMaxTTL: 7 * 24 * time.Hour,
-	})
+	return oauthdomain.NewService(s, clients, apitokens.NewScopeResolver(s), testutil.AuditRecorder(), testutil.OAuthConfig())
 }
 
 func sessionPrincipal(u store.User) model.Principal {
@@ -533,11 +528,12 @@ func TestOAuth_ConnectionsAreTheOwnersOnly(t *testing.T) {
 	assert.ErrorIs(t, f.svc.RevokeConnection(ctx, f.caller, "theirs-only"), oauthdomain.ErrConnectionNotFound)
 	require.NoError(t, other.check(theirs.AccessToken))
 
-	byKey := f.caller
-	byKey.Method = common.AuthMethodAPIToken
-	_, err = f.svc.Connections(ctx, byKey, oauthdomain.ListQuery{})
+	byScopedKey := f.caller
+	byScopedKey.Method = common.AuthMethodAPIToken
+	byScopedKey.TokenScope = &common.TokenScope{Global: []string{}}
+	_, err = f.svc.Connections(ctx, byScopedKey, oauthdomain.ListQuery{})
 	assert.ErrorIs(t, err, oauthdomain.ErrForbidden)
-	assert.ErrorIs(t, f.svc.RevokeConnection(ctx, byKey, list[0].Slug), oauthdomain.ErrForbidden)
+	assert.ErrorIs(t, f.svc.RevokeConnection(ctx, byScopedKey, list[0].Slug), oauthdomain.ErrForbidden)
 	require.NoError(t, f.check(mine.AccessToken))
 
 	require.NoError(t, f.svc.RevokeConnection(ctx, f.caller, list[0].Slug))
@@ -549,7 +545,7 @@ func (f *oauthFixture) audited(t *testing.T) []string {
 	t.Helper()
 	rows, err := pool(t, f.s).Pool().Query(context.Background(), `
 		SELECT action || COALESCE(' / ' || reason, '') FROM audit_events
-		WHERE target_kind = 'user' AND target_id = $1 AND action LIKE 'user.mcp_connection.%'
+		WHERE target_kind = 'user' AND target_id = $1 AND (action LIKE 'user.mcp_connection.%' OR action LIKE 'user.cli_login.%')
 		ORDER BY id`, f.user.ID)
 	require.NoError(t, err)
 	defer rows.Close()
@@ -965,6 +961,7 @@ func newOAuthHTTP(t *testing.T, enabled bool) *oauthHTTP {
 	}
 	if enabled {
 		opts.Service, opts.Issuer, opts.Resource = f.svc, oauthIssuer, oauthResource
+		opts.GRPCResource, opts.GRPCURL = testutil.OAuthGRPCResource, oauthGRPCURL
 	}
 	srv, _ := testutil.NewServer(t, testutil.NewRouterWithRoutes(t, f.s, oauthhandler.NewHandler(opts)))
 	return &oauthHTTP{oauthFixture: f, srv: srv, client: newCookieClient(t)}
@@ -1030,7 +1027,6 @@ func TestOAuthHTTP_Metadata(t *testing.T) {
 	for _, path := range []string{
 		"/.well-known/oauth-protected-resource",
 		"/.well-known/oauth-protected-resource/mcp",
-		"/.well-known/oauth-protected-resource/telescope/mcp",
 	} {
 		resp, err := http.Get(h.srv.URL + path)
 		require.NoError(t, err)
@@ -1040,6 +1036,67 @@ func TestOAuthHTTP_Metadata(t *testing.T) {
 		require.NoError(t, json.Unmarshal(body, &meta))
 		assert.Equal(t, oauthResource, meta["resource"], path)
 		assert.Equal(t, []any{oauthIssuer}, meta["authorization_servers"])
+		assert.NotContains(t, meta, "telescope_grpc_url", path)
+	}
+
+	resp, err := http.Get(h.srv.URL + "/.well-known/oauth-protected-resource/grpc")
+	require.NoError(t, err)
+	body := readAndClose(t, resp)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	var meta map[string]any
+	require.NoError(t, json.Unmarshal(body, &meta))
+	assert.Equal(t, testutil.OAuthGRPCResource, meta["resource"])
+	assert.Equal(t, []any{oauthIssuer}, meta["authorization_servers"])
+	assert.Equal(t, oauthGRPCURL, meta["telescope_grpc_url"])
+
+	for _, path := range []string{
+		"/.well-known/oauth-protected-resource/telescope/mcp",
+		"/.well-known/oauth-protected-resource/mcp/x",
+		"/.well-known/oauth-protected-resource/other",
+	} {
+		resp, err := http.Get(h.srv.URL + path)
+		require.NoError(t, err)
+		_ = readAndClose(t, resp)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode, "a path that names no resource of the server: %s", path)
+	}
+}
+
+func TestOAuthHTTP_NoGRPCMetadataWithoutAPublicURL(t *testing.T) {
+	f := newOAuthFixture(t)
+	handler := oauthhandler.NewHandler(oauthhandler.Options{
+		Throttle: auth.NewThrottle(f.s, oauthLimiterKey),
+		Logger:   testutil.SilentLogger(),
+		Service:  f.svc, Issuer: oauthIssuer, Resource: oauthResource,
+	})
+	srv, _ := testutil.NewServer(t, testutil.NewRouterWithRoutes(t, f.s, handler))
+	resp, err := http.Get(srv.URL + "/.well-known/oauth-protected-resource/grpc")
+	require.NoError(t, err)
+	_ = readAndClose(t, resp)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}
+
+func TestOAuthHTTP_MetadataUnderABasePath(t *testing.T) {
+	f := newOAuthFixture(t)
+	handler := oauthhandler.NewHandler(oauthhandler.Options{
+		Throttle: auth.NewThrottle(f.s, oauthLimiterKey),
+		Logger:   testutil.SilentLogger(),
+		Service:  f.svc, Issuer: oauthIssuer + "/telescope", Resource: oauthIssuer + "/telescope/mcp",
+		GRPCResource: oauthIssuer + "/telescope/grpc", GRPCURL: oauthGRPCURL, BasePath: "/telescope",
+	})
+	srv, _ := testutil.NewServer(t, testutil.NewRouterWithRoutes(t, f.s, handler))
+	for path, want := range map[string]string{
+		"/.well-known/oauth-protected-resource/telescope/mcp":  oauthIssuer + "/telescope/mcp",
+		"/.well-known/oauth-protected-resource/mcp":            oauthIssuer + "/telescope/mcp",
+		"/.well-known/oauth-protected-resource/telescope/grpc": oauthIssuer + "/telescope/grpc",
+		"/.well-known/oauth-protected-resource/grpc":           oauthIssuer + "/telescope/grpc",
+	} {
+		resp, err := http.Get(srv.URL + path)
+		require.NoError(t, err)
+		body := readAndClose(t, resp)
+		require.Equal(t, http.StatusOK, resp.StatusCode, path)
+		var meta map[string]any
+		require.NoError(t, json.Unmarshal(body, &meta))
+		assert.Equal(t, want, meta["resource"], path)
 	}
 }
 

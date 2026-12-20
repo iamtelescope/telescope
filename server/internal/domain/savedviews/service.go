@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
@@ -41,6 +42,7 @@ var (
 	ErrInsufficientPermissions = errors.New("savedviews: insufficient permissions")
 
 	ErrLimitReached = errors.New("savedviews: per-user limit reached")
+	ErrSlugTaken    = errors.New("savedviews: the source already has a view with this slug")
 )
 
 type FieldErrors = map[string]string
@@ -50,7 +52,7 @@ type Service interface {
 	Get(ctx context.Context, u model.Principal, sourceSlug, viewSlug string) (SavedView, error)
 	Create(ctx context.Context, u model.Principal, sourceSlug string, in CreateInput) (SavedView, FieldErrors, error)
 	Update(ctx context.Context, u model.Principal, sourceSlug, viewSlug string, in UpdateInput, m patch.Mask) (SavedView, FieldErrors, error)
-	Delete(ctx context.Context, u model.Principal, sourceSlug, viewSlug string) error
+	Delete(ctx context.Context, u model.Principal, sourceSlug, viewSlug, etag string) error
 }
 
 type Store interface {
@@ -192,7 +194,16 @@ func (svc *service) Create(ctx context.Context, u model.Principal, sourceSlug st
 		return SavedView{}, nil, ErrNotFound
 	}
 
+	slug := strings.TrimSpace(in.Slug)
 	data, fieldErrs := validateCreateInput(in)
+	if slug != "" {
+		if err := common.ValidateSlug(slug); err != nil {
+			if fieldErrs == nil {
+				fieldErrs = FieldErrors{}
+			}
+			fieldErrs["slug"] = err.Error()
+		}
+	}
 	if len(fieldErrs) > 0 {
 		return SavedView{}, fieldErrs, nil
 	}
@@ -229,8 +240,15 @@ func (svc *service) Create(ctx context.Context, u model.Principal, sourceSlug st
 	// quota. Checking and inserting under one lock is what makes it hold when
 	// the same person saves two views at once.
 	var created store.SavedView
-	for range slugAttempts {
-		row.Slug = viewSlug(in.Name)
+	attempts := slugAttempts
+	if slug != "" {
+		attempts = 1
+	}
+	for range attempts {
+		row.Slug = slug
+		if row.Slug == "" {
+			row.Slug = viewSlug(in.Name)
+		}
 		err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 			var err error
 			if created, err = tx.CreateSavedViewWithinLimit(ctx, row, svc.opts.MaxPerUser); err != nil {
@@ -251,6 +269,9 @@ func (svc *service) Create(ctx context.Context, u model.Principal, sourceSlug st
 	if err != nil {
 		if errors.Is(err, store.ErrSavedViewLimitReached) {
 			return SavedView{}, nil, ErrLimitReached
+		}
+		if errors.Is(err, store.ErrSavedViewSlugTaken) && slug != "" {
+			return SavedView{}, nil, ErrSlugTaken
 		}
 		return SavedView{}, nil, err
 	}
@@ -285,9 +306,13 @@ func (svc *service) Update(ctx context.Context, u model.Principal, sourceSlug, v
 	var fresh store.SavedView
 	var fieldErrs FieldErrors
 	var refusal func()
+	etag := in.Etag
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		current, err := tx.GetSavedViewForUpdate(ctx, row.ID)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		stored, err := decodeData(current.Data)
@@ -307,36 +332,15 @@ func (svc *service) Update(ctx context.Context, u model.Principal, sourceSlug, v
 			fieldErrs = fe
 			return nil
 		}
-		if err := tx.UpdateSavedView(ctx, store.UpdateSavedViewParams{
-			ID:          row.ID,
-			Name:        in.Name,
-			Description: in.Description,
-			Scope:       in.Scope,
-			Shared:      in.Shared,
-			Data:        data,
-			UpdatedByID: &u.ID,
-		}); err != nil {
-			return err
-		}
-		if fresh, err = tx.GetSavedViewForUpdate(ctx, row.ID); err != nil {
-			return err
-		}
-		actor := audit.ActorFrom(u)
-		before, after := any(projectView(current)), any(projectView(fresh))
-		var ev viewEvent
-		switch {
-		case current.Scope == ScopePersonal && fresh.Scope == ScopeSource:
-			ev, before = viewEvent{audit.SourceSavedViewShare, audit.TargetOf(audit.TargetSource, src.ID, src.Slug)}, nil
-		case current.Scope == ScopeSource && fresh.Scope == ScopePersonal:
-			ev = viewEvent{audit.SourceSavedViewUnshare, audit.TargetOf(audit.TargetSource, src.ID, src.Slug)}
-		default:
-			if ev, err = svc.viewTarget(ctx, tx, fresh, src, audit.UserSavedViewUpdate, audit.SourceSavedViewUpdate); err != nil {
-				return err
+		fresh = current
+		return tx.KeepIf(ctx, func(tx store.Store) (bool, error) {
+			changed, err := svc.writeUpdate(ctx, tx, u, src, row.ID, current, in, data)
+			if err != nil || changed.Etag == current.Etag {
+				return false, err
 			}
-		}
-		return svc.opts.Audit.Change(ctx, tx, audit.Event{
-			Action: ev.action, Actor: actor, Target: ev.target, Details: viewDetails(fresh, src),
-		}, before, after)
+			fresh = changed
+			return true, nil
+		})
 	})
 	if refusal != nil {
 		refusal()
@@ -357,7 +361,41 @@ func (svc *service) Update(ctx context.Context, u model.Principal, sourceSlug, v
 	return v, nil, nil
 }
 
-func (svc *service) Delete(ctx context.Context, u model.Principal, sourceSlug, viewSlug string) error {
+func (svc *service) writeUpdate(ctx context.Context, tx store.Store, u model.Principal, src store.Source, id int64, current store.SavedView, in UpdateInput, data []byte) (store.SavedView, error) {
+	if err := tx.UpdateSavedView(ctx, store.UpdateSavedViewParams{
+		ID:          id,
+		Name:        in.Name,
+		Description: in.Description,
+		Scope:       in.Scope,
+		Shared:      in.Shared,
+		Data:        data,
+		UpdatedByID: &u.ID,
+	}); err != nil {
+		return store.SavedView{}, err
+	}
+	fresh, err := tx.GetSavedViewForUpdate(ctx, id)
+	if err != nil || fresh.Etag == current.Etag {
+		return fresh, err
+	}
+	actor := audit.ActorFrom(u)
+	before, after := any(projectView(current)), any(projectView(fresh))
+	var ev viewEvent
+	switch {
+	case current.Scope == ScopePersonal && fresh.Scope == ScopeSource:
+		ev, before = viewEvent{audit.SourceSavedViewShare, audit.TargetOf(audit.TargetSource, src.ID, src.Slug)}, nil
+	case current.Scope == ScopeSource && fresh.Scope == ScopePersonal:
+		ev = viewEvent{audit.SourceSavedViewUnshare, audit.TargetOf(audit.TargetSource, src.ID, src.Slug)}
+	default:
+		if ev, err = svc.viewTarget(ctx, tx, fresh, src, audit.UserSavedViewUpdate, audit.SourceSavedViewUpdate); err != nil {
+			return store.SavedView{}, err
+		}
+	}
+	return fresh, svc.opts.Audit.Change(ctx, tx, audit.Event{
+		Action: ev.action, Actor: actor, Target: ev.target, Details: viewDetails(fresh, src),
+	}, before, after)
+}
+
+func (svc *service) Delete(ctx context.Context, u model.Principal, sourceSlug, viewSlug, etag string) error {
 	src, err := svc.store.GetSourceBySlug(ctx, sourceSlug)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -382,6 +420,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, sourceSlug, v
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		current, err := tx.GetSavedViewForUpdate(ctx, row.ID)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		if refusal, err = svc.mayDelete(ctx, tx, u, src, perms, current); err != nil {

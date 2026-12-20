@@ -9,6 +9,7 @@ import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "telescope/v1/common.proto";
+import "telescope/v1/status.proto";
 
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
@@ -30,6 +31,18 @@ service SourceService {
   rpc UpdateSource(UpdateSourceRequest) returns (Source);
   // Deletes a source.
   rpc DeleteSource(DeleteSourceRequest) returns (google.protobuf.Empty);
+  // The state of the source on the replica that answers: the pool of its
+  // connection, the queries running from it and what the data source says
+  // about its table. Needs `edit` on the source.
+  // (-- api-linter: core::0131::response-message-name=disabled
+  //     aip.dev/not-precedent: a connection and a source share one status
+  //     message. --)
+  rpc GetSourceStatus(GetSourceStatusRequest) returns (DataSourceStatus);
+  // How far the server has got collecting the pods of a Kubernetes source:
+  // the scope, the column keys of `labels` and `annotations` and the
+  // streams to read come from what it has collected. Needs `read` on the
+  // source. FAILED_PRECONDITION for a source of another kind.
+  rpc GetKubernetesMetadataStatus(GetKubernetesMetadataStatusRequest) returns (KubernetesMetadataStatus);
 }
 
 // A source.
@@ -70,6 +83,11 @@ message Source {
   // What the rows of the source are. Default on create: SOURCE_TYPE_LOGS.
   // Never changes.
   SourceType type = 12 [(google.api.field_behavior) = IMMUTABLE];
+  // What the caller may do with the source: `read`, `use`, `edit`,
+  // `delete`, `grant`, `raw_query`, `manage_guardrails`,
+  // `manage_saved_views` and the rest of RoleService.ListPermissions for
+  // sources.
+  repeated string permissions = 13 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Where the logs are. Exactly one branch is set, and it must be the kind
   // of the connection. The branch chosen on create is the source's kind for
   // good.
@@ -83,6 +101,10 @@ message Source {
     // The pods of Kubernetes clusters.
     KubernetesSource kubernetes = 23;
   }
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 24 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A column of a source.
@@ -353,6 +375,9 @@ message GetSourceRequest {
 message CreateSourceRequest {
   // The source. Output-only fields are ignored.
   Source source = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateSource.
@@ -363,12 +388,82 @@ message UpdateSourceRequest {
   // `clickhouse.columns`, `clickhouse` (the whole branch). Repeated fields
   // are replaced whole. Empty: every field set in `source`.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteSource.
 message DeleteSourceRequest {
   // Slug of the source.
   string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for GetSourceStatus.
+message GetSourceStatusRequest {
+  // Slug of the source.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for GetKubernetesMetadataStatus.
+message GetKubernetesMetadataStatusRequest {
+  // Slug of a Kubernetes source.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// How far the server has got collecting the pods of a Kubernetes source.
+message KubernetesMetadataStatus {
+  // Every context of the source has been collected at least once.
+  bool ready = 1;
+  // The source is collected by a worker. False when the server reads the
+  // clusters directly; then `ready` is true.
+  bool collected = 2;
+  // Contexts of the source: the ones its connection reaches and its context
+  // filter keeps.
+  int32 total_context_count = 3;
+  // Contexts collected and usable, some of them with errors.
+  int32 ready_context_count = 4;
+  // Contexts not collected yet, by name, at most 20 of them.
+  repeated string pending_contexts = 5;
+  // How many contexts are not collected yet, with those left out of
+  // `pending_contexts`.
+  int32 pending_context_count = 6;
+  // Contexts the worker failed to collect, with the error, at most 20 of
+  // them.
+  repeated KubernetesContextError failed_contexts = 7;
+  // How many contexts failed, with those left out of `failed_contexts`.
+  int32 failed_context_count = 8;
+  // The state of the worker that collects the source.
+  KubernetesCollectorState collector = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // When the worker last reported. Not set when it never did.
+  google.protobuf.Timestamp collector_seen_time = 10;
+}
+
+// A context the worker failed to collect.
+message KubernetesContextError {
+  // The context, by its name in the kubeconfig.
+  string context = 1;
+  // What went wrong.
+  string error = 2;
+}
+
+// The state of the worker that collects the pods of a Kubernetes source.
+enum KubernetesCollectorState {
+  // The server cannot tell: it could not read the state of the worker, or
+  // the source is not collected.
+  KUBERNETES_COLLECTOR_STATE_UNSPECIFIED = 0;
+  // A worker holds the source and reports on time.
+  KUBERNETES_COLLECTOR_STATE_RUNNING = 1;
+  // A worker held the source but has not reported for a while.
+  KUBERNETES_COLLECTOR_STATE_STALE = 2;
+  // No worker has taken the source: check that a worker runs.
+  KUBERNETES_COLLECTOR_STATE_ABSENT = 3;
 }
 
 // The way a SeverityExtractRule reads the record.

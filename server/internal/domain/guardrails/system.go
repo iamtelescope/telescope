@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/filtering"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -40,11 +42,13 @@ type SystemLimits struct {
 	APIRatePerUser *Rate
 	MCPRatePerUser *Rate
 	UpdateTime     time.Time
+	Etag           string
 }
 
 type SystemOverrideLimits struct {
 	APIRatePerUser *Rate
 	MCPRatePerUser *Rate
+	Etag           string
 }
 
 type SystemOverride struct {
@@ -84,7 +88,7 @@ var SystemOverrideFilter = filtering.NewSet(
 	filtering.Field{Name: "update_time", Column: "x.updated_at", Type: "timestamptz"},
 )
 
-var SystemOverrideNotFilterable = []string{"api_rate_per_user.period", "mcp_rate_per_user.period"}
+var SystemOverrideNotFilterable = []string{"etag", "api_rate_per_user.period", "mcp_rate_per_user.period"}
 
 var systemTarget = audit.Target{Kind: audit.TargetGlobal}
 
@@ -124,6 +128,7 @@ func systemFromStore(row store.SystemGuardrails) SystemLimits {
 		APIRatePerUser: ratePair(row.APIRateRequests, row.APIRatePeriodMS),
 		MCPRatePerUser: ratePair(row.MCPRateRequests, row.MCPRatePeriodMS),
 		UpdateTime:     row.UpdatedAt,
+		Etag:           row.Etag,
 	}
 }
 
@@ -143,6 +148,7 @@ func systemOverrideFromStore(row store.SystemGuardrailOverrideRow) SystemOverrid
 		Limits: SystemOverrideLimits{
 			APIRatePerUser: ratePair(row.APIRateRequests, row.APIRatePeriodMS),
 			MCPRatePerUser: ratePair(row.MCPRateRequests, row.MCPRatePeriodMS),
+			Etag:           row.Etag,
 		},
 	}
 }
@@ -279,6 +285,9 @@ func (svc *service) UpdateSystem(ctx context.Context, u model.Principal, in Syst
 		if err != nil {
 			return err
 		}
+		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
+			return err
+		}
 		current := systemFromStore(cur)
 		next, fe := applySystemMask(current, in, mask)
 		if fe == nil {
@@ -286,6 +295,10 @@ func (svc *service) UpdateSystem(ctx context.Context, u model.Principal, in Syst
 		}
 		if fe != nil {
 			fieldErrs = fe
+			return nil
+		}
+		if reflect.DeepEqual(next, current) {
+			row = cur
 			return nil
 		}
 		if row, err = tx.UpdateSystemGuardrails(ctx, systemToStore(next)); err != nil {
@@ -411,6 +424,9 @@ func (svc *service) UpdateSystemOverride(ctx context.Context, u model.Principal,
 		if err != nil {
 			return err
 		}
+		if err := conditional.Check(in.Etag, current.Etag); err != nil {
+			return err
+		}
 		before := systemOverrideFromStore(current).Limits
 		next, fe := applySystemOverrideMask(before, in, mask)
 		if fe == nil {
@@ -418,6 +434,10 @@ func (svc *service) UpdateSystemOverride(ctx context.Context, u model.Principal,
 		}
 		if fe != nil {
 			fieldErrs = fe
+			return nil
+		}
+		if reflect.DeepEqual(next, before) {
+			row = current
 			return nil
 		}
 		if row, err = tx.UpdateSystemGuardrailOverride(ctx, systemOverrideToStore(id, next)); err != nil {
@@ -442,7 +462,7 @@ func (svc *service) UpdateSystemOverride(ctx context.Context, u model.Principal,
 	return systemOverrideFromStore(row), nil, nil
 }
 
-func (svc *service) DeleteSystemOverride(ctx context.Context, u model.Principal, subject Subject) error {
+func (svc *service) DeleteSystemOverride(ctx context.Context, u model.Principal, subject Subject, etag string) error {
 	if err := svc.requireSystemManage(ctx, u, audit.GlobalOverrideDelete, nil); err != nil {
 		return err
 	}
@@ -456,6 +476,9 @@ func (svc *service) DeleteSystemOverride(ctx context.Context, u model.Principal,
 		}
 		current, err := tx.GetSystemGuardrailOverride(ctx, id)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		if err := tx.DeleteSystemGuardrailOverride(ctx, id); err != nil {

@@ -47,6 +47,9 @@ type overrideJSON struct {
 	BypassShared         bool         `json:"bypass_shared"`
 	MCPLogsMaxRows       *int         `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int         `json:"mcp_logs_max_bytes"`
+	MaxStreamsPerUser    *int         `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int         `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int         `json:"max_stream_targets"`
 	CreateTime           time.Time    `json:"create_time"`
 	UpdateTime           time.Time    `json:"update_time"`
 }
@@ -61,6 +64,9 @@ type overrideBody struct {
 	BypassShared         bool      `json:"bypass_shared"`
 	MCPLogsMaxRows       *int      `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int      `json:"mcp_logs_max_bytes"`
+	MaxStreamsPerUser    *int      `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int      `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int      `json:"max_stream_targets"`
 }
 
 func durationIn(v *int64) *time.Duration {
@@ -80,6 +86,9 @@ func (b overrideBody) limits() guardrailsdomain.OverrideLimits {
 		BypassShared:         b.BypassShared,
 		MCPLogsMaxRows:       b.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      b.MCPLogsMaxBytes,
+		MaxStreamsPerUser:    b.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: b.MaxStreamBytesPerMin,
+		MaxStreamTargets:     b.MaxStreamTargets,
 	}
 }
 
@@ -95,6 +104,9 @@ func overrideOut(o guardrailsdomain.Override) overrideJSON {
 		BypassShared:         o.Limits.BypassShared,
 		MCPLogsMaxRows:       o.Limits.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      o.Limits.MCPLogsMaxBytes,
+		MaxStreamsPerUser:    o.Limits.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: o.Limits.MaxStreamBytesPerMin,
+		MaxStreamTargets:     o.Limits.MaxStreamTargets,
 		CreateTime:           o.CreateTime,
 		UpdateTime:           o.UpdateTime,
 	}
@@ -194,7 +206,7 @@ func (h *Handler) deleteOverride(c *gin.Context, kind guardrailsdomain.ResourceK
 	if !ok {
 		return
 	}
-	if err := h.svc.DeleteOverride(c.Request.Context(), u, guardrailsdomain.Resource{Kind: kind, Name: c.Param("slug")}, pathSubject(c)); err != nil {
+	if err := h.svc.DeleteOverride(c.Request.Context(), u, guardrailsdomain.Resource{Kind: kind, Name: c.Param("slug")}, pathSubject(c), ""); err != nil {
 		h.fail(c, err)
 		return
 	}

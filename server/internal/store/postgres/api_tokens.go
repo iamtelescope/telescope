@@ -11,7 +11,7 @@ import (
 )
 
 const apiTokenColumns = `id, uid, user_id, token, created_at, slug, name, prefix, mode, expires_at, last_used_at,
-	origin, client_id, resource, access_expires_at, refresh_expires_at, refreshed_at, grant_set`
+	origin, client_id, resource, access_expires_at, refresh_expires_at, refreshed_at, grant_set, max_expires_at`
 
 func apiTokenSortColumn(key store.APITokenSort) string {
 	switch key {
@@ -129,7 +129,15 @@ func (s *Store) GetOAuthTokenAuth(ctx context.Context, accessHash string) (store
 	return s.tokenAuth(ctx, accessHash, store.APITokenOriginOAuth)
 }
 
+func (s *Store) GetAPITokenAuthByID(ctx context.Context, id int64) (store.APITokenAuth, error) {
+	return s.tokenAuthWhere(ctx, `t.id = $1`, id)
+}
+
 func (s *Store) tokenAuth(ctx context.Context, tokenHash, origin string) (store.APITokenAuth, error) {
+	return s.tokenAuthWhere(ctx, `t.token = $1 AND t.origin = $2`, tokenHash, origin)
+}
+
+func (s *Store) tokenAuthWhere(ctx context.Context, where string, args ...any) (store.APITokenAuth, error) {
 	var row struct {
 		store.APIToken
 		User store.User `db:"user"`
@@ -148,8 +156,7 @@ func (s *Store) tokenAuth(ctx context.Context, tokenHash, origin string) (store.
 			u.avatar_url AS "user.avatar_url"
 		FROM api_tokens t
 		JOIN users u ON u.id = t.user_id
-		WHERE t.token = $1 AND t.origin = $2
-	`, tokenHash, origin)
+		WHERE `+where, args...)
 	if err != nil {
 		return store.APITokenAuth{}, mapErr(err)
 	}
@@ -168,8 +175,16 @@ func (s *Store) tokenAuth(ctx context.Context, tokenHash, origin string) (store.
 
 func (s *Store) TouchAPIToken(ctx context.Context, id int64, when time.Time) error {
 	_, err := s.q.Exec(ctx, `
-		UPDATE api_tokens SET last_used_at = $2::timestamptz
-		WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < $2::timestamptz - interval '1 minute')
+		UPDATE api_tokens
+		SET last_used_at = CASE
+				WHEN last_used_at IS NULL OR last_used_at < $2::timestamptz - interval '1 minute' THEN $2::timestamptz
+				ELSE last_used_at
+			END,
+			pair_used_at = CASE WHEN origin = 'oauth' THEN COALESCE(pair_used_at, $2::timestamptz) END
+		WHERE id = $1 AND (
+			last_used_at IS NULL OR last_used_at < $2::timestamptz - interval '1 minute'
+			OR (origin = 'oauth' AND pair_used_at IS NULL)
+		)
 	`, id, when)
 	return err
 }
@@ -178,6 +193,8 @@ func (s *Store) DeleteAllAPITokensByUser(ctx context.Context, userID int64) erro
 	_, err := s.q.Exec(ctx, `
 		WITH dropped_requests AS (
 			DELETE FROM oauth_authorization_requests WHERE user_id = $1
+		), dropped_device_requests AS (
+			DELETE FROM oauth_device_requests WHERE user_id = $1
 		)
 		DELETE FROM api_tokens WHERE user_id = $1`, userID)
 	return err

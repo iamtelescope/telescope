@@ -168,7 +168,7 @@ func (h *Handler) deleteOne(c *gin.Context) {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid slug"))
 		return
 	}
-	if err := h.svc.Delete(c.Request.Context(), u, slug); err != nil {
+	if err := h.svc.Delete(c.Request.Context(), u, slug, ""); err != nil {
 		switch {
 		case errors.Is(err, sourcesdomain.ErrUsedByScope):
 			c.JSON(http.StatusOK, response.New().MarkFailedMessage(sourcesdomain.UsedByScopeMessage))

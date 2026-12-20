@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl group",
+    "flags": [],
+    "short": "Groups of users and service accounts",
+    "usage": "telescopectl group"
+  },
+  "next": []
+}

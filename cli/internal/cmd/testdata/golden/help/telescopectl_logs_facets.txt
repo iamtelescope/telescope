@@ -1,0 +1,31 @@
+Without --from or --since it counts the last 5 minutes. Only columns with facet set can be counted.
+
+Usage:
+  telescopectl logs facets <source> [flags]
+
+Flags:
+      --column strings      Columns to count (default: every facet column); separated by commas, or repeat the flag
+      --from string         Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)
+  -h, --help                help for facets
+      --key string          Count one key of a Map column; --column must name that column alone
+      --like                Match --search as a pattern of the whole value: % is any text, _ is one character
+      --limit int           Most values for each column (default 100)
+      --narrow string       A second FlyQL filter: for each value, also count the rows that match it
+  -q, --query string        FlyQL filter, such as 'level = "error" and message ~ "timeout"'; @FILE reads it from a file, - from stdin
+      --raw string          Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin
+      --scope stringArray   A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more
+      --search string       Only values that contain this text, in any case
+      --since duration      The last period, such as 15m, 1h30m or 2d
+      --to string           End of the window, in the same forms as --from (default: now)
+      --tz string           Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)
+      --view string         Read as this saved view of the source: its query, columns, scope and window
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

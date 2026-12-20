@@ -4,7 +4,7 @@ Telescope is a log exploration tool providing a unified interface for querying l
 
 ## Tech Stack
 
-- **Server**: Go 1.26 (gin, cobra, goose migrations, pgx)
+- **Server**: Go 1.27 (gin, cobra, goose migrations, pgx)
 - **Frontend**: React 19 + Gravity UI (`@gravity-ui/uikit`), Vite, CSS Modules, Monaco Editor, react-router
 - **Query Language**: FlyQL (custom, from `iamtelescope/flyql`, Go implementation)
 - **Auth**: local username+password, GitHub OAuth, generic OIDC (a list of providers)
@@ -14,6 +14,7 @@ Telescope is a log exploration tool providing a unified interface for querying l
 
 - `server/` - Go server (cmd/telescope binary; internal/: auth, config, domain, grpcapi, rbac, store, web)
 - `api/` - the public gRPC contract: `proto/telescope/v1/*.proto` plus the generated Go code in `gen/go`, committed. Its own Go module (`github.com/iamtelescope/telescope/api`), pulled into the server with `replace => ../api`
+- `cli/` - `telescopectl`, the command line client of the gRPC API. Its own Go module (`github.com/iamtelescope/telescope/cli`), on `api/` through `replace => ../api`; it never imports `server/`. `docs/src/content/docs/development/architecture/cli/` is its architecture reference - envelope, error and exit codes, agents, how to add a command
 - `docs/` - the documentation site (Astro/Starlight), published to docs.iamtelescope.net. `src/content/docs/development/architecture/server/` is the Go server's own architecture reference - layers, import rules, lifecycle, the recipe for adding a feature. Read it before a change that crosses a layer, and update it when one does. `development/architecture/ui/` is the same for `ui/` - page frame, server envelope, URL state, lists, tests
 - `ui/` - the frontend; the bundle that ships (see `ui/CLAUDE.md`)
 - `tests-data/` - shared test cases that the Go server and the `ui` tests both run (FlyQL-style JSON), e.g. `transformers/`
@@ -39,6 +40,8 @@ make login-template        # Regenerate the prerendered auth pages (commit the r
 make migrate-up            # Apply database migrations
 make proto                 # Format, lint and regenerate the gRPC contract in api/ (needs buf; commit the result)
 make test-server           # Unit tests + postgres integration suite (docker)
+make build-cli             # Build telescopectl into cli/bin/
+make test-cli              # CLI tests (TELESCOPE_UPDATE_GOLDEN=1 rewrites the --help and schema golden files)
 make test-e2e              # Every end-to-end pipeline on real containers (WORKFLOW= to run just one)
 E2E_REPORT=short E2E_LOG=<file> make test-e2e  # Prints only "e2e: ok" or "e2e: err in <pipeline>"; the whole output goes to <file>. Also for test-e2e-kind
 make test-e2e-kind         # Telescope in a kind cluster via the Helm chart, rolled out under load (needs kind, kubectl, helm)

@@ -29,6 +29,7 @@ const (
 	ConnectionService_ListConnectionDatabases_FullMethodName = "/telescope.v1.ConnectionService/ListConnectionDatabases"
 	ConnectionService_ListConnectionTables_FullMethodName    = "/telescope.v1.ConnectionService/ListConnectionTables"
 	ConnectionService_GetConnectionTable_FullMethodName      = "/telescope.v1.ConnectionService/GetConnectionTable"
+	ConnectionService_GetConnectionStatus_FullMethodName     = "/telescope.v1.ConnectionService/GetConnectionStatus"
 )
 
 // ConnectionServiceClient is the client API for ConnectionService service.
@@ -53,9 +54,19 @@ type ConnectionServiceClient interface {
 	// Deletes a connection. FAILED_PRECONDITION with reason CONNECTION_IN_USE
 	// while sources still use it.
 	DeleteConnection(ctx context.Context, in *DeleteConnectionRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
-	// Connects to the data source with the stored settings. An empty response
-	// means it answered; FAILED_PRECONDITION with reason
-	// CONNECTION_TEST_FAILED means it did not. Needs `edit` on the connection.
+	// Connects to the data source. A response means it answered;
+	// FAILED_PRECONDITION with reason CONNECTION_TEST_FAILED means it did
+	// not. What is tested depends on the fields set:
+	//
+	// - `slug` only: the stored settings. Needs `edit` on the connection.
+	// - `slug` and `connection`: the settings in `connection` over the stored
+	//   ones, with the stored secrets where `connection` sends none. The same
+	//   rules as UpdateConnection apply: a new address needs the secrets
+	//   again unless the caller has `retarget`. Needs `edit` on the
+	//   connection. Nothing is saved.
+	// - `connection` only: settings that are not saved anywhere, with the
+	//   secrets in the request. Needs the global `global_create_connection`
+	//   permission, as creating the connection does.
 	TestConnection(ctx context.Context, in *TestConnectionRequest, opts ...grpc.CallOption) (*TestConnectionResponse, error)
 	// Databases the account of a ClickHouse or StarRocks connection can see,
 	// read from the data source now. Needs `use` on the connection, as
@@ -67,6 +78,14 @@ type ConnectionServiceClient interface {
 	// One table with its columns, as a new source would take them. Needs
 	// `use` on the connection.
 	GetConnectionTable(ctx context.Context, in *GetConnectionTableRequest, opts ...grpc.CallOption) (*ConnectionTable, error)
+	// The state of the connection on the replica that answers: its pool of
+	// connections to the data source, the queries running through it and
+	// what the data source says about itself. Needs `edit` on the
+	// connection.
+	// (-- api-linter: core::0131::response-message-name=disabled
+	//     aip.dev/not-precedent: a connection and a source share one status
+	//     message. --)
+	GetConnectionStatus(ctx context.Context, in *GetConnectionStatusRequest, opts ...grpc.CallOption) (*DataSourceStatus, error)
 }
 
 type connectionServiceClient struct {
@@ -167,6 +186,16 @@ func (c *connectionServiceClient) GetConnectionTable(ctx context.Context, in *Ge
 	return out, nil
 }
 
+func (c *connectionServiceClient) GetConnectionStatus(ctx context.Context, in *GetConnectionStatusRequest, opts ...grpc.CallOption) (*DataSourceStatus, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DataSourceStatus)
+	err := c.cc.Invoke(ctx, ConnectionService_GetConnectionStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ConnectionServiceServer is the server API for ConnectionService service.
 // All implementations must embed UnimplementedConnectionServiceServer
 // for forward compatibility.
@@ -189,9 +218,19 @@ type ConnectionServiceServer interface {
 	// Deletes a connection. FAILED_PRECONDITION with reason CONNECTION_IN_USE
 	// while sources still use it.
 	DeleteConnection(context.Context, *DeleteConnectionRequest) (*emptypb.Empty, error)
-	// Connects to the data source with the stored settings. An empty response
-	// means it answered; FAILED_PRECONDITION with reason
-	// CONNECTION_TEST_FAILED means it did not. Needs `edit` on the connection.
+	// Connects to the data source. A response means it answered;
+	// FAILED_PRECONDITION with reason CONNECTION_TEST_FAILED means it did
+	// not. What is tested depends on the fields set:
+	//
+	// - `slug` only: the stored settings. Needs `edit` on the connection.
+	// - `slug` and `connection`: the settings in `connection` over the stored
+	//   ones, with the stored secrets where `connection` sends none. The same
+	//   rules as UpdateConnection apply: a new address needs the secrets
+	//   again unless the caller has `retarget`. Needs `edit` on the
+	//   connection. Nothing is saved.
+	// - `connection` only: settings that are not saved anywhere, with the
+	//   secrets in the request. Needs the global `global_create_connection`
+	//   permission, as creating the connection does.
 	TestConnection(context.Context, *TestConnectionRequest) (*TestConnectionResponse, error)
 	// Databases the account of a ClickHouse or StarRocks connection can see,
 	// read from the data source now. Needs `use` on the connection, as
@@ -203,6 +242,14 @@ type ConnectionServiceServer interface {
 	// One table with its columns, as a new source would take them. Needs
 	// `use` on the connection.
 	GetConnectionTable(context.Context, *GetConnectionTableRequest) (*ConnectionTable, error)
+	// The state of the connection on the replica that answers: its pool of
+	// connections to the data source, the queries running through it and
+	// what the data source says about itself. Needs `edit` on the
+	// connection.
+	// (-- api-linter: core::0131::response-message-name=disabled
+	//     aip.dev/not-precedent: a connection and a source share one status
+	//     message. --)
+	GetConnectionStatus(context.Context, *GetConnectionStatusRequest) (*DataSourceStatus, error)
 	mustEmbedUnimplementedConnectionServiceServer()
 }
 
@@ -239,6 +286,9 @@ func (UnimplementedConnectionServiceServer) ListConnectionTables(context.Context
 }
 func (UnimplementedConnectionServiceServer) GetConnectionTable(context.Context, *GetConnectionTableRequest) (*ConnectionTable, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetConnectionTable not implemented")
+}
+func (UnimplementedConnectionServiceServer) GetConnectionStatus(context.Context, *GetConnectionStatusRequest) (*DataSourceStatus, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetConnectionStatus not implemented")
 }
 func (UnimplementedConnectionServiceServer) mustEmbedUnimplementedConnectionServiceServer() {}
 func (UnimplementedConnectionServiceServer) testEmbeddedByValue()                           {}
@@ -423,6 +473,24 @@ func _ConnectionService_GetConnectionTable_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ConnectionService_GetConnectionStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetConnectionStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConnectionServiceServer).GetConnectionStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConnectionService_GetConnectionStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConnectionServiceServer).GetConnectionStatus(ctx, req.(*GetConnectionStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ConnectionService_ServiceDesc is the grpc.ServiceDesc for ConnectionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -465,6 +533,10 @@ var ConnectionService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetConnectionTable",
 			Handler:    _ConnectionService_GetConnectionTable_Handler,
+		},
+		{
+			MethodName: "GetConnectionStatus",
+			Handler:    _ConnectionService_GetConnectionStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

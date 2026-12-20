@@ -26,6 +26,22 @@ var auditErrors = errorTable{
 	{match: is(auditlog.ErrNotFound), code: codes.NotFound, message: "object not found, or you have no permission to read it"},
 }
 
+func (s *auditService) GetAuditFilterSchema(ctx context.Context, _ *telescopev1.GetAuditFilterSchemaRequest) (*telescopev1.AuditFilterSchema, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := s.log.FilterSchema(ctx, caller)
+	if err != nil {
+		return nil, auditErrors.status(ctx, s.logger, err)
+	}
+	out := &telescopev1.AuditFilterSchema{Fields: make([]*telescopev1.AuditFilterField, len(fields))}
+	for i, f := range fields {
+		out.Fields[i] = &telescopev1.AuditFilterField{Name: f.Name, Type: f.Type, Values: f.Values}
+	}
+	return out, nil
+}
+
 func (s *auditService) ListAuditEvents(ctx context.Context, req *telescopev1.ListAuditEventsRequest) (*telescopev1.ListAuditEventsResponse, error) {
 	caller, err := callerFrom(ctx)
 	if err != nil {

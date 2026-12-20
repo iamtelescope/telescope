@@ -1,0 +1,66 @@
+{
+  "data": {
+    "command": "telescopectl role get",
+    "flags": [
+      {
+        "name": "kind",
+        "type": "enum",
+        "usage": "The kind of object the role is for: one of global, source, connection, service-account"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.Role",
+      "properties": {
+        "binding_count": {
+          "type": "integer"
+        },
+        "builtin": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "RESOURCE_KIND_UNSPECIFIED",
+            "RESOURCE_KIND_GLOBAL",
+            "RESOURCE_KIND_SOURCE",
+            "RESOURCE_KIND_CONNECTION",
+            "RESOURCE_KIND_SERVICE_ACCOUNT"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.RoleService/GetRole"
+    ],
+    "short": "Show a role; -o yaml gives a manifest",
+    "usage": "telescopectl role get <slug> [flags]"
+  },
+  "next": []
+}

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl skills",
+    "flags": [],
+    "long": "The skills are built into this binary, so they always match its version. They go to .claude/skills and .agents/skills, in the current directory (--scope project) or in your home directory (--scope global). A file you changed is never overwritten without --force.",
+    "short": "Install the skills that teach an AI agent to use telescopectl",
+    "usage": "telescopectl skills"
+  },
+  "next": []
+}

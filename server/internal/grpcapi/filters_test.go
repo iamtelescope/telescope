@@ -20,6 +20,8 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/filtering"
 	"github.com/iamtelescope/telescope/internal/domain/filtering/filteringtest"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	oauthdomain "github.com/iamtelescope/telescope/internal/domain/oauth"
+	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	svdomain "github.com/iamtelescope/telescope/internal/domain/savedviews"
@@ -47,15 +49,18 @@ var filteredLists = []filteredList{
 	{rpc: "SourceService/ListSources", set: sourcesdomain.Filter, item: &telescopev1.Source{}, notFilterable: sourcesdomain.NotFilterable,
 		note: "`connection` is compared as the response shows it: empty for a connection the caller cannot read."},
 	{rpc: "SavedViewService/ListSavedViews", set: svdomain.Filter, item: &telescopev1.SavedView{}, notFilterable: svdomain.NotFilterable},
+	{rpc: "QueryService/QueryDockerContainers", set: querydomain.DockerContainerFilter, item: &telescopev1.DockerContainer{},
+		note: "Running containers come first; the order of the rest is the order of the Docker daemon."},
 	{rpc: "UserService/ListUsers", set: rbacdomain.UserFilter, item: &telescopev1.User{},
 		note: "`invite.code` cannot be filtered on. `invite.expired` is false for a user without an invite."},
-	{rpc: "ServiceAccountService/ListServiceAccounts", set: sadomain.Filter, item: &telescopev1.ServiceAccount{}},
+	{rpc: "ServiceAccountService/ListServiceAccounts", set: sadomain.Filter, item: &telescopev1.ServiceAccount{}, notFilterable: sadomain.NotFilterable},
 	{rpc: "ServiceAccountService/ListServiceAccountTokens", set: tokensdomain.Filter, item: &telescopev1.Token{}, notFilterable: tokensdomain.NotFilterable},
 	{rpc: "TokenService/ListTokens", set: tokensdomain.Filter, item: &telescopev1.Token{}, notFilterable: tokensdomain.NotFilterable},
 	{rpc: "TokenService/ListTokenPermissions", set: rbacdomain.TokenPermissionFilter, item: &telescopev1.TokenPermission{}},
-	{rpc: "GroupService/ListGroups", set: rbacdomain.GroupFilter, item: &telescopev1.Group{}},
+	{rpc: "OAuthGrantService/ListOAuthGrants", set: oauthdomain.GrantFilter, item: &telescopev1.OAuthGrant{}},
+	{rpc: "GroupService/ListGroups", set: rbacdomain.GroupFilter, item: &telescopev1.Group{}, notFilterable: rbacdomain.GroupNotFilterable},
 	{rpc: "GroupService/ListGroupMembers", set: rbacdomain.GroupMemberFilter, item: &telescopev1.GroupMember{}},
-	{rpc: "RoleService/ListRoles", set: rbacdomain.RoleFilter, item: &telescopev1.Role{}},
+	{rpc: "RoleService/ListRoles", set: rbacdomain.RoleFilter, item: &telescopev1.Role{}, notFilterable: rbacdomain.RoleNotFilterable},
 	{rpc: "RoleService/ListPermissions", set: rbacdomain.PermissionFilter, item: &telescopev1.Permission{}},
 	{rpc: "AccessService/ListRoleBindings", set: rolebinding.Filter(store.RoleBindingObjectSource), item: &telescopev1.RoleBinding{},
 		more: []*filtering.Set{
@@ -64,6 +69,11 @@ var filteredLists = []filteredList{
 			rolebinding.Filter(store.RoleBindingObjectServiceAccount),
 			rolebinding.SubjectFilter(rolebinding.Subject{Kind: "user", Name: "o'brien"}),
 		}},
+	{rpc: "AccessService/ListGrantableRoles", set: rbacdomain.GrantableRoleFilter, item: &telescopev1.GrantableRole{}},
+	{rpc: "AccessService/ListSubjects", set: rbacdomain.SubjectUserFilter, item: &telescopev1.SubjectSummary{}, notFilterable: rbacdomain.SubjectNotFilterable,
+		note: "`subject.kind` is a field of the request. `subject.name` is the username of a person or a service account, or the slug of a group."},
+	{rpc: "GuardrailService/ListGuardrails", set: guardrailsdomain.LimitsFilter, item: &telescopev1.Guardrails{},
+		notFilterable: guardrailsdomain.LimitsNotFilterable, note: "`rate.period` and `rate_per_user.period` cannot be filtered on."},
 	{rpc: "GuardrailService/ListGuardrailOverrides", set: guardrailsdomain.OverrideFilter, item: &telescopev1.GuardrailOverride{},
 		notFilterable: guardrailsdomain.OverrideNotFilterable, note: "`rate_per_user.period` cannot be filtered on."},
 	{rpc: "GuardrailService/ListSystemGuardrailOverrides", set: guardrailsdomain.SystemOverrideFilter, item: &telescopev1.SystemGuardrailOverride{},
@@ -104,11 +114,11 @@ func TestFilters_EveryListTakesOne(t *testing.T) {
 			methods := services.Get(i).Methods()
 			for j := range methods.Len() {
 				m := methods.Get(j)
+				rpc := string(services.Get(i).Name()) + "/" + string(m.Name())
+				seen = append(seen, rpc)
 				if !strings.HasPrefix(string(m.Name()), "List") {
 					continue
 				}
-				rpc := string(services.Get(i).Name()) + "/" + string(m.Name())
-				seen = append(seen, rpc)
 				assert.True(t, known[rpc], "%s has no filter definition", rpc)
 				for _, field := range []protoreflect.Name{"filter", "order_by"} {
 					assert.NotNil(t, m.Input().Fields().ByName(field), "%s has no %s", rpc, field)

@@ -41,3 +41,33 @@ func (s *Service) Revoke(ctx context.Context, req *telescopev1.RevokeRoleRequest
 	_, err := s.Srv.RevokeRole(ctx, req, opts...)
 	return err
 }
+
+func (s *Service) ListGrantable(ctx context.Context, req *telescopev1.ListGrantableRolesRequest, opts ...grpc.CallOption) (*telescopev1.ListGrantableRolesResponse, error) {
+	return s.Srv.ListGrantableRoles(ctx, req, opts...)
+}
+
+func (s *Service) ListGrantableAll(ctx context.Context, req *telescopev1.ListGrantableRolesRequest, opts ...grpc.CallOption) iter.Seq2[*telescopev1.GrantableRole, error] {
+	return pager.All(ctx, req,
+		func(r *telescopev1.ListGrantableRolesRequest, t string) { r.PageToken = t },
+		(*telescopev1.ListGrantableRolesRequest).GetPageToken,
+		func(ctx context.Context, r *telescopev1.ListGrantableRolesRequest) (*telescopev1.ListGrantableRolesResponse, error) {
+			return s.ListGrantable(ctx, r, opts...)
+		},
+		(*telescopev1.ListGrantableRolesResponse).GetGrantableRoles,
+	)
+}
+
+func (s *Service) ListSubjects(ctx context.Context, req *telescopev1.ListSubjectsRequest, opts ...grpc.CallOption) (*telescopev1.ListSubjectsResponse, error) {
+	return s.Srv.ListSubjects(ctx, req, opts...)
+}
+
+func (s *Service) ListSubjectsAll(ctx context.Context, req *telescopev1.ListSubjectsRequest, opts ...grpc.CallOption) iter.Seq2[*telescopev1.SubjectSummary, error] {
+	return pager.All(ctx, req,
+		func(r *telescopev1.ListSubjectsRequest, t string) { r.PageToken = t },
+		(*telescopev1.ListSubjectsRequest).GetPageToken,
+		func(ctx context.Context, r *telescopev1.ListSubjectsRequest) (*telescopev1.ListSubjectsResponse, error) {
+			return s.ListSubjects(ctx, r, opts...)
+		},
+		(*telescopev1.ListSubjectsResponse).GetSubjects,
+	)
+}

@@ -1,0 +1,3 @@
+name: cli
+description: The real telescopectl signs in with a code, through the browser and with a key, manages connections, sources, service accounts and keys, reads and follows logs, and signs out.
+revertable: false

@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl context delete",
+    "flags": [],
+    "short": "End the sign-in of a context and remove the context",
+    "usage": "telescopectl context delete <name>"
+  },
+  "next": []
+}

@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl mcp",
+    "flags": [],
+    "long": "telescopectl has no MCP server of its own: the server of Telescope has one at /mcp. With a shell, an agent should use telescopectl instead; MCP is for clients without one.",
+    "short": "Connect an AI client to the MCP server of Telescope",
+    "usage": "telescopectl mcp"
+  },
+  "next": []
+}

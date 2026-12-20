@@ -269,7 +269,7 @@ func (d Deps) roleTools() []mcpapi.Tool {
 			if err := checkKind(in.Kind, false); err != nil {
 				return "", err
 			}
-			if err := d.Roles.Delete(ctx, caller, in.Kind, in.Slug); err != nil {
+			if err := d.Roles.Delete(ctx, caller, in.Kind, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})
@@ -456,7 +456,7 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalEditGroup),
 			Errors:      accessErrors,
 		}, func(ctx context.Context, caller model.Principal, in updateGroupIn) (string, error) {
-			g, fieldErrs, err := d.RBAC.UpdateGroupName(ctx, caller, in.Slug, in.Name)
+			g, fieldErrs, err := d.RBAC.UpdateGroupName(ctx, caller, in.Slug, in.Name, "")
 			if err != nil {
 				return "", err
 			}
@@ -474,7 +474,7 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalDeleteGroup),
 			Errors:      accessErrors,
 		}, func(ctx context.Context, caller model.Principal, in groupSlugIn) (string, error) {
-			if err := d.RBAC.DeleteGroup(ctx, caller, in.Slug); err != nil {
+			if err := d.RBAC.DeleteGroup(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})

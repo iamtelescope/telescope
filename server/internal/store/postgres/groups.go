@@ -11,11 +11,13 @@ import (
 func (s *Store) ListGroups(ctx context.Context) ([]store.Group, error) {
 	var rows []store.Group
 	if err := pgxscan.Select(ctx, s.q, &rows,
-		`SELECT id, uid, slug, name, created_at, updated_at FROM groups ORDER BY id`); err != nil {
+		`SELECT `+groupSelect+` FROM groups ORDER BY id`); err != nil {
 		return nil, mapErr(err)
 	}
 	return rows, nil
 }
+
+var groupSelect = "id, uid, slug, name, created_at, updated_at, " + etagColumn("groups")
 
 const groupUserCount = `(SELECT count(*) FROM user_groups ug WHERE ug.group_id = g.id)`
 
@@ -51,7 +53,7 @@ func (s *Store) ListGroupsPage(ctx context.Context, in store.GroupListParams) ([
 		return []store.GroupSummary{}, 0, nil
 	}
 
-	query := `SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, ` + groupUserCount + ` AS user_count FROM groups g` +
+	query := `SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, ` + etagColumn("g") + `, ` + groupUserCount + ` AS user_count FROM groups g` +
 		where +
 		orderSQL(searchRank(&args, in.Search, "g.name"), orderColumn(in.OrderColumn, groupSortColumn(in.Sort)), in.Desc, "g.id") +
 		windowSQL(&args, in.Window)
@@ -66,7 +68,7 @@ func (s *Store) ListGroupsPage(ctx context.Context, in store.GroupListParams) ([
 func (s *Store) GetGroupWithDetailsByID(ctx context.Context, id int64) (store.GroupWithDetails, error) {
 	var g store.GroupSummary
 	err := pgxscan.Get(ctx, s.q, &g,
-		`SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, `+groupUserCount+` AS user_count FROM groups g WHERE g.id = $1`, id)
+		`SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, `+etagColumn("g")+`, `+groupUserCount+` AS user_count FROM groups g WHERE g.id = $1`, id)
 	if err != nil {
 		return store.GroupWithDetails{}, mapErr(err)
 	}
@@ -74,7 +76,7 @@ func (s *Store) GetGroupWithDetailsByID(ctx context.Context, id int64) (store.Gr
 	if err != nil {
 		return store.GroupWithDetails{}, err
 	}
-	out := store.GroupWithDetails{Group: store.Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, UserCount: g.UserCount, Roles: roles[id]}
+	out := store.GroupWithDetails{Group: store.Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, UserCount: g.UserCount, Roles: roles[id]}
 	if out.Roles == nil {
 		out.Roles = []string{}
 	}
@@ -126,7 +128,7 @@ func (s *Store) GroupSlugExists(ctx context.Context, slug string) (bool, error) 
 func (s *Store) CreateGroup(ctx context.Context, slug, name string) (store.Group, error) {
 	var g store.Group
 	err := pgxscan.Get(ctx, s.q, &g,
-		`INSERT INTO groups (slug, name) VALUES ($1, $2) RETURNING id, uid, slug, name, created_at, updated_at`, slug, name)
+		`INSERT INTO groups (slug, name) VALUES ($1, $2) RETURNING `+groupSelect, slug, name)
 	if err != nil {
 		return store.Group{}, mapErr(err)
 	}

@@ -77,6 +77,11 @@ message Role {
   google.protobuf.Timestamp create_time = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the role was last changed. Empty for a built-in role.
   google.protobuf.Timestamp update_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  // Empty for a built-in role, which never changes.
+  string etag = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A permission a role can give.
@@ -132,6 +137,9 @@ message GetRoleRequest {
 message CreateRoleRequest {
   // The role. Output-only fields are ignored.
   Role role = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateRole.
@@ -141,6 +149,9 @@ message UpdateRoleRequest {
   // Fields to change: `name`, `description`, `permissions`. Empty: every
   // field set in `role`.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteRole.
@@ -149,6 +160,12 @@ message DeleteRoleRequest {
   ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
   // Slug of the role.
   string slug = 2 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListPermissions.

@@ -353,7 +353,7 @@ func TestLimitsService_PermissionsAndUsage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("quota: %v", err)
 	}
-	if quota.Timeout != time.Minute || len(quota.Counters) != 2 {
+	if quota.Timeout != time.Minute || len(quota.Counters) != 3 {
 		t.Fatalf("quota: %+v", quota)
 	}
 	if c := quota.Counters[0]; c.Counter != guardrails.CounterConcurrentPerUser || c.Used != 1 || c.Limit != 3 {

@@ -123,6 +123,10 @@ export default defineConfig({
                     ],
                 },
                 {
+                    label: 'Command line',
+                    items: [{ label: 'telescopectl', slug: 'cli' }],
+                },
+                {
                     label: 'User interface',
                     items: [
                         {
@@ -236,6 +240,7 @@ export default defineConfig({
                                         { label: 'Testing', slug: 'development/architecture/ui/testing' },
                                     ],
                                 },
+                                { label: 'CLI', slug: 'development/architecture/cli' },
                             ],
                         },
                     ],

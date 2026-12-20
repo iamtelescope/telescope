@@ -1,0 +1,53 @@
+{
+  "data": {
+    "command": "telescopectl logs scope streams",
+    "flags": [
+      {
+        "default": "false",
+        "name": "all",
+        "type": "bool",
+        "usage": "Read every page"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Items per page (default: the server's page size)"
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      },
+      {
+        "name": "scope",
+        "type": "map",
+        "usage": "scope=PATH and containers_flyql_filter=EXPRESSION: KEY=VALUE; repeat the flag for more"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryKubernetesStreams"
+    ],
+    "short": "The containers a read of a Kubernetes source takes with --scope",
+    "usage": "telescopectl logs scope streams <source> [flags]"
+  },
+  "next": []
+}

@@ -1,0 +1,192 @@
+{
+  "data": {
+    "command": "telescopectl view update",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "name": "columns",
+        "type": "string",
+        "usage": "Columns, separated by commas"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "usage": "Free-form description"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "end",
+        "type": "string",
+        "usage": "End of the window, such as now"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the savedview from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "graph-group-column",
+        "type": "string",
+        "usage": "Column the graph is grouped by"
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "usage": "Rows to show"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "Name for people"
+      },
+      {
+        "name": "query",
+        "type": "string",
+        "usage": "FlyQL query"
+      },
+      {
+        "name": "raw-query",
+        "type": "string",
+        "usage": "Raw SQL condition"
+      },
+      {
+        "name": "scope",
+        "type": "enum",
+        "usage": "Who sees the view: one of personal, source"
+      },
+      {
+        "name": "shared",
+        "type": "bool",
+        "usage": "Share a personal view"
+      },
+      {
+        "name": "show-graph",
+        "type": "bool",
+        "usage": "Show the graph"
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "usage": "Slug of the source"
+      },
+      {
+        "name": "start",
+        "type": "string",
+        "usage": "Start of the window, such as now-1h"
+      },
+      {
+        "name": "time-zone",
+        "type": "string",
+        "usage": "Time zone, such as Europe/Berlin"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.SavedView",
+      "properties": {
+        "columns": {
+          "type": "string"
+        },
+        "context_columns": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "graph_group_column": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "query": {
+          "type": "string"
+        },
+        "raw_query": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "SAVED_VIEW_SCOPE_UNSPECIFIED",
+            "SAVED_VIEW_SCOPE_PERSONAL",
+            "SAVED_VIEW_SCOPE_SOURCE"
+          ],
+          "type": "string"
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "show_graph": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updater": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SavedViewService/UpdateSavedView"
+    ],
+    "short": "Change the fields of a saved view",
+    "usage": "telescopectl view update <slug> [flags]"
+  },
+  "next": []
+}

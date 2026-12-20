@@ -7,6 +7,7 @@ type Group struct {
 	UID       string    `db:"uid"`
 	Slug      string    `db:"slug"`
 	Name      string    `db:"name"`
+	Etag      string    `db:"etag"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
 }
@@ -58,6 +59,7 @@ type GroupSummary struct {
 	Name      string    `db:"name"`
 	CreatedAt time.Time `db:"created_at"`
 	UpdatedAt time.Time `db:"updated_at"`
+	Etag      string    `db:"etag"`
 	UserCount int       `db:"user_count"`
 }
 

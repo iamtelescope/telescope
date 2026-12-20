@@ -1,0 +1,29 @@
+{
+  "data": {
+    "command": "telescopectl role delete",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "kind",
+        "type": "enum",
+        "usage": "The kind of object the role is for: one of global, source, connection, service-account"
+      }
+    ],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.RoleService/DeleteRole"
+    ],
+    "short": "Delete a custom role",
+    "usage": "telescopectl role delete <slug> [flags]"
+  },
+  "next": []
+}

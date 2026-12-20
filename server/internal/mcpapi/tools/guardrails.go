@@ -89,12 +89,18 @@ type limitsIn struct {
 	MaxTimeRange         *string `json:"max_time_range,omitempty" jsonschema:"the longest time range a query may ask for, for example 24h"`
 	MCPLogsMaxRows       *int    `json:"mcp_logs_max_rows,omitempty" jsonschema:"the most log rows one MCP answer may hold"`
 	MCPLogsMaxBytes      *int    `json:"mcp_logs_max_bytes,omitempty" jsonschema:"the most bytes of logs one MCP answer may hold"`
+	MaxStreams           *int    `json:"max_streams,omitempty" jsonschema:"how many live log streams may be open at one time, for all users together"`
+	MaxStreamsPerUser    *int    `json:"max_streams_per_user,omitempty" jsonschema:"how many live log streams one user may have open at one time"`
+	MaxStreamBytesPerMin *int    `json:"max_stream_bytes_per_minute,omitempty" jsonschema:"the most bytes one live log stream may send per minute; over it rows are skipped"`
+	MaxStreamTargets     *int    `json:"max_stream_targets,omitempty" jsonschema:"the most containers one live log stream may follow"`
 }
 
 var clearableLimits = []string{
 	guardrailsdomain.FieldMaxConcurrent, guardrailsdomain.FieldMaxConcurrentPerUser, guardrailsdomain.FieldRate,
 	guardrailsdomain.FieldRatePerUser, guardrailsdomain.FieldMaxTimeRange,
 	guardrailsdomain.FieldMCPLogsMaxRows, guardrailsdomain.FieldMCPLogsMaxBytes,
+	guardrailsdomain.FieldMaxStreams, guardrailsdomain.FieldMaxStreamsPerUser,
+	guardrailsdomain.FieldMaxStreamBytesPerMin, guardrailsdomain.FieldMaxStreamTargets,
 }
 
 func (in limitsIn) limits() (guardrailsdomain.Limits, []string, error) {
@@ -138,6 +144,18 @@ func (in limitsIn) limits() (guardrailsdomain.Limits, []string, error) {
 	if in.MCPLogsMaxBytes != nil {
 		out.MCPLogsMaxBytes, given = in.MCPLogsMaxBytes, append(given, guardrailsdomain.FieldMCPLogsMaxBytes)
 	}
+	if in.MaxStreams != nil {
+		out.MaxStreams, given = in.MaxStreams, append(given, guardrailsdomain.FieldMaxStreams)
+	}
+	if in.MaxStreamsPerUser != nil {
+		out.MaxStreamsPerUser, given = in.MaxStreamsPerUser, append(given, guardrailsdomain.FieldMaxStreamsPerUser)
+	}
+	if in.MaxStreamBytesPerMin != nil {
+		out.MaxStreamBytesPerMin, given = in.MaxStreamBytesPerMin, append(given, guardrailsdomain.FieldMaxStreamBytesPerMin)
+	}
+	if in.MaxStreamTargets != nil {
+		out.MaxStreamTargets, given = in.MaxStreamTargets, append(given, guardrailsdomain.FieldMaxStreamTargets)
+	}
 	return out, given, nil
 }
 
@@ -151,6 +169,10 @@ type limitsOut struct {
 	MaxTimeRange         string       `json:"max_time_range,omitempty"`
 	MCPLogsMaxRows       *int         `json:"mcp_logs_max_rows,omitempty"`
 	MCPLogsMaxBytes      *int         `json:"mcp_logs_max_bytes,omitempty"`
+	MaxStreams           *int         `json:"max_streams,omitempty"`
+	MaxStreamsPerUser    *int         `json:"max_streams_per_user,omitempty"`
+	MaxStreamBytesPerMin *int         `json:"max_stream_bytes_per_minute,omitempty"`
+	MaxStreamTargets     *int         `json:"max_stream_targets,omitempty"`
 	UpdateTime           string       `json:"update_time,omitempty"`
 }
 
@@ -160,6 +182,8 @@ func limitsOf(r guardrailsdomain.Resource, l guardrailsdomain.Limits) limitsOut 
 		MaxConcurrent: l.MaxConcurrent, MaxConcurrentPerUser: l.MaxConcurrentPerUser,
 		Rate: rateText(l.Rate), RatePerUser: rateText(l.RatePerUser), Timeout: durationText(l.Timeout),
 		MCPLogsMaxRows: l.MCPLogsMaxRows, MCPLogsMaxBytes: l.MCPLogsMaxBytes, UpdateTime: timeText(l.UpdateTime),
+		MaxStreams: l.MaxStreams, MaxStreamsPerUser: l.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin, MaxStreamTargets: l.MaxStreamTargets,
 	}
 	if l.MaxTimeRange != nil {
 		out.MaxTimeRange = durationText(*l.MaxTimeRange)
@@ -175,11 +199,15 @@ type overrideLimitsIn struct {
 	BypassShared         *bool   `json:"bypass_shared,omitempty" jsonschema:"true: the limits for all users together do not count this subject and do not stop it"`
 	MCPLogsMaxRows       *int    `json:"mcp_logs_max_rows,omitempty" jsonschema:"the most log rows one MCP answer to this subject may hold"`
 	MCPLogsMaxBytes      *int    `json:"mcp_logs_max_bytes,omitempty" jsonschema:"the most bytes of logs one MCP answer to this subject may hold"`
+	MaxStreamsPerUser    *int    `json:"max_streams_per_user,omitempty" jsonschema:"how many live log streams this subject may have open at one time; 0 is no limit"`
+	MaxStreamBytesPerMin *int    `json:"max_stream_bytes_per_minute,omitempty" jsonschema:"the most bytes one live log stream of this subject may send per minute; 0 is no limit"`
+	MaxStreamTargets     *int    `json:"max_stream_targets,omitempty" jsonschema:"the most containers one live log stream of this subject may follow; 0 is no limit"`
 }
 
 var clearableOverride = []string{
 	guardrailsdomain.FieldMaxConcurrentPerUser, guardrailsdomain.FieldRatePerUser, guardrailsdomain.FieldTimeout,
 	guardrailsdomain.FieldMaxTimeRange, guardrailsdomain.FieldMCPLogsMaxRows, guardrailsdomain.FieldMCPLogsMaxBytes,
+	guardrailsdomain.FieldMaxStreamsPerUser, guardrailsdomain.FieldMaxStreamBytesPerMin, guardrailsdomain.FieldMaxStreamTargets,
 }
 
 func (in overrideLimitsIn) limits() (guardrailsdomain.OverrideLimits, []string, error) {
@@ -218,6 +246,15 @@ func (in overrideLimitsIn) limits() (guardrailsdomain.OverrideLimits, []string, 
 	if in.MCPLogsMaxBytes != nil {
 		out.MCPLogsMaxBytes, given = in.MCPLogsMaxBytes, append(given, guardrailsdomain.FieldMCPLogsMaxBytes)
 	}
+	if in.MaxStreamsPerUser != nil {
+		out.MaxStreamsPerUser, given = in.MaxStreamsPerUser, append(given, guardrailsdomain.FieldMaxStreamsPerUser)
+	}
+	if in.MaxStreamBytesPerMin != nil {
+		out.MaxStreamBytesPerMin, given = in.MaxStreamBytesPerMin, append(given, guardrailsdomain.FieldMaxStreamBytesPerMin)
+	}
+	if in.MaxStreamTargets != nil {
+		out.MaxStreamTargets, given = in.MaxStreamTargets, append(given, guardrailsdomain.FieldMaxStreamTargets)
+	}
 	return out, given, nil
 }
 
@@ -232,6 +269,9 @@ type overrideOut struct {
 	BypassShared         bool        `json:"bypass_shared"`
 	MCPLogsMaxRows       *int        `json:"mcp_logs_max_rows,omitempty"`
 	MCPLogsMaxBytes      *int        `json:"mcp_logs_max_bytes,omitempty"`
+	MaxStreamsPerUser    *int        `json:"max_streams_per_user,omitempty"`
+	MaxStreamBytesPerMin *int        `json:"max_stream_bytes_per_minute,omitempty"`
+	MaxStreamTargets     *int        `json:"max_stream_targets,omitempty"`
 	CreateTime           string      `json:"create_time,omitempty"`
 	UpdateTime           string      `json:"update_time,omitempty"`
 }
@@ -242,7 +282,9 @@ func overrideOf(o guardrailsdomain.Override) overrideOut {
 		SubjectKind: o.SubjectKind, Subject: o.Subject,
 		MaxConcurrentPerUser: o.Limits.MaxConcurrentPerUser, RatePerUser: rateText(o.Limits.RatePerUser),
 		BypassShared: o.Limits.BypassShared, MCPLogsMaxRows: o.Limits.MCPLogsMaxRows, MCPLogsMaxBytes: o.Limits.MCPLogsMaxBytes,
-		CreateTime: timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime),
+		MaxStreamsPerUser: o.Limits.MaxStreamsPerUser, MaxStreamBytesPerMin: o.Limits.MaxStreamBytesPerMin,
+		MaxStreamTargets: o.Limits.MaxStreamTargets,
+		CreateTime:       timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime),
 	}
 	if o.Limits.Timeout != nil {
 		out.Timeout = durationText(*o.Limits.Timeout)
@@ -596,7 +638,7 @@ func (d Deps) guardrailTools() []mcpapi.Tool {
 			Visible:     manages,
 			Errors:      limitErrors,
 		}, func(ctx context.Context, caller model.Principal, in overrideRefIn) (string, error) {
-			if err := d.Guardrails.DeleteOverride(ctx, caller, in.resource(), in.subject()); err != nil {
+			if err := d.Guardrails.DeleteOverride(ctx, caller, in.resource(), in.subject(), ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOverrideOut{Deleted: in.limitSubjectIn})
@@ -772,7 +814,7 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			Visible:     manages,
 			Errors:      limitErrors,
 		}, func(ctx context.Context, caller model.Principal, in limitSubjectIn) (string, error) {
-			if err := d.Guardrails.DeleteSystemOverride(ctx, caller, in.subject()); err != nil {
+			if err := d.Guardrails.DeleteSystemOverride(ctx, caller, in.subject(), ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOverrideOut{Deleted: in})

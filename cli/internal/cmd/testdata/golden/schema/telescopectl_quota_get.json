@@ -1,0 +1,228 @@
+{
+  "data": {
+    "command": "telescopectl quota get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.Quota",
+      "properties": {
+        "counters": {
+          "items": {
+            "description": "telescope.v1.QuotaCounter",
+            "properties": {
+              "counter": {
+                "enum": [
+                  "GUARDRAIL_COUNTER_UNSPECIFIED",
+                  "GUARDRAIL_COUNTER_CONCURRENT",
+                  "GUARDRAIL_COUNTER_CONCURRENT_PER_USER",
+                  "GUARDRAIL_COUNTER_RATE",
+                  "GUARDRAIL_COUNTER_RATE_PER_USER",
+                  "GUARDRAIL_COUNTER_STREAMS",
+                  "GUARDRAIL_COUNTER_STREAMS_PER_USER"
+                ],
+                "type": "string"
+              },
+              "limit": {
+                "type": "integer"
+              },
+              "period": {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+                "type": "string"
+              },
+              "reset_delay": {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+                "type": "string"
+              },
+              "resource": {
+                "description": "telescope.v1.Resource",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "RESOURCE_KIND_UNSPECIFIED",
+                      "RESOURCE_KIND_GLOBAL",
+                      "RESOURCE_KIND_SOURCE",
+                      "RESOURCE_KIND_CONNECTION",
+                      "RESOURCE_KIND_SERVICE_ACCOUNT"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "used": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "max_stream_bytes_per_minute": {
+          "type": "integer"
+        },
+        "max_stream_bytes_per_minute_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "max_stream_targets": {
+          "type": "integer"
+        },
+        "max_stream_targets_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "max_time_range": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "max_time_range_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "mcp_logs_max_bytes": {
+          "type": "integer"
+        },
+        "mcp_logs_max_bytes_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "mcp_logs_max_rows": {
+          "type": "integer"
+        },
+        "mcp_logs_max_rows_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "personal_resources": {
+          "items": {
+            "description": "telescope.v1.Resource",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "RESOURCE_KIND_UNSPECIFIED",
+                  "RESOURCE_KIND_GLOBAL",
+                  "RESOURCE_KIND_SOURCE",
+                  "RESOURCE_KIND_CONNECTION",
+                  "RESOURCE_KIND_SERVICE_ACCOUNT"
+                ],
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "timeout": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "timeout_resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/GetQuota"
+    ],
+    "short": "Show your limits on a source and what is used",
+    "usage": "telescopectl quota get <source>"
+  },
+  "next": []
+}

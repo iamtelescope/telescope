@@ -140,8 +140,8 @@ func TestMCPTools_AnAgentWithThePermissionChangesTheLimitsOfMCPItself(t *testing
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _, _ = f.deps.Guardrails.UpdateSystem(ctx, f.admin, guardrails.SystemLimits{}, guardrails.SystemFields)
-		_ = f.deps.Guardrails.DeleteSystemOverride(ctx, f.admin, guardrails.Subject{Kind: store.UserKindUser, Name: f.admin.Username})
-		_ = f.deps.Guardrails.DeleteSystemOverride(ctx, f.admin, guardrails.Subject{Kind: store.UserKindUser, Name: f.user.Username})
+		_ = f.deps.Guardrails.DeleteSystemOverride(ctx, f.admin, guardrails.Subject{Kind: store.UserKindUser, Name: f.admin.Username}, "")
+		_ = f.deps.Guardrails.DeleteSystemOverride(ctx, f.admin, guardrails.Subject{Kind: store.UserKindUser, Name: f.user.Username}, "")
 		_, _, _ = f.deps.Settings.Update(ctx, f.admin, initial, nil)
 	})
 
@@ -200,7 +200,7 @@ func TestMCPTools_TheAuditLogThroughMCP(t *testing.T) {
 	f := newMCPToolsFixture(t)
 	session := f.adminSession(t)
 	group := testutil.UniqueSlug(t, "audited")
-	t.Cleanup(func() { _ = f.deps.RBAC.DeleteGroup(context.Background(), f.admin, group) })
+	t.Cleanup(func() { _ = f.deps.RBAC.DeleteGroup(context.Background(), f.admin, group, "") })
 	mcpJSON[map[string]any](t, session, "create_group", map[string]any{"slug": group, "name": "Audited"})
 
 	whole := mcpJSON[mcpItems](t, session, "list_audit_events", map[string]any{"filter": "target_slug='" + group + "'"})

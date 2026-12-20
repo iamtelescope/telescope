@@ -26,7 +26,7 @@ This page shows how to connect a client to it. In the examples the address is
 
 OAuth is on when `http.public_base_url` is `https://`, or `http://` on a
 loopback host. See
-[OAuth for MCP clients](/setup/config#oauth-for-mcp-clients). With OAuth you
+[OAuth](/setup/config#oauth). With OAuth you
 pick the permissions on the consent screen: see
 [MCP connections](/concepts/mcp-connections).
 
@@ -187,7 +187,7 @@ stream.
 | `401`                        | no token, or a token that is unknown, expired or revoked                             |
 | `403`                        | `mcp_access` does not let this user in, or the request has a foreign `Origin` header |
 | `429`                        | the system MCP rate; `Retry-After` says when to try again                            |
-| `404` on the OAuth addresses | OAuth is off: see [OAuth for MCP clients](/setup/config#oauth-for-mcp-clients)       |
+| `404` on the OAuth addresses | OAuth is off: see [OAuth](/setup/config#oauth)                                       |
 | a tool is not in the list    | the token cannot use the tool on any object                                          |
 
 The reason of a `401` is in the server log, not in the answer.

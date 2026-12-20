@@ -20,6 +20,7 @@ type Connection struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Permissions []string
+	Etag        string
 }
 
 type ListAccess string
@@ -48,6 +49,8 @@ type Input struct {
 	Description string
 	Data        Data
 	Secrets     SecretInput
+	Unchecked   []string
+	Etag        string
 }
 
 type RoleBinding struct {

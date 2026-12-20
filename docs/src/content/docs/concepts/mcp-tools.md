@@ -203,12 +203,12 @@ schema. The token count is an estimate (four bytes for one token).
 - `delete_key` (deletes): Delete one of my API keys. Needs the global permission `manage_own_tokens`. Context: 358 bytes, ~89 tokens.
 - `list_key_permissions` (reads): List what a key can be scoped to. Needs the global permission `manage_own_tokens`. Context: 333 bytes, ~83 tokens.
 - `get_guardrails` (reads): Get the guardrails of a connection or source. Needs `read` on the source or the connection. Context: 609 bytes, ~152 tokens.
-- `update_guardrails` (changes): Change the guardrails of a connection or source. Needs `manage_guardrails` on a source or a connection. Context: 2024 bytes, ~506 tokens.
+- `update_guardrails` (changes): Change the guardrails of a connection or source. Needs `manage_guardrails` on a source or a connection. Context: 2555 bytes, ~638 tokens.
 - `list_guardrail_usage` (reads): List the guardrail counters in use. Needs the global permission `view_guardrail_usage`. Context: 1012 bytes, ~253 tokens.
 - `list_guardrail_overrides` (reads): List guardrail overrides. Needs `manage_guardrails` on a source or a connection, or the global permission `view_guardrail_usage`. Context: 1136 bytes, ~284 tokens.
 - `get_guardrail_override` (reads): Get a guardrail override. Needs `manage_guardrails` on a source or a connection, or the global permission `view_guardrail_usage`. Context: 650 bytes, ~162 tokens.
-- `create_guardrail_override` (changes): Create a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 1857 bytes, ~464 tokens.
-- `update_guardrail_override` (changes): Change a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 1983 bytes, ~495 tokens.
+- `create_guardrail_override` (changes): Create a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 2311 bytes, ~577 tokens.
+- `update_guardrail_override` (changes): Change a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 2437 bytes, ~609 tokens.
 - `delete_guardrail_override` (deletes): Delete a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 678 bytes, ~169 tokens.
 - `get_system_quota` (reads): My limits on calls. Needs nothing. Context: 225 bytes, ~56 tokens.
 - `get_system_guardrails` (reads): Get the system guardrails. Needs the global permission `manage_system_guardrails` or `view_guardrail_usage`. Context: 264 bytes, ~66 tokens.
@@ -231,6 +231,6 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2711 bytes, ~677 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 80 tools together: 75112 bytes, ~18778 tokens.
+All 80 tools together: 76551 bytes, ~19137 tokens.
 
 <!-- end of generated mcp tools -->

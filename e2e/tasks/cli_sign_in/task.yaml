@@ -1,0 +1,3 @@
+name: cli_sign_in
+description: Sign telescopectl in through OAuth, use the token on gRPC, refresh it and end the sign-in.
+revertable: false

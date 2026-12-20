@@ -1,0 +1,69 @@
+{
+  "data": {
+    "command": "telescopectl connection table",
+    "flags": [
+      {
+        "name": "catalog",
+        "type": "string",
+        "usage": "StarRocks catalog"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.ConnectionTable",
+      "properties": {
+        "columns": {
+          "items": {
+            "description": "telescope.v1.Column",
+            "properties": {
+              "autocomplete": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              },
+              "display_name": {
+                "type": "string"
+              },
+              "facet": {
+                "type": "boolean"
+              },
+              "group_by": {
+                "type": "boolean"
+              },
+              "json_string": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "suggest": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.ConnectionService/GetConnectionTable"
+    ],
+    "short": "Show the columns of a table",
+    "usage": "telescopectl connection table <connection> <database> <table> [flags]"
+  },
+  "next": []
+}

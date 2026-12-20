@@ -91,7 +91,7 @@ func TestMCPSavedViewDelete_AViewThatBecamePrivateWhileTheDeleteWaitedStays(t *t
 		require.NoError(t, err)
 		require.Empty(t, fields)
 		require.Equal(t, savedviews.ScopePersonal, withdrawn.Scope)
-		err = ownerService.Delete(ctx, f.caller, slug, contested.Slug)
+		err = ownerService.Delete(ctx, f.caller, slug, contested.Slug, "")
 		require.ErrorIs(t, err, savedviews.ErrNotFound)
 		return nil
 	})
@@ -115,7 +115,7 @@ func TestMCPSavedViewDelete_AViewThatBecamePrivateWhileTheDeleteWaitedStays(t *t
 	_, err = f.deps.SavedViews.Get(ctx, f.admin, slug, private.Slug)
 	require.NoError(t, err)
 
-	require.NoError(t, f.deps.SavedViews.Delete(ctx, f.admin, slug, contested.Slug), "the owner still deletes the private view")
+	require.NoError(t, f.deps.SavedViews.Delete(ctx, f.admin, slug, contested.Slug, ""), "the owner still deletes the private view")
 	shared, fields, err := f.deps.SavedViews.Create(ctx, f.admin, slug, savedviews.CreateInput{Scope: savedviews.ScopeSource, Name: "Shared"})
 	require.NoError(t, err)
 	require.Empty(t, fields)

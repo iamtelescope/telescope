@@ -98,6 +98,14 @@ grpc:
     # and TLS is the ingress's job. HTTP has no TLS of its own: terminate it
     # in front of the server.
     secretName: ""
+  # publicUrl is the address clients reach the gRPC API at:
+  # https://host:port (TLS) or http://host:port (no TLS). telescopectl learns
+  # it from the metadata of the server; empty, sign-in through the browser is
+  # off for telescopectl. http:// is allowed on a loopback host; on any other
+  # host only with allowInsecurePublicUrl, which sends every token in the
+  # clear (for tests, or behind a proxy that you trust).
+  publicUrl: ""
+  allowInsecurePublicUrl: false
 
 service:
   type: ClusterIP
@@ -326,27 +334,51 @@ config:
       max_rows: 500
       default_bytes: 32768
       max_bytes: 131072
-    # OAuth for MCP clients. It is on only when http.public_base_url is set
-    # and is https (or http on a loopback address). access_token_ttl is how
-    # long an access token lives; refresh_token_ttl is how long a connection
-    # stays alive without being used. manage_max_ttl is the longest time a
-    # user can give a client the manage set of permissions for.
-    oauth:
-      access_token_ttl: 1h
-      refresh_token_ttl: 720h
-      manage_max_ttl: 720h
-      # A client whose client_id is an https:// address is described by the
-      # JSON document at that address, and Telescope fetches it. The fetch
-      # goes only to public addresses, follows no redirect and uses no proxy.
-      # With enabled: false only the built-in local client can connect.
-      # The pod needs outgoing HTTPS (port 443) to the hosts of the clients.
-      client_documents:
-        enabled: true
-        timeout: 5s
-        max_bytes: 65536
-        cache_ttl: 15m
-        cache_entries: 1000
-        max_concurrent: 4
+  # The OAuth server, for MCP clients and for telescopectl. It is on only
+  # when http.public_base_url is set and is https (or http on a loopback
+  # address). config.mcp.oauth, the old place of these keys, still works
+  # until 2.0 and is put over this block. access_token_ttl is how long an
+  # access token lives; refresh_token_ttl is how long a connection stays
+  # alive without being used. manage_max_ttl is the longest time a
+  # user can give a client the manage set of permissions for.
+  # refresh_reuse_window is how long after a refresh the same refresh token
+  # may come again when the answer was lost (0 to 5m; 0 turns it off).
+  oauth:
+    access_token_ttl: 1h
+    refresh_token_ttl: 720h
+    manage_max_ttl: 720h
+    refresh_reuse_window: 30s
+    # A client whose client_id is an https:// address is described by the
+    # JSON document at that address, and Telescope fetches it. The fetch
+    # goes only to public addresses, follows no redirect and uses no proxy.
+    # With enabled: false only the built-in local client can connect.
+    # The pod needs outgoing HTTPS (port 443) to the hosts of the clients.
+    client_documents:
+      enabled: true
+      timeout: 5s
+      max_bytes: 65536
+      cache_ttl: 15m
+      cache_entries: 1000
+      max_concurrent: 4
+    # The device flow lets telescopectl sign in with a code that the person
+    # types in the browser of another device. Off by default: a person who is
+    # tricked into typing the code of an attacker gives the attacker their
+    # access. max_ttl is the end of such a sign-in; a refresh does not move it.
+    device_flow:
+      enabled: false
+      max_ttl: 168h
+  tail:
+    # Live log streams (TailLogs). max_duration ends a stream; the client
+    # opens it again from its resume token. An Ingress or a load balancer in
+    # front of the gRPC port must let a stream stay open at least this long.
+    max_duration: 1h
+    # How often a stream on ClickHouse or StarRocks reads the new rows.
+    poll_interval: 2s
+    # A stream with no rows sends a heartbeat after this time.
+    heartbeat: 15s
+    # How often a stream checks again the token, the rights of its caller and
+    # the source; an open stream keeps old rights at most this long.
+    recheck: 30s
   privacy:
     # client_ip: "full", "masked" or "none" -- how much of the client
     # address the audit log and the server log keep.

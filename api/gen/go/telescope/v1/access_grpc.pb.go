@@ -20,9 +20,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccessService_ListRoleBindings_FullMethodName = "/telescope.v1.AccessService/ListRoleBindings"
-	AccessService_GrantRole_FullMethodName        = "/telescope.v1.AccessService/GrantRole"
-	AccessService_RevokeRole_FullMethodName       = "/telescope.v1.AccessService/RevokeRole"
+	AccessService_ListRoleBindings_FullMethodName   = "/telescope.v1.AccessService/ListRoleBindings"
+	AccessService_GrantRole_FullMethodName          = "/telescope.v1.AccessService/GrantRole"
+	AccessService_RevokeRole_FullMethodName         = "/telescope.v1.AccessService/RevokeRole"
+	AccessService_ListGrantableRoles_FullMethodName = "/telescope.v1.AccessService/ListGrantableRoles"
+	AccessService_ListSubjects_FullMethodName       = "/telescope.v1.AccessService/ListSubjects"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -51,6 +53,17 @@ type AccessServiceClient interface {
 	// Takes a role away from a subject. OK when the subject did not hold it.
 	// Needs the same permission as GrantRole.
 	RevokeRole(ctx context.Context, in *RevokeRoleRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// The roles of the kind of a resource, each with the permissions the
+	// caller would need to grant it there and does not have: a role with
+	// none missing can be granted. A caller can grant only roles whose
+	// permissions it holds itself. Needs the same permission as GrantRole.
+	ListGrantableRoles(ctx context.Context, in *ListGrantableRolesRequest, opts ...grpc.CallOption) (*ListGrantableRolesResponse, error)
+	// The users, groups or service accounts to pick from for a grant or a
+	// guardrail override: names only. Needs the global permission to read
+	// users (for users and service accounts) or groups, or else `grant` on
+	// at least one source, connection or service account, or
+	// `manage_guardrails` on at least one source or connection.
+	ListSubjects(ctx context.Context, in *ListSubjectsRequest, opts ...grpc.CallOption) (*ListSubjectsResponse, error)
 }
 
 type accessServiceClient struct {
@@ -91,6 +104,26 @@ func (c *accessServiceClient) RevokeRole(ctx context.Context, in *RevokeRoleRequ
 	return out, nil
 }
 
+func (c *accessServiceClient) ListGrantableRoles(ctx context.Context, in *ListGrantableRolesRequest, opts ...grpc.CallOption) (*ListGrantableRolesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListGrantableRolesResponse)
+	err := c.cc.Invoke(ctx, AccessService_ListGrantableRoles_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) ListSubjects(ctx context.Context, in *ListSubjectsRequest, opts ...grpc.CallOption) (*ListSubjectsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSubjectsResponse)
+	err := c.cc.Invoke(ctx, AccessService_ListSubjects_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AccessServiceServer is the server API for AccessService service.
 // All implementations must embed UnimplementedAccessServiceServer
 // for forward compatibility.
@@ -117,6 +150,17 @@ type AccessServiceServer interface {
 	// Takes a role away from a subject. OK when the subject did not hold it.
 	// Needs the same permission as GrantRole.
 	RevokeRole(context.Context, *RevokeRoleRequest) (*emptypb.Empty, error)
+	// The roles of the kind of a resource, each with the permissions the
+	// caller would need to grant it there and does not have: a role with
+	// none missing can be granted. A caller can grant only roles whose
+	// permissions it holds itself. Needs the same permission as GrantRole.
+	ListGrantableRoles(context.Context, *ListGrantableRolesRequest) (*ListGrantableRolesResponse, error)
+	// The users, groups or service accounts to pick from for a grant or a
+	// guardrail override: names only. Needs the global permission to read
+	// users (for users and service accounts) or groups, or else `grant` on
+	// at least one source, connection or service account, or
+	// `manage_guardrails` on at least one source or connection.
+	ListSubjects(context.Context, *ListSubjectsRequest) (*ListSubjectsResponse, error)
 	mustEmbedUnimplementedAccessServiceServer()
 }
 
@@ -135,6 +179,12 @@ func (UnimplementedAccessServiceServer) GrantRole(context.Context, *GrantRoleReq
 }
 func (UnimplementedAccessServiceServer) RevokeRole(context.Context, *RevokeRoleRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method RevokeRole not implemented")
+}
+func (UnimplementedAccessServiceServer) ListGrantableRoles(context.Context, *ListGrantableRolesRequest) (*ListGrantableRolesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListGrantableRoles not implemented")
+}
+func (UnimplementedAccessServiceServer) ListSubjects(context.Context, *ListSubjectsRequest) (*ListSubjectsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListSubjects not implemented")
 }
 func (UnimplementedAccessServiceServer) mustEmbedUnimplementedAccessServiceServer() {}
 func (UnimplementedAccessServiceServer) testEmbeddedByValue()                       {}
@@ -211,6 +261,42 @@ func _AccessService_RevokeRole_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_ListGrantableRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListGrantableRolesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ListGrantableRoles(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ListGrantableRoles_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ListGrantableRoles(ctx, req.(*ListGrantableRolesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_ListSubjects_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSubjectsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).ListSubjects(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_ListSubjects_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).ListSubjects(ctx, req.(*ListSubjectsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AccessService_ServiceDesc is the grpc.ServiceDesc for AccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -229,6 +315,14 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RevokeRole",
 			Handler:    _AccessService_RevokeRole_Handler,
+		},
+		{
+			MethodName: "ListGrantableRoles",
+			Handler:    _AccessService_ListGrantableRoles_Handler,
+		},
+		{
+			MethodName: "ListSubjects",
+			Handler:    _AccessService_ListSubjects_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

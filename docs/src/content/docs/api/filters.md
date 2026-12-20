@@ -83,7 +83,7 @@ Fields of `Connection`:
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
-Not filterable: `clickhouse`, `starrocks`, `docker`, `kubernetes`.
+Not filterable: `etag`, `clickhouse`, `starrocks`, `docker`, `kubernetes`, `permissions`.
 
 ### ListConnectionDatabases
 
@@ -115,7 +115,7 @@ Fields of `Source`:
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
-Not filterable: `columns`, `clickhouse`, `starrocks`, `docker`, `kubernetes`.
+Not filterable: `etag`, `columns`, `clickhouse`, `starrocks`, `docker`, `kubernetes`, `permissions`.
 
 `connection` is compared as the response shows it: empty for a connection the caller cannot read.
 
@@ -137,7 +137,18 @@ Fields of `SavedView`:
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
-Not filterable: `start`, `end`, `time_zone`, `limit`, `graph_group_column`, `show_graph`, `context_columns`.
+Not filterable: `etag`, `start`, `end`, `time_zone`, `limit`, `graph_group_column`, `show_graph`, `context_columns`, `permissions`.
+
+### QueryDockerContainers
+
+Fields of `DockerContainer`:
+
+- `name`: string
+- `short_id`: string
+- `state`: string
+- `labels`: JSON, by path
+
+Running containers come first; the order of the rest is the order of the Docker daemon.
 
 ### ListUsers
 
@@ -169,6 +180,8 @@ Fields of `ServiceAccount`:
 - `token_count`: number
 - `last_use_time`: time, RFC 3339
 - `create_time`: time, RFC 3339
+
+Not filterable: `etag`, `permissions`.
 
 ### ListServiceAccountTokens
 
@@ -208,6 +221,22 @@ Fields of `TokenPermission`:
 - `name`: string
 - `description`: string
 
+### ListOAuthGrants
+
+Fields of `OAuthGrant`:
+
+- `slug`: string
+- `name`: string
+- `client_id`: string
+- `client_kind`: one of `OAUTH_CLIENT_KIND_CLI`, `OAUTH_CLIENT_KIND_LOCAL_MCP`, `OAUTH_CLIENT_KIND_MCP`
+- `set`: one of `OAUTH_GRANT_SET_EXPLORE`, `OAUTH_GRANT_SET_FULL`, `OAUTH_GRANT_SET_MANAGE`
+- `raw_query`: `true` or `false`
+- `sources`: list of strings, with `has`
+- `expire_time`: time, RFC 3339
+- `create_time`: time, RFC 3339
+- `last_use_time`: time, RFC 3339
+- `refresh_expire_time`: time, RFC 3339
+
 ### ListGroups
 
 Fields of `Group`:
@@ -218,6 +247,8 @@ Fields of `Group`:
 - `member_count`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+
+Not filterable: `etag`.
 
 ### ListGroupMembers
 
@@ -241,6 +272,8 @@ Fields of `Role`:
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
+Not filterable: `etag`.
+
 ### ListPermissions
 
 Fields of `Permission`:
@@ -261,6 +294,48 @@ Fields of `RoleBinding`:
 - `role`: string
 - `create_time`: time, RFC 3339
 
+### ListGrantableRoles
+
+Fields of `GrantableRole`:
+
+- `role`: string
+- `name`: string
+- `missing_permissions`: list of strings, with `has`
+- `grantable`: `true` or `false`
+
+### ListSubjects
+
+Fields of `SubjectSummary`:
+
+- `subject.name`: string
+- `display_name`: string
+
+Not filterable: `subject.kind`.
+
+`subject.kind` is a field of the request. `subject.name` is the username of a person or a service account, or the slug of a group.
+
+### ListGuardrails
+
+Fields of `Guardrails`:
+
+- `resource.kind`: one of `RESOURCE_KIND_CONNECTION`, `RESOURCE_KIND_GLOBAL`, `RESOURCE_KIND_SERVICE_ACCOUNT`, `RESOURCE_KIND_SOURCE`
+- `resource.name`: string
+- `max_concurrent`: number
+- `max_concurrent_per_user`: number
+- `rate.requests`: number
+- `rate_per_user.requests`: number
+- `mcp_logs_max_rows`: number
+- `mcp_logs_max_bytes`: number
+- `max_streams`: number
+- `max_streams_per_user`: number
+- `max_stream_bytes_per_minute`: number
+- `max_stream_targets`: number
+- `update_time`: time, RFC 3339
+
+Not filterable: `etag`, `timeout`, `max_time_range`.
+
+`rate.period` and `rate_per_user.period` cannot be filtered on.
+
 ### ListGuardrailOverrides
 
 Fields of `GuardrailOverride`:
@@ -274,10 +349,13 @@ Fields of `GuardrailOverride`:
 - `bypass_shared`: `true` or `false`
 - `mcp_logs_max_rows`: number
 - `mcp_logs_max_bytes`: number
+- `max_streams_per_user`: number
+- `max_stream_bytes_per_minute`: number
+- `max_stream_targets`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
-Not filterable: `timeout`, `max_time_range`.
+Not filterable: `etag`, `timeout`, `max_time_range`.
 
 `rate_per_user.period` cannot be filtered on.
 
@@ -292,7 +370,7 @@ Fields of `SystemGuardrailOverride`:
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
 
-Not filterable: `api_rate_per_user.period`, `mcp_rate_per_user.period`.
+Not filterable: `etag`, `api_rate_per_user.period`, `mcp_rate_per_user.period`.
 
 ### ListGuardrailUsage
 
@@ -300,7 +378,7 @@ Fields of `GuardrailUsage`:
 
 - `resource.kind`: one of `RESOURCE_KIND_CONNECTION`, `RESOURCE_KIND_GLOBAL`, `RESOURCE_KIND_SERVICE_ACCOUNT`, `RESOURCE_KIND_SOURCE`
 - `resource.name`: string
-- `counter`: one of `GUARDRAIL_COUNTER_CONCURRENT`, `GUARDRAIL_COUNTER_CONCURRENT_PER_USER`, `GUARDRAIL_COUNTER_RATE`, `GUARDRAIL_COUNTER_RATE_PER_USER`
+- `counter`: one of `GUARDRAIL_COUNTER_CONCURRENT`, `GUARDRAIL_COUNTER_CONCURRENT_PER_USER`, `GUARDRAIL_COUNTER_RATE`, `GUARDRAIL_COUNTER_RATE_PER_USER`, `GUARDRAIL_COUNTER_STREAMS`, `GUARDRAIL_COUNTER_STREAMS_PER_USER`
 - `subject.kind`: one of `SUBJECT_KIND_GROUP`, `SUBJECT_KIND_SERVICE_ACCOUNT`, `SUBJECT_KIND_USER`
 - `subject.name`: string
 - `used`: number

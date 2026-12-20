@@ -8,6 +8,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -39,14 +40,18 @@ func (svc *service) CreateGroup(ctx context.Context, caller model.Principal, in 
 		}
 		slug = generated
 	}
-	var g store.Group
+	var created Group
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		var err error
-		if g, err = tx.CreateGroup(ctx, slug, clean); err != nil {
+		g, err := tx.CreateGroup(ctx, slug, clean)
+		if err != nil {
 			return err
 		}
-		return svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupCreate, Actor: audit.ActorFrom(caller), Target: groupTarget(g)},
-			nil, projectGroup(g))
+		if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupCreate, Actor: audit.ActorFrom(caller), Target: groupTarget(g)},
+			nil, projectGroup(g)); err != nil {
+			return err
+		}
+		created, err = loadGroup(ctx, tx, caller, g.ID)
+		return err
 	})
 	if errors.Is(err, store.ErrGroupSlugTaken) {
 		return Group{}, nil, ErrGroupSlugTaken
@@ -54,11 +59,10 @@ func (svc *service) CreateGroup(ctx context.Context, caller model.Principal, in 
 	if err != nil {
 		return Group{}, nil, err
 	}
-	created, err := svc.group(ctx, caller, g.ID)
-	return created, nil, err
+	return created, nil, nil
 }
 
-func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal, slug string, name string) (Group, FieldErrors, error) {
+func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal, slug, name, etag string) (Group, FieldErrors, error) {
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalEditGroup, audit.GroupUpdate, svc.groupBySlug(ctx, slug)); err != nil {
 		return Group{}, nil, err
 	}
@@ -70,6 +74,7 @@ func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal,
 	if err != nil {
 		return Group{}, nil, err
 	}
+	var g Group
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		if err := tx.LockGroup(ctx, id); err != nil {
 			return err
@@ -78,13 +83,22 @@ func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal,
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateGroupName(ctx, id, clean); err != nil {
+		if err := conditional.Check(etag, before.Etag); err != nil {
 			return err
 		}
-		after := before
-		after.Name = clean
-		return svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupUpdate, Actor: audit.ActorFrom(caller), Target: groupTarget(before)},
-			projectGroup(before), projectGroup(after))
+		if before.Name != clean {
+			if err := tx.UpdateGroupName(ctx, id, clean); err != nil {
+				return err
+			}
+			after := before
+			after.Name = clean
+			if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupUpdate, Actor: audit.ActorFrom(caller), Target: groupTarget(before)},
+				projectGroup(before), projectGroup(after)); err != nil {
+				return err
+			}
+		}
+		g, err = loadGroup(ctx, tx, caller, id)
+		return err
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return Group{}, nil, ErrGroupNotFound
@@ -92,8 +106,7 @@ func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal,
 	if err != nil {
 		return Group{}, nil, err
 	}
-	g, err := svc.group(ctx, caller, id)
-	return g, nil, err
+	return g, nil, nil
 }
 
 func memberField(i int, part string) string {

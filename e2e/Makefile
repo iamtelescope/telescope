@@ -161,7 +161,7 @@ PREFIX ?= telescope-e2e
 clean:
 	rm -f tasks/*/task
 	rm -rf shots
-	-docker rm -f $(PREFIX)-clickhouse $(PREFIX)-postgres $(PREFIX)-telescope $(PREFIX)-telescope-2 $(PREFIX)-telescope-3 $(PREFIX)-telescope-4 $(PREFIX)-keycloak $(PREFIX)-starrocks 2>/dev/null
+	-docker rm -f $(PREFIX)-clickhouse $(PREFIX)-postgres $(PREFIX)-telescope $(PREFIX)-telescope-2 $(PREFIX)-telescope-3 $(PREFIX)-telescope-4 $(PREFIX)-keycloak $(PREFIX)-starrocks $(PREFIX)-docker-proxy $(PREFIX)-log-writer 2>/dev/null
 	-docker network rm $(PREFIX) 2>/dev/null
 	-kind delete cluster --name $(PREFIX) 2>/dev/null
 

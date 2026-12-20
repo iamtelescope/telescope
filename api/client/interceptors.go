@@ -74,7 +74,7 @@ var defaultRetry = retryPolicy{
 
 const maxRateWait = 30 * time.Second
 
-var readPrefixes = []string{"Get", "List", "Query", "Validate", "WhoAmi"}
+var readPrefixes = []string{"Get", "List", "Query", "Tail", "Validate", "WhoAmi"}
 
 var mutationPrefixes = []string{"Create", "Update", "Delete", "Grant", "Revoke", "Add", "Remove", "Set", "Regenerate", "Test"}
 

@@ -23,6 +23,9 @@ const DASH = '—'
 
 /** Who holds the connection: a client that names itself, or some program on the user's machine. */
 function clientLine(connection: McpConnection): string {
+    if (connection.cli) {
+        return 'telescopectl'
+    }
     if (connection.builtin) {
         return 'Local program'
     }
@@ -155,8 +158,8 @@ export function McpConnectionsSettings() {
     return (
         <Flex direction="column" gap="spacing-3">
             <Text variant="body-1" color="secondary">
-                Programs you allowed to use Telescope as you, through MCP. A connection is made from the client; here
-                you can change what one may do, or end it.
+                Programs you allowed to use Telescope as you: MCP clients and sign-ins of telescopectl. A connection is
+                made from the client; here you can change what one may do, or end it.
             </Text>
             <McpConnectGuide />
             <DataTableCard

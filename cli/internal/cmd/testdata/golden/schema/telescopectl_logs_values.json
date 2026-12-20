@@ -1,0 +1,58 @@
+{
+  "data": {
+    "command": "telescopectl logs values",
+    "flags": [
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "name": "scope",
+        "type": "map",
+        "usage": "A context column of the source: KEY=VALUE; repeat the flag for more"
+      },
+      {
+        "name": "search",
+        "type": "string",
+        "usage": "Only values that contain this text, case as written"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.QueryColumnValuesResponse",
+      "properties": {
+        "incomplete": {
+          "type": "boolean"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryColumnValues"
+    ],
+    "short": "Values of a column of a ClickHouse or StarRocks source in a window, at most 500",
+    "usage": "telescopectl logs values <source> <column> [flags]"
+  },
+  "next": []
+}

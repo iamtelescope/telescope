@@ -1,0 +1,3 @@
+name: docker_socket_proxy
+description: Start a read-only Docker socket proxy on the shared network (GET on containers only).
+revertable: true

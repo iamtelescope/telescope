@@ -1,0 +1,10 @@
+{
+  "data": {
+    "command": "telescopectl completion",
+    "flags": [],
+    "long": "Generate the autocompletion script for telescopectl for the specified shell.\nSee each sub-command's help for details on how to use the generated script.\n",
+    "short": "Generate the autocompletion script for the specified shell",
+    "usage": "telescopectl completion"
+  },
+  "next": []
+}

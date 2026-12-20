@@ -1,0 +1,396 @@
+{
+  "data": {
+    "command": "telescopectl connection create",
+    "flags": [
+      {
+        "name": "address",
+        "type": "string",
+        "usage": "Docker daemon address, such as unix:///var/run/docker.sock [docker]"
+      },
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "name": "api-server",
+        "type": "string",
+        "usage": "Address of the API server (https://host[:port]) [kubernetes]"
+      },
+      {
+        "name": "auth",
+        "type": "string",
+        "usage": "How Telescope reaches the cluster (one of credentials, kubeconfig, in-cluster)"
+      },
+      {
+        "name": "ca-cert",
+        "type": "string",
+        "usage": "CA certificate (PEM) [clickhouse, starrocks]"
+      },
+      {
+        "name": "ca-data",
+        "type": "string",
+        "usage": "CA certificate of the API server (PEM) [kubernetes]"
+      },
+      {
+        "name": "client-cert",
+        "type": "string",
+        "usage": "Client certificate (PEM) [clickhouse, starrocks]"
+      },
+      {
+        "name": "client-cert-data",
+        "type": "string",
+        "usage": "Client certificate (PEM) [kubernetes]"
+      },
+      {
+        "name": "client-cert-key-file",
+        "type": "string",
+        "usage": "Read the private key of the client certificate from this file"
+      },
+      {
+        "default": "false",
+        "name": "client-cert-key-stdin",
+        "type": "bool",
+        "usage": "Read the private key of the client certificate from stdin"
+      },
+      {
+        "name": "client-key-data-file",
+        "type": "string",
+        "usage": "Read the private key of the client certificate from this file"
+      },
+      {
+        "default": "false",
+        "name": "client-key-data-stdin",
+        "type": "bool",
+        "usage": "Read the private key of the client certificate from stdin"
+      },
+      {
+        "name": "context-filter",
+        "type": "string",
+        "usage": "FlyQL expression that selects kubeconfig contexts [kubernetes]"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "usage": "Free-form description"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the connection from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "host",
+        "type": "string",
+        "usage": "Host name or address [clickhouse, starrocks]"
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "usage": "The kind of data source (one of clickhouse, starrocks, docker, kubernetes)"
+      },
+      {
+        "name": "kubeconfig-file",
+        "type": "string",
+        "usage": "Read the kubeconfig from this file"
+      },
+      {
+        "name": "kubeconfig-path",
+        "type": "string",
+        "usage": "Path of a kubeconfig on the Telescope server [kubernetes]"
+      },
+      {
+        "default": "false",
+        "name": "kubeconfig-stdin",
+        "type": "bool",
+        "usage": "Read the kubeconfig from stdin"
+      },
+      {
+        "name": "max-concurrent-requests",
+        "type": "int",
+        "usage": "Parallel log fetches per context [kubernetes]"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "Name for people"
+      },
+      {
+        "name": "password-file",
+        "type": "string",
+        "usage": "Read the password from this file"
+      },
+      {
+        "default": "false",
+        "name": "password-stdin",
+        "type": "bool",
+        "usage": "Read the password from stdin"
+      },
+      {
+        "name": "port",
+        "type": "int",
+        "usage": "Port [clickhouse, starrocks]"
+      },
+      {
+        "name": "server-host-name",
+        "type": "string",
+        "usage": "Server name to verify the certificate against [clickhouse, starrocks]"
+      },
+      {
+        "name": "ssl",
+        "type": "bool",
+        "usage": "Connect over TLS [clickhouse, starrocks]"
+      },
+      {
+        "name": "tls-server-name",
+        "type": "string",
+        "usage": "Server name to verify the API server certificate against [kubernetes]"
+      },
+      {
+        "name": "token-file",
+        "type": "string",
+        "usage": "Read the bearer token from this file"
+      },
+      {
+        "default": "false",
+        "name": "token-stdin",
+        "type": "bool",
+        "usage": "Read the bearer token from stdin"
+      },
+      {
+        "name": "user",
+        "type": "string",
+        "usage": "User name [clickhouse, starrocks]"
+      },
+      {
+        "name": "verify",
+        "type": "bool",
+        "usage": "Verify the server certificate [clickhouse, starrocks]"
+      }
+    ],
+    "long": "Create a connection from flags, from a manifest (-f), or both. Secrets are read only from stdin or a file: --password-stdin, --password-file PATH.",
+    "output": {
+      "description": "telescope.v1.Connection",
+      "properties": {
+        "clickhouse": {
+          "description": "telescope.v1.ClickHouseConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "docker": {
+          "description": "telescope.v1.DockerConnection",
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "CONNECTION_KIND_UNSPECIFIED",
+            "CONNECTION_KIND_CLICKHOUSE",
+            "CONNECTION_KIND_STARROCKS",
+            "CONNECTION_KIND_DOCKER",
+            "CONNECTION_KIND_KUBERNETES"
+          ],
+          "type": "string"
+        },
+        "kubernetes": {
+          "description": "telescope.v1.KubernetesConnection",
+          "properties": {
+            "credentials": {
+              "description": "telescope.v1.KubernetesCredentials",
+              "properties": {
+                "ca_data": {
+                  "type": "string"
+                },
+                "client_cert_data": {
+                  "type": "string"
+                },
+                "client_key_data": {
+                  "type": "string"
+                },
+                "client_key_data_set": {
+                  "type": "boolean"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "tls_server_name": {
+                  "type": "string"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "token_set": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "in_cluster": {
+              "description": "telescope.v1.KubernetesInCluster",
+              "properties": {},
+              "type": "object"
+            },
+            "kubeconfig": {
+              "description": "telescope.v1.KubernetesKubeconfig",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "content_set": {
+                  "type": "boolean"
+                },
+                "context_filter": {
+                  "type": "string"
+                },
+                "kubeconfig_hash": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "max_concurrent_requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "starrocks": {
+          "description": "telescope.v1.StarRocksConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.ConnectionService/CreateConnection"
+    ],
+    "short": "Create a connection",
+    "usage": "telescopectl connection create [slug] [flags]"
+  },
+  "next": []
+}

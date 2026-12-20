@@ -10,6 +10,7 @@ import (
 	helm_telescope "github.com/iamtelescope/telescope-e2e/tasks/helm_telescope"
 	kind_cluster "github.com/iamtelescope/telescope-e2e/tasks/kind_cluster"
 	kind_k8s_source "github.com/iamtelescope/telescope-e2e/tasks/kind_k8s_source"
+	kind_log_producer "github.com/iamtelescope/telescope-e2e/tasks/kind_log_producer"
 	prepare_telescope "github.com/iamtelescope/telescope-e2e/tasks/prepare_telescope"
 	telescope_container "github.com/iamtelescope/telescope-e2e/tasks/telescope_container"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -34,6 +35,11 @@ const (
 // go over a plain connection with no client retries, so a retry cannot hide a
 // failure. The old pod's log must show it drained and stopped cleanly, and the
 // Kubernetes source must still read through the new pod.
+//
+// A live stream of the producer's lines (TailLogs, through the client's
+// TailAll, which opens it again from its resume token on UNAVAILABLE) stays
+// open across the rollout: it must go on through the new pod with no line
+// twice, and a line it skips only where it reported a gap.
 type Input struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Cluster       *kind_cluster.Output        `protobuf:"bytes,1,opt,name=cluster,proto3" json:"cluster,omitempty"`
@@ -41,6 +47,7 @@ type Input struct {
 	Telescope     *telescope_container.Output `protobuf:"bytes,3,opt,name=telescope,proto3" json:"telescope,omitempty"`
 	Auth          *prepare_telescope.Output   `protobuf:"bytes,4,opt,name=auth,proto3" json:"auth,omitempty"`
 	Source        *kind_k8s_source.Output     `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
+	Producer      *kind_log_producer.Output   `protobuf:"bytes,6,opt,name=producer,proto3" json:"producer,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -110,12 +117,20 @@ func (x *Input) GetSource() *kind_k8s_source.Output {
 	return nil
 }
 
+func (x *Input) GetProducer() *kind_log_producer.Output {
+	if x != nil {
+		return x.Producer
+	}
+	return nil
+}
+
 type Output struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ChecksPassed  int32                  `protobuf:"varint,1,opt,name=checks_passed,json=checksPassed,proto3" json:"checks_passed,omitempty"`
 	Requests      int32                  `protobuf:"varint,2,opt,name=requests,proto3" json:"requests,omitempty"`
 	OldPod        string                 `protobuf:"bytes,3,opt,name=old_pod,json=oldPod,proto3" json:"old_pod,omitempty"`
 	NewPod        string                 `protobuf:"bytes,4,opt,name=new_pod,json=newPod,proto3" json:"new_pod,omitempty"`
+	TailLines     int32                  `protobuf:"varint,5,opt,name=tail_lines,json=tailLines,proto3" json:"tail_lines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -178,22 +193,32 @@ func (x *Output) GetNewPod() string {
 	return ""
 }
 
+func (x *Output) GetTailLines() int32 {
+	if x != nil {
+		return x.TailLines
+	}
+	return 0
+}
+
 var File_kind_rollout_task_proto protoreflect.FileDescriptor
 
 const file_kind_rollout_task_proto_rawDesc = "" +
 	"\n" +
-	"\x17kind_rollout/task.proto\x12\fkind_rollout\x1a\x19helm_telescope/task.proto\x1a\x17kind_cluster/task.proto\x1a\x1akind_k8s_source/task.proto\x1a\x1cprepare_telescope/task.proto\x1a\x1etelescope_container/task.proto\"\x84\x02\n" +
+	"\x17kind_rollout/task.proto\x12\fkind_rollout\x1a\x19helm_telescope/task.proto\x1a\x17kind_cluster/task.proto\x1a\x1akind_k8s_source/task.proto\x1a\x1ckind_log_producer/task.proto\x1a\x1cprepare_telescope/task.proto\x1a\x1etelescope_container/task.proto\"\xbb\x02\n" +
 	"\x05Input\x12.\n" +
 	"\acluster\x18\x01 \x01(\v2\x14.kind_cluster.OutputR\acluster\x120\n" +
 	"\ainstall\x18\x02 \x01(\v2\x16.helm_telescope.OutputR\ainstall\x129\n" +
 	"\ttelescope\x18\x03 \x01(\v2\x1b.telescope_container.OutputR\ttelescope\x12-\n" +
 	"\x04auth\x18\x04 \x01(\v2\x19.prepare_telescope.OutputR\x04auth\x12/\n" +
-	"\x06source\x18\x05 \x01(\v2\x17.kind_k8s_source.OutputR\x06source\"{\n" +
+	"\x06source\x18\x05 \x01(\v2\x17.kind_k8s_source.OutputR\x06source\x125\n" +
+	"\bproducer\x18\x06 \x01(\v2\x19.kind_log_producer.OutputR\bproducer\"\x9a\x01\n" +
 	"\x06Output\x12#\n" +
 	"\rchecks_passed\x18\x01 \x01(\x05R\fchecksPassed\x12\x1a\n" +
 	"\brequests\x18\x02 \x01(\x05R\brequests\x12\x17\n" +
 	"\aold_pod\x18\x03 \x01(\tR\x06oldPod\x12\x17\n" +
-	"\anew_pod\x18\x04 \x01(\tR\x06newPodBHZFgithub.com/iamtelescope/telescope-e2e/tasks/kind_rollout;kindrolloutpbb\x06proto3"
+	"\anew_pod\x18\x04 \x01(\tR\x06newPod\x12\x1d\n" +
+	"\n" +
+	"tail_lines\x18\x05 \x01(\x05R\ttailLinesBHZFgithub.com/iamtelescope/telescope-e2e/tasks/kind_rollout;kindrolloutpbb\x06proto3"
 
 var (
 	file_kind_rollout_task_proto_rawDescOnce sync.Once
@@ -216,6 +241,7 @@ var file_kind_rollout_task_proto_goTypes = []any{
 	(*telescope_container.Output)(nil), // 4: telescope_container.Output
 	(*prepare_telescope.Output)(nil),   // 5: prepare_telescope.Output
 	(*kind_k8s_source.Output)(nil),     // 6: kind_k8s_source.Output
+	(*kind_log_producer.Output)(nil),   // 7: kind_log_producer.Output
 }
 var file_kind_rollout_task_proto_depIdxs = []int32{
 	2, // 0: kind_rollout.Input.cluster:type_name -> kind_cluster.Output
@@ -223,11 +249,12 @@ var file_kind_rollout_task_proto_depIdxs = []int32{
 	4, // 2: kind_rollout.Input.telescope:type_name -> telescope_container.Output
 	5, // 3: kind_rollout.Input.auth:type_name -> prepare_telescope.Output
 	6, // 4: kind_rollout.Input.source:type_name -> kind_k8s_source.Output
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	7, // 5: kind_rollout.Input.producer:type_name -> kind_log_producer.Output
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_kind_rollout_task_proto_init() }

@@ -16,9 +16,13 @@ import (
 const (
 	guardrailsColumns = `connection_id, source_id, max_concurrent, max_concurrent_per_user,
 		rate_requests, rate_period_ms, rate_per_user_requests, rate_per_user_period_ms,
-		timeout_ms, max_time_range_ms, mcp_logs_max_rows, mcp_logs_max_bytes, updated_at`
+		timeout_ms, max_time_range_ms, mcp_logs_max_rows, mcp_logs_max_bytes,
+		max_streams, max_streams_per_user, max_stream_bytes_per_minute, max_stream_targets, updated_at`
 
 	queryLeaseGrace = 30 * time.Second
+
+	queryLimitsKey  = "query-limits"
+	streamLimitsKey = "stream-limits"
 )
 
 var errQueryRejected = errors.New("postgres: query rejected")
@@ -41,7 +45,7 @@ func (s *Store) GetGuardrails(ctx context.Context, owner store.GuardrailsOwner) 
 	}
 	var out store.Guardrails
 	if err := pgxscan.Get(ctx, s.q, &out,
-		`SELECT `+guardrailsColumns+` FROM guardrails WHERE `+col+` = $1`, id); err != nil {
+		`SELECT `+guardrailsColumns+`, `+etagColumn("guardrails")+` FROM guardrails WHERE `+col+` = $1`, id); err != nil {
 		return store.Guardrails{}, mapErr(err)
 	}
 	return out, nil
@@ -66,13 +70,16 @@ func (s *Store) UpdateGuardrails(ctx context.Context, in store.Guardrails) (stor
 			rate_requests = $4, rate_period_ms = $5,
 			rate_per_user_requests = $6, rate_per_user_period_ms = $7,
 			timeout_ms = $8, max_time_range_ms = $9,
-			mcp_logs_max_rows = $10, mcp_logs_max_bytes = $11, updated_at = now()
+			mcp_logs_max_rows = $10, mcp_logs_max_bytes = $11,
+			max_streams = $12, max_streams_per_user = $13,
+			max_stream_bytes_per_minute = $14, max_stream_targets = $15, updated_at = now()
 		WHERE `+col+` = $1
-		RETURNING `+guardrailsColumns,
+		RETURNING `+guardrailsColumns+`, `+etagColumn("guardrails"),
 		id, in.MaxConcurrent, in.MaxConcurrentPerUser,
 		in.RateRequests, in.RatePeriodMS,
 		in.RatePerUserRequests, in.RatePerUserPeriodMS,
-		in.TimeoutMS, in.MaxTimeRangeMS, in.MCPLogsMaxRows, in.MCPLogsMaxBytes)
+		in.TimeoutMS, in.MaxTimeRangeMS, in.MCPLogsMaxRows, in.MCPLogsMaxBytes,
+		in.MaxStreams, in.MaxStreamsPerUser, in.MaxStreamBytesPerMin, in.MaxStreamTargets)
 	if err != nil {
 		return store.Guardrails{}, mapErr(err)
 	}
@@ -101,38 +108,71 @@ func (r rateCheck) emission() time.Duration {
 	return r.period / time.Duration(r.requests)
 }
 
-func advisoryKey(level store.GuardrailLevel, entityID, subjectID int64) int64 {
+func advisoryKey(kind string, level store.GuardrailLevel, entityID, subjectID int64) int64 {
 	h := fnv.New64a()
-	fmt.Fprintf(h, "query-limits:%s:%d:%d", level, entityID, subjectID)
+	fmt.Fprintf(h, "%s:%s:%d:%d", kind, level, entityID, subjectID)
 	return int64(h.Sum64())
 }
 
-func queryChecks(conn, src store.Guardrails, in store.AcquireQueryParams) ([]concurrencyCheck, []rateCheck) {
+type leaseIDs struct {
+	connectionID int64
+	sourceID     int64
+	subjectID    int64
+}
+
+type limitPair struct {
+	conn        *int
+	connPerUser *int
+	src         *int
+	srcPerUser  *int
+}
+
+func concurrencyChecks(kind string, conn, src store.Guardrails, ids leaseIDs, all, perUser store.GuardrailCounter, limits limitPair) []concurrencyCheck {
 	var conc []concurrencyCheck
-	var rates []rateCheck
-	addConc := func(level store.GuardrailLevel, counter store.GuardrailCounter, limit *int, entityID, subjectID int64) {
+	add := func(level store.GuardrailLevel, counter store.GuardrailCounter, limit *int, entityID, subjectID int64) {
 		if limit != nil {
-			conc = append(conc, concurrencyCheck{level, counter, *limit, advisoryKey(level, entityID, subjectID)})
+			conc = append(conc, concurrencyCheck{level, counter, *limit, advisoryKey(kind, level, entityID, subjectID)})
 		}
 	}
-	addRate := func(level store.GuardrailLevel, counter store.GuardrailCounter, requests *int, periodMS *int64, connectionID, sourceID, subjectID int64, countOnly bool) {
+	if !conn.BypassShared {
+		add(store.GuardrailLevelConnection, all, limits.conn, ids.connectionID, 0)
+	}
+	add(store.GuardrailLevelConnection, perUser, limits.connPerUser, ids.connectionID, ids.subjectID)
+	if !src.BypassShared {
+		add(store.GuardrailLevelSource, all, limits.src, ids.sourceID, 0)
+	}
+	add(store.GuardrailLevelSource, perUser, limits.srcPerUser, ids.sourceID, ids.subjectID)
+	return conc
+}
+
+func rateChecks(conn, src store.Guardrails, ids leaseIDs) []rateCheck {
+	var rates []rateCheck
+	add := func(level store.GuardrailLevel, counter store.GuardrailCounter, requests *int, periodMS *int64, connectionID, sourceID, subjectID int64, countOnly bool) {
 		if requests != nil && periodMS != nil {
 			rates = append(rates, rateCheck{level, counter, connectionID, sourceID, subjectID, *requests, time.Duration(*periodMS) * time.Millisecond, countOnly})
 		}
 	}
-	if !conn.BypassShared {
-		addConc(store.GuardrailLevelConnection, store.GuardrailCounterConcurrent, conn.MaxConcurrent, in.ConnectionID, 0)
-	}
-	addConc(store.GuardrailLevelConnection, store.GuardrailCounterConcurrentPerUser, conn.MaxConcurrentPerUser, in.ConnectionID, in.SubjectID)
-	if !src.BypassShared {
-		addConc(store.GuardrailLevelSource, store.GuardrailCounterConcurrent, src.MaxConcurrent, in.SourceID, 0)
-	}
-	addConc(store.GuardrailLevelSource, store.GuardrailCounterConcurrentPerUser, src.MaxConcurrentPerUser, in.SourceID, in.SubjectID)
-	addRate(store.GuardrailLevelConnection, store.GuardrailCounterRate, conn.RateRequests, conn.RatePeriodMS, in.ConnectionID, 0, 0, conn.BypassShared)
-	addRate(store.GuardrailLevelConnection, store.GuardrailCounterRatePerUser, conn.RatePerUserRequests, conn.RatePerUserPeriodMS, in.ConnectionID, 0, in.SubjectID, false)
-	addRate(store.GuardrailLevelSource, store.GuardrailCounterRate, src.RateRequests, src.RatePeriodMS, 0, in.SourceID, 0, src.BypassShared)
-	addRate(store.GuardrailLevelSource, store.GuardrailCounterRatePerUser, src.RatePerUserRequests, src.RatePerUserPeriodMS, 0, in.SourceID, in.SubjectID, false)
-	return conc, rates
+	add(store.GuardrailLevelConnection, store.GuardrailCounterRate, conn.RateRequests, conn.RatePeriodMS, ids.connectionID, 0, 0, conn.BypassShared)
+	add(store.GuardrailLevelConnection, store.GuardrailCounterRatePerUser, conn.RatePerUserRequests, conn.RatePerUserPeriodMS, ids.connectionID, 0, ids.subjectID, false)
+	add(store.GuardrailLevelSource, store.GuardrailCounterRate, src.RateRequests, src.RatePeriodMS, 0, ids.sourceID, 0, src.BypassShared)
+	add(store.GuardrailLevelSource, store.GuardrailCounterRatePerUser, src.RatePerUserRequests, src.RatePerUserPeriodMS, 0, ids.sourceID, ids.subjectID, false)
+	return rates
+}
+
+func queryChecks(conn, src store.Guardrails, in store.AcquireQueryParams) ([]concurrencyCheck, []rateCheck) {
+	ids := leaseIDs{in.ConnectionID, in.SourceID, in.SubjectID}
+	conc := concurrencyChecks(queryLimitsKey, conn, src, ids,
+		store.GuardrailCounterConcurrent, store.GuardrailCounterConcurrentPerUser,
+		limitPair{conn.MaxConcurrent, conn.MaxConcurrentPerUser, src.MaxConcurrent, src.MaxConcurrentPerUser})
+	return conc, rateChecks(conn, src, ids)
+}
+
+func streamChecks(conn, src store.Guardrails, in store.AcquireStreamParams) ([]concurrencyCheck, []rateCheck) {
+	ids := leaseIDs{in.ConnectionID, in.SourceID, in.SubjectID}
+	conc := concurrencyChecks(streamLimitsKey, conn, src, ids,
+		store.GuardrailCounterStreams, store.GuardrailCounterStreamsPerUser,
+		limitPair{conn.MaxStreams, conn.MaxStreamsPerUser, src.MaxStreams, src.MaxStreamsPerUser})
+	return conc, rateChecks(conn, src, ids)
 }
 
 func micros(d time.Duration) float64 {
@@ -149,6 +189,10 @@ const effectiveGuardrailsSQL = `
 	       NULLIF(coalesce(o.max_time_range_ms, l.max_time_range_ms), 0) AS max_time_range_ms,
 	       coalesce(o.mcp_logs_max_rows, l.mcp_logs_max_rows) AS mcp_logs_max_rows,
 	       coalesce(o.mcp_logs_max_bytes, l.mcp_logs_max_bytes) AS mcp_logs_max_bytes,
+	       l.max_streams,
+	       NULLIF(coalesce(o.max_streams_per_user, l.max_streams_per_user), 0) AS max_streams_per_user,
+	       NULLIF(coalesce(o.max_stream_bytes_per_minute, l.max_stream_bytes_per_minute), 0) AS max_stream_bytes_per_minute,
+	       NULLIF(coalesce(o.max_stream_targets, l.max_stream_targets), 0) AS max_stream_targets,
 	       l.updated_at,
 	       coalesce(o.bypass_shared, FALSE) AS bypass_shared,
 	       o.subject_id IS NOT NULL AS has_override
@@ -182,10 +226,10 @@ func (s *Store) GetEffectiveGuardrails(ctx context.Context, connectionID, source
 }
 
 const countLeasesSQL = `
-	SELECT count(*) FILTER (WHERE expires_at > statement_timestamp()),
-	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND subject_id = $3),
-	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND source_id = $2),
-	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND source_id = $2 AND subject_id = $3),
+	SELECT count(*) FILTER (WHERE expires_at > statement_timestamp() AND (operation = 'tail') = $4),
+	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND (operation = 'tail') = $4 AND subject_id = $3),
+	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND (operation = 'tail') = $4 AND source_id = $2),
+	       count(*) FILTER (WHERE expires_at > statement_timestamp() AND (operation = 'tail') = $4 AND source_id = $2 AND subject_id = $3),
 	       count(*) FILTER (WHERE expires_at <= statement_timestamp())
 	  FROM guardrail_leases
 	 WHERE connection_id = $1`
@@ -212,6 +256,94 @@ const insertLeaseSQL = `
 	VALUES ($1, $2, $3, $4, $5, statement_timestamp(), statement_timestamp() + $6::float8 * interval '1 microsecond')
 	RETURNING id`
 
+type leaseSpec struct {
+	ids       leaseIDs
+	conc      []concurrencyCheck
+	rates     []rateCheck
+	stream    bool
+	tokenSlug *string
+	operation string
+	ttl       time.Duration
+}
+
+func (s *Store) takeLease(ctx context.Context, spec leaseSpec) (int64, *store.GuardrailRejection, error) {
+	b := &pgx.Batch{}
+	for _, c := range spec.conc {
+		b.Queue(`SELECT pg_advisory_xact_lock($1)`, c.lockKey)
+	}
+	if len(spec.conc) > 0 {
+		b.Queue(countLeasesSQL, spec.ids.connectionID, spec.ids.sourceID, spec.ids.subjectID, spec.stream)
+	}
+	for _, r := range spec.rates {
+		sql := gcraSQL
+		if r.countOnly {
+			sql = gcraCountOnlySQL
+		}
+		b.Queue(sql, r.connectionID, r.sourceID, r.subjectID, micros(r.emission()), micros(r.period))
+	}
+	b.Queue(insertLeaseSQL, spec.ids.connectionID, spec.ids.sourceID, spec.ids.subjectID, spec.tokenSlug, spec.operation, micros(spec.ttl))
+
+	var id int64
+	var counts store.GuardrailCounts
+	var expired int
+	rateOK := make([]bool, len(spec.rates))
+	if err := func() error {
+		br := s.q.SendBatch(ctx, b)
+		defer br.Close()
+		for range spec.conc {
+			if _, err := br.Exec(); err != nil {
+				return err
+			}
+		}
+		if len(spec.conc) > 0 {
+			if err := br.QueryRow().Scan(&counts.ConnectionAll, &counts.ConnectionUser, &counts.SourceAll, &counts.SourceUser, &expired); err != nil {
+				return err
+			}
+		}
+		for i := range spec.rates {
+			var tat time.Time
+			err := br.QueryRow().Scan(&tat)
+			switch {
+			case err == nil:
+				rateOK[i] = true
+			case errors.Is(err, pgx.ErrNoRows):
+			default:
+				return err
+			}
+		}
+		if err := br.QueryRow().Scan(&id); err != nil {
+			return err
+		}
+		return br.Close()
+	}(); err != nil {
+		return 0, nil, mapErr(err)
+	}
+
+	for _, c := range spec.conc {
+		if used := countFor(counts, c.level, c.counter); used >= c.limit {
+			return 0, &store.GuardrailRejection{Level: c.level, Counter: c.counter, Limit: c.limit}, nil
+		}
+	}
+	for i, r := range spec.rates {
+		if rateOK[i] {
+			continue
+		}
+		retry, err := s.rateRetryAfter(ctx, r)
+		if err != nil {
+			return 0, nil, err
+		}
+		return 0, &store.GuardrailRejection{Level: r.level, Counter: r.counter, Limit: r.requests, Period: r.period, RetryAfter: retry}, nil
+	}
+	if expired > 0 {
+		if _, err := s.q.Exec(ctx,
+			`DELETE FROM guardrail_leases WHERE connection_id = $1 AND expires_at <= statement_timestamp()`,
+			spec.ids.connectionID); err != nil {
+			return 0, nil, mapErr(err)
+		}
+	}
+	return id, nil, nil
+}
+
 func (s *Store) AcquireQuery(ctx context.Context, in store.AcquireQueryParams) (store.QueryLease, *store.GuardrailRejection, error) {
 	var lease store.QueryLease
 	var rejection *store.GuardrailRejection
@@ -230,83 +362,22 @@ func (s *Store) AcquireQuery(ctx context.Context, in store.AcquireQueryParams) (
 			return errQueryRejected
 		}
 		conc, rates := queryChecks(conn, src, in)
-
-		b := &pgx.Batch{}
-		for _, c := range conc {
-			b.Queue(`SELECT pg_advisory_xact_lock($1)`, c.lockKey)
+		id, rej, err := ps.takeLease(ctx, leaseSpec{
+			ids:       leaseIDs{in.ConnectionID, in.SourceID, in.SubjectID},
+			conc:      conc,
+			rates:     rates,
+			tokenSlug: in.TokenSlug,
+			operation: in.Operation,
+			ttl:       timeout + queryLeaseGrace,
+		})
+		if err != nil {
+			return err
 		}
-		if len(conc) > 0 {
-			b.Queue(countLeasesSQL, in.ConnectionID, in.SourceID, in.SubjectID)
-		}
-		for _, r := range rates {
-			sql := gcraSQL
-			if r.countOnly {
-				sql = gcraCountOnlySQL
-			}
-			b.Queue(sql, r.connectionID, r.sourceID, r.subjectID, micros(r.emission()), micros(r.period))
-		}
-		b.Queue(insertLeaseSQL, in.ConnectionID, in.SourceID, in.SubjectID, in.TokenSlug, in.Operation, micros(timeout+queryLeaseGrace))
-
-		var counts store.GuardrailCounts
-		var expired int
-		rateOK := make([]bool, len(rates))
-		if err := func() error {
-			br := ps.q.SendBatch(ctx, b)
-			defer br.Close()
-			for range conc {
-				if _, err := br.Exec(); err != nil {
-					return err
-				}
-			}
-			if len(conc) > 0 {
-				if err := br.QueryRow().Scan(&counts.ConnectionAll, &counts.ConnectionUser, &counts.SourceAll, &counts.SourceUser, &expired); err != nil {
-					return err
-				}
-			}
-			for i := range rates {
-				var tat time.Time
-				err := br.QueryRow().Scan(&tat)
-				switch {
-				case err == nil:
-					rateOK[i] = true
-				case errors.Is(err, pgx.ErrNoRows):
-				default:
-					return err
-				}
-			}
-			if err := br.QueryRow().Scan(&lease.ID); err != nil {
-				return err
-			}
-			return br.Close()
-		}(); err != nil {
-			return mapErr(err)
-		}
-
-		for _, c := range conc {
-			if used := countFor(counts, c.level, c.counter); used >= c.limit {
-				rejection = &store.GuardrailRejection{Level: c.level, Counter: c.counter, Limit: c.limit}
-				return errQueryRejected
-			}
-		}
-		for i, r := range rates {
-			if rateOK[i] {
-				continue
-			}
-			retry, err := ps.rateRetryAfter(ctx, r)
-			if err != nil {
-				return err
-			}
-			rejection = &store.GuardrailRejection{Level: r.level, Counter: r.counter, Limit: r.requests, Period: r.period, RetryAfter: retry}
+		if rej != nil {
+			rejection = rej
 			return errQueryRejected
 		}
-		if expired > 0 {
-			if _, err := ps.q.Exec(ctx,
-				`DELETE FROM guardrail_leases WHERE connection_id = $1 AND expires_at <= statement_timestamp()`,
-				in.ConnectionID); err != nil {
-				return mapErr(err)
-			}
-		}
-		lease.Timeout, lease.TimeoutLevel = timeout, timeoutLevel
+		lease.ID, lease.Timeout, lease.TimeoutLevel = id, timeout, timeoutLevel
 		return nil
 	})
 	if errors.Is(err, errQueryRejected) {
@@ -316,6 +387,63 @@ func (s *Store) AcquireQuery(ctx context.Context, in store.AcquireQueryParams) (
 		return store.QueryLease{}, nil, err
 	}
 	return lease, nil, nil
+}
+
+func (s *Store) AcquireStream(ctx context.Context, in store.AcquireStreamParams) (store.StreamLease, *store.GuardrailRejection, error) {
+	if in.TTL <= 0 {
+		return store.StreamLease{}, nil, fmt.Errorf("postgres: a stream lease needs a TTL, got %s", in.TTL)
+	}
+	var lease store.StreamLease
+	var rejection *store.GuardrailRejection
+	err := s.WithTx(ctx, func(tx store.Store) error {
+		ps := tx.(*Store)
+		conn, src, err := ps.guardrailsPair(ctx, in.ConnectionID, in.SourceID, in.SubjectID)
+		if err != nil {
+			return err
+		}
+		if level, maxRange, ok := strictestTimeRange(conn, src); ok && in.Window > maxRange {
+			rejection = &store.GuardrailRejection{Level: level, Counter: store.GuardrailCounterMaxTimeRange, Period: maxRange}
+			return errQueryRejected
+		}
+		conc, rates := streamChecks(conn, src, in)
+		id, rej, err := ps.takeLease(ctx, leaseSpec{
+			ids:       leaseIDs{in.ConnectionID, in.SourceID, in.SubjectID},
+			conc:      conc,
+			rates:     rates,
+			stream:    true,
+			tokenSlug: in.TokenSlug,
+			operation: store.StreamOperation,
+			ttl:       in.TTL,
+		})
+		if err != nil {
+			return err
+		}
+		if rej != nil {
+			rejection = rej
+			return errQueryRejected
+		}
+		lease = store.StreamLease{ID: id, Connection: conn, Source: src}
+		return nil
+	})
+	if errors.Is(err, errQueryRejected) {
+		return store.StreamLease{}, rejection, nil
+	}
+	if err != nil {
+		return store.StreamLease{}, nil, err
+	}
+	return lease, nil, nil
+}
+
+func (s *Store) RenewStreamLease(ctx context.Context, leaseID int64, ttl time.Duration) (bool, error) {
+	tag, err := s.q.Exec(ctx, `
+		UPDATE guardrail_leases
+		   SET expires_at = statement_timestamp() + $3::float8 * interval '1 microsecond'
+		 WHERE id = $1 AND operation = $2 AND expires_at > statement_timestamp()`,
+		leaseID, store.StreamOperation, micros(ttl))
+	if err != nil {
+		return false, mapErr(err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func strictestTimeRange(conn, src store.Guardrails) (store.GuardrailLevel, time.Duration, bool) {
@@ -330,7 +458,7 @@ func strictestTimeRange(conn, src store.Guardrails) (store.GuardrailLevel, time.
 }
 
 func countFor(c store.GuardrailCounts, level store.GuardrailLevel, counter store.GuardrailCounter) int {
-	perUser := counter == store.GuardrailCounterConcurrentPerUser
+	perUser := counter == store.GuardrailCounterConcurrentPerUser || counter == store.GuardrailCounterStreamsPerUser
 	switch {
 	case level == store.GuardrailLevelConnection && !perUser:
 		return c.ConnectionAll
@@ -367,7 +495,7 @@ func (s *Store) CountRunningQueries(ctx context.Context, connectionID int64, sou
 	err := s.q.QueryRow(ctx, `
 		SELECT count(*) FROM guardrail_leases
 		 WHERE connection_id = $1 AND ($2::bigint IS NULL OR source_id = $2)
-		   AND expires_at > statement_timestamp()`, connectionID, sourceID).Scan(&n)
+		   AND operation <> $3 AND expires_at > statement_timestamp()`, connectionID, sourceID, store.StreamOperation).Scan(&n)
 	return n, err
 }
 
@@ -391,10 +519,15 @@ func (s *Store) GuardrailQuota(ctx context.Context, connectionID, sourceID, subj
 	out.Connection, out.Source = conn, src
 
 	var expired int
-	if err := s.q.QueryRow(ctx, countLeasesSQL, connectionID, sourceID, subjectID).Scan(
-		&out.Counts.ConnectionAll, &out.Counts.ConnectionUser,
-		&out.Counts.SourceAll, &out.Counts.SourceUser, &expired); err != nil {
-		return store.GuardrailQuotaRow{}, mapErr(err)
+	for _, c := range []struct {
+		stream bool
+		into   *store.GuardrailCounts
+	}{{false, &out.Counts}, {true, &out.Streams}} {
+		if err := s.q.QueryRow(ctx, countLeasesSQL, connectionID, sourceID, subjectID, c.stream).Scan(
+			&c.into.ConnectionAll, &c.into.ConnectionUser,
+			&c.into.SourceAll, &c.into.SourceUser, &expired); err != nil {
+			return store.GuardrailQuotaRow{}, mapErr(err)
+		}
 	}
 
 	rows, err := s.q.Query(ctx, `
@@ -436,19 +569,24 @@ func (s *Store) GuardrailQuota(ctx context.Context, connectionID, sourceID, subj
 
 const guardrailUsageSQL = `
 	WITH live AS (
-		SELECT * FROM guardrail_leases WHERE expires_at > statement_timestamp()
+		SELECT *, operation = 'tail' AS stream FROM guardrail_leases WHERE expires_at > statement_timestamp()
 	),
 	usage AS (
-		SELECT 'connection' AS level, l.connection_id AS entity_id, 'concurrent' AS counter, 0::bigint AS subject_id,
-		       count(*)::int AS used, q.max_concurrent AS lim, NULL::bigint AS period_ms,
+		SELECT 'connection' AS level, l.connection_id AS entity_id,
+		       CASE WHEN l.stream THEN 'streams' ELSE 'concurrent' END AS counter, 0::bigint AS subject_id,
+		       count(*)::int AS used, x.lim AS lim, NULL::bigint AS period_ms,
 		       min(l.started_at) AS oldest_at, NULL::timestamptz AS reset_at,
 		       array_remove(array_agg(DISTINCT l.token_slug), NULL) AS token_slugs,
 		       FALSE AS has_override
 		  FROM live l JOIN guardrails q ON q.connection_id = l.connection_id
-		 WHERE q.max_concurrent IS NOT NULL
-		 GROUP BY l.connection_id, q.max_concurrent
+		  CROSS JOIN LATERAL (
+		       SELECT CASE WHEN l.stream THEN q.max_streams ELSE q.max_concurrent END AS lim
+		  ) x
+		 WHERE x.lim IS NOT NULL
+		 GROUP BY l.connection_id, l.stream, x.lim
 		UNION ALL
-		SELECT 'connection', l.connection_id, 'concurrent_per_user', l.subject_id,
+		SELECT 'connection', l.connection_id,
+		       CASE WHEN l.stream THEN 'streams_per_user' ELSE 'concurrent_per_user' END, l.subject_id,
 		       count(*)::int, x.lim, NULL,
 		       min(l.started_at), NULL,
 		       array_remove(array_agg(DISTINCT l.token_slug), NULL),
@@ -456,22 +594,28 @@ const guardrailUsageSQL = `
 		  FROM live l JOIN guardrails q ON q.connection_id = l.connection_id
 		  LEFT JOIN guardrail_overrides o ON o.connection_id = l.connection_id AND o.subject_id = l.subject_id
 		  CROSS JOIN LATERAL (
-		       SELECT NULLIF(coalesce(o.max_concurrent_per_user, q.max_concurrent_per_user), 0) AS lim,
+		       SELECT NULLIF(CASE WHEN l.stream THEN coalesce(o.max_streams_per_user, q.max_streams_per_user)
+		                          ELSE coalesce(o.max_concurrent_per_user, q.max_concurrent_per_user) END, 0) AS lim,
 		              o.subject_id IS NOT NULL AS has_override
 		  ) x
 		 WHERE x.lim IS NOT NULL
-		 GROUP BY l.connection_id, l.subject_id, x.lim, x.has_override
+		 GROUP BY l.connection_id, l.subject_id, l.stream, x.lim, x.has_override
 		UNION ALL
-		SELECT 'source', l.source_id, 'concurrent', 0,
-		       count(*)::int, q.max_concurrent, NULL,
+		SELECT 'source', l.source_id,
+		       CASE WHEN l.stream THEN 'streams' ELSE 'concurrent' END, 0,
+		       count(*)::int, x.lim, NULL,
 		       min(l.started_at), NULL,
 		       array_remove(array_agg(DISTINCT l.token_slug), NULL),
 		       FALSE
 		  FROM live l JOIN guardrails q ON q.source_id = l.source_id
-		 WHERE q.max_concurrent IS NOT NULL
-		 GROUP BY l.source_id, q.max_concurrent
+		  CROSS JOIN LATERAL (
+		       SELECT CASE WHEN l.stream THEN q.max_streams ELSE q.max_concurrent END AS lim
+		  ) x
+		 WHERE x.lim IS NOT NULL
+		 GROUP BY l.source_id, l.stream, x.lim
 		UNION ALL
-		SELECT 'source', l.source_id, 'concurrent_per_user', l.subject_id,
+		SELECT 'source', l.source_id,
+		       CASE WHEN l.stream THEN 'streams_per_user' ELSE 'concurrent_per_user' END, l.subject_id,
 		       count(*)::int, x.lim, NULL,
 		       min(l.started_at), NULL,
 		       array_remove(array_agg(DISTINCT l.token_slug), NULL),
@@ -479,11 +623,12 @@ const guardrailUsageSQL = `
 		  FROM live l JOIN guardrails q ON q.source_id = l.source_id
 		  LEFT JOIN guardrail_overrides o ON o.source_id = l.source_id AND o.subject_id = l.subject_id
 		  CROSS JOIN LATERAL (
-		       SELECT NULLIF(coalesce(o.max_concurrent_per_user, q.max_concurrent_per_user), 0) AS lim,
+		       SELECT NULLIF(CASE WHEN l.stream THEN coalesce(o.max_streams_per_user, q.max_streams_per_user)
+		                          ELSE coalesce(o.max_concurrent_per_user, q.max_concurrent_per_user) END, 0) AS lim,
 		              o.subject_id IS NOT NULL AS has_override
 		  ) x
 		 WHERE x.lim IS NOT NULL
-		 GROUP BY l.source_id, l.subject_id, x.lim, x.has_override
+		 GROUP BY l.source_id, l.subject_id, l.stream, x.lim, x.has_override
 		UNION ALL
 		SELECT CASE WHEN r.source_id = 0 THEN 'connection' ELSE 'source' END,
 		       CASE WHEN r.source_id = 0 THEN r.connection_id ELSE r.source_id END,
@@ -555,12 +700,14 @@ func (s *Store) ListGuardrailUsagePage(ctx context.Context, in store.GuardrailUs
 	return rows, total, nil
 }
 
-const guardrailsListSQL = `
+var guardrailsListSQL = `
 	SELECT CASE WHEN q.connection_id IS NOT NULL THEN 'connection' ELSE 'source' END AS level,
 	       coalesce(c.slug, s.slug) AS slug, coalesce(c.name, s.name) AS name,
 	       q.connection_id, q.source_id, q.max_concurrent, q.max_concurrent_per_user,
 	       q.rate_requests, q.rate_period_ms, q.rate_per_user_requests, q.rate_per_user_period_ms,
-	       q.timeout_ms, q.max_time_range_ms, q.mcp_logs_max_rows, q.mcp_logs_max_bytes, q.updated_at
+	       q.timeout_ms, q.max_time_range_ms, q.mcp_logs_max_rows, q.mcp_logs_max_bytes,
+	       q.max_streams, q.max_streams_per_user, q.max_stream_bytes_per_minute, q.max_stream_targets,
+	       q.updated_at, ` + etagColumn("q") + `
 	  FROM guardrails q
 	  LEFT JOIN connections c ON c.id = q.connection_id
 	  LEFT JOIN sources s ON s.id = q.source_id`
@@ -574,6 +721,7 @@ func (s *Store) ListGuardrailsPage(ctx context.Context, in store.GuardrailsListP
 	if c := searchClause(&args, in.Search, "slug", "name"); c != "" {
 		clauses = append(clauses, c)
 	}
+	clauses = append(clauses, filterClause(in.Where))
 	where := whereSQL(clauses...)
 
 	var total int
@@ -584,7 +732,7 @@ func (s *Store) ListGuardrailsPage(ctx context.Context, in store.GuardrailsListP
 		return []store.GuardrailsRow{}, 0, nil
 	}
 	query := `SELECT * FROM (` + guardrailsListSQL + `) l` + where +
-		` ORDER BY level ASC, slug ASC` + windowSQL(&args, in.Window)
+		` ORDER BY ` + leadingOrder(in.OrderColumn, in.Desc) + `level ASC, slug ASC` + windowSQL(&args, in.Window)
 	rows := []store.GuardrailsRow{}
 	if err := pgxscan.Select(ctx, s.q, &rows, query, args...); err != nil {
 		return nil, 0, mapErr(err)

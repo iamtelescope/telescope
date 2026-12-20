@@ -277,7 +277,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindSource, rbac.PermSourceDelete),
 			Errors:      sourceWriteErrors,
 		}, func(ctx context.Context, caller model.Principal, in sourceSlugIn) (string, error) {
-			if err := d.Sources.Delete(ctx, caller, in.Slug); err != nil {
+			if err := d.Sources.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})

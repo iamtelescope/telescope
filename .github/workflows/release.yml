@@ -30,7 +30,10 @@ permissions:
 
 env:
   IMAGE: ghcr.io/iamtelescope/telescope
+  CLI_IMAGE: ghcr.io/iamtelescope/telescopectl
   CHART_REPOSITORY: oci://ghcr.io/iamtelescope/charts
+  HOMEBREW_TAP: iamtelescope/homebrew-tap
+  HOMEBREW_TAP_NAME: iamtelescope/tap
 
 jobs:
   # Everything that can refuse a release, before anything is built.
@@ -254,6 +257,157 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # telescopectl, with the same version as the server: an archive for each
+  # platform, deb and rpm for Linux, and the checksums of all of them. It is
+  # built here and nowhere else, so `go install` is not a way to get it:
+  # cli/go.mod takes api/ from the tree with `replace`.
+  cli:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: build
+        working-directory: cli
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          pkg=github.com/iamtelescope/telescope/cli/internal/version
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            name="telescopectl-$VERSION-$os-$arch"
+            exe=telescopectl
+            if [ "$os" = windows ]; then
+              exe=telescopectl.exe
+            fi
+            mkdir -p "../dist/$name"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags="-s -w -X $pkg.Version=$VERSION -X $pkg.Commit=$COMMIT" \
+              -o "../dist/$name/$exe" ./cmd/telescopectl
+            cp ../LICENSE "../dist/$name/LICENSE"
+            if [ "$os" = windows ]; then
+              (cd ../dist && zip -qr "$name.zip" "$name")
+            else
+              tar -C ../dist -czf "../dist/$name.tar.gz" "$name"
+            fi
+            if [ "$os" = linux ]; then
+              mkdir -p "../image/linux-$arch"
+              cp "../dist/$name/telescopectl" "../image/linux-$arch/telescopectl"
+            fi
+          done
+
+      # Not signed: they are files of the release, installed with
+      # `apt install ./file.deb` or `dnf install ./file.rpm`, and the checksums
+      # file is what proves them. A signing key is for a package repository,
+      # which there is none of.
+      - name: deb and rpm
+        working-directory: cli
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+          for arch in amd64 arm64; do
+            mkdir -p package
+            cp "../image/linux-$arch/telescopectl" package/telescopectl
+            cp ../LICENSE package/LICENSE
+            for packager in deb rpm; do
+              ARCH="$arch" "$(go env GOPATH)/bin/nfpm" package --config nfpm.yaml --packager "$packager" --target ../dist/
+            done
+            rm -r package
+          done
+
+      - name: checksums
+        working-directory: dist
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          find . -mindepth 1 -maxdepth 1 -type d -exec rm -r {} +
+          sha256sum telescopectl* > "telescopectl-$VERSION-checksums.txt"
+          cat "telescopectl-$VERSION-checksums.txt"
+
+      - name: the binary reports the version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          reported="$(image/linux-amd64/telescopectl version --client -o json)"
+          echo "$reported"
+          echo "$reported" | grep -qF "\"version\": \"$VERSION\""
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-image
+          path: image/
+          if-no-files-found: error
+
+  # An image of telescopectl for CI jobs, with the binaries built above.
+  cli-image:
+    needs: [version, cli]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli-image
+          path: image
+
+      - name: the binaries can be run
+        run: chmod 0755 image/linux-*/telescopectl
+
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: tags
+        id: tags
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          tags="$CLI_IMAGE:$VERSION"
+          if [ "$PRERELEASE" = "false" ]; then
+            tags="$tags,$CLI_IMAGE:latest"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: image
+          file: cli/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=telescopectl
+            org.opencontainers.image.source=https://github.com/iamtelescope/telescope
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=MIT
+
   # The site describes the latest stable version: a pre-release leaves it
   # alone. After the chart, so the pages never describe a version that
   # cannot be installed yet.
@@ -266,7 +420,7 @@ jobs:
     uses: ./.github/workflows/docs.yml
 
   github-release:
-    needs: [version, chart, binaries]
+    needs: [version, chart, binaries, cli, cli-image]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -276,6 +430,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: binaries
+          path: dist
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli
           path: dist
 
       # The tags come last, so a release that failed on the way leaves none
@@ -309,7 +468,18 @@ jobs:
             echo "helm install telescope $CHART_REPOSITORY/telescope --version $VERSION"
             echo '```'
             echo
-            echo "The archives below hold the same binary for Linux and macOS, with the database migrations next to it."
+            echo "The archives \`telescope-*\` below hold the same binary for Linux and macOS, with the database migrations next to it."
+            echo
+            echo '### telescopectl'
+            echo
+            echo '```bash'
+            if [ "$PRERELEASE" = "false" ]; then
+              echo "brew install $HOMEBREW_TAP_NAME/telescopectl"
+            fi
+            echo "docker pull $CLI_IMAGE:$VERSION"
+            echo '```'
+            echo
+            echo "The archives \`telescopectl-*\` below are for Linux, macOS and Windows; the \`.deb\` and \`.rpm\` files are for Linux. See [telescopectl](https://docs.iamtelescope.net/cli/)."
             echo
             # The docs site describes the latest stable version. The pages of
             # a pre-release exist only in the tree, at its tag.
@@ -324,3 +494,46 @@ jobs:
             flags="--prerelease --latest=false"
           fi
           gh release create "$tag" dist/* --verify-tag --title "$tag" --notes-file notes.md $flags
+
+  # After the release: the formula downloads its archives. A stable version
+  # only, so `brew install` never gives a release candidate. The deploy key
+  # can write to the tap repository and nowhere else.
+  homebrew:
+    needs: [version, github-release]
+    if: needs.version.outputs.prerelease == 'false'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli
+          path: dist
+
+      - name: formula
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: node .github/scripts/homebrew-formula.mjs "$VERSION" "dist/telescopectl-$VERSION-checksums.txt" > telescopectl.rb
+
+      - name: push
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::the secret HOMEBREW_TAP_DEPLOY_KEY is not set, so $HOMEBREW_TAP was not updated"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/tap_key"
+          printf '%s\n' "$DEPLOY_KEY" > "$key"
+          chmod 0600 "$key"
+          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes"
+          git clone "git@github.com:$HOMEBREW_TAP.git" "$RUNNER_TEMP/tap"
+          mkdir -p "$RUNNER_TEMP/tap/Formula"
+          cp telescopectl.rb "$RUNNER_TEMP/tap/Formula/telescopectl.rb"
+          cd "$RUNNER_TEMP/tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/telescopectl.rb
+          git commit -m "telescopectl $VERSION"
+          git push origin HEAD

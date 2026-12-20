@@ -7,7 +7,8 @@
         dev-logs-up dev-logs-down dev-logs-reset dev-logs-status \
         dev-logs-logs connect-dev-logs \
         generate-encryption-key update-docs-screenshots \
-        fmt-docs fmt-e2e test-e2e test-e2e-ui clean-e2e proto lint-proto
+        fmt-docs fmt-e2e test-e2e test-e2e-ui clean-e2e proto lint-proto \
+        build-cli test-cli fmt-cli
 
 # Get the absolute path to the project root
 ROOT_DIR := $(shell pwd)
@@ -53,8 +54,10 @@ help:
 	@echo "  make migrate-up                        - Apply database migrations"
 	@echo "  make proto                             - Format, lint and regenerate the public gRPC contract in api/ (needs buf)"
 	@echo "  make test-api                          - Go client tests (api/client)"
+	@echo "  make build-cli                         - Build telescopectl into cli/bin/telescopectl"
+	@echo "  make test-cli                          - telescopectl tests (unit, structural, golden, testscript)"
 	@echo "  make lint-proto                        - Check the contract against the AIP rules (api-linter, api/api-linter.yaml)"
-	@echo "  make fmt                               - Format everything: server, ui, docs and e2e"
+	@echo "  make fmt                               - Format everything: server, cli, ui, docs and e2e"
 	@echo "  make fmt-ui                            - Format the frontend only (prettier)"
 	@echo "  make fmt-docs                          - Format the documentation only (prettier)"
 	@echo "  make fmt-e2e                           - Format the e2e suite only (gofmt + vet + prettier)"
@@ -101,8 +104,12 @@ fmt-e2e:
 
 # Every tree, so "format the repo" is one command rather than four people's
 # habits.
+fmt-cli:
+	$(MAKE) -C cli fmt
+
 fmt:
 	$(MAKE) -C server fmt
+	$(MAKE) fmt-cli
 	$(MAKE) fmt-ui
 	$(MAKE) fmt-docs
 	$(MAKE) fmt-e2e
@@ -305,7 +312,7 @@ release-server:
 #
 # Server first: it is the half that catches real bugs, and it is the slower of
 # the two, so a failure surfaces before npm has been asked to start.
-test: test-server test-api typecheck-ui test-ui
+test: test-server test-api test-cli typecheck-ui test-ui
 
 test-server:
 	$(MAKE) -C server test
@@ -313,6 +320,12 @@ test-server:
 # The Go client in api/client, against fake servers over bufconn.
 test-api:
 	cd api && go test -race ./...
+
+build-cli:
+	$(MAKE) -C cli build
+
+test-cli:
+	$(MAKE) -C cli test
 
 # Fast inner loop — Go unit tests only, no integration suite.
 test-server-unit:

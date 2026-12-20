@@ -34,7 +34,8 @@ container brings the database to the new version before the server starts.
 Every key of the [config file](/setup/config/) has a value under `config.*`,
 with the server's own default (only `http.shutdown_delay` differs: `10s`,
 so the ingress stops sending traffic before a pod closes), except the listen addresses (`listenPort`,
-`grpc.port`, `ops.port`), the database (`database.*`) and the secrets, which
+`grpc.port`, `ops.port`), the gRPC public address (`grpc.publicUrl`,
+`grpc.allowInsecurePublicUrl`), the database (`database.*`) and the secrets, which
 come from the Secret named by `secretName`. The chart passes only the keys it
 lists, and `values.schema.json` refuses any key it does not know, anywhere in
 the values, so a typo such as `config.privcy.client_ip` or
@@ -48,6 +49,10 @@ To serve the gRPC API over TLS from the pod itself, put the certificate in a
 `kubernetes.io/tls` Secret and set `grpc.tls.secretName`; the chart mounts it
 and sets `grpc.tls.cert_file` and `key_file`. HTTP has no TLS of its own:
 terminate it in front of the server.
+
+For `telescopectl login`, set `grpc.publicUrl` to the address at which clients
+reach the gRPC API, for example `https://telescope-grpc.example.com:443`. It
+is `grpc.public_url` of the [config file](/setup/config#grpc).
 
 ## Pod security defaults
 
@@ -122,6 +127,17 @@ whose lease ran out cannot write (see
 [Two pollers, one source](/concepts/metadata-collection#two-pollers-one-source)).
 They do not divide the collection evenly: one replica can hold every source.
 With more than one replica, also set `podDisruptionBudget.enabled: true`.
+
+An update ends the open log streams ([`TailLogs`](/api#following-logs)) of
+the old pod with `UNAVAILABLE`. A client opens them again on a new pod from
+its resume token, and no row is lost or sent twice.
+
+An ingress or a load balancer in front of the gRPC port must let a stream
+stay open: set its read timeout above `config.tail.heartbeat` (15 s), and
+its longest connection time to `config.tail.max_duration` (1 hour) or more.
+With ingress-nginx, for example, the annotations
+`nginx.ingress.kubernetes.io/proxy-read-timeout` and
+`proxy-send-timeout` set to `3600`.
 
 ## NetworkPolicy
 

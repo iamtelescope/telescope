@@ -94,6 +94,9 @@ type Service interface {
 	ReadColumnKeys(ctx context.Context, u model.Principal, req ColumnKeysRequest) (ColumnKeys, map[string]string, error)
 	ReadScopeValues(ctx context.Context, u model.Principal, req ScopeValuesRequest) (ScopeValues, map[string]string, error)
 	ReadKubernetesScope(ctx context.Context, u model.Principal, source string, req datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error)
+	ReadColumnValues(ctx context.Context, u model.Principal, req ColumnValuesRequest) (ColumnValues, map[string]string, error)
+	ReadKubernetesStreams(ctx context.Context, u model.Principal, req StreamsRequest) (datasources.StreamList, error)
+	ReadDockerContainers(ctx context.Context, u model.Principal, source string) ([]datasources.Container, error)
 	ValidateQuery(ctx context.Context, u model.Principal, req ValidateRequest) ([]Diagnostic, error)
 }
 

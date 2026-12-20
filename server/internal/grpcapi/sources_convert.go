@@ -278,6 +278,8 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 		Columns:            columnsToProto(s.Columns),
 		ExecuteQueryOnOpen: &execOnOpen,
 		SupportRawQuery:    s.SupportRawQuery,
+		Permissions:        sortedPermissions(s.Permissions),
+		Etag:               s.Etag,
 	}
 	if s.Connection != nil {
 		out.Connection = s.Connection.Slug

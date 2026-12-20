@@ -26,7 +26,7 @@ COPY server/internal/auth/templates /opt/telescope/server/internal/auth/template
 RUN npx vite build --config vite.login.config.ts && node login-dist/render.mjs
 
 
-FROM --platform=$BUILDPLATFORM golang:1.26 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 
 WORKDIR /opt/telescope/server
 

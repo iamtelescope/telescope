@@ -1,0 +1,40 @@
+{
+  "data": {
+    "command": "telescopectl skills install",
+    "flags": [
+      {
+        "default": "false",
+        "name": "force",
+        "type": "bool",
+        "usage": "Also overwrite or remove files you changed"
+      },
+      {
+        "default": "project",
+        "name": "scope",
+        "type": "string",
+        "usage": "Where: project (the current directory) or global (your home directory)"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "short": "Write the skills; a file you changed is kept unless --force",
+    "usage": "telescopectl skills install [flags]"
+  },
+  "next": []
+}

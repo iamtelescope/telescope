@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -113,6 +114,31 @@ limits:
 	cfg, err := Load(path)
 	require.NoError(t, err)
 	assert.Equal(t, 25, cfg.Limits.MaxSavedViewsPerUser)
+}
+
+func TestLoad_TailRecheck(t *testing.T) {
+	base := `
+http:
+  addr: ":9899"
+database:
+  host: localhost
+  port: 5432
+  user: u
+  name: n
+  sslmode: disable
+`
+	cfg, err := Load(writeYAML(t, base))
+	require.NoError(t, err)
+	assert.Equal(t, 30*time.Second, cfg.Tail.Recheck)
+
+	cfg, err = Load(writeYAML(t, base+"tail:\n  recheck: 5s\n"))
+	require.NoError(t, err)
+	assert.Equal(t, 5*time.Second, cfg.Tail.Recheck)
+
+	for _, v := range []string{"500ms", "2m"} {
+		_, err = Load(writeYAML(t, base+"tail:\n  recheck: "+v+"\n"))
+		require.ErrorContains(t, err, "tail.recheck must be between 1s and 1m0s", v)
+	}
 }
 
 func TestLoad_RejectsUnknownKeys(t *testing.T) {

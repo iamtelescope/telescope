@@ -74,6 +74,10 @@ type limitsJSON struct {
 	MaxTimeRangeMS       *int64     `json:"max_time_range_ms"`
 	MCPLogsMaxRows       *int       `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int       `json:"mcp_logs_max_bytes"`
+	MaxStreams           *int       `json:"max_streams"`
+	MaxStreamsPerUser    *int       `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int       `json:"max_stream_targets"`
 	UpdateTime           *time.Time `json:"update_time,omitempty"`
 }
 
@@ -111,6 +115,10 @@ type effectiveJSON struct {
 	MaxTimeRange         *effectiveDurationJSON `json:"max_time_range"`
 	MCPLogsMaxRows       effectiveCeilingJSON   `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      effectiveCeilingJSON   `json:"mcp_logs_max_bytes"`
+	MaxStreams           *effectiveCountJSON    `json:"max_streams"`
+	MaxStreamsPerUser    *effectiveCountJSON    `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *effectiveCountJSON    `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *effectiveCountJSON    `json:"max_stream_targets"`
 }
 
 type sourceLimitsJSON struct {
@@ -128,14 +136,16 @@ type counterJSON struct {
 }
 
 type quotaJSON struct {
-	TimeoutMS        int64          `json:"timeout_ms"`
-	TimeoutFrom      resourceJSON   `json:"timeout_from"`
-	MaxTimeRangeMS   *int64         `json:"max_time_range_ms"`
-	MaxTimeRangeFrom *resourceJSON  `json:"max_time_range_from"`
-	MCPLogsMaxRows   int            `json:"mcp_logs_max_rows"`
-	MCPLogsMaxBytes  int            `json:"mcp_logs_max_bytes"`
-	Counters         []counterJSON  `json:"counters"`
-	Personal         []resourceJSON `json:"personal"`
+	TimeoutMS        int64               `json:"timeout_ms"`
+	TimeoutFrom      resourceJSON        `json:"timeout_from"`
+	MaxTimeRangeMS   *int64              `json:"max_time_range_ms"`
+	MaxTimeRangeFrom *resourceJSON       `json:"max_time_range_from"`
+	MCPLogsMaxRows   int                 `json:"mcp_logs_max_rows"`
+	MCPLogsMaxBytes  int                 `json:"mcp_logs_max_bytes"`
+	StreamBytes      *effectiveCountJSON `json:"max_stream_bytes_per_minute"`
+	StreamTargets    *effectiveCountJSON `json:"max_stream_targets"`
+	Counters         []counterJSON       `json:"counters"`
+	Personal         []resourceJSON      `json:"personal"`
 }
 
 type subjectJSON struct {
@@ -210,6 +220,10 @@ func limitsOut(l guardrailsdomain.Limits) limitsJSON {
 		MaxTimeRangeMS:       msPtr(l.MaxTimeRange),
 		MCPLogsMaxRows:       l.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      l.MCPLogsMaxBytes,
+		MaxStreams:           l.MaxStreams,
+		MaxStreamsPerUser:    l.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
+		MaxStreamTargets:     l.MaxStreamTargets,
 	}
 	if !l.UpdateTime.IsZero() {
 		t := l.UpdateTime
@@ -227,6 +241,10 @@ func limitsIn(b limitsJSON) guardrailsdomain.Limits {
 		Timeout:              time.Duration(b.TimeoutMS) * time.Millisecond,
 		MCPLogsMaxRows:       b.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      b.MCPLogsMaxBytes,
+		MaxStreams:           b.MaxStreams,
+		MaxStreamsPerUser:    b.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: b.MaxStreamBytesPerMin,
+		MaxStreamTargets:     b.MaxStreamTargets,
 	}
 	if b.MaxTimeRangeMS != nil {
 		d := time.Duration(*b.MaxTimeRangeMS) * time.Millisecond
@@ -235,13 +253,15 @@ func limitsIn(b limitsJSON) guardrailsdomain.Limits {
 	return out
 }
 
-func effectiveOut(e guardrailsdomain.Effective) effectiveJSON {
-	count := func(c *guardrailsdomain.EffectiveCount) *effectiveCountJSON {
-		if c == nil {
-			return nil
-		}
-		return &effectiveCountJSON{Value: c.Value, From: resourceOut(c.From)}
+func countOut(c *guardrailsdomain.EffectiveCount) *effectiveCountJSON {
+	if c == nil {
+		return nil
 	}
+	return &effectiveCountJSON{Value: c.Value, From: resourceOut(c.From)}
+}
+
+func effectiveOut(e guardrailsdomain.Effective) effectiveJSON {
+	count := countOut
 	rate := func(r *guardrailsdomain.EffectiveRate) *effectiveRateJSON {
 		if r == nil {
 			return nil
@@ -256,6 +276,10 @@ func effectiveOut(e guardrailsdomain.Effective) effectiveJSON {
 		Timeout:              effectiveDurationJSON{ValueMS: ms(e.Timeout.Value), From: resourceOut(e.Timeout.From)},
 		MCPLogsMaxRows:       effectiveCeilingJSON{Value: e.MCPLogs.MaxRows, From: resourcePtr(e.MCPLogs.MaxRowsFrom)},
 		MCPLogsMaxBytes:      effectiveCeilingJSON{Value: e.MCPLogs.MaxBytes, From: resourcePtr(e.MCPLogs.MaxBytesFrom)},
+		MaxStreams:           count(e.MaxStreams),
+		MaxStreamsPerUser:    count(e.MaxStreamsPerUser),
+		MaxStreamBytesPerMin: count(e.MaxStreamBytesPerMin),
+		MaxStreamTargets:     count(e.MaxStreamTargets),
 	}
 	if e.MaxTimeRange != nil {
 		out.MaxTimeRange = &effectiveDurationJSON{ValueMS: ms(e.MaxTimeRange.Value), From: resourceOut(e.MaxTimeRange.From)}
@@ -336,6 +360,8 @@ func (h *Handler) getQuota(c *gin.Context) {
 		MaxTimeRangeMS:  msPtr(q.MaxTimeRange),
 		MCPLogsMaxRows:  q.MCPLogs.MaxRows,
 		MCPLogsMaxBytes: q.MCPLogs.MaxBytes,
+		StreamBytes:     countOut(q.StreamBytes),
+		StreamTargets:   countOut(q.StreamTargets),
 		Counters:        make([]counterJSON, 0, len(q.Counters)),
 		Personal:        make([]resourceJSON, 0, len(q.Personal)),
 	}

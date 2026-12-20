@@ -28,7 +28,7 @@ type Status =
 const NO_REQUEST = 'This page opens from an MCP client. Start the connection from the client again.'
 
 /** The frame every state of the page is drawn in: the mark, a heading, one column. */
-function Frame({ children }: { children: ReactNode }) {
+export function Frame({ children, title = 'Connect an MCP client' }: { children: ReactNode; title?: string }) {
     const { theme } = useThemeControl()
     return (
         <div className={styles.page}>
@@ -36,7 +36,7 @@ function Frame({ children }: { children: ReactNode }) {
                 <Flex gap="spacing-3" alignItems="center">
                     <img src={theme === 'dark' ? markDark : markLight} alt="" className={styles.mark} />
                     <Text variant="header-1" as="h1" className={styles.heading}>
-                        Connect an MCP client
+                        {title}
                     </Text>
                 </Flex>
                 {children}
@@ -145,7 +145,7 @@ export function ConsentPage() {
         )
     }
     return (
-        <Frame>
+        <Frame title={status.consent.request.cli ? 'Sign in to telescopectl' : undefined}>
             <ConsentForm consent={status.consent} onClosed={(message) => setStatus({ kind: 'closed', message })} />
         </Frame>
     )
@@ -159,7 +159,13 @@ function ClientCard({ consent }: { consent: Consent }) {
         <Card view="outlined" className={styles.card} qa="consent-client">
             <Flex direction="column" gap="spacing-3">
                 <Flex direction="column" gap="spacing-1">
-                    <Text variant="subheader-2">{request.builtin ? 'A local program' : request.client_name}</Text>
+                    <Text variant="subheader-2">
+                        {request.cli
+                            ? 'A local program (calls itself telescopectl)'
+                            : request.builtin
+                              ? 'A local program'
+                              : request.client_name}
+                    </Text>
                     <Text variant="body-1" color="secondary">
                         {request.builtin
                             ? 'A program on your computer asks for access to Telescope as you. Telescope cannot tell which program it is. Go on only if you started this yourself, just now.'
@@ -188,9 +194,13 @@ function ConsentForm({ consent, onClosed }: ConsentFormProps) {
     const toast = useResponseToast()
     const { sets, manage_default_ttl_seconds: defaultTtl, manage_max_ttl_seconds: maxTtl } = consent
     const first = sets[0]
+    const cli = consent.request.cli
+    // telescopectl starts with no set chosen: every permission or read only is
+    // the reader's own choice, never a default. A sign-in that asked for read
+    // only (login --read-only) is offered that set alone, so it is chosen.
     const [draft, setDraft] = useState<GrantDraft>(() => ({
-        name: '',
-        set: first.name,
+        name: cli ? consent.request.name_hint : '',
+        set: cli && sets.length > 1 ? '' : first.name,
         rawQuery: false,
         chosen: false,
         sources: [],
@@ -262,7 +272,7 @@ function ConsentForm({ consent, onClosed }: ConsentFormProps) {
                     <Alert
                         theme="info"
                         view="outlined"
-                        message="“All” follows you: it covers what you can reach at the time of each request, and never more. Only you can change this later, or revoke the connection, in Settings → MCP connections."
+                        message={`“All” follows you: it covers what you can reach at the time of each request, and never more. You can change this later, or revoke the ${cli ? 'sign-in' : 'connection'}, in Settings → MCP connections.`}
                     />
 
                     {errors.form && (

@@ -1,0 +1,94 @@
+{
+  "data": {
+    "command": "telescopectl login",
+    "flags": [
+      {
+        "default": "false",
+        "name": "device",
+        "type": "bool",
+        "usage": "Sign in with a code typed on another device (the server must allow it)"
+      },
+      {
+        "name": "grpc-addr",
+        "type": "string",
+        "usage": "The gRPC address, host:port (TLS) or a URL, instead of the one the server names"
+      },
+      {
+        "default": "false",
+        "name": "insecure-storage",
+        "type": "bool",
+        "usage": "Keep the sign-in in a file only you can read, not in the system keychain"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "The name of this sign-in on the server (default: telescopectl @ <host name>)"
+      },
+      {
+        "default": "false",
+        "name": "plaintext",
+        "type": "bool",
+        "usage": "Allow gRPC without TLS on an address that is not loopback; the token goes in clear text"
+      },
+      {
+        "default": "false",
+        "name": "read-only",
+        "type": "bool",
+        "usage": "Ask for read-only access: read sources and search logs, nothing else"
+      },
+      {
+        "default": "false",
+        "name": "with-token",
+        "type": "bool",
+        "usage": "Read an API key (tlsc_...) from stdin and store it"
+      }
+    ],
+    "long": "Sign in through the browser on this machine (OAuth with PKCE, the answer comes to 127.0.0.1). With --device, sign in with a code typed on any device, when the server allows it. With --with-token, store an API key read from stdin, for CI and scripts.\n\nThe sign-in is kept in the system keychain, one entry per context, and is sent only to the address it was made for. --read-only asks for read-only access, and the server gives no more.",
+    "output": {
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "current": {
+          "type": "boolean"
+        },
+        "grant": {
+          "type": "string"
+        },
+        "grpc": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "set": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "context",
+        "grpc",
+        "user",
+        "kind",
+        "storage",
+        "current"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.IdentityService/WhoAmi"
+    ],
+    "short": "Sign in to a Telescope server",
+    "usage": "telescopectl login [flags]"
+  },
+  "next": []
+}

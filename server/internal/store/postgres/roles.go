@@ -11,6 +11,8 @@ import (
 
 const roleColumns = `id, kind, slug, name, description, permissions, created_at, updated_at`
 
+var roleSelect = roleColumns + ", " + etagColumn("roles")
+
 var roleBindingTables = map[string]string{
 	"global":          "global_role_bindings",
 	"source":          "source_role_bindings",
@@ -20,13 +22,13 @@ var roleBindingTables = map[string]string{
 
 func (s *Store) GetRole(ctx context.Context, kind, slug string) (store.Role, error) {
 	var r store.Role
-	err := pgxscan.Get(ctx, s.q, &r, `SELECT `+roleColumns+` FROM roles WHERE kind = $1 AND slug = $2`, kind, slug)
+	err := pgxscan.Get(ctx, s.q, &r, `SELECT `+roleSelect+` FROM roles WHERE kind = $1 AND slug = $2`, kind, slug)
 	return r, mapErr(err)
 }
 
 func (s *Store) ListRolesOfKind(ctx context.Context, kind string) ([]store.Role, error) {
 	out := []store.Role{}
-	if err := pgxscan.Select(ctx, s.q, &out, `SELECT `+roleColumns+` FROM roles WHERE kind = $1 ORDER BY slug`, kind); err != nil {
+	if err := pgxscan.Select(ctx, s.q, &out, `SELECT `+roleSelect+` FROM roles WHERE kind = $1 ORDER BY slug`, kind); err != nil {
 		return nil, mapErr(err)
 	}
 	return out, nil
@@ -37,7 +39,7 @@ func (s *Store) CreateRole(ctx context.Context, in store.CreateRoleParams) (stor
 	err := pgxscan.Get(ctx, s.q, &r, `
 		INSERT INTO roles (kind, slug, name, description, permissions)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+roleColumns, in.Kind, in.Slug, in.Name, in.Description, in.Permissions)
+		RETURNING `+roleSelect, in.Kind, in.Slug, in.Name, in.Description, in.Permissions)
 	return r, mapErr(err)
 }
 
@@ -46,7 +48,7 @@ func (s *Store) UpdateRole(ctx context.Context, in store.UpdateRoleParams) (stor
 	err := pgxscan.Get(ctx, s.q, &r, `
 		UPDATE roles SET name = $2, description = $3, permissions = $4, updated_at = now()
 		WHERE id = $1
-		RETURNING `+roleColumns, in.ID, in.Name, in.Description, in.Permissions)
+		RETURNING `+roleSelect, in.ID, in.Name, in.Description, in.Permissions)
 	return r, mapErr(err)
 }
 
@@ -63,7 +65,7 @@ func (s *Store) DeleteRole(ctx context.Context, id int64) error {
 
 func (s *Store) LockRole(ctx context.Context, kind, slug string) (store.Role, error) {
 	var r store.Role
-	err := pgxscan.Get(ctx, s.q, &r, `SELECT `+roleColumns+` FROM roles WHERE kind = $1 AND slug = $2 FOR UPDATE`, kind, slug)
+	err := pgxscan.Get(ctx, s.q, &r, `SELECT `+roleSelect+` FROM roles WHERE kind = $1 AND slug = $2 FOR UPDATE`, kind, slug)
 	return r, mapErr(err)
 }
 

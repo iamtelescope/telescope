@@ -57,7 +57,8 @@ export function BootstrapProvider({ children }: { children: ReactNode }) {
                     return
                 }
                 if (auth.status === 'anonymous') {
-                    window.location.assign(withBase('/login'))
+                    const here = window.location.pathname + window.location.search
+                    window.location.assign(`${withBase('/login')}?next=${encodeURIComponent(here)}`)
                     return
                 }
                 if (auth.status === 'unavailable') {

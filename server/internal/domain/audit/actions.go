@@ -49,6 +49,11 @@ const (
 	UserMCPConnectionRevoke  Action = "user.mcp_connection.revoke"
 	UserMCPConnectionReplay  Action = "user.mcp_connection.replay"
 	UserMCPClientRefuse      Action = "user.mcp_client.refuse"
+	UserCLILoginApprove      Action = "user.cli_login.approve"
+	UserCLILoginCreate       Action = "user.cli_login.create"
+	UserCLILoginUpdate       Action = "user.cli_login.update"
+	UserCLILoginRevoke       Action = "user.cli_login.revoke"
+	UserCLILoginReplay       Action = "user.cli_login.replay"
 
 	UserSavedViewCreate Action = "user.saved_view.create"
 	UserSavedViewUpdate Action = "user.saved_view.update"
@@ -121,6 +126,7 @@ func Actions() []Action {
 		UserMCPConnectionApprove, UserMCPConnectionCreate, UserMCPConnectionUpdate, UserMCPConnectionRevoke,
 		UserMCPConnectionReplay,
 		UserMCPClientRefuse,
+		UserCLILoginApprove, UserCLILoginCreate, UserCLILoginUpdate, UserCLILoginRevoke, UserCLILoginReplay,
 		ServiceAccountCreate, ServiceAccountUpdate, ServiceAccountDelete,
 		ServiceAccountActivate, ServiceAccountDeactivate, ServiceAccountRoleGrant, ServiceAccountRoleRevoke,
 		ServiceAccountTokenCreate, ServiceAccountTokenRevoke, ServiceAccountTokenUpdate,

@@ -95,12 +95,7 @@ func containerSortKey(status string) int {
 	return 10
 }
 
-type containerEntry struct {
-	Name    string            `json:"name"`
-	ShortID string            `json:"short_id"`
-	Status  string            `json:"status"`
-	Labels  map[string]string `json:"labels"`
-}
+type containerEntry = datasources.Container
 
 func listContainers(ctx context.Context, connData json.RawMessage) ([]containerEntry, error) {
 	cli, err := openDockerClient(connData)
@@ -175,6 +170,12 @@ func (f *fetcher) GetContextColumnData(ctx context.Context, src datasources.Sour
 		return nil, nil, err
 	}
 	return containers, nil, nil
+}
+
+func (f *fetcher) ListContainers(ctx context.Context, src datasources.SourceContext, connData json.RawMessage) ([]datasources.Container, error) {
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	return listContainers(ctx, connData)
 }
 
 func (f *fetcher) Autocomplete(ctx context.Context, src datasources.SourceContext, connData, body json.RawMessage) (datasources.AutocompleteResult, datasources.FieldErrors, error) {

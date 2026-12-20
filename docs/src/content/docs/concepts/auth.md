@@ -141,6 +141,10 @@ Both failed and successful attempts are logged with the username, client address
 
 Non-browser clients use the [gRPC API](/api) with an `authorization: Bearer tlsc_…` header instead of a session. A token belongs to a user or a [service account](/concepts/service-accounts), and carries at most its owner's permissions: a **full** token all of them, a **scoped** token only what its scopes list. Tokens can expire, record when they were last used, and are stored hashed like session keys. See [Service accounts and API tokens](/concepts/service-accounts).
 
+`telescopectl login` signs a person in without a key: it opens the browser, the person signs in to Telescope as usual and chooses what the program may do, **Explore** (read sources and their logs) or **Everything you can do**. The program gets OAuth tokens for the gRPC API only, and refreshes them itself. Each sign-in is in **Settings → MCP connections** and in `OAuthGrantService`, where the person renames or ends it. This needs `grpc.public_url`; see [grpc](/setup/config#grpc).
+
+`telescopectl login --device` does the same on a machine with no browser: the program shows a short code, and the person types it at `/oauth/device` in a browser on another machine. Such a sign-in always ends, at the latest after `oauth.device_flow.max_ttl`. It is off by default; see [Sign-in with a code](/setup/config#sign-in-with-a-code). A robot, such as a CI job, signs in with neither: it uses a key of a [service account](/concepts/service-accounts#the-first-token-from-the-command-line).
+
 ### CSRF
 
 State-changing requests to the frontend API (`/ui/v1/`) must carry the `csrftoken` cookie's value in an `X-CSRFToken` header. The cookie is readable by JavaScript on purpose — that is the mechanism. The gRPC API takes no cookies, so it needs no CSRF header.

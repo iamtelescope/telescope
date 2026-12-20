@@ -1,0 +1,34 @@
+Connections to data sources: ClickHouse, StarRocks, Docker, Kubernetes
+
+Usage:
+  telescopectl connection [command]
+
+Aliases:
+  connection, conn
+
+Available Commands:
+  create      Create a connection
+  databases   List the databases a connection sees
+  delete      Delete a connection
+  get         Show a connection; -o yaml gives a manifest
+  list        List connections
+  status      Show the pool, the running queries and the data source's own status
+  table       Show the columns of a table
+  tables      List the tables of a database
+  test        Test a saved connection, a saved one with changes, or a draft
+  update      Change the fields of a connection named by flags or by a manifest
+
+Flags:
+  -h, --help   help for connection
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl connection [command] --help" for more information about a command.

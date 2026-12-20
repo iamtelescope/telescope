@@ -1,0 +1,24 @@
+An alias stands for the start of a command: telescopectl <alias> [more arguments] runs the stored command with the arguments added. An alias cannot take the name of a command of telescopectl.
+
+Usage:
+  telescopectl alias [command]
+
+Available Commands:
+  delete      Remove an alias
+  list        List the aliases
+  set         Store an alias
+
+Flags:
+  -h, --help   help for alias
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl alias [command] --help" for more information about a command.

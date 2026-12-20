@@ -1,0 +1,103 @@
+{
+  "data": {
+    "command": "telescopectl view get",
+    "flags": [
+      {
+        "name": "source",
+        "type": "string",
+        "usage": "Slug of the source"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.SavedView",
+      "properties": {
+        "columns": {
+          "type": "string"
+        },
+        "context_columns": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "graph_group_column": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "query": {
+          "type": "string"
+        },
+        "raw_query": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "SAVED_VIEW_SCOPE_UNSPECIFIED",
+            "SAVED_VIEW_SCOPE_PERSONAL",
+            "SAVED_VIEW_SCOPE_SOURCE"
+          ],
+          "type": "string"
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "show_graph": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updater": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SavedViewService/GetSavedView"
+    ],
+    "short": "Show a saved view; -o yaml gives a manifest",
+    "usage": "telescopectl view get <slug> [flags]"
+  },
+  "next": []
+}

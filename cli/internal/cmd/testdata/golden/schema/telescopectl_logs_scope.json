@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl logs scope",
+    "flags": [],
+    "short": "What --scope can choose: values of scope fields, Kubernetes workloads and streams, Docker containers",
+    "usage": "telescopectl logs scope"
+  },
+  "next": []
+}

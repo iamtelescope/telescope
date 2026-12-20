@@ -1,0 +1,33 @@
+# Without a sign-in, version still answers, with the reason and the next step.
+exitcode 0 telescopectl version --jq .data.server_error.code
+stdout '^login_required$'
+exitcode 0 telescopectl version --jq '.next[0] | join(" ")'
+stdout '^telescopectl login --context fake$'
+exitcode 0 telescopectl version --client --jq .data.client.version
+stdout '^dev$'
+! exists calls.log
+
+# Signed in with an API key.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+exitcode 0 telescopectl version --jq .data.server.version
+stdout '^9.9.9-fake$'
+grep '^/telescope.v1.IdentityService/GetVersion auth=key ua=telescopectl/dev telescope-go/' calls.log
+
+# Data from the server is escaped on the way to a terminal or a YAML dump.
+exitcode 0 telescopectl version -o yaml
+stdout 'fake\\e\[31mcommit'
+! stdout '\x1b'
+exitcode 0 telescopectl version -o json
+stdout 'fake\\u001b\[31mcommit'
+
+# The table is for a person.
+exitcode 0 telescopectl version
+stdout '^Client:\s+dev$'
+stdout '^Server:\s+9.9.9-fake$'
+exitcode 0 telescopectl version -o name
+stdout '^dev$'
+
+# --fields keeps only what is asked.
+exitcode 0 telescopectl version -o json --fields server.version
+stdout '"version": "9.9.9-fake"'
+! stdout '"client"'

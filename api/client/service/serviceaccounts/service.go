@@ -73,3 +73,7 @@ func (s *Service) DeleteToken(ctx context.Context, req *telescopev1.DeleteServic
 	_, err := s.Srv.DeleteServiceAccountToken(ctx, req, opts...)
 	return err
 }
+
+func (s *Service) Orphaned(ctx context.Context, req *telescopev1.GetOrphanedServiceAccountsRequest, opts ...grpc.CallOption) (*telescopev1.OrphanedServiceAccounts, error) {
+	return s.Srv.GetOrphanedServiceAccounts(ctx, req, opts...)
+}

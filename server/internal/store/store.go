@@ -31,6 +31,7 @@ var (
 
 	ErrSavedViewSlugTaken      = errors.New("store: saved view slug already taken")
 	ErrGuardrailOverrideExists = errors.New("store: guardrail exception already exists")
+	ErrUserCodeTaken           = errors.New("store: user code already exists")
 )
 
 type Store interface {
@@ -158,6 +159,7 @@ type Store interface {
 	GetAPITokenAuth(ctx context.Context, tokenHash string) (APITokenAuth, error)
 
 	GetOAuthTokenAuth(ctx context.Context, accessHash string) (APITokenAuth, error)
+	GetAPITokenAuthByID(ctx context.Context, id int64) (APITokenAuth, error)
 
 	CreateOAuthRequest(ctx context.Context, in CreateOAuthRequestParams) (OAuthRequest, error)
 
@@ -175,9 +177,19 @@ type Store interface {
 
 	RotateOAuthRefresh(ctx context.Context, in RotateOAuthRefreshParams) (APIToken, error)
 
-	GetOAuthRefreshGeneration(ctx context.Context, refreshHash string) (int64, error)
+	ReissueOAuthPair(ctx context.Context, in ReissueOAuthPairParams) (APIToken, error)
+	GetOAuthRefreshGeneration(ctx context.Context, refreshHash string) (OAuthRefreshGeneration, error)
+	CreateOAuthDeviceRequest(ctx context.Context, in CreateOAuthDeviceRequestParams) (OAuthDeviceRequest, error)
+	ClaimOAuthDeviceRequest(ctx context.Context, userCodeHash string, userID int64, now time.Time) (OAuthDeviceRequest, error)
+	GetOAuthDeviceRequest(ctx context.Context, uid string) (OAuthDeviceRequest, error)
+	DecideOAuthDeviceRequest(ctx context.Context, in DecideOAuthDeviceRequestParams) (OAuthDeviceRequest, error)
+	PollOAuthDeviceRequest(ctx context.Context, in PollOAuthDeviceRequestParams) (OAuthDeviceRequest, bool, error)
+	ConsumeOAuthDeviceRequest(ctx context.Context, id int64, now time.Time) (OAuthDeviceRequest, error)
+	SetOAuthDeviceRequestToken(ctx context.Context, id, tokenID int64) error
 
 	DeleteOAuthConnection(ctx context.Context, id int64) (bool, error)
+	ListOAuthConnectionsOnlyForSource(ctx context.Context, sourceID int64) ([]APIToken, error)
+	ListOAuthConnectionIDsOfSourceForUpdate(ctx context.Context, sourceID int64) ([]int64, error)
 
 	FindOAuthConnectionIDs(ctx context.Context, secretHash string) ([]int64, error)
 	GetOAuthConnectionForUpdate(ctx context.Context, id int64) (APIToken, error)
@@ -356,6 +368,9 @@ type Store interface {
 
 	ReleaseQuery(ctx context.Context, leaseID int64) error
 
+	AcquireStream(ctx context.Context, in AcquireStreamParams) (StreamLease, *GuardrailRejection, error)
+	RenewStreamLease(ctx context.Context, leaseID int64, ttl time.Duration) (bool, error)
+
 	CountRunningQueries(ctx context.Context, connectionID int64, sourceID *int64) (int, error)
 	GetMaxConcurrentQueries(ctx context.Context, connectionID int64, sourceID *int64) (*int, error)
 
@@ -395,6 +410,7 @@ type Store interface {
 
 	WithTx(ctx context.Context, fn func(tx Store) error) error
 	AfterCommit(fn func())
+	KeepIf(ctx context.Context, fn func(tx Store) (keep bool, err error)) error
 
 	InsertAuditEvent(ctx context.Context, e AuditEvent) (AuditEvent, error)
 	InsertAuditDeletion(ctx context.Context, target AuditTarget) error

@@ -16,6 +16,10 @@ const savedViewAdvisoryLockClass int32 = 0x73_76_77_73
 const savedViewColumns = `id, uid, slug, name, description, source_id, user_id, scope, shared,
 	data, created_at, updated_at, updated_by_id, version`
 
+var savedViewVolatile = []string{"updated_by_id", "version"}
+
+var savedViewSelect = savedViewColumns + ", " + etagColumn("saved_views", savedViewVolatile...)
+
 // Mirrors the domain's visibility rule, which still applies it again on the
 // way out. Applying it here as well is about what crosses the wire: a listing
 // used to fetch every view of the source -- every other user's private one, in
@@ -53,7 +57,7 @@ func (s *Store) ListVisibleSavedViewsPage(ctx context.Context, in store.SavedVie
 
 	rows := []store.SavedView{}
 	if err := pgxscan.Select(ctx, s.q, &rows,
-		`SELECT `+savedViewColumns+` FROM saved_views v`+where+order+windowSQL(&args, in.Window),
+		`SELECT `+savedViewColumns+`, `+etagColumn("v", savedViewVolatile...)+` FROM saved_views v`+where+order+windowSQL(&args, in.Window),
 		args...); err != nil {
 		return nil, 0, mapErr(err)
 	}
@@ -63,7 +67,7 @@ func (s *Store) ListVisibleSavedViewsPage(ctx context.Context, in store.SavedVie
 func (s *Store) GetVisibleSavedViewBySlug(ctx context.Context, sourceID, userID int64, slug string) (store.SavedView, error) {
 	var v store.SavedView
 	if err := pgxscan.Get(ctx, s.q, &v, `
-		SELECT `+savedViewColumns+`
+		SELECT `+savedViewSelect+`
 		FROM saved_views
 		WHERE source_id = $1 AND slug = $3 AND `+savedViewVisibleTo("$2"),
 		sourceID, userID, slug); err != nil {
@@ -75,7 +79,7 @@ func (s *Store) GetVisibleSavedViewBySlug(ctx context.Context, sourceID, userID 
 func (s *Store) GetSavedViewForUpdate(ctx context.Context, id int64) (store.SavedView, error) {
 	var v store.SavedView
 	err := pgxscan.Get(ctx, s.q, &v,
-		`SELECT `+savedViewColumns+` FROM saved_views WHERE id = $1 FOR UPDATE`, id)
+		`SELECT `+savedViewSelect+` FROM saved_views WHERE id = $1 FOR UPDATE`, id)
 	if err != nil {
 		return store.SavedView{}, mapErr(err)
 	}
@@ -85,7 +89,7 @@ func (s *Store) GetSavedViewForUpdate(ctx context.Context, id int64) (store.Save
 func (s *Store) GetSavedView(ctx context.Context, id int64) (store.SavedView, error) {
 	var v store.SavedView
 	err := pgxscan.Get(ctx, s.q, &v,
-		`SELECT `+savedViewColumns+` FROM saved_views WHERE id = $1`, id)
+		`SELECT `+savedViewSelect+` FROM saved_views WHERE id = $1`, id)
 	if err != nil {
 		return store.SavedView{}, mapErr(err)
 	}
@@ -162,7 +166,7 @@ func (s *Store) CreateSavedView(ctx context.Context, in store.CreateSavedViewPar
 			slug, name, description, source_id, user_id, scope, shared,
 			data, updated_by_id
 		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
-		RETURNING `+savedViewColumns,
+		RETURNING `+savedViewSelect,
 		in.Slug, in.Name, in.Description, in.SourceID, in.UserID,
 		in.Scope, in.Shared, string(in.Data), in.UpdatedByID)
 	if err != nil {

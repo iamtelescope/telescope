@@ -35,9 +35,8 @@ type IdentityServiceClient interface {
 	// The server's version.
 	//
 	// (-- api-linter: core::0131::response-message-name=disabled
-	//
-	//	aip.dev/not-precedent: the version is a property of the server,
-	//	not a resource, so there is no Version message to return. --)
+	//     aip.dev/not-precedent: the version is a property of the server,
+	//     not a resource, so there is no Version message to return. --)
 	GetVersion(ctx context.Context, in *GetVersionRequest, opts ...grpc.CallOption) (*GetVersionResponse, error)
 }
 
@@ -81,9 +80,8 @@ type IdentityServiceServer interface {
 	// The server's version.
 	//
 	// (-- api-linter: core::0131::response-message-name=disabled
-	//
-	//	aip.dev/not-precedent: the version is a property of the server,
-	//	not a resource, so there is no Version message to return. --)
+	//     aip.dev/not-precedent: the version is a property of the server,
+	//     not a resource, so there is no Version message to return. --)
 	GetVersion(context.Context, *GetVersionRequest) (*GetVersionResponse, error)
 	mustEmbedUnimplementedIdentityServiceServer()
 }

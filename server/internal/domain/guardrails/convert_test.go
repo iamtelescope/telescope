@@ -45,6 +45,9 @@ func TestQuotaFromStore(t *testing.T) {
 			MaxConcurrentPerUser: ptr(5),
 			TimeoutMS:            60000,
 			MaxTimeRangeMS:       ptr(int64(7 * 24 * time.Hour / time.Millisecond)),
+			MaxStreams:           ptr(40),
+			MaxStreamBytesPerMin: ptr(4096),
+			MaxStreamTargets:     ptr(100),
 		},
 		Source: store.Guardrails{
 			MaxConcurrentPerUser: ptr(10),
@@ -52,9 +55,13 @@ func TestQuotaFromStore(t *testing.T) {
 			RatePerUserPeriodMS:  ptr(int64(60000)),
 			TimeoutMS:            30000,
 			MaxTimeRangeMS:       ptr(int64(24 * time.Hour / time.Millisecond)),
+			MaxStreamsPerUser:    ptr(3),
+			MaxStreamBytesPerMin: ptr(1 << 20),
+			MaxStreamTargets:     ptr(50),
 		},
-		Counts: store.GuardrailCounts{ConnectionAll: 18, ConnectionUser: 2, SourceAll: 4, SourceUser: 2},
-		Tats:   store.GuardrailRateTats{SourceUser: &tat},
+		Counts:  store.GuardrailCounts{ConnectionAll: 18, ConnectionUser: 2, SourceAll: 4, SourceUser: 2},
+		Streams: store.GuardrailCounts{ConnectionAll: 7, ConnectionUser: 1, SourceAll: 5, SourceUser: 1},
+		Tats:    store.GuardrailRateTats{SourceUser: &tat},
 	}
 	ref := SourceRef{ID: 2, Slug: "nginx", ConnectionID: 1, ConnectionSlug: "prod-ch"}
 	conn := Resource{Kind: ResourceConnection, Name: "prod-ch"}
@@ -70,5 +77,9 @@ func TestQuotaFromStore(t *testing.T) {
 		{Resource: conn, Counter: CounterConcurrentPerUser, Used: 2, Limit: 5},
 		{Resource: src, Counter: CounterConcurrentPerUser, Used: 2, Limit: 10},
 		{Resource: src, Counter: CounterRatePerUser, Used: 30, Limit: 60, Period: time.Minute, ResetIn: 30 * time.Second},
-	}, q.Counters, "only the limits that are set, connection first")
+		{Resource: conn, Counter: CounterStreams, Used: 7, Limit: 40},
+		{Resource: src, Counter: CounterStreamsPerUser, Used: 1, Limit: 3},
+	}, q.Counters, "only the limits that are set, connection first, streams counted apart")
+	assert.Equal(t, &EffectiveCount{Value: 4096, From: conn}, q.StreamBytes)
+	assert.Equal(t, &EffectiveCount{Value: 50, From: src}, q.StreamTargets)
 }

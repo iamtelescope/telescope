@@ -140,6 +140,8 @@ func toProtoConnection(c connsdomain.Connection) *telescopev1.Connection {
 		Name:        c.Name,
 		Description: c.Description,
 		Kind:        kindToProto(c.Kind),
+		Permissions: sortedPermissions(c.Permissions),
+		Etag:        c.Etag,
 	}
 	if !c.CreatedAt.IsZero() {
 		out.CreateTime = timestamppb.New(c.CreatedAt)

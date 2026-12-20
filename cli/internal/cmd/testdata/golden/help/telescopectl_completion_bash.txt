@@ -1,0 +1,37 @@
+Generate the autocompletion script for the bash shell.
+
+This script depends on the 'bash-completion' package.
+If it is not installed already, you can install it via your OS's package manager.
+
+To load completions in your current shell session:
+
+	source <(telescopectl completion bash)
+
+To load completions for every new session, execute once:
+
+#### Linux:
+
+	telescopectl completion bash > /etc/bash_completion.d/telescopectl
+
+#### macOS:
+
+	telescopectl completion bash > $(brew --prefix)/etc/bash_completion.d/telescopectl
+
+You will need to start a new shell for this setup to take effect.
+
+Usage:
+  telescopectl completion bash
+
+Flags:
+  -h, --help              help for bash
+      --no-descriptions   disable completion descriptions
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

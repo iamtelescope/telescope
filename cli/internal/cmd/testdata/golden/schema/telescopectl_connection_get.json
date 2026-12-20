@@ -1,0 +1,215 @@
+{
+  "data": {
+    "command": "telescopectl connection get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.Connection",
+      "properties": {
+        "clickhouse": {
+          "description": "telescope.v1.ClickHouseConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "docker": {
+          "description": "telescope.v1.DockerConnection",
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "CONNECTION_KIND_UNSPECIFIED",
+            "CONNECTION_KIND_CLICKHOUSE",
+            "CONNECTION_KIND_STARROCKS",
+            "CONNECTION_KIND_DOCKER",
+            "CONNECTION_KIND_KUBERNETES"
+          ],
+          "type": "string"
+        },
+        "kubernetes": {
+          "description": "telescope.v1.KubernetesConnection",
+          "properties": {
+            "credentials": {
+              "description": "telescope.v1.KubernetesCredentials",
+              "properties": {
+                "ca_data": {
+                  "type": "string"
+                },
+                "client_cert_data": {
+                  "type": "string"
+                },
+                "client_key_data": {
+                  "type": "string"
+                },
+                "client_key_data_set": {
+                  "type": "boolean"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "tls_server_name": {
+                  "type": "string"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "token_set": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "in_cluster": {
+              "description": "telescope.v1.KubernetesInCluster",
+              "properties": {},
+              "type": "object"
+            },
+            "kubeconfig": {
+              "description": "telescope.v1.KubernetesKubeconfig",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "content_set": {
+                  "type": "boolean"
+                },
+                "context_filter": {
+                  "type": "string"
+                },
+                "kubeconfig_hash": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "max_concurrent_requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "starrocks": {
+          "description": "telescope.v1.StarRocksConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.ConnectionService/GetConnection"
+    ],
+    "short": "Show a connection; -o yaml gives a manifest",
+    "usage": "telescopectl connection get <slug>"
+  },
+  "next": []
+}

@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package docker_log_writer;
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/docker_log_writer;dockerlogwriterpb";
+
+// docker_log_writer starts a container that prints "<marker> <n>" five times
+// a second, n counting up from 0, so a reader of its log can tell a line lost
+// or read twice. It returns once the first line is in the log.
+message Input {
+  string image = 1;
+  string container_name = 2;
+}
+
+message Output {
+  string container_name = 1;
+  string marker = 2;
+}

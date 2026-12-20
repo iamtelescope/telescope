@@ -38,6 +38,7 @@ without it, the token is never sent over plaintext.
 | Option                                           | What it does                                                                                   |
 | ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
 | `WithToken(token)`                               | Sends `authorization: Bearer <token>` with every call                                          |
+| `WithTokenSource(func(ctx) (string, error))`     | Asks for the token before every call, for a token that is renewed while the client lives       |
 | `WithInsecure()`                                 | Plaintext HTTP/2, no TLS                                                                       |
 | `WithTLSConfig(cfg)`                             | Your own `*tls.Config`: a private CA, a client certificate                                     |
 | `WithInterceptor(i)`, `WithStreamInterceptor(i)` | gRPC interceptors, in the order given                                                          |
@@ -55,22 +56,23 @@ one over `bufconn` in a test. `Close` then leaves that connection open.
 Each service is a field of the client, and each method takes the API's
 request message and returns its response:
 
-| Field             | Methods                                                                                                                                                                                                                                                                                                                                                   |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Identity`        | `WhoAmI`, `Version`                                                                                                                                                                                                                                                                                                                                       |
-| `Connections`     | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `Test`, `ListDatabases`, `ListDatabasesAll`, `ListTables`, `ListTablesAll`, `GetTable`                                                                                                                                                                                                            |
-| `Sources`         | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`                                                                                                                                                                                                                                                                                                    |
-| `SavedViews`      | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`                                                                                                                                                                                                                                                                                                    |
-| `Query`           | `Logs`, `LogsAll`, `Histogram`, `ColumnKeys`, `Validate`                                                                                                                                                                                                                                                                                                  |
-| `Access`          | `List`, `ListAll`, `Grant`, `Revoke`                                                                                                                                                                                                                                                                                                                      |
-| `Roles`           | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListPermissions`, `ListPermissionsAll`                                                                                                                                                                                                                                                           |
-| `Users`           | `List`, `ListAll`, `Get`, `Create`, `SetActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                       |
-| `Groups`          | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListMembers`, `ListMembersAll`, `AddMembers`, `RemoveMembers`                                                                                                                                                                                                                                    |
-| `ServiceAccounts` | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListTokens`, `ListTokensAll`, `CreateToken`, `DeleteToken`                                                                                                                                                                                                                                       |
-| `Tokens`          | `List`, `ListAll`, `Create`, `Delete`, `ListPermissions`, `ListPermissionsAll`                                                                                                                                                                                                                                                                            |
-| `Guardrails`      | `Get`, `Update`, `ListUsage`, `ListUsageAll`, `Quota`, `ListOverrides`, `ListOverridesAll`, `GetOverride`, `CreateOverride`, `UpdateOverride`, `DeleteOverride`, `GetSystem`, `UpdateSystem`, `ListSystemOverrides`, `ListSystemOverridesAll`, `GetSystemOverride`, `CreateSystemOverride`, `UpdateSystemOverride`, `DeleteSystemOverride`, `SystemQuota` |
-| `SystemSettings`  | `Get`, `Update`                                                                                                                                                                                                                                                                                                                                           |
-| `Audit`           | `List`, `ListAll`                                                                                                                                                                                                                                                                                                                                         |
+| Field             | Methods                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Identity`        | `WhoAmI`, `Version`                                                                                                                                                                                                                                                                                                                                                          |
+| `Connections`     | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `Test`, `ListDatabases`, `ListDatabasesAll`, `ListTables`, `ListTablesAll`, `GetTable`, `Status`                                                                                                                                                                                                                     |
+| `Sources`         | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `Status`, `KubernetesMetadataStatus`                                                                                                                                                                                                                                                                                 |
+| `SavedViews`      | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`                                                                                                                                                                                                                                                                                                                       |
+| `Query`           | `Logs`, `LogsAll`, `Histogram`, `Facets`, `ColumnKeys`, `ScopeValues`, `KubernetesScope`, `KubernetesStreams`, `KubernetesStreamsAll`, `DockerContainers`, `DockerContainersAll`, `ColumnValues`, `Validate`, `Tail`, `TailAll`                                                                                                                                              |
+| `Access`          | `List`, `ListAll`, `Grant`, `Revoke`, `ListGrantable`, `ListGrantableAll`, `ListSubjects`, `ListSubjectsAll`                                                                                                                                                                                                                                                                 |
+| `Roles`           | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListPermissions`, `ListPermissionsAll`                                                                                                                                                                                                                                                                              |
+| `Users`           | `List`, `ListAll`, `Get`, `Create`, `SetActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                          |
+| `Groups`          | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListMembers`, `ListMembersAll`, `AddMembers`, `RemoveMembers`                                                                                                                                                                                                                                                       |
+| `ServiceAccounts` | `List`, `ListAll`, `Get`, `Create`, `Update`, `Delete`, `ListTokens`, `ListTokensAll`, `CreateToken`, `DeleteToken`, `Orphaned`                                                                                                                                                                                                                                              |
+| `Tokens`          | `List`, `ListAll`, `Create`, `Delete`, `ListPermissions`, `ListPermissionsAll`                                                                                                                                                                                                                                                                                               |
+| `Guardrails`      | `Get`, `Update`, `List`, `ListAll`, `ListUsage`, `ListUsageAll`, `Quota`, `ListOverrides`, `ListOverridesAll`, `GetOverride`, `CreateOverride`, `UpdateOverride`, `DeleteOverride`, `GetSystem`, `UpdateSystem`, `ListSystemOverrides`, `ListSystemOverridesAll`, `GetSystemOverride`, `CreateSystemOverride`, `UpdateSystemOverride`, `DeleteSystemOverride`, `SystemQuota` |
+| `OAuthGrants`     | `List`, `ListAll`, `Get`, `Update`, `Delete`                                                                                                                                                                                                                                                                                                                                 |
+| `SystemSettings`  | `Get`, `Update`                                                                                                                                                                                                                                                                                                                                                              |
+| `Audit`           | `List`, `ListAll`, `FilterSchema`                                                                                                                                                                                                                                                                                                                                            |
 
 ```go
 src, err := c.Sources.Get(ctx, &telescopev1.GetSourceRequest{Slug: "app-logs"})
@@ -79,6 +81,16 @@ src, err := c.Sources.Get(ctx, &telescopev1.GetSourceRequest{Slug: "app-logs"})
 A method whose API call returns nothing returns only an `error`. Every method
 also takes `grpc.CallOption`s. The generated client is there too, as `Srv`:
 `c.Sources.Srv.GetSource(...)`.
+
+`Invoke` calls any method by its full name, with the same errors and retries,
+for a tool that finds the methods at run time, as `telescopectl api` does.
+`NewStream` does the same for a streaming method:
+
+```go
+var reply telescopev1.Source
+err := c.Invoke(ctx, "/telescope.v1.SourceService/GetSource",
+	&telescopev1.GetSourceRequest{Slug: "app-logs"}, &reply)
+```
 
 ## Lists
 
@@ -153,6 +165,41 @@ c.Query.LogsAll(ctx, req, query.OnWarning(func(w *telescopev1.QueryWarning) {
 
 `Query.Histogram` is a single call: its response already holds every interval.
 
+## Following logs
+
+`Query.TailAll` follows a [stream of logs](/api#following-logs) and yields
+each row and each gap:
+
+```go
+req := &telescopev1.TailLogsRequest{
+	Source: "app-logs",
+	Spec: &telescopev1.TailLogsRequest_Query{Query: &telescopev1.LogQuery{
+		Columns: proto.String("time, level, body"),
+		Query:   "level='error'",
+	}},
+	Start: "now-5m",
+}
+for item, err := range c.Query.TailAll(ctx, req) {
+	if err != nil {
+		return err
+	}
+	if item.Gap != nil {
+		log.Printf("skipped: %s", item.Gap.GetMessage())
+		continue
+	}
+	fmt.Println(item.Row.Time, item.Row.Map())
+}
+```
+
+When the server ends the stream with `UNAVAILABLE` - after
+`tail.max_duration`, or when it restarts - `TailAll` opens it again from the
+last `resume_token`, so no row comes twice. It waits 1 s before the first
+new try and twice as long before each next one, up to 30 s, and stops after
+5 tries in a row that got no message; `query.TailReconnects(n)` changes the
+count, and `0` turns it off. Any other error ends the loop. Stop the stream
+by leaving the loop or by cancelling `ctx`. `Query.Tail` gives the raw
+stream, for code that reads the events itself.
+
 ## Errors
 
 A failed call returns a `*client.Error`:
@@ -180,6 +227,8 @@ case errors.Is(err, client.ErrDataSource):
 	// the data source behind a query failed it
 case errors.Is(err, client.ErrQuotaExceeded):
 	// a guardrail refused the query; e.RetryAfter says when a rate frees up
+case errors.Is(err, client.ErrEtagMismatch):
+	// the object changed after you read it; read it again
 }
 
 var e *client.Error
@@ -199,11 +248,13 @@ original gRPC error.
 ## Retries
 
 `WithRetryPolicy()` retries only calls that change nothing - `Get…`, `List…`,
-`QueryLogs`, `QueryHistogram`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`, `WhoAmi` - and never a create, an update, a
+`QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `QueryKubernetesStreams`, `QueryDockerContainers`, `QueryColumnValues`, `ValidateQuery`, `WhoAmi` - and never a create, an update, a
 delete, a grant or any other change: an `UNAVAILABLE` can come after the
 server committed the change and only the reply was lost, and a second try
 would create it twice, or issue a token whose secret you never saw. After an
 `UNAVAILABLE` on a change, read the object back to see whether it happened.
+A stream (`TailLogs`) is not retried by the policy; `TailAll` opens it again
+from its resume token.
 
 For a read, it retries a call that failed with `UNAVAILABLE` - the server
 or the network was down - up to 4 attempts in all, waiting a random time of up
@@ -218,6 +269,9 @@ when that is at most 30 s and fits in the call's deadline; otherwise the
 error comes back at once, with `RetryAfter` set, for you to decide.
 `ErrQuotaExceeded` matches only a limit: a bare `RESOURCE_EXHAUSTED`, such as
 a message over the gRPC size limit, is never retried.
+
+An `ABORTED` call (`ErrEtagMismatch`) is never retried: the object changed,
+and only you can tell whether your change still applies.
 
 ## Testing your code
 

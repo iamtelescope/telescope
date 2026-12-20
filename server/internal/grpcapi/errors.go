@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -76,6 +77,9 @@ func (t errorTable) status(ctx context.Context, logger *slog.Logger, err error) 
 	var invalid *listing.InvalidError
 	if errors.As(err, &invalid) {
 		return invalidArgument(map[string]string{pathOr(listingFieldPaths, invalid.Field): invalid.Message})
+	}
+	if errors.Is(err, conditional.ErrEtagMismatch) {
+		return withReason(codes.Aborted, telescopev1.ErrorReason_ETAG_MISMATCH, "the object changed after it was read; read it again and repeat the change", nil)
 	}
 	var quota *guardrails.QuotaError
 	if errors.As(err, &quota) {

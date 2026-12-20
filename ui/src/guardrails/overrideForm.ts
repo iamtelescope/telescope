@@ -1,5 +1,14 @@
 import type { GuardrailOverride, GuardrailOverrideBody, Limits } from '@/api/guardrails'
-import { bytesFromKiB, bytesText, durationText, formatDuration, kibFromBytes, NO_LIMIT, rateText } from './limitsMath'
+import {
+    bytesFromKiB,
+    bytesText,
+    durationText,
+    formatDuration,
+    kibFromBytes,
+    NO_LIMIT,
+    rateText,
+    streamBytesText,
+} from './limitsMath'
 
 /** As on the connection or source, the subject's own value, or no limit. */
 export type OverrideMode = 'inherit' | 'own' | 'none'
@@ -14,6 +23,10 @@ export interface OverrideDraft {
     /** No "none" for the two MCP log limits: an answer always has a size. */
     mcpLogsMaxRows: { mode: 'inherit' | 'own'; value: number | null }
     mcpLogsMaxKiB: { mode: 'inherit' | 'own'; value: number | null }
+    maxStreamsPerUser: { mode: OverrideMode; value: number | null }
+    /** In KiB per minute, as the dialog shows it. */
+    maxStreamKiBPerMinute: { mode: OverrideMode; value: number | null }
+    maxStreamTargets: { mode: OverrideMode; value: number | null }
     bypassShared: boolean
 }
 
@@ -25,6 +38,8 @@ const DEFAULT_RATE = { requests: 60, periodMs: 60_000 }
 const DEFAULT_TIME_RANGE_MS = 24 * 3_600_000
 const DEFAULT_MCP_ROWS = 50
 const DEFAULT_MCP_KIB = 32
+const DEFAULT_STREAM_KIB_PER_MINUTE = 1024
+const DEFAULT_STREAM_TARGETS = 50
 
 function mode(value: number | null): OverrideMode {
     if (value === null) {
@@ -45,6 +60,10 @@ export function draftFromOverride(o: GuardrailOverride | null, base: Limits): Ov
     const rows = o?.mcp_logs_max_rows ?? null
     const bytes = o?.mcp_logs_max_bytes ?? null
     const baseBytes = base.mcp_logs_max_bytes
+    const streams = o?.max_streams_per_user ?? null
+    const streamBytes = o?.max_stream_bytes_per_minute ?? null
+    const baseStreamBytes = base.max_stream_bytes_per_minute
+    const targets = o?.max_stream_targets ?? null
     return {
         subject: o?.subject.name ?? '',
         maxConcurrentPerUser: {
@@ -66,6 +85,22 @@ export function draftFromOverride(o: GuardrailOverride | null, base: Limits): Ov
             mode: bytes === null ? 'inherit' : 'own',
             value:
                 bytes !== null ? kibFromBytes(bytes) : baseBytes !== null ? kibFromBytes(baseBytes) : DEFAULT_MCP_KIB,
+        },
+        maxStreamsPerUser: {
+            mode: mode(streams),
+            value: streams ? streams : (base.max_streams_per_user ?? DEFAULT_COUNT),
+        },
+        maxStreamKiBPerMinute: {
+            mode: mode(streamBytes),
+            value: streamBytes
+                ? kibFromBytes(streamBytes)
+                : baseStreamBytes !== null
+                  ? kibFromBytes(baseStreamBytes)
+                  : DEFAULT_STREAM_KIB_PER_MINUTE,
+        },
+        maxStreamTargets: {
+            mode: mode(targets),
+            value: targets ? targets : (base.max_stream_targets ?? DEFAULT_STREAM_TARGETS),
         },
         bypassShared: o?.bypass_shared ?? false,
     }
@@ -95,6 +130,12 @@ export function bodyFromDraft(d: OverrideDraft): GuardrailOverrideBody {
             d.mcpLogsMaxKiB.mode,
             d.mcpLogsMaxKiB.value === null ? null : bytesFromKiB(d.mcpLogsMaxKiB.value),
         ),
+        max_streams_per_user: pick(d.maxStreamsPerUser.mode, d.maxStreamsPerUser.value),
+        max_stream_bytes_per_minute: pick(
+            d.maxStreamKiBPerMinute.mode,
+            d.maxStreamKiBPerMinute.value === null ? null : bytesFromKiB(d.maxStreamKiBPerMinute.value),
+        ),
+        max_stream_targets: pick(d.maxStreamTargets.mode, d.maxStreamTargets.value),
         bypass_shared: d.bypassShared,
     }
 }
@@ -106,6 +147,13 @@ export type OverrideKey =
     | 'max_time_range'
     | 'mcp_logs_max_rows'
     | 'mcp_logs_max_bytes'
+    | 'max_streams_per_user'
+    | 'max_stream_bytes_per_minute'
+    | 'max_stream_targets'
+
+function ownCount(v: number | null): string | null {
+    return v === null ? null : v === 0 ? NO_LIMIT : String(v)
+}
 
 /** What the override says about one limit; null when it leaves it as on the resource. */
 export function overrideText(o: GuardrailOverride, key: OverrideKey): string | null {
@@ -130,5 +178,12 @@ export function overrideText(o: GuardrailOverride, key: OverrideKey): string | n
             return o.mcp_logs_max_rows === null ? null : String(o.mcp_logs_max_rows)
         case 'mcp_logs_max_bytes':
             return o.mcp_logs_max_bytes === null ? null : bytesText(o.mcp_logs_max_bytes)
+        case 'max_streams_per_user':
+        case 'max_stream_targets':
+            return ownCount(o[key])
+        case 'max_stream_bytes_per_minute':
+            return o.max_stream_bytes_per_minute === null
+                ? null
+                : streamBytesText(o.max_stream_bytes_per_minute || null)
     }
 }

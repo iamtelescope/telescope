@@ -62,6 +62,8 @@ func failed(c *gin.Context, err error) bool {
 	case webresp.NotCovered(c, err):
 	case errors.Is(err, sadomain.ErrNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("service account not found"))
+	case errors.Is(err, sadomain.ErrNoOwner):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("user or group not found"))
 	case errors.Is(err, sadomain.ErrDisabled):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("service account is disabled: enable it before issuing tokens"))
 	case errors.Is(err, sadomain.ErrForbidden):
@@ -162,7 +164,7 @@ func (h *Handler) deleteOne(c *gin.Context) {
 		return
 	}
 	name := c.Param("slug")
-	if failed(c, h.svc.Delete(c.Request.Context(), u, name)) {
+	if failed(c, h.svc.Delete(c.Request.Context(), u, name, "")) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().AddMessage("Service account "+name+" has been deleted"))

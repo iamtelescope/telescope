@@ -75,6 +75,7 @@ type ReadInput struct {
 	FacetWindows    bool
 	FacetAnchor     time.Time
 	RowFacets       bool
+	OldestFirst     bool
 }
 
 var RelativeTimeRe = regexp.MustCompile(`^now(?:-(\d+)([dhms]))?$`)

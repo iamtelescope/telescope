@@ -198,6 +198,8 @@ func (s *Store) SetUserInvite(ctx context.Context, id int64, hash string, expire
 			DELETE FROM sessions WHERE user_id IN (SELECT id FROM updated)
 		), dropped_requests AS (
 			DELETE FROM oauth_authorization_requests WHERE user_id IN (SELECT id FROM updated)
+		), dropped_device_requests AS (
+			DELETE FROM oauth_device_requests WHERE user_id IN (SELECT id FROM updated)
 		), dropped_tokens AS (
 			DELETE FROM api_tokens WHERE user_id IN (SELECT id FROM updated)
 		)

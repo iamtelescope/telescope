@@ -25,6 +25,10 @@ func writableOnly[T proto.Message](m T) T {
 
 func clearUnwritable(m protoreflect.Message) {
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		if fd.Name() == "etag" {
+			m.Clear(fd)
+			return true
+		}
 		opts, _ := fd.Options().(*descriptorpb.FieldOptions)
 		behaviors, _ := proto.GetExtension(opts, annotations.E_FieldBehavior).([]annotations.FieldBehavior)
 		for _, b := range behaviors {

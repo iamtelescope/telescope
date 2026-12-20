@@ -1,0 +1,12 @@
+{
+  "data": {
+    "aliases": [
+      "src"
+    ],
+    "command": "telescopectl source",
+    "flags": [],
+    "short": "Sources: the logs of a table, a set of containers or pods",
+    "usage": "telescopectl source"
+  },
+  "next": []
+}

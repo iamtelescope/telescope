@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl config set",
+    "flags": [],
+    "short": "Change a setting; an empty value removes it",
+    "usage": "telescopectl config set <key> <value>"
+  },
+  "next": []
+}

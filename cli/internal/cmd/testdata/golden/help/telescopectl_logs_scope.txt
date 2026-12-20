@@ -1,0 +1,25 @@
+What --scope can choose: values of scope fields, Kubernetes workloads and streams, Docker containers
+
+Usage:
+  telescopectl logs scope [command]
+
+Available Commands:
+  containers  The containers of the Docker daemon of a Docker source, running ones first
+  streams     The containers a read of a Kubernetes source takes with --scope
+  tree        The clusters, namespaces or workloads of a Kubernetes source, each with its path for --scope scope=PATH
+  values      Values of a scope field of a source, the first 100; --search finds the others
+
+Flags:
+  -h, --help   help for scope
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl logs scope [command] --help" for more information about a command.

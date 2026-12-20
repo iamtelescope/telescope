@@ -1,0 +1,64 @@
+{
+  "data": {
+    "command": "telescopectl user get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.User",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "first_name": {
+          "type": "string"
+        },
+        "invite": {
+          "description": "telescope.v1.UserInvite",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "expire_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "expired": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "last_login_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.UserService/GetUser"
+    ],
+    "short": "Show a user",
+    "usage": "telescopectl user get <username>"
+  },
+  "next": []
+}

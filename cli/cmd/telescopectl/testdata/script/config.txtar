@@ -1,0 +1,27 @@
+# Plain http is refused for anything but a loopback address.
+env XDG_CONFIG_HOME=$WORK/bad
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+exitcode 0 telescopectl version --jq .data.server_error.message
+stdout 'plain http is allowed only on a loopback address'
+
+# An unknown key is refused: a typo is not silently ignored.
+env XDG_CONFIG_HOME=$WORK/typo
+exitcode 0 telescopectl version --jq .data.server_error.code
+stdout '^config$'
+
+# No file at all: no context.
+env XDG_CONFIG_HOME=$WORK/none
+exitcode 0 telescopectl version --jq .data.server_error.code
+stdout '^login_required$'
+
+-- bad/telescope/config.yaml --
+current-context: remote
+contexts:
+  - name: remote
+    grpc: http://telescope.example.com:9900
+-- typo/telescope/config.yaml --
+current-context: a
+contexts:
+  - name: a
+    grpc: https://a.example.com
+    tokne: x

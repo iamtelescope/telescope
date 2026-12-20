@@ -36,10 +36,13 @@ Telescope is a web application that provides an intuitive interface for explorin
 
 Telescope uses FlyQL as a query abstraction layer, offering a consistent and secure querying experience across different source kinds. While ClickHouse remains the primary backend for structured log storage, support for additional sources is continuously evolving.
 
-## Three ways to work with Telescope
+## Four ways to work with Telescope
 
 - **The web interface** - for people: explore logs, set up connections and
   sources, give access. See [Logs explorer](/ui/explorer).
+- **The command line** - `telescopectl` does all that the web interface does,
+  for people, CI and AI agents with a shell:
+  `brew install iamtelescope/tap/telescopectl`. See [telescopectl](/cli).
 - **The API** - for automation, over gRPC: every entity and the log queries, with an
   API token. See [Public API](/api) and the [Go client](/api/go-client).
 - **MCP** - for AI agents: the same actions as tools. See

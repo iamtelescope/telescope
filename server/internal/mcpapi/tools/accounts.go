@@ -200,7 +200,7 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindServiceAccount, rbac.PermServiceAccountDelete),
 			Errors:      accountErrors,
 		}, func(ctx context.Context, caller model.Principal, in accountSlugIn) (string, error) {
-			if err := d.Accounts.Delete(ctx, caller, in.Slug); err != nil {
+			if err := d.Accounts.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})

@@ -93,7 +93,7 @@ func (f *fakeSvc) Create(context.Context, model.Principal, sourcesdomain.Input) 
 func (f *fakeSvc) Update(context.Context, model.Principal, string, sourcesdomain.Input, patch.Mask) (sourcesdomain.Source, sourcesdomain.FieldErrors, error) {
 	return sourcesdomain.Source{Slug: f.updateOut}, f.updateFE, f.updateErr
 }
-func (f *fakeSvc) Delete(context.Context, model.Principal, string) error {
+func (f *fakeSvc) Delete(context.Context, model.Principal, string, string) error {
 	return f.deleteErr
 }
 func (f *fakeSvc) GrantableRoles(context.Context, model.Principal, string) ([]rbac.GrantableRole, error) {
@@ -115,6 +115,14 @@ func (f *fakeSvc) RevokeRole(context.Context, model.Principal, string, sourcesdo
 }
 func (f *fakeSvc) ListScope(context.Context, model.Principal, string, datasources.ScopeListQuery) (datasources.ScopeList, map[string]string, error) {
 	return datasources.ScopeList{}, nil, nil
+}
+
+func (f *fakeSvc) ListStreams(context.Context, model.Principal, string, datasources.StreamListQuery) (datasources.StreamList, error) {
+	return datasources.StreamList{}, nil
+}
+
+func (f *fakeSvc) ListContainers(context.Context, model.Principal, string) ([]datasources.Container, error) {
+	return nil, nil
 }
 
 func (f *fakeSvc) ScopeValues(context.Context, model.Principal, string, sourcesdomain.ScopeValuesRequest) (datasources.DistinctResult, map[string]string, error) {
@@ -149,6 +157,10 @@ func (f *fakeSvc) DiscoverJSONKeys(context.Context, model.Principal, string, []b
 func (f *fakeSvc) FetchDataAndGraph(context.Context, model.Principal, string, sourcesdomain.ReadInput, map[string]string) (sourcesdomain.DataAndGraph, map[string]string, error) {
 	return f.combData, f.combFE, f.combErr
 }
+func (f *fakeSvc) PrepareTail(context.Context, model.Principal, string, sourcesdomain.TailInput) (*sourcesdomain.Tail, map[string]string, error) {
+	return nil, nil, nil
+}
+
 func (f *fakeSvc) ReadPage(context.Context, model.Principal, string, sourcesdomain.PageRequest) (sourcesdomain.Page, map[string]string, error) {
 	return sourcesdomain.Page{}, nil, nil
 }
@@ -171,8 +183,8 @@ func (f *fakeSvc) GetStatus(context.Context, model.Principal, string) (datasourc
 	return datasources.Status{}, f.ctxAllErr
 }
 
-func (f *fakeSvc) GetMetadataStatus(context.Context, model.Principal, string) (any, error) {
-	return f.ctxAllData, f.ctxAllErr
+func (f *fakeSvc) GetMetadataStatus(context.Context, model.Principal, string) (*datasources.MetadataStatus, error) {
+	return nil, f.ctxAllErr
 }
 
 func (f *fakeSvc) GetAllContextColumnsData(context.Context, model.Principal, string) (any, error) {

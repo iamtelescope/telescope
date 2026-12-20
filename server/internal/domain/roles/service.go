@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -40,6 +41,7 @@ type Role struct {
 	Description  string
 	Permissions  []string
 	BindingCount int
+	Etag         string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -53,6 +55,7 @@ type CreateInput struct {
 }
 
 type UpdateInput struct {
+	Etag        string
 	Name        *string
 	Description *string
 	Permissions *[]string
@@ -61,7 +64,7 @@ type UpdateInput struct {
 type Service interface {
 	Create(ctx context.Context, caller model.Principal, in CreateInput) (Role, FieldErrors, error)
 	Update(ctx context.Context, caller model.Principal, kind, slug string, in UpdateInput) (Role, FieldErrors, error)
-	Delete(ctx context.Context, caller model.Principal, kind, slug string) error
+	Delete(ctx context.Context, caller model.Principal, kind, slug, etag string) error
 	Editable(ctx context.Context, caller model.Principal, kind string) (Editable, error)
 }
 
@@ -115,7 +118,7 @@ func roleTarget(r store.Role) audit.Target {
 
 func fromStore(r store.Role) Role {
 	return Role{Kind: r.Kind, Slug: r.Slug, Name: r.Name, Description: r.Description,
-		Permissions: slices.Clone(r.Permissions), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		Permissions: slices.Clone(r.Permissions), Etag: r.Etag, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func (svc *service) mayChange(ctx context.Context, caller model.Principal, perm string, ev audit.Event) error {
@@ -339,6 +342,9 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, kind, sl
 			return err
 		}
 		attempt.Target = roleTarget(before)
+		if err := conditional.Check(in.Etag, before.Etag); err != nil {
+			return err
+		}
 		next := store.UpdateRoleParams{ID: before.ID, Name: before.Name, Description: before.Description, Permissions: before.Permissions}
 		if in.Name != nil {
 			next.Name = name
@@ -376,7 +382,7 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, kind, sl
 	return out, nil, nil
 }
 
-func (svc *service) Delete(ctx context.Context, caller model.Principal, kind, slug string) error {
+func (svc *service) Delete(ctx context.Context, caller model.Principal, kind, slug, etag string) error {
 	attempt := audit.Event{Action: audit.RoleDelete, Actor: audit.ActorFrom(caller),
 		Target: audit.Requested(audit.TargetRole, slug), Details: map[string]any{"kind": kind}}
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalDeleteRole, attempt); err != nil {
@@ -394,6 +400,9 @@ func (svc *service) Delete(ctx context.Context, caller model.Principal, kind, sl
 			return err
 		}
 		attempt.Target = roleTarget(role)
+		if err := conditional.Check(etag, role.Etag); err != nil {
+			return err
+		}
 		if err := rbac.RequireCoversRoleChange(ctx, tx, caller, kind, slug, role.Permissions); err != nil {
 			return err
 		}

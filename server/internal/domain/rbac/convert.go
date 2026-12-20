@@ -66,6 +66,7 @@ func groupFromStore(r store.GroupWithDetails) Group {
 		Name:      r.Group.Name,
 		UserCount: r.UserCount,
 		Roles:     orEmpty(r.Roles),
+		Etag:      r.Group.Etag,
 		CreatedAt: r.Group.CreatedAt,
 		UpdatedAt: r.Group.UpdatedAt,
 	}
@@ -99,6 +100,7 @@ func roleFrom(kind string, r rbac.Role, counts map[string]store.GlobalRoleBindin
 		Builtin:      rbac.IsBuiltinRole(r.Slug),
 		Permissions:  append(append([]string{}, r.Permissions...), r.Unknown...),
 		BindingCount: bindings[r.Slug],
+		Etag:         r.Etag,
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.UpdatedAt,
 		Users:        users,

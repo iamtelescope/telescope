@@ -9,6 +9,7 @@ import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 import "telescope/v1/common.proto";
 import "telescope/v1/source.proto";
+import "telescope/v1/status.proto";
 
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
@@ -30,9 +31,19 @@ service ConnectionService {
   // Deletes a connection. FAILED_PRECONDITION with reason CONNECTION_IN_USE
   // while sources still use it.
   rpc DeleteConnection(DeleteConnectionRequest) returns (google.protobuf.Empty);
-  // Connects to the data source with the stored settings. An empty response
-  // means it answered; FAILED_PRECONDITION with reason
-  // CONNECTION_TEST_FAILED means it did not. Needs `edit` on the connection.
+  // Connects to the data source. A response means it answered;
+  // FAILED_PRECONDITION with reason CONNECTION_TEST_FAILED means it did
+  // not. What is tested depends on the fields set:
+  //
+  // - `slug` only: the stored settings. Needs `edit` on the connection.
+  // - `slug` and `connection`: the settings in `connection` over the stored
+  //   ones, with the stored secrets where `connection` sends none. The same
+  //   rules as UpdateConnection apply: a new address needs the secrets
+  //   again unless the caller has `retarget`. Needs `edit` on the
+  //   connection. Nothing is saved.
+  // - `connection` only: settings that are not saved anywhere, with the
+  //   secrets in the request. Needs the global `global_create_connection`
+  //   permission, as creating the connection does.
   rpc TestConnection(TestConnectionRequest) returns (TestConnectionResponse);
   // Databases the account of a ClickHouse or StarRocks connection can see,
   // read from the data source now. Needs `use` on the connection, as
@@ -44,6 +55,14 @@ service ConnectionService {
   // One table with its columns, as a new source would take them. Needs
   // `use` on the connection.
   rpc GetConnectionTable(GetConnectionTableRequest) returns (ConnectionTable);
+  // The state of the connection on the replica that answers: its pool of
+  // connections to the data source, the queries running through it and
+  // what the data source says about itself. Needs `edit` on the
+  // connection.
+  // (-- api-linter: core::0131::response-message-name=disabled
+  //     aip.dev/not-precedent: a connection and a source share one status
+  //     message. --)
+  rpc GetConnectionStatus(GetConnectionStatusRequest) returns (DataSourceStatus);
 }
 
 // A connection to a data source.
@@ -68,6 +87,10 @@ message Connection {
   google.protobuf.Timestamp create_time = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the connection was last changed.
   google.protobuf.Timestamp update_time = 7 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the caller may do with the connection: `read`, `use`, `edit`,
+  // `delete`, `grant`, `manage_guardrails`, `retarget`. See
+  // RoleService.ListPermissions.
+  repeated string permissions = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Settings of the data source. Exactly one branch is set; the branch
   // chosen on create is the connection's kind for good.
   oneof config {
@@ -81,6 +104,10 @@ message Connection {
     // kubeconfig.
     KubernetesConnection kubernetes = 13;
   }
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 14 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Settings of a ClickHouse connection.
@@ -287,6 +314,14 @@ message GetConnectionRequest {
 message CreateConnectionRequest {
   // The connection. Output-only fields are ignored.
   Connection connection = 1 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
+  // With `validate_only` only: names of secret fields (`password`,
+  // `kubeconfig`, ...) that the real call will send. The server treats each
+  // as sent and checks everything but its value. Without `validate_only`
+  // the call fails with INVALID_ARGUMENT.
+  repeated string unchecked_secrets = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateConnection.
@@ -298,22 +333,55 @@ message UpdateConnectionRequest {
   // cleared when empty; a secret not in the mask is kept. Empty: every
   // field set in `connection`.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // With `validate_only` only: names of secret fields (`password`,
+  // `kubeconfig`, ...) that the real call will send. The server treats each
+  // as sent and checks everything but its value. Without `validate_only`
+  // the call fails with INVALID_ARGUMENT.
+  repeated string unchecked_secrets = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteConnection.
 message DeleteConnectionRequest {
   // Slug of the connection.
   string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
-// Request for TestConnection.
+// Request for TestConnection. At least one of `slug` and `connection` is
+// set.
 message TestConnectionRequest {
-  // Slug of the connection.
-  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of a stored connection.
+  string slug = 1 [(google.api.field_behavior) = OPTIONAL];
+  // Settings to test. With `slug`: the `config` branch, which must be the
+  // kind of the stored connection, over the stored settings; `name`,
+  // `description` and the output-only fields are ignored. Without `slug`:
+  // the whole `config` branch, secrets included.
+  Connection connection = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response of TestConnection: the data source answered.
-message TestConnectionResponse {}
+message TestConnectionResponse {
+  // Kubernetes: the contexts that the settings reach and the context
+  // filter keeps, by name. Empty for the other kinds.
+  repeated string matched_contexts = 1;
+  // Kubernetes: how many contexts the settings have before the context
+  // filter. 0 for the other kinds.
+  int32 total_contexts = 2;
+}
+
+// Request for GetConnectionStatus.
+message GetConnectionStatusRequest {
+  // Slug of the connection.
+  string slug = 1 [(google.api.field_behavior) = REQUIRED];
+}
 
 // A database of a connection.
 message ConnectionDatabase {

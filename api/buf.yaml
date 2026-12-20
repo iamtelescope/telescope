@@ -15,8 +15,11 @@ lint:
   ignore_only:
     # ErrorReason values are sent as google.rpc.ErrorInfo.reason, so the value
     # name is the wire constant (CONNECTION_IN_USE), as in google.api.ErrorReason.
+    # OAuth is one word: OAuthGrantSet values are OAUTH_GRANT_SET_*, not
+    # O_AUTH_GRANT_SET_*.
     ENUM_VALUE_PREFIX:
       - proto/telescope/v1/errors.proto
+      - proto/telescope/v1/oauth_grant.proto
 breaking:
   use:
     - FILE

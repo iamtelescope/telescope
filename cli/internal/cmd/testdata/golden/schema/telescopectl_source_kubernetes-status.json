@@ -1,0 +1,70 @@
+{
+  "data": {
+    "command": "telescopectl source kubernetes-status",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.KubernetesMetadataStatus",
+      "properties": {
+        "collected": {
+          "type": "boolean"
+        },
+        "collector": {
+          "enum": [
+            "KUBERNETES_COLLECTOR_STATE_UNSPECIFIED",
+            "KUBERNETES_COLLECTOR_STATE_RUNNING",
+            "KUBERNETES_COLLECTOR_STATE_STALE",
+            "KUBERNETES_COLLECTOR_STATE_ABSENT"
+          ],
+          "type": "string"
+        },
+        "collector_seen_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "failed_context_count": {
+          "type": "integer"
+        },
+        "failed_contexts": {
+          "items": {
+            "description": "telescope.v1.KubernetesContextError",
+            "properties": {
+              "context": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "pending_context_count": {
+          "type": "integer"
+        },
+        "pending_contexts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "ready_context_count": {
+          "type": "integer"
+        },
+        "total_context_count": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SourceService/GetKubernetesMetadataStatus"
+    ],
+    "short": "Show the Kubernetes metadata collector of a source",
+    "usage": "telescopectl source kubernetes-status <slug>"
+  },
+  "next": []
+}

@@ -13,13 +13,15 @@ const connectionColumns = `id, uid, kind, slug, name, description, data, secrets
 func (s *Store) ListConnections(ctx context.Context) ([]store.Connection, error) {
 	var rows []store.Connection
 	if err := pgxscan.Select(ctx, s.q, &rows,
-		`SELECT `+connectionColumns+` FROM connections ORDER BY id`); err != nil {
+		`SELECT `+connectionSelect+` FROM connections ORDER BY id`); err != nil {
 		return nil, mapErr(err)
 	}
 	return rows, nil
 }
 
-var connectionColumnsQualified = qualifyColumns(connectionColumns, "c")
+var connectionColumnsQualified = qualifyColumns(connectionColumns, "c") + ", " + etagColumn("c")
+
+var connectionSelect = connectionColumns + ", " + etagColumn("connections")
 
 func connectionSortColumn(key store.ConnectionSort) string {
 	switch key {
@@ -74,7 +76,7 @@ func (s *Store) ListConnectionsPage(ctx context.Context, in store.ConnectionList
 func (s *Store) GetConnection(ctx context.Context, id int64) (store.Connection, error) {
 	var c store.Connection
 	err := pgxscan.Get(ctx, s.q, &c,
-		`SELECT `+connectionColumns+` FROM connections WHERE id = $1`, id)
+		`SELECT `+connectionSelect+` FROM connections WHERE id = $1`, id)
 	if err != nil {
 		return store.Connection{}, mapErr(err)
 	}
@@ -84,7 +86,7 @@ func (s *Store) GetConnection(ctx context.Context, id int64) (store.Connection, 
 func (s *Store) GetConnectionBySlug(ctx context.Context, slug string) (store.Connection, error) {
 	var c store.Connection
 	err := pgxscan.Get(ctx, s.q, &c,
-		`SELECT `+connectionColumns+` FROM connections WHERE slug = $1`, slug)
+		`SELECT `+connectionSelect+` FROM connections WHERE slug = $1`, slug)
 	if err != nil {
 		return store.Connection{}, mapErr(err)
 	}
@@ -94,7 +96,7 @@ func (s *Store) GetConnectionBySlug(ctx context.Context, slug string) (store.Con
 func (s *Store) GetConnectionForUpdate(ctx context.Context, id int64) (store.Connection, error) {
 	var c store.Connection
 	err := pgxscan.Get(ctx, s.q, &c,
-		`SELECT `+connectionColumns+` FROM connections WHERE id = $1 FOR UPDATE`, id)
+		`SELECT `+connectionSelect+` FROM connections WHERE id = $1 FOR UPDATE`, id)
 	if err != nil {
 		return store.Connection{}, mapErr(err)
 	}
@@ -107,7 +109,7 @@ func (s *Store) CreateConnection(ctx context.Context, in store.CreateConnectionP
 		WITH c AS (
 			INSERT INTO connections (kind, slug, name, description, data)
 			VALUES ($1, $2, $3, $4, $5::jsonb)
-			RETURNING `+connectionColumns+`
+			RETURNING `+connectionSelect+`
 		), limits AS (
 			INSERT INTO guardrails (connection_id, timeout_ms)
 			SELECT id, $6 FROM c
@@ -254,7 +256,7 @@ func (s *Store) RevokeConnectionRoleFromGroup(ctx context.Context, connectionID,
 func (s *Store) GetGroupBySlug(ctx context.Context, slug string) (store.Group, error) {
 	var g store.Group
 	err := pgxscan.Get(ctx, s.q, &g,
-		`SELECT id, uid, slug, name, created_at, updated_at FROM groups WHERE slug = $1`, slug)
+		`SELECT `+groupSelect+` FROM groups WHERE slug = $1`, slug)
 	if err != nil {
 		return store.Group{}, mapErr(err)
 	}
@@ -264,7 +266,7 @@ func (s *Store) GetGroupBySlug(ctx context.Context, slug string) (store.Group, e
 func (s *Store) GetGroupByID(ctx context.Context, id int64) (store.Group, error) {
 	var g store.Group
 	err := pgxscan.Get(ctx, s.q, &g,
-		`SELECT id, uid, slug, name, created_at, updated_at FROM groups WHERE id = $1`, id)
+		`SELECT `+groupSelect+` FROM groups WHERE id = $1`, id)
 	if err != nil {
 		return store.Group{}, mapErr(err)
 	}
