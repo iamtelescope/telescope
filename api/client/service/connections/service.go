@@ -87,3 +87,7 @@ func (s *Service) ListTablesAll(ctx context.Context, req *telescopev1.ListConnec
 func (s *Service) GetTable(ctx context.Context, req *telescopev1.GetConnectionTableRequest, opts ...grpc.CallOption) (*telescopev1.ConnectionTable, error) {
 	return s.Srv.GetConnectionTable(ctx, req, opts...)
 }
+
+func (s *Service) Status(ctx context.Context, req *telescopev1.GetConnectionStatusRequest, opts ...grpc.CallOption) (*telescopev1.DataSourceStatus, error) {
+	return s.Srv.GetConnectionStatus(ctx, req, opts...)
+}

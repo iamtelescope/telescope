@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl quota",
+    "flags": [],
+    "short": "Your limits and what is left of them",
+    "usage": "telescopectl quota"
+  },
+  "next": []
+}

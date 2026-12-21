@@ -1,0 +1,39 @@
+{
+  "data": {
+    "command": "telescopectl audit schema",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.AuditFilterSchema",
+      "properties": {
+        "fields": {
+          "items": {
+            "description": "telescope.v1.AuditFilterField",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.AuditService/GetAuditFilterSchema"
+    ],
+    "short": "List the fields --filter of audit list can use",
+    "usage": "telescopectl audit schema"
+  },
+  "next": []
+}

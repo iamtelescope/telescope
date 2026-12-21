@@ -24,6 +24,154 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Request of GetAuditFilterSchema.
+type GetAuditFilterSchemaRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetAuditFilterSchemaRequest) Reset() {
+	*x = GetAuditFilterSchemaRequest{}
+	mi := &file_telescope_v1_audit_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetAuditFilterSchemaRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetAuditFilterSchemaRequest) ProtoMessage() {}
+
+func (x *GetAuditFilterSchemaRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_audit_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetAuditFilterSchemaRequest.ProtoReflect.Descriptor instead.
+func (*GetAuditFilterSchemaRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{0}
+}
+
+// The fields of the audit filter.
+type AuditFilterSchema struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The fields, in the order of AuditEvent.
+	Fields        []*AuditFilterField `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditFilterSchema) Reset() {
+	*x = AuditFilterSchema{}
+	mi := &file_telescope_v1_audit_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditFilterSchema) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditFilterSchema) ProtoMessage() {}
+
+func (x *AuditFilterSchema) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_audit_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditFilterSchema.ProtoReflect.Descriptor instead.
+func (*AuditFilterSchema) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *AuditFilterSchema) GetFields() []*AuditFilterField {
+	if x != nil {
+		return x.Fields
+	}
+	return nil
+}
+
+// A field of the audit filter.
+type AuditFilterField struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The name, as in AuditEvent.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// The FlyQL type: `string`, `int`, `date` or `json` (a path into it).
+	Type string `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	// The values the field can have, when the set is closed: actions,
+	// categories, kinds. Empty for a field that takes any value.
+	Values        []string `protobuf:"bytes,3,rep,name=values,proto3" json:"values,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AuditFilterField) Reset() {
+	*x = AuditFilterField{}
+	mi := &file_telescope_v1_audit_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AuditFilterField) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AuditFilterField) ProtoMessage() {}
+
+func (x *AuditFilterField) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_audit_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AuditFilterField.ProtoReflect.Descriptor instead.
+func (*AuditFilterField) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *AuditFilterField) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AuditFilterField) GetType() string {
+	if x != nil {
+		return x.Type
+	}
+	return ""
+}
+
+func (x *AuditFilterField) GetValues() []string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
 // Request of ListAuditEvents.
 type ListAuditEventsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -59,7 +207,7 @@ type ListAuditEventsRequest struct {
 
 func (x *ListAuditEventsRequest) Reset() {
 	*x = ListAuditEventsRequest{}
-	mi := &file_telescope_v1_audit_proto_msgTypes[0]
+	mi := &file_telescope_v1_audit_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -71,7 +219,7 @@ func (x *ListAuditEventsRequest) String() string {
 func (*ListAuditEventsRequest) ProtoMessage() {}
 
 func (x *ListAuditEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_audit_proto_msgTypes[0]
+	mi := &file_telescope_v1_audit_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -84,7 +232,7 @@ func (x *ListAuditEventsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditEventsRequest.ProtoReflect.Descriptor instead.
 func (*ListAuditEventsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{0}
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ListAuditEventsRequest) GetFilter() string {
@@ -208,7 +356,7 @@ type ListAuditEventsResponse struct {
 
 func (x *ListAuditEventsResponse) Reset() {
 	*x = ListAuditEventsResponse{}
-	mi := &file_telescope_v1_audit_proto_msgTypes[1]
+	mi := &file_telescope_v1_audit_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -220,7 +368,7 @@ func (x *ListAuditEventsResponse) String() string {
 func (*ListAuditEventsResponse) ProtoMessage() {}
 
 func (x *ListAuditEventsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_audit_proto_msgTypes[1]
+	mi := &file_telescope_v1_audit_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -233,7 +381,7 @@ func (x *ListAuditEventsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAuditEventsResponse.ProtoReflect.Descriptor instead.
 func (*ListAuditEventsResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{1}
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListAuditEventsResponse) GetAuditEvents() []*AuditEvent {
@@ -309,7 +457,7 @@ type AuditEvent struct {
 
 func (x *AuditEvent) Reset() {
 	*x = AuditEvent{}
-	mi := &file_telescope_v1_audit_proto_msgTypes[2]
+	mi := &file_telescope_v1_audit_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -321,7 +469,7 @@ func (x *AuditEvent) String() string {
 func (*AuditEvent) ProtoMessage() {}
 
 func (x *AuditEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_audit_proto_msgTypes[2]
+	mi := &file_telescope_v1_audit_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -334,7 +482,7 @@ func (x *AuditEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuditEvent.ProtoReflect.Descriptor instead.
 func (*AuditEvent) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{2}
+	return file_telescope_v1_audit_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AuditEvent) GetId() int64 {
@@ -502,7 +650,14 @@ var File_telescope_v1_audit_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_audit_proto_rawDesc = "" +
 	"\n" +
-	"\x18telescope/v1/audit.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xc7\x03\n" +
+	"\x18telescope/v1/audit.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\x1d\n" +
+	"\x1bGetAuditFilterSchemaRequest\"K\n" +
+	"\x11AuditFilterSchema\x126\n" +
+	"\x06fields\x18\x01 \x03(\v2\x1e.telescope.v1.AuditFilterFieldR\x06fields\"R\n" +
+	"\x10AuditFilterField\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04type\x18\x02 \x01(\tR\x04type\x12\x16\n" +
+	"\x06values\x18\x03 \x03(\tR\x06values\"\xc7\x03\n" +
 	"\x16ListAuditEventsRequest\x12\x1c\n" +
 	"\x06filter\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12?\n" +
 	"\n" +
@@ -555,9 +710,10 @@ const file_telescope_v1_audit_proto_rawDesc = "" +
 	"subject_id\x18\x14 \x01(\x03R\tsubjectId\x12!\n" +
 	"\fsubject_name\x18\x15 \x01(\tR\vsubjectName\x121\n" +
 	"\achanges\x18\x16 \x01(\v2\x17.google.protobuf.StructR\achanges\x121\n" +
-	"\adetails\x18\x17 \x01(\v2\x17.google.protobuf.StructR\adetails2n\n" +
+	"\adetails\x18\x17 \x01(\v2\x17.google.protobuf.StructR\adetails2\xd2\x01\n" +
 	"\fAuditService\x12^\n" +
-	"\x0fListAuditEvents\x12$.telescope.v1.ListAuditEventsRequest\x1a%.telescope.v1.ListAuditEventsResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\x0fListAuditEvents\x12$.telescope.v1.ListAuditEventsRequest\x1a%.telescope.v1.ListAuditEventsResponse\x12b\n" +
+	"\x14GetAuditFilterSchema\x12).telescope.v1.GetAuditFilterSchemaRequest\x1a\x1f.telescope.v1.AuditFilterSchemaBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_audit_proto_rawDescOnce sync.Once
@@ -571,32 +727,38 @@ func file_telescope_v1_audit_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_audit_proto_rawDescData
 }
 
-var file_telescope_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_telescope_v1_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_telescope_v1_audit_proto_goTypes = []any{
-	(*ListAuditEventsRequest)(nil),  // 0: telescope.v1.ListAuditEventsRequest
-	(*ListAuditEventsResponse)(nil), // 1: telescope.v1.ListAuditEventsResponse
-	(*AuditEvent)(nil),              // 2: telescope.v1.AuditEvent
-	(*timestamppb.Timestamp)(nil),   // 3: google.protobuf.Timestamp
-	(*Resource)(nil),                // 4: telescope.v1.Resource
-	(*Subject)(nil),                 // 5: telescope.v1.Subject
-	(*structpb.Struct)(nil),         // 6: google.protobuf.Struct
+	(*GetAuditFilterSchemaRequest)(nil), // 0: telescope.v1.GetAuditFilterSchemaRequest
+	(*AuditFilterSchema)(nil),           // 1: telescope.v1.AuditFilterSchema
+	(*AuditFilterField)(nil),            // 2: telescope.v1.AuditFilterField
+	(*ListAuditEventsRequest)(nil),      // 3: telescope.v1.ListAuditEventsRequest
+	(*ListAuditEventsResponse)(nil),     // 4: telescope.v1.ListAuditEventsResponse
+	(*AuditEvent)(nil),                  // 5: telescope.v1.AuditEvent
+	(*timestamppb.Timestamp)(nil),       // 6: google.protobuf.Timestamp
+	(*Resource)(nil),                    // 7: telescope.v1.Resource
+	(*Subject)(nil),                     // 8: telescope.v1.Subject
+	(*structpb.Struct)(nil),             // 9: google.protobuf.Struct
 }
 var file_telescope_v1_audit_proto_depIdxs = []int32{
-	3, // 0: telescope.v1.ListAuditEventsRequest.start_time:type_name -> google.protobuf.Timestamp
-	3, // 1: telescope.v1.ListAuditEventsRequest.end_time:type_name -> google.protobuf.Timestamp
-	4, // 2: telescope.v1.ListAuditEventsRequest.resource:type_name -> telescope.v1.Resource
-	5, // 3: telescope.v1.ListAuditEventsRequest.subject:type_name -> telescope.v1.Subject
-	2, // 4: telescope.v1.ListAuditEventsResponse.audit_events:type_name -> telescope.v1.AuditEvent
-	3, // 5: telescope.v1.AuditEvent.create_time:type_name -> google.protobuf.Timestamp
-	6, // 6: telescope.v1.AuditEvent.changes:type_name -> google.protobuf.Struct
-	6, // 7: telescope.v1.AuditEvent.details:type_name -> google.protobuf.Struct
-	0, // 8: telescope.v1.AuditService.ListAuditEvents:input_type -> telescope.v1.ListAuditEventsRequest
-	1, // 9: telescope.v1.AuditService.ListAuditEvents:output_type -> telescope.v1.ListAuditEventsResponse
-	9, // [9:10] is the sub-list for method output_type
-	8, // [8:9] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	2,  // 0: telescope.v1.AuditFilterSchema.fields:type_name -> telescope.v1.AuditFilterField
+	6,  // 1: telescope.v1.ListAuditEventsRequest.start_time:type_name -> google.protobuf.Timestamp
+	6,  // 2: telescope.v1.ListAuditEventsRequest.end_time:type_name -> google.protobuf.Timestamp
+	7,  // 3: telescope.v1.ListAuditEventsRequest.resource:type_name -> telescope.v1.Resource
+	8,  // 4: telescope.v1.ListAuditEventsRequest.subject:type_name -> telescope.v1.Subject
+	5,  // 5: telescope.v1.ListAuditEventsResponse.audit_events:type_name -> telescope.v1.AuditEvent
+	6,  // 6: telescope.v1.AuditEvent.create_time:type_name -> google.protobuf.Timestamp
+	9,  // 7: telescope.v1.AuditEvent.changes:type_name -> google.protobuf.Struct
+	9,  // 8: telescope.v1.AuditEvent.details:type_name -> google.protobuf.Struct
+	3,  // 9: telescope.v1.AuditService.ListAuditEvents:input_type -> telescope.v1.ListAuditEventsRequest
+	0,  // 10: telescope.v1.AuditService.GetAuditFilterSchema:input_type -> telescope.v1.GetAuditFilterSchemaRequest
+	4,  // 11: telescope.v1.AuditService.ListAuditEvents:output_type -> telescope.v1.ListAuditEventsResponse
+	1,  // 12: telescope.v1.AuditService.GetAuditFilterSchema:output_type -> telescope.v1.AuditFilterSchema
+	11, // [11:13] is the sub-list for method output_type
+	9,  // [9:11] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_audit_proto_init() }
@@ -605,7 +767,7 @@ func file_telescope_v1_audit_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
-	file_telescope_v1_audit_proto_msgTypes[0].OneofWrappers = []any{
+	file_telescope_v1_audit_proto_msgTypes[3].OneofWrappers = []any{
 		(*ListAuditEventsRequest_Resource)(nil),
 		(*ListAuditEventsRequest_Subject)(nil),
 		(*ListAuditEventsRequest_Mine)(nil),
@@ -616,7 +778,7 @@ func file_telescope_v1_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_audit_proto_rawDesc), len(file_telescope_v1_audit_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   3,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

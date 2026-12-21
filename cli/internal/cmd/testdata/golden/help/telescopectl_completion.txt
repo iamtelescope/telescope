@@ -1,0 +1,26 @@
+Generate the autocompletion script for telescopectl for the specified shell.
+See each sub-command's help for details on how to use the generated script.
+
+Usage:
+  telescopectl completion [command]
+
+Available Commands:
+  bash        Generate the autocompletion script for bash
+  fish        Generate the autocompletion script for fish
+  powershell  Generate the autocompletion script for powershell
+  zsh         Generate the autocompletion script for zsh
+
+Flags:
+  -h, --help   help for completion
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl completion [command] --help" for more information about a command.

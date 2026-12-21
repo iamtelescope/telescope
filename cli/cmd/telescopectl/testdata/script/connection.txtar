@@ -1,0 +1,126 @@
+# A connection from flags: the password comes from stdin; no flag takes a secret value.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+stdin password.txt
+exitcode 0 telescopectl connection create prod --kind clickhouse --name Prod --host ch --port 9440 --user default --ssl --verify --password-stdin -o json
+stdout '"password_set": true'
+! stdout 's3cret'
+grep 'CreateConnection req=.*"password":"s3cret"' calls.log
+exitcode 2 telescopectl connection create x --kind clickhouse --name X --password s3cret
+stderr 'unknown flag: --password'
+exitcode 2 telescopectl connection create x --kind docker --name X --host h
+stderr '--host is not a setting of a docker connection'
+exitcode 2 telescopectl connection create x --name X
+stderr '--kind is required'
+
+# --dry-run reads no secret: the file does not exist, and only its name is sent.
+exitcode 0 telescopectl connection create dry --kind clickhouse --name Dry --password-file nosuchfile --dry-run -o json
+grep 'CreateConnection req=.*"validate_only":true.*"unchecked_secrets":\["password"\]' calls.log
+exitcode 0 telescopectl connection list -o name
+stdout '^prod$'
+! stdout dry
+
+# Read: a table, a manifest.
+exitcode 0 telescopectl connection get prod
+stdout 'Kind:\s+clickhouse'
+exitcode 0 telescopectl connection get prod -o yaml
+stdout '^apiVersion: telescope/v1$'
+stdout '^kind: Connection$'
+stdout '^    slug: prod$'
+! stdout 'etag|password|permissions|create_time'
+
+# Update by flags: the mask holds only the named fields.
+exitcode 0 telescopectl connection update prod --description 'new text'
+grep 'UpdateConnection req=.*"update_mask":"description"' calls.log
+exitcode 2 telescopectl connection update prod
+stderr 'Nothing to change'
+
+# Update by a manifest: the mask holds the fields of the file and the flags, never the slug.
+exitcode 0 telescopectl connection update prod -f m/update.yaml --name 'From flag'
+grep 'UpdateConnection req=.*"update_mask":"clickhouse.port,description,name"' calls.log
+
+# A new host needs the password again: on a TTY it is asked for, hidden.
+env FAKE_IN_TTY=1
+env FAKE_SECRET=again
+exitcode 0 telescopectl connection update prod --host ch2
+stderr 'must be supplied again'
+grep 'UpdateConnection req=.*"password":"again"' calls.log
+env FAKE_IN_TTY=
+exitcode 1 telescopectl connection update prod --host ch3
+stderr 'Hint: Give the password with --password-stdin or --password-file PATH.'
+
+# A manifest: secrets only as references, env only TELESCOPE_SECRET_*, files only next to the manifest.
+env TELESCOPE_SECRET_CH=fromenv
+exitcode 0 telescopectl connection create -f m/ref.yaml
+grep 'CreateConnection req=.*"slug":"fromfile".*"password":"fromenv"' calls.log
+exitcode 2 telescopectl connection create -f m/plain.yaml
+stderr 'a secret is written as a reference'
+env HOME_SECRET=x
+exitcode 2 telescopectl connection create -f m/home.yaml
+stderr 'HOME_SECRET is not allowed'
+exitcode 2 telescopectl connection create -f m/escape.yaml
+stderr 'leaves the directory of the manifest'
+exitcode 2 telescopectl connection create -f m/unknown.yaml
+stderr 'colour: unknown field; a newer telescopectl may know it'
+
+# Delete is confirmed.
+exitcode 5 telescopectl connection delete prod
+exitcode 0 telescopectl connection delete prod --yes
+exitcode 1 telescopectl connection get prod
+stderr 'not found'
+
+-- password.txt --
+s3cret
+-- outside.key --
+nope
+-- m/ref.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: fromfile
+spec:
+  name: From file
+  clickhouse:
+    host: ch
+    port: 9440
+    user: default
+    ssl: true
+    verify: true
+    password: {env: TELESCOPE_SECRET_CH}
+-- m/update.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: prod
+spec:
+  description: from a manifest
+  name: From file
+  clickhouse:
+    port: 9441
+-- m/plain.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: plain}
+spec:
+  name: Plain
+  clickhouse: {host: ch, password: s3cret}
+-- m/home.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: home}
+spec:
+  name: Home
+  clickhouse: {host: ch, password: {env: HOME_SECRET}}
+-- m/escape.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: escape}
+spec:
+  name: Escape
+  clickhouse: {host: ch, password: {file: ../outside.key}}
+-- m/unknown.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: unknown}
+spec:
+  name: Unknown
+  colour: blue

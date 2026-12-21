@@ -26,7 +26,15 @@ authorization: Bearer tlsc_...
 ```
 
 A call made with a token can do what the token's owner can do, narrowed to the
-token's scope. A missing, malformed, expired or unknown token, or one whose
+token's scope.
+
+The access token of a `telescopectl` sign-in works too. The program gets it
+from the [OAuth server](/setup/config#oauth) of Telescope, for
+the gRPC resource `<public_base_url>/grpc`, and the metadata at
+`/.well-known/oauth-protected-resource/grpc` names the gRPC address in
+`telescope_grpc_url`. This needs `grpc.public_url`; see
+[grpc](/setup/config#grpc). Such a token works on the gRPC API only, and a
+token of an MCP client does not work on it. A missing, malformed, expired or unknown token, or one whose
 owner is disabled, gets `UNAUTHENTICATED`.
 
 Two services need no token: the standard health check
@@ -46,22 +54,23 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 
 ## Services
 
-| Service                 | Methods                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IdentityService`       | `WhoAmi`, `GetVersion`                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`                                                                                                                                                                                                                                                    |
-| `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`                                                                                                                                                                                                                                                                                                                                                                   |
-| `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                    |
-| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `ValidateQuery`                                                                                                                                                                                                                                                                                                                 |
-| `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`                                                                                                                                                                                                                                                                                                                                                                                                |
-| `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                          |
-| `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                    |
-| `GroupService`          | `ListGroups`, `GetGroup`, `CreateGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroupMembers`, `AddGroupMembers`, `RemoveGroupMembers`                                                                                                                                                                                                                                                                                                           |
-| `ServiceAccountService` | `ListServiceAccounts`, `GetServiceAccount`, `CreateServiceAccount`, `UpdateServiceAccount`, `DeleteServiceAccount`, `ListServiceAccountTokens`, `CreateServiceAccountToken`, `DeleteServiceAccountToken`                                                                                                                                                                                                                                     |
-| `TokenService`          | `ListTokens`, `CreateToken`, `DeleteToken`, `ListTokenPermissions`                                                                                                                                                                                                                                                                                                                                                                           |
-| `GuardrailService`      | `GetGuardrails`, `UpdateGuardrails`, `ListGuardrailUsage`, `GetQuota`, `ListGuardrailOverrides`, `GetGuardrailOverride`, `CreateGuardrailOverride`, `UpdateGuardrailOverride`, `DeleteGuardrailOverride`, `GetSystemGuardrails`, `UpdateSystemGuardrails`, `ListSystemGuardrailOverrides`, `GetSystemGuardrailOverride`, `CreateSystemGuardrailOverride`, `UpdateSystemGuardrailOverride`, `DeleteSystemGuardrailOverride`, `GetSystemQuota` |
-| `SystemSettingsService` | `GetSystemSettings`, `UpdateSystemSettings`                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `AuditService`          | `ListAuditEvents`                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Service                 | Methods                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IdentityService`       | `WhoAmi`, `GetVersion`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`, `GetConnectionStatus`                                                                                                                                                                                                                                               |
+| `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`, `GetSourceStatus`, `GetKubernetesMetadataStatus`                                                                                                                                                                                                                                                                                                                                   |
+| `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                                      |
+| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `QueryKubernetesStreams`, `QueryDockerContainers`, `QueryColumnValues`, `ValidateQuery`, `TailLogs`                                                                                                                                                                                                                                               |
+| `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`, `ListGrantableRoles`, `ListSubjects`                                                                                                                                                                                                                                                                                                                                                                            |
+| `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                                            |
+| `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                                      |
+| `GroupService`          | `ListGroups`, `GetGroup`, `CreateGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroupMembers`, `AddGroupMembers`, `RemoveGroupMembers`                                                                                                                                                                                                                                                                                                                             |
+| `ServiceAccountService` | `ListServiceAccounts`, `GetServiceAccount`, `CreateServiceAccount`, `UpdateServiceAccount`, `DeleteServiceAccount`, `ListServiceAccountTokens`, `CreateServiceAccountToken`, `DeleteServiceAccountToken`, `GetOrphanedServiceAccounts`                                                                                                                                                                                                                         |
+| `TokenService`          | `ListTokens`, `CreateToken`, `DeleteToken`, `ListTokenPermissions`                                                                                                                                                                                                                                                                                                                                                                                             |
+| `GuardrailService`      | `GetGuardrails`, `UpdateGuardrails`, `ListGuardrails`, `ListGuardrailUsage`, `GetQuota`, `ListGuardrailOverrides`, `GetGuardrailOverride`, `CreateGuardrailOverride`, `UpdateGuardrailOverride`, `DeleteGuardrailOverride`, `GetSystemGuardrails`, `UpdateSystemGuardrails`, `ListSystemGuardrailOverrides`, `GetSystemGuardrailOverride`, `CreateSystemGuardrailOverride`, `UpdateSystemGuardrailOverride`, `DeleteSystemGuardrailOverride`, `GetSystemQuota` |
+| `SystemSettingsService` | `GetSystemSettings`, `UpdateSystemSettings`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `OAuthGrantService`     | `ListOAuthGrants`, `GetOAuthGrant`, `UpdateOAuthGrant`, `DeleteOAuthGrant`                                                                                                                                                                                                                                                                                                                                                                                     |
+| `AuditService`          | `ListAuditEvents`, `GetAuditFilterSchema`                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 Every object is addressed by its `slug`, which is set on create (or built from
 `name` when left empty) and never changes. `uid` is a system identifier that a
@@ -73,6 +82,11 @@ permission to read it". The one exception is `Create`: a taken slug is
 `ALREADY_EXISTS` even when the caller cannot see the object that holds it.
 `PERMISSION_DENIED` means the caller can see the object but may not do
 this to it, or lacks a global permission such as `global_create_connection`.
+
+A connection, a source, a saved view and a service account carry
+`permissions`: what the caller may do with it, as the names of the
+permissions it holds there, sorted. It is output only, and a client uses it to
+show or hide an action without trying it first.
 
 ### Connections
 
@@ -108,9 +122,41 @@ returned; a response carries `password_set`, `client_cert_key_set`,
 `token_set`, `client_key_data_set` and `content_set` instead.
 `kubeconfig_hash` is computed by the server.
 
-`TestConnection` connects with the stored settings. An empty response means the
-data source answered; otherwise the call fails with `FAILED_PRECONDITION`,
-reason `CONNECTION_TEST_FAILED`, and the data source's error as the message.
+`TestConnection` connects to the data source and saves nothing. What it tests
+depends on the fields set:
+
+- `slug` alone: the stored settings. Needs `edit` on the connection.
+- `slug` and `connection`: the fields of `connection` over the stored
+  settings, with the stored secrets where `connection` sends none. The rules
+  of `UpdateConnection` apply: a new address needs the secrets again unless
+  the caller has `retarget`, and the kind cannot change. Needs `edit` on the
+  connection.
+- `connection` alone: a draft, with the secrets in the request. Needs the
+  global `global_create_connection` permission, as creating it does.
+
+A response means the data source answered. For a Kubernetes connection it
+names the contexts the connection's filter keeps, in `matched_contexts`, out
+of `total_contexts`. When the data source does not answer, the call fails with
+`FAILED_PRECONDITION`, reason `CONNECTION_TEST_FAILED`, and the data source's
+error as the message. A secret of the request never comes back in a response
+or an error.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "slug": "prod-clickhouse",
+  "connection": {"clickhouse": {"host": "clickhouse-2.internal", "port": 9440,
+    "user": "reader", "ssl": true, "verify": true, "password": "..."}}
+}' localhost:9900 telescope.v1.ConnectionService/TestConnection
+```
+
+`GetConnectionStatus` and `SourceService.GetSourceStatus` show the state on
+the replica that answers: the pool of connections to the data source, the
+queries running now, and blocks of what the data source says about itself.
+They need `edit` on the connection or the source. Each block and each chart in
+a block has a `key` that does not change between versions; its `title` and
+the `label` and `value` of its items are text for people, and can change. A
+value missing from a chart series is `NaN`. A kind of connection with no
+status is `FAILED_PRECONDITION`.
 
 A ClickHouse or StarRocks connection can also be looked into before a source is
 made on it. `ListConnectionDatabases` lists its databases (StarRocks: of the
@@ -211,6 +257,14 @@ Creating a source needs the global `global_create_source` permission and `use`
 on the connection. In a response, `connection` is empty when the caller cannot
 read that connection.
 
+`GetKubernetesMetadataStatus` shows how far the server has got collecting the
+pods of a Kubernetes source: the scope, the streams and the keys of `labels`
+and `annotations` come from what it has collected. It counts the clusters that
+are ready, pending and failed, names up to 20 of each, and says if the
+collector runs (`KUBERNETES_COLLECTOR_STATE_RUNNING`), stopped reporting
+(`..._STALE`) or is not there (`..._ABSENT`). It needs `read` on the source; a
+source of another kind is `FAILED_PRECONDITION`.
+
 ### Access
 
 Access is a role held by a subject on a resource:
@@ -265,6 +319,32 @@ rather than refused.
 grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   "subject": {"kind": "SUBJECT_KIND_SERVICE_ACCOUNT", "name": "deploy-bot"}
 }' localhost:9900 telescope.v1.AccessService/ListRoleBindings
+```
+
+`ListGrantableRoles` lists the roles of one resource and, for each, the
+permissions the caller does not hold there: `grantable` is true when there are
+none. It needs what `ListRoleBindings` needs. The list is by `role`, and takes
+a [filter](/api/filters#listgrantableroles):
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "resource": {"kind": "RESOURCE_KIND_SOURCE", "name": "app-logs"},
+  "filter": "grantable = true"
+}' localhost:9900 telescope.v1.AccessService/ListGrantableRoles
+```
+
+`ListSubjects` lists the users, groups or service accounts to pick for a grant
+or a guardrail override, by name only: `subject` and `display_name`. It needs
+`global_read_user` (users and service accounts) or `global_read_group`
+(groups), or else `grant` on at least one source, connection or service
+account, or `manage_guardrails` on at least one source or connection. `kind` is required. The list is by `subject.name`, and
+takes a [filter](/api/filters#listsubjects):
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "kind": "SUBJECT_KIND_GROUP",
+  "filter": "display_name ~ \"^SRE\""
+}' localhost:9900 telescope.v1.AccessService/ListSubjects
 ```
 
 ### Users, groups and roles
@@ -462,6 +542,79 @@ refused at once with `RESOURCE_EXHAUSTED`; a time range longer than the
 limit allows is `INVALID_ARGUMENT` on `start`; a query cut by the timeout is
 `DEADLINE_EXCEEDED` with a message that names the limit. A paged read counts
 each page as one query.
+
+### Following logs
+
+`QueryService.TailLogs` is a stream: it sends the rows of a source as they
+are written, oldest first, until you close it. Say what to follow with a
+`query` or a `saved_view`, as for [`QueryLogs`](#reading-logs). A
+`raw_query` is refused with `INVALID_ARGUMENT` on `query.raw_query`: a
+stream takes FlyQL only. A saved view gives its columns, query and context
+columns; its time range is not used.
+
+`start` is where the stream begins: `now` (the default), `now-15m` or an RFC
+3339 time. The rows from `start` to now come first, then the new ones. The
+time from `start` to now counts against `max_time_range` of the source, and
+a `start` in the future is `INVALID_ARGUMENT` on `start`.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "app-logs",
+  "query": {"columns": "time, level, body", "query": "level='error'"},
+  "start": "now-5m"
+}' localhost:9900 telescope.v1.QueryService/TailLogs
+```
+
+Each message is one of three events:
+
+- `rows`: rows in the order of their time. The first `rows` message of a
+  stream has the `columns`, and the next ones do not; it can have no rows.
+  A row is the same as in `QueryLogs`.
+- `gap`: rows that the stream did not send. `reason` says why, `start_time`
+  and `end_time` give their times, `dropped_rows` their count when it is
+  known, and `log_stream` the Docker container or Kubernetes stream.
+- `heartbeat`: no rows came for `tail.heartbeat` (15 s by default). It keeps
+  proxies from closing a quiet stream.
+
+| Gap reason                      | What happened                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `TAIL_GAP_REASON_BYTES_LIMIT`   | The rows went above `max_stream_bytes_per_minute`, or one row is larger than a gRPC message. Narrow the query. |
+| `TAIL_GAP_REASON_SLOW_CLIENT`   | The client did not read for 5 s while the server had rows for it.                                              |
+| `TAIL_GAP_REASON_BACKLOG`       | The source writes more than the stream may send; the stream jumped to now.                                     |
+| `TAIL_GAP_REASON_STREAM_FAILED` | A read of the source, a container or a pod failed. The stream reads it again.                                  |
+| `TAIL_GAP_REASON_TARGETS_LIMIT` | More containers or pods match than `max_stream_targets` allows; the ones over the limit are not followed.      |
+
+#### Resume
+
+Every message has a `resume_token`. The server ends a stream after
+`tail.max_duration` (1 hour by default) and when it shuts down, with
+`UNAVAILABLE`. Open the stream again with the same request and
+`resume_token` set to the last token you got: the stream goes on after the
+last row you received, with no row twice and none lost. A token for a
+request with other parameters is `INVALID_ARGUMENT` on `resume_token`.
+`start` may change, and is not used when a token is given. If the saved view
+changed, the call is `ABORTED`: open the stream again without the token. The
+Go client's `TailAll` does this for you.
+
+ClickHouse and StarRocks sources are read every `tail.poll_interval` (2 s by
+default). A row written late, with a time before the last row the stream
+sent, is not sent. Docker and Kubernetes sources follow the logs of each
+container and pod; the containers and pods are listed again every 10
+seconds, so a new one joins the stream.
+
+#### Rights and limits
+
+The rights are the same as for `QueryLogs`. The server checks them again
+every [`tail.recheck`](/setup/config#tail) (default `30s`) while the stream
+is open: a revoked or expired token, or a
+user that was turned off, ends the stream with `UNAUTHENTICATED`, and a lost
+right ends it with `NOT_FOUND` or `PERMISSION_DENIED`. An OAuth access token that the client refreshes does
+not end the stream: the stream ends when the sign-in ends.
+
+An open stream is counted by `max_streams` of the connection and the source,
+and by `max_streams_per_user` - see [Guardrails](#guardrails). A stream over
+a limit is refused at once with `RESOURCE_EXHAUSTED`. Streams are not
+counted as queries, but opening one counts against the rate of queries.
 
 ### Counting logs
 
@@ -736,6 +889,76 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 - `use` on the source is enough. A source of another kind is
   `FAILED_PRECONDITION`.
 
+### Values of a column
+
+`QueryService.QueryColumnValues` lists the values a column of a ClickHouse or
+StarRocks source has in a window, for completion:
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "app-logs",
+  "column": "service",
+  "search": "pay",
+  "start": "now-1h"
+}' localhost:9900 telescope.v1.QueryService/QueryColumnValues
+```
+
+```json
+{ "values": ["payments", "payouts"] }
+```
+
+- `search` keeps the values that contain it, in the case written. `start` and
+  `end` work as in `QueryLogs`; `context_columns` is the scope.
+- At most 500 values come back; `incomplete` is true when the limit was
+  reached.
+- A Docker or Kubernetes source has an empty response.
+- It needs `use` on the source and counts against its
+  [guardrails](#guardrails), as the completion in the explorer does.
+
+### Streams of a Kubernetes source
+
+`QueryService.QueryKubernetesStreams` lists the containers a read of a
+Kubernetes source goes to: one stream each.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "k8s-logs",
+  "context_columns": {"scope": "prod-eu:payments:api:*"}
+}' localhost:9900 telescope.v1.QueryService/QueryKubernetesStreams
+```
+
+- `context_columns` takes `scope` and `containers_flyql_filter`, as a read
+  does. Without them, every container the source can read.
+- Each stream has its `context`, `namespace`, `workload` (empty for a pod no
+  workload owns), `pod`, `container`, and the pod's `labels` and
+  `annotations`. `total_size` counts the streams of all pages, `pod_count` the
+  pods.
+- Pages are of 25 streams, at most 200. The streams come from the pods the
+  server knows, so no cluster is asked and no guardrail is used.
+- `use` on the source is enough. A source of another kind is
+  `FAILED_PRECONDITION`.
+
+### Containers of a Docker source
+
+`QueryService.QueryDockerContainers` lists the containers of the Docker daemon
+of a source, running ones first, with their `name`, `short_id`, `state` and
+`labels`.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "source": "containers",
+  "filter": "state = \"running\" and labels.app = \"api\""
+}' localhost:9900 telescope.v1.QueryService/QueryDockerContainers
+```
+
+- `filter` is FlyQL over the fields of a container; see
+  [Filters](/api/filters#querydockercontainers).
+- The daemon is asked on each call, and the call counts against the source's
+  [guardrails](#guardrails).
+- `use` on the source is enough. A source of another kind is
+  `FAILED_PRECONDITION`; a daemon that does not answer is `UNAVAILABLE`, reason
+  `DATA_SOURCE_ERROR`.
+
 ### Checking a query
 
 `QueryService.ValidateQuery` checks a FlyQL filter, a columns expression and a
@@ -848,26 +1071,81 @@ full one: the new token is measured against the owner's or the account's
 permissions, not the issuing token's scopes. See
 [what is one's own](/concepts/service-accounts#what-is-ones-own).
 
+An account with no active owner cannot be managed by anyone but an
+administrator. `GetOrphanedServiceAccounts` tells, before a change, which
+accounts it would leave so. Name one change:
+
+- `disabled_user`: a person who would be deactivated. Needs the global
+  `global_edit_user`.
+- `deleted_group`: a group that would be deleted. Needs the global
+  `global_delete_group`.
+- `disabled_service_account`: an account that would be deactivated. Needs
+  `edit` on it.
+- `revoked_owners`: owners that would lose the owner role on an account. Needs
+  `grant` on it.
+
+The response names the accounts the caller can read; `hidden_count` counts the
+others.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
+  -d '{"disabled_user": "carol"}' \
+  localhost:9900 telescope.v1.ServiceAccountService/GetOrphanedServiceAccounts
+```
+
+### OAuth grants
+
+`OAuthGrantService` manages your own OAuth grants: what you let an MCP client
+or `telescopectl` do when it signed in with your browser. The same list is in
+the settings of the web UI. Each call needs `manage_own_tokens`, and it shows
+only the grants of the caller; nobody sees the grants of another person.
+
+A grant has a `client_kind` (`OAUTH_CLIENT_KIND_CLI` for `telescopectl`,
+`OAUTH_CLIENT_KIND_LOCAL_MCP` for the local MCP client, `OAUTH_CLIENT_KIND_MCP`
+for a client with a metadata document) and a `set`:
+
+| Set                       | For                       | Gives                                                                            |
+| ------------------------- | ------------------------- | -------------------------------------------------------------------------------- |
+| `OAUTH_GRANT_SET_EXPLORE` | MCP clients, telescopectl | Read the logs of the chosen `sources`, or of every source when the list is empty |
+| `OAUTH_GRANT_SET_MANAGE`  | MCP clients               | Read and change, until `expire_time`; `raw_query` adds raw SQL                   |
+| `OAUTH_GRANT_SET_FULL`    | telescopectl              | Everything the user can do, as a session of the web UI                           |
+
+`UpdateOAuthGrant` changes `name`, `set`, `raw_query`, `sources` and
+`expire_time`, with an `update_mask`. A set of the other kind of client is
+refused. `DeleteOAuthGrant` ends the sign-in: its tokens stop working at once.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
+  -d '{"filter": "client_kind = '\''OAUTH_CLIENT_KIND_CLI'\''"}' \
+  localhost:9900 telescope.v1.OAuthGrantService/ListOAuthGrants
+```
+
 ### Guardrails
 
 `GuardrailService` reads and changes the guardrails of a data source: the limits
 on its queries. They are set on a connection and on a source, and a read has
 to pass both:
 
-| Limit                     | What it caps                                                                    |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `max_concurrent`          | Queries running at once, from everyone together                                 |
-| `max_concurrent_per_user` | Queries running at once from one person or service account, all tokens together |
-| `rate`                    | Queries per period, from everyone together                                      |
-| `rate_per_user`           | Queries per period from one person or service account                           |
-| `timeout`                 | How long one query may run, 1s to 300s - always set                             |
-| `max_time_range`          | The longest time window a query may cover                                       |
-| `mcp_logs_max_rows`       | Most rows one log query through MCP may return                                  |
-| `mcp_logs_max_bytes`      | Largest answer, in bytes, of one log query through MCP                          |
+| Limit                         | What it caps                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------- |
+| `max_concurrent`              | Queries running at once, from everyone together                                 |
+| `max_concurrent_per_user`     | Queries running at once from one person or service account, all tokens together |
+| `rate`                        | Queries per period, from everyone together                                      |
+| `rate_per_user`               | Queries per period from one person or service account                           |
+| `timeout`                     | How long one query may run, 1s to 300s - always set                             |
+| `max_time_range`              | The longest time window a query may cover                                       |
+| `mcp_logs_max_rows`           | Most rows one log query through MCP may return                                  |
+| `mcp_logs_max_bytes`          | Largest answer, in bytes, of one log query through MCP                          |
+| `max_streams`                 | Live log streams open at once, from everyone together                           |
+| `max_streams_per_user`        | Live log streams open at once from one person or service account                |
+| `max_stream_bytes_per_minute` | Bytes one live log stream may send per minute                                   |
+| `max_stream_targets`          | Containers one live log stream may follow                                       |
 
 A limit that is not set does not apply. A new source starts with
-`max_concurrent_per_user` = 15 and a 60s timeout, a new connection with a 60s
-timeout. A rate can be spent all at once and comes back evenly over its
+`max_concurrent_per_user` = 15, `max_streams_per_user` = 3,
+`max_stream_targets` = 50 and a 60s timeout, a new connection with a 60s
+timeout. Streams are counted apart from queries; see
+[Live log streams](/concepts/guardrails#live-log-streams). A rate can be spent all at once and comes back evenly over its
 period: 60 per `1m` allows 60 queries in a row, then one a second. The two
 `mcp_logs_*` limits can only lower the server's own maximum; see
 [MCP log limits](/concepts/guardrails#mcp-log-limits).
@@ -878,6 +1156,10 @@ period: 60 per `1m` allows 60 queries in a row, then one a second. The two
   not set in the request is removed. This is unlike the other `Update`
   methods, because for a limit "not set" is a value. Name the limits in the
   mask to change only those.
+- `ListGuardrails` lists the guardrails of every connection and source,
+  connections first. It needs the global `view_guardrail_usage` permission.
+  The durations cannot be filtered on:
+  `resource.kind = "RESOURCE_KIND_SOURCE" and max_concurrent > 0`.
 - `ListGuardrailUsage` shows the counters in use right now across every connection
   and source, fullest first: who holds the running queries (and with which
   token), how much of a rate is spent. It is a diagnostic view for
@@ -891,7 +1173,8 @@ period: 60 per `1m` allows 60 queries in a row, then one a second. The two
 - A **guardrail override** gives one person or service account its own
   per-user limits on a connection or a source: `max_concurrent_per_user`,
   `rate_per_user`, `timeout`, `max_time_range`, `mcp_logs_max_rows`,
-  `mcp_logs_max_bytes`. A value not set is as on the resource, `0` (a rate of
+  `mcp_logs_max_bytes`, `max_streams_per_user`, `max_stream_bytes_per_minute`,
+  `max_stream_targets`. A value not set is as on the resource, `0` (a rate of
   `0` requests) is no limit; the timeout and the two `mcp_logs_*` limits have
   no "no limit". An override on a source never lifts a limit of its connection.
   `bypass_shared` lets the subject past the resource's limits on everyone -
@@ -969,6 +1252,11 @@ export the log without gaps, read it oldest first with `settled`: only records
 older than a minute are returned, so a record written by a slow transaction
 never lands on a page already read.
 
+`GetAuditFilterSchema` lists the fields `filter` takes, with the FlyQL type of
+each and, where the set is fixed, its values: every `action`, `category`,
+`outcome`. `ip` and `user_agent` are in the list only for a caller with
+`view_audit_log`. Any signed-in caller may call it.
+
 ## Lists
 
 `List` methods return a page at a time:
@@ -1018,6 +1306,41 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   in the mask is kept.
 - `slug`, `uid`, `kind` and the times cannot be in the mask, and the object
   cannot switch to a branch of another kind: both are `INVALID_ARGUMENT`.
+- Guardrails, overrides and system settings: an empty mask replaces every
+  limit, so a limit not set in the object is removed.
+- An update that changes nothing writes nothing: no audit event, and the
+  `etag` stays. The server compares credentials too, so a password sent again
+  with the same value is no change.
+
+## Conflicts and dry runs
+
+Every object that can change has an `etag`: a string that changes with each
+write to the object, from any interface, the web UI included. A built-in role
+has none.
+
+`Update` and `Delete` take the `etag` you read. If the object changed after
+that, the call fails with `ABORTED` and reason `ETAG_MISMATCH`, and nothing is
+written: read the object again and repeat the change. Without an `etag` the
+call is not checked.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "connection": {"slug": "prod-clickhouse", "description": "Main", "etag": "9f2c..."},
+  "update_mask": {"paths": ["description"]}
+}' localhost:9900 telescope.v1.ConnectionService/UpdateConnection
+```
+
+`Create`, `Update` and `Delete` take `validate_only`. The server makes every
+check of the call, permissions included, and saves nothing: no change and no
+audit event. The answer is the object as it would be, or the error the real
+call would get.
+
+A connection holds secrets that a dry run may not have. `CreateConnection`
+and `UpdateConnection` take `unchecked_secrets`, the names of the secrets the
+real call will send (`password`, `token`, `kubeconfig`, ...), with
+`validate_only` only. The server counts each as sent and checks all but its
+value. The real call still checks the value, and `TestConnection` tells
+whether it works.
 
 ## The contract
 
@@ -1046,6 +1369,7 @@ Failures use the standard gRPC status codes:
 | `PERMISSION_DENIED`   | The caller may see the object but not do this to it, or lacks a global permission                                                                                                                                                                                           |
 | `NOT_FOUND`           | The object does not exist, or the caller cannot read it                                                                                                                                                                                                                     |
 | `INVALID_ARGUMENT`    | A field is wrong; `google.rpc.BadRequest` names each one by its path in the request, such as `connection.clickhouse.host`. A query that fails the [check](#checking-a-query) also has a `telescope.v1.QueryDiagnostics`                                                     |
+| `ABORTED`             | The object changed after the `etag` sent with the call was read (reason `ETAG_MISMATCH`), or the saved view of a [page](#pages) changed                                                                                                                                     |
 | `ALREADY_EXISTS`      | The slug or the username is taken (a token's slug: among its owner's tokens)                                                                                                                                                                                                |
 | `FAILED_PRECONDITION` | The object's state forbids it; `google.rpc.ErrorInfo.reason` says why                                                                                                                                                                                                       |
 | `RESOURCE_EXHAUSTED`  | A guardrail refuses the query, or a system guardrail refuses the call; `google.rpc.QuotaFailure` names the limit and `google.rpc.RetryInfo` says when a rate frees up. Without those details: the query's response would be over 4 MiB - ask for less (see [Pages](#pages)) |
@@ -1055,15 +1379,16 @@ Failures use the standard gRPC status codes:
 The reasons, declared as `telescope.v1.ErrorReason`, are stable constants with
 domain `telescope`:
 
-| Reason                   | Meaning                                                                                                                                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CONNECTION_IN_USE`      | `DeleteConnection`: sources still use the connection; `metadata.source_count` says how many                                                                                                         |
-| `SECRETS_UNAVAILABLE`    | The stored credentials of a connection cannot be decrypted; send them again to repair it                                                                                                            |
-| `CONNECTION_TEST_FAILED` | `TestConnection`: the data source did not answer; the message is its error                                                                                                                          |
-| `ROLE_CYCLE`             | The change would let a service account act through itself; the message names the accounts                                                                                                           |
-| `CANNOT_ACT_ON_SELF`     | `SetUserActive`, `RegenerateInvite`: the caller's own account                                                                                                                                       |
-| `NOT_LOCAL_USER`         | `RegenerateInvite`: the user signs in through GitHub or OIDC                                                                                                                                        |
-| `ACCOUNT_DISABLED`       | `CreateServiceAccountToken`: the service account is inactive                                                                                                                                        |
-| `DATA_SOURCE_ERROR`      | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`: the data source failed the call; the message is its error |
-| `EXCEEDS_CALLER_ACCESS`  | The change gives or takes away more than the caller holds; for `GrantRole` and `RevokeRole`, `metadata` names the `role` and its `missing_permissions`                                              |
-| `BUILTIN_ROLE`           | `UpdateRole`, `DeleteRole`: the role is a built-in one                                                                                                                                              |
+| Reason                   | Meaning                                                                                                                                                                                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONNECTION_IN_USE`      | `DeleteConnection`: sources still use the connection; `metadata.source_count` says how many                                                                                                                                                                                                 |
+| `SECRETS_UNAVAILABLE`    | The stored credentials of a connection cannot be decrypted; send them again to repair it                                                                                                                                                                                                    |
+| `CONNECTION_TEST_FAILED` | `TestConnection`: the data source did not answer; the message is its error                                                                                                                                                                                                                  |
+| `ROLE_CYCLE`             | The change would let a service account act through itself; the message names the accounts                                                                                                                                                                                                   |
+| `CANNOT_ACT_ON_SELF`     | `SetUserActive`, `RegenerateInvite`: the caller's own account                                                                                                                                                                                                                               |
+| `NOT_LOCAL_USER`         | `RegenerateInvite`: the user signs in through GitHub or OIDC                                                                                                                                                                                                                                |
+| `ACCOUNT_DISABLED`       | `CreateServiceAccountToken`: the service account is inactive                                                                                                                                                                                                                                |
+| `DATA_SOURCE_ERROR`      | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryColumnValues`, `QueryDockerContainers`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`, `GetConnectionStatus`, `GetSourceStatus`: the data source failed the call; the message is its error |
+| `EXCEEDS_CALLER_ACCESS`  | The change gives or takes away more than the caller holds; for `GrantRole` and `RevokeRole`, `metadata` names the `role` and its `missing_permissions`                                                                                                                                      |
+| `BUILTIN_ROLE`           | `UpdateRole`, `DeleteRole`: the role is a built-in one                                                                                                                                                                                                                                      |
+| `ETAG_MISMATCH`          | With `ABORTED`: the object changed after it was read ([Conflicts and dry runs](#conflicts-and-dry-runs))                                                                                                                                                                                    |

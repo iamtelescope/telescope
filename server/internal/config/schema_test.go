@@ -161,9 +161,9 @@ func configValue(t *testing.T, cfg Config, path string) reflect.Value {
 }
 
 var readThroughAMethod = map[string]func(Config) any{
-	"grpc.addr":                          func(c Config) any { return c.GRPC.ListenAddr() },
-	"mcp.enabled":                        func(c Config) any { return c.MCP.IsEnabled() },
-	"mcp.oauth.client_documents.enabled": func(c Config) any { return c.MCP.OAuth.ClientDocuments.IsEnabled() },
+	"grpc.addr":                      func(c Config) any { return c.GRPC.ListenAddr() },
+	"mcp.enabled":                    func(c Config) any { return c.MCP.IsEnabled() },
+	"oauth.client_documents.enabled": func(c Config) any { return c.OAuth.ClientDocuments.IsEnabled() },
 }
 
 func TestSchema_DefaultsAreWhatTheServerApplies(t *testing.T) {
@@ -190,6 +190,9 @@ func TestSchema_DefaultsAreWhatTheServerApplies(t *testing.T) {
 	require.NoError(t, err)
 	var walk func(path string, n *schemaNode)
 	walk = func(path string, n *schemaNode) {
+		if n.Deprecated {
+			return
+		}
 		if n.Type == schemaTypeObject && n.AdditionalProperties.Node == nil {
 			for name, child := range n.Properties {
 				walk(schemaPath(path, name), child)

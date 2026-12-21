@@ -1,0 +1,50 @@
+Only the fields given by flags, or present in the manifest (-f), change. A new host or port needs the stored secret again unless you hold the retarget permission.
+
+Usage:
+  telescopectl connection update <slug> [flags]
+
+Flags:
+      --address string                Docker daemon address, such as unix:///var/run/docker.sock [docker]
+      --allow-env strings             Also allow secret references to these environment variables (glob patterns), besides allow-env of the context
+      --allow-file strings            Also allow secret references to files in these directories, besides allow-file of the context
+      --api-server string             Address of the API server (https://host[:port]) [kubernetes]
+      --auth string                   How Telescope reaches the cluster (one of credentials, kubeconfig, in-cluster)
+      --ca-cert string                CA certificate (PEM) [clickhouse, starrocks]
+      --ca-data string                CA certificate of the API server (PEM) [kubernetes]
+      --client-cert string            Client certificate (PEM) [clickhouse, starrocks]
+      --client-cert-data string       Client certificate (PEM) [kubernetes]
+      --client-cert-key-file string   Read the private key of the client certificate from this file
+      --client-cert-key-stdin         Read the private key of the client certificate from stdin
+      --client-key-data-file string   Read the private key of the client certificate from this file
+      --client-key-data-stdin         Read the private key of the client certificate from stdin
+      --context-filter string         FlyQL expression that selects kubeconfig contexts [kubernetes]
+      --description string            Free-form description
+      --dry-run                       Run every check on the server and change nothing
+  -f, --filename string               Read the connection from a manifest file (YAML or JSON; - for stdin); flags change its fields
+  -h, --help                          help for update
+      --host string                   Host name or address [clickhouse, starrocks]
+      --kubeconfig-file string        Read the kubeconfig from this file
+      --kubeconfig-path string        Path of a kubeconfig on the Telescope server [kubernetes]
+      --kubeconfig-stdin              Read the kubeconfig from stdin
+      --max-concurrent-requests int   Parallel log fetches per context [kubernetes]
+      --name string                   Name for people
+      --password-file string          Read the password from this file
+      --password-stdin                Read the password from stdin
+      --port int                      Port [clickhouse, starrocks]
+      --server-host-name string       Server name to verify the certificate against [clickhouse, starrocks]
+      --ssl                           Connect over TLS [clickhouse, starrocks]
+      --tls-server-name string        Server name to verify the API server certificate against [kubernetes]
+      --token-file string             Read the bearer token from this file
+      --token-stdin                   Read the bearer token from stdin
+      --user string                   User name [clickhouse, starrocks]
+      --verify                        Verify the server certificate [clickhouse, starrocks]
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

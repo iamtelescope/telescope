@@ -26,8 +26,8 @@ func TestMCPTools_AnAgentMakesAConnectionAndASourceAndRemovesThem(t *testing.T) 
 	session := f.adminSession(t)
 	conn, src := testutil.UniqueSlug(t, "agent-conn"), testutil.UniqueSlug(t, "agent-src")
 	t.Cleanup(func() {
-		_ = f.deps.Sources.Delete(ctx, f.admin, src)
-		_, _ = f.deps.Connections.Delete(ctx, f.admin, conn)
+		_ = f.deps.Sources.Delete(ctx, f.admin, src, "")
+		_, _ = f.deps.Connections.Delete(ctx, f.admin, conn, "")
 	})
 
 	made := mcpJSON[map[string]any](t, session, "create_connection", map[string]any{
@@ -107,7 +107,7 @@ func TestMCPTools_AConnectionWithASecretDoesNotMoveThroughMCP(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, fieldErrs)
-	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug) })
+	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug, "") })
 	session := f.adminSession(t)
 
 	for name, config := range map[string]map[string]any{
@@ -159,7 +159,7 @@ func TestMCPTools_AServerConnectionWithoutAPasswordIsMadeAndBadSettingsAreNamed(
 	ctx := context.Background()
 	session := f.adminSession(t)
 	slug := testutil.UniqueSlug(t, "open-ch")
-	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug) })
+	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug, "") })
 
 	bad, isError := mcpCall(t, session, "create_connection", map[string]any{
 		"kind": "clickhouse", "slug": slug, "name": "Open", "config": map[string]any{"host": "ch.internal"},
@@ -225,7 +225,7 @@ func TestMCPTools_ADockerConnectionHasNoTablesAndATestSaysWhatHappened(t *testin
 	ctx := context.Background()
 	session := f.adminSession(t)
 	slug := testutil.UniqueSlug(t, "probe")
-	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug) })
+	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(ctx, f.admin, slug, "") })
 	mcpJSON[map[string]any](t, session, "create_connection", map[string]any{
 		"kind": "docker", "slug": slug, "name": "Probe", "config": map[string]any{"address": "unix:///nowhere/docker.sock"},
 	})

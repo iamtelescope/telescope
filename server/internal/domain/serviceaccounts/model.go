@@ -22,6 +22,7 @@ type ServiceAccount struct {
 	OwnerAccounts   int
 	HasActiveOwner  *bool
 	Permissions     []string
+	Etag            string
 }
 
 type ListQuery struct {
@@ -39,6 +40,7 @@ type CreateInput struct {
 }
 
 type UpdateInput struct {
+	Etag        string
 	Description *string
 	IsActive    *bool
 }

@@ -1,0 +1,97 @@
+{
+  "data": {
+    "command": "telescopectl apply",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing; read no secret"
+      },
+      {
+        "default": "[]",
+        "name": "filename",
+        "shorthand": "f",
+        "type": "stringArray",
+        "usage": "A manifest file, a directory of them, or - for stdin; repeat the flag for more"
+      },
+      {
+        "default": "false",
+        "name": "force",
+        "type": "bool",
+        "usage": "Write even when an object changed after it was read"
+      }
+    ],
+    "long": "The file is the truth about each object it names: a field missing from it goes back to its default, a secret missing from it stays. Objects are written one at a time, in the order of their dependencies, and nothing is deleted. Changing an existing object needs a confirmation. Each update carries the etag read just before it, so a change made meanwhile fails instead of being overwritten.",
+    "output": {
+      "properties": {
+        "dry_run": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "properties": {
+              "address": {
+                "type": "string"
+              },
+              "diff": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "error": {},
+              "kind": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "reset": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "secrets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "status": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "address",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "short": "Make objects match manifests: create the missing ones, update the others",
+    "usage": "telescopectl apply -f FILE [flags]"
+  },
+  "next": []
+}

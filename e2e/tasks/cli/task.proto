@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package cli;
+
+import "clickhouse_container/task.proto";
+import "prepare_clickhouse_source/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/cli;clipb";
+
+// cli runs the real telescopectl, built for Linux, in a container that shares
+// the network of the Telescope container, so http://localhost:9898 is the
+// server's own public address. It signs in with a code and through the
+// browser (this task plays the browser), with --read-only as a ceiling, and
+// with an API key; it checks the agent label in the audit log. Signed in, it
+// manages real objects: a ClickHouse connection with the password from stdin,
+// --dry-run, a manifest from get -o yaml back through update -f and create -f,
+// a service account with a role and a key written by --secret-file, and the
+// audit log. It reads logs from a source of its own over an empty copy of the
+// seeded table, so the rows it writes are seen by no other task: logs query
+// with paging and --url, export, histogram, values, validate, and tail with
+// rows written while it follows. Then it ends the sign-ins.
+message Input {
+  // Session credentials: the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+  // The ClickHouse read user, for a connection telescopectl creates.
+  prepare_clickhouse_source.Output source = 4;
+  // ClickHouse, for the copy of the table that logs commands read and tail
+  // follows.
+  clickhouse_container.Output clickhouse = 5;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

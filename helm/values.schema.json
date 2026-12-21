@@ -155,6 +155,12 @@
             }
           },
           "additionalProperties": false
+        },
+        "publicUrl": {
+          "type": "string"
+        },
+        "allowInsecurePublicUrl": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false
@@ -579,7 +585,80 @@
                     }
                   }
                 }
+              },
+              "description": "Deprecated: use config.oauth. Its keys are put over config.oauth."
+            }
+          }
+        },
+        "oauth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "access_token_ttl": {
+              "type": "string"
+            },
+            "refresh_token_ttl": {
+              "type": "string"
+            },
+            "manage_max_ttl": {
+              "type": "string"
+            },
+            "refresh_reuse_window": {
+              "type": "string"
+            },
+            "client_documents": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "timeout": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "type": "integer"
+                },
+                "cache_ttl": {
+                  "type": "string"
+                },
+                "cache_entries": {
+                  "type": "integer"
+                },
+                "max_concurrent": {
+                  "type": "integer"
+                }
               }
+            },
+            "device_flow": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "max_ttl": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "tail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_duration": {
+              "type": "string"
+            },
+            "poll_interval": {
+              "type": "string"
+            },
+            "heartbeat": {
+              "type": "string"
+            },
+            "recheck": {
+              "type": "string"
             }
           }
         },

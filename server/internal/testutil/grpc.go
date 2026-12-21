@@ -12,10 +12,12 @@ import (
 	"google.golang.org/grpc/metadata"
 
 	"github.com/iamtelescope/telescope/internal/auth"
+	"github.com/iamtelescope/telescope/internal/common"
 	tokensdomain "github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/auditlog"
 	"github.com/iamtelescope/telescope/internal/domain/connections"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
+	oauthdomain "github.com/iamtelescope/telescope/internal/domain/oauth"
 	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	rolesdomain "github.com/iamtelescope/telescope/internal/domain/roles"
@@ -28,6 +30,30 @@ import (
 	"github.com/iamtelescope/telescope/internal/grpcapi"
 	"github.com/iamtelescope/telescope/internal/store"
 )
+
+const (
+	OAuthIssuer       = "https://telescope.test"
+	OAuthMCPResource  = OAuthIssuer + "/mcp"
+	OAuthGRPCResource = OAuthIssuer + "/grpc"
+)
+
+func OAuthConfig() oauthdomain.Config {
+	return oauthdomain.Config{
+		Issuer:       OAuthIssuer,
+		Resource:     OAuthMCPResource,
+		GRPCResource: OAuthGRPCResource,
+		AccessTTL:    time.Hour,
+		RefreshTTL:   30 * 24 * time.Hour,
+		ManageMaxTTL: 7 * 24 * time.Hour,
+	}
+}
+
+var GRPCTail = querydomain.TailConfig{
+	MaxDuration:  20 * time.Second,
+	PollInterval: 50 * time.Millisecond,
+	Heartbeat:    300 * time.Millisecond,
+	Recheck:      200 * time.Millisecond,
+}
 
 type GRPC struct {
 	Server *grpcapi.Server
@@ -44,15 +70,23 @@ func NewGRPC(t testing.TB, s store.Store) *GRPC {
 	srv, err := grpcapi.New(grpcapi.Options{
 		Addr: "127.0.0.1:0",
 		Authenticate: func(ctx context.Context, token string) (context.Context, error) {
+			if common.IsOAuthAccessTokenFormat(token) {
+				return auth.AuthenticateOAuthToken(ctx, s, logger, token, OAuthGRPCResource)
+			}
 			return auth.AuthenticateAPIToken(ctx, s, logger, token)
 		},
-		Users:           usersdomain.NewService(s, AuditRecorder()),
-		RBAC:            rbacdomain.NewService(s, AuditRecorder()),
-		Roles:           rolesdomain.NewService(s, AuditRecorder()),
-		Connections:     connections.NewService(s, secrets, AuditRecorder()),
-		Sources:         sourcesSvc,
-		SavedViews:      viewsSvc,
-		Query:           querydomain.NewService(sourcesSvc, viewsSvc),
+		OAuthGrants: oauthdomain.NewService(s, oauthdomain.BuiltinClients(), tokensdomain.NewScopeResolver(s), AuditRecorder(), OAuthConfig()),
+		Users:       usersdomain.NewService(s, AuditRecorder()),
+		RBAC:        rbacdomain.NewService(s, AuditRecorder()),
+		Roles:       rolesdomain.NewService(s, AuditRecorder()),
+		Connections: connections.NewService(s, secrets, AuditRecorder()),
+		Sources:     sourcesSvc,
+		SavedViews:  viewsSvc,
+		Query:       querydomain.NewService(sourcesSvc, viewsSvc),
+		Tail:        querydomain.NewTailService(sourcesSvc, viewsSvc, limitsSvc, GRPCTail),
+		Recheck: func(ctx context.Context, info common.UserInfo) (*common.UserInfo, error) {
+			return auth.RecheckToken(ctx, s, info, OAuthGRPCResource)
+		},
 		ServiceAccounts: sadomain.NewService(s, tokensdomain.NewService(s, AuditRecorder()), AuditRecorder()),
 		Tokens:          tokensdomain.NewService(s, AuditRecorder()),
 		Tester:          servicesdomain.NewService(s, secrets, AuditRecorder()),

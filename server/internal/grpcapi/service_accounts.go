@@ -3,12 +3,14 @@ package grpcapi
 import (
 	"context"
 	"log/slog"
+	"strconv"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	sadomain "github.com/iamtelescope/telescope/internal/domain/serviceaccounts"
 )
 
@@ -19,6 +21,7 @@ type serviceAccountService struct {
 }
 
 var serviceAccountServiceErrors = append(append(errorTable{
+	{match: is(sadomain.ErrNoOwner), code: codes.NotFound, message: "user or group not found"},
 	{match: is(sadomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a user or service account with this slug already exists"},
 	{match: is(sadomain.ErrDisabled), code: codes.FailedPrecondition, reason: telescopev1.ErrorReason_ACCOUNT_DISABLED, message: "the service account is inactive: activate it before issuing tokens"},
 }, serviceAccountErrors...), tokenErrors...)
@@ -44,6 +47,8 @@ func toProtoServiceAccount(a sadomain.ServiceAccount) *telescopev1.ServiceAccoun
 		Creator:     a.CreatedBy,
 		TokenCount:  int32(a.TokenCount),
 		CreateTime:  timestamppb.New(a.CreatedAt),
+		Permissions: sortedPermissions(a.Permissions),
+		Etag:        a.Etag,
 	}
 	if a.TokenLastUsedAt != nil {
 		out.LastUseTime = timestamppb.New(*a.TokenLastUsedAt)
@@ -96,6 +101,7 @@ func (s *serviceAccountService) CreateServiceAccount(ctx context.Context, req *t
 		return nil, err
 	}
 	in := req.GetServiceAccount()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	a, fieldErrs, err := s.accounts.Create(ctx, caller, sadomain.CreateInput{Slug: in.GetSlug(), Description: in.GetDescription()})
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -116,15 +122,16 @@ func (s *serviceAccountService) UpdateServiceAccount(ctx context.Context, req *t
 	if err != nil {
 		return nil, err
 	}
-	var in sadomain.UpdateInput
+	in := sadomain.UpdateInput{Etag: sent.GetEtag()}
 	if m.covers("description") {
 		description := sent.GetDescription()
 		in.Description = &description
 	}
 	if m.covers("active") {
-		active := sent.GetActive()
+		active := sent.Active == nil || sent.GetActive()
 		in.IsActive = &active
 	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	a, fieldErrs, err := s.accounts.Update(ctx, caller, sent.GetSlug(), in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -140,7 +147,8 @@ func (s *serviceAccountService) DeleteServiceAccount(ctx context.Context, req *t
 	if err != nil {
 		return nil, err
 	}
-	if err := s.accounts.Delete(ctx, caller, req.GetSlug()); err != nil {
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	if err := s.accounts.Delete(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil
@@ -191,4 +199,55 @@ func (s *serviceAccountService) DeleteServiceAccountToken(ctx context.Context, r
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil
+}
+
+func (s *serviceAccountService) GetOrphanedServiceAccounts(ctx context.Context, req *telescopev1.GetOrphanedServiceAccountsRequest) (*telescopev1.OrphanedServiceAccounts, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out sadomain.Orphans
+	switch change := req.GetChange().(type) {
+	case *telescopev1.GetOrphanedServiceAccountsRequest_DisabledUser:
+		if change.DisabledUser == "" {
+			return nil, invalidArgument(map[string]string{"disabled_user": "required"})
+		}
+		out, err = s.accounts.OrphanedBy(ctx, caller, sadomain.OrphanQuery{Username: change.DisabledUser})
+	case *telescopev1.GetOrphanedServiceAccountsRequest_DeletedGroup:
+		if change.DeletedGroup == "" {
+			return nil, invalidArgument(map[string]string{"deleted_group": "required"})
+		}
+		out, err = s.accounts.OrphanedBy(ctx, caller, sadomain.OrphanQuery{GroupSlug: change.DeletedGroup})
+	case *telescopev1.GetOrphanedServiceAccountsRequest_DisabledServiceAccount:
+		if change.DisabledServiceAccount == "" {
+			return nil, invalidArgument(map[string]string{"disabled_service_account": "required"})
+		}
+		out, err = s.accounts.OrphanedByChange(ctx, caller, change.DisabledServiceAccount, sadomain.AccountChange{Disable: true})
+	case *telescopev1.GetOrphanedServiceAccountsRequest_RevokedOwners:
+		r := change.RevokedOwners
+		errs := map[string]string{}
+		if r.GetServiceAccount() == "" {
+			errs["revoked_owners.service_account"] = "required"
+		}
+		if len(r.GetOwners()) == 0 {
+			errs["revoked_owners.owners"] = "required"
+		}
+		owners := make([]sadomain.Subject, 0, len(r.GetOwners()))
+		for i, o := range r.GetOwners() {
+			for k, v := range checkSubject(o, "revoked_owners.owners["+strconv.Itoa(i)+"]") {
+				errs[k] = v
+			}
+			owners = append(owners, subjectFromProto(o))
+		}
+		if len(errs) > 0 {
+			return nil, invalidArgument(errs)
+		}
+		out, err = s.accounts.OrphanedByChange(ctx, caller, r.GetServiceAccount(), sadomain.AccountChange{Owners: owners})
+	default:
+		return nil, invalidArgument(map[string]string{"change": "required"})
+	}
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	return &telescopev1.OrphanedServiceAccounts{ServiceAccounts: out.Names, HiddenCount: int32(out.Hidden)}, nil
 }

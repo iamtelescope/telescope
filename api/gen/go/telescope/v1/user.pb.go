@@ -557,7 +557,7 @@ var File_telescope_v1_user_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x17telescope/v1/user.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd9\x03\n" +
+	"\x17telescope/v1/user.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18telescope/v1/field.proto\"\xd9\x03\n" +
 	"\x04User\x12!\n" +
 	"\busername\x18\x01 \x01(\tB\x05\xe2A\x02\x02\x05R\busername\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12#\n" +
@@ -572,10 +572,10 @@ const file_telescope_v1_user_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\x89\x01\n" +
+	"updateTime\"\x8d\x01\n" +
 	"\n" +
-	"UserInvite\x12\x18\n" +
-	"\x04code\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x04code\x12A\n" +
+	"UserInvite\x12\x1c\n" +
+	"\x04code\x18\x01 \x01(\tB\b\xe2A\x01\x03\x88\xb5\x18\x01R\x04code\x12A\n" +
 	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"expireTime\x12\x1e\n" +
 	"\aexpired\x18\x03 \x01(\bB\x04\xe2A\x01\x03R\aexpired\"\xa6\x01\n" +
@@ -598,14 +598,14 @@ const file_telescope_v1_user_proto_rawDesc = "" +
 	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\x12\x1c\n" +
 	"\x06active\x18\x02 \x01(\bB\x04\xe2A\x01\x02R\x06active\";\n" +
 	"\x17RegenerateInviteRequest\x12 \n" +
-	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername2\xf3\x02\n" +
+	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername2\xff\x02\n" +
 	"\vUserService\x12L\n" +
 	"\tListUsers\x12\x1e.telescope.v1.ListUsersRequest\x1a\x1f.telescope.v1.ListUsersResponse\x12;\n" +
-	"\aGetUser\x12\x1c.telescope.v1.GetUserRequest\x1a\x12.telescope.v1.User\x12A\n" +
+	"\aGetUser\x12\x1c.telescope.v1.GetUserRequest\x1a\x12.telescope.v1.User\x12G\n" +
 	"\n" +
-	"CreateUser\x12\x1f.telescope.v1.CreateUserRequest\x1a\x12.telescope.v1.User\x12G\n" +
-	"\rSetUserActive\x12\".telescope.v1.SetUserActiveRequest\x1a\x12.telescope.v1.User\x12M\n" +
-	"\x10RegenerateInvite\x12%.telescope.v1.RegenerateInviteRequest\x1a\x12.telescope.v1.UserBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"CreateUser\x12\x1f.telescope.v1.CreateUserRequest\x1a\x12.telescope.v1.User\"\x04\x90\xb5\x18\x01\x12G\n" +
+	"\rSetUserActive\x12\".telescope.v1.SetUserActiveRequest\x1a\x12.telescope.v1.User\x12S\n" +
+	"\x10RegenerateInvite\x12%.telescope.v1.RegenerateInviteRequest\x1a\x12.telescope.v1.User\"\x04\x90\xb5\x18\x01BGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_user_proto_rawDescOnce sync.Once
@@ -661,6 +661,7 @@ func file_telescope_v1_user_proto_init() {
 	if File_telescope_v1_user_proto != nil {
 		return
 	}
+	file_telescope_v1_field_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

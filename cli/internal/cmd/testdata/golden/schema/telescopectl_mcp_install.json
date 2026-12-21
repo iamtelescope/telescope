@@ -1,0 +1,59 @@
+{
+  "data": {
+    "command": "telescopectl mcp install",
+    "flags": [
+      {
+        "default": "false",
+        "name": "claude",
+        "type": "bool",
+        "usage": "Claude Code"
+      },
+      {
+        "default": "false",
+        "name": "codex",
+        "type": "bool",
+        "usage": "Codex"
+      },
+      {
+        "default": "false",
+        "name": "cursor",
+        "type": "bool",
+        "usage": "Cursor"
+      },
+      {
+        "default": "telescope",
+        "name": "name",
+        "type": "string",
+        "usage": "Name of the server in the client"
+      },
+      {
+        "default": "project",
+        "name": "scope",
+        "type": "string",
+        "usage": "Where: project (the current directory) or global (your user)"
+      }
+    ],
+    "long": "Claude Code and Codex are set up by their own commands (claude mcp add, codex mcp add), run without a shell; when the program is not on PATH, the command is printed. Cursor has no such command, so its mcp.json gets the address and keeps its other keys. Codex keeps MCP servers only in your home directory: use --scope global.",
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "short": "Add the MCP server of the current context to a client; the client signs in itself, no key is written",
+    "usage": "telescopectl mcp install --claude|--codex|--cursor [flags]"
+  },
+  "next": []
+}

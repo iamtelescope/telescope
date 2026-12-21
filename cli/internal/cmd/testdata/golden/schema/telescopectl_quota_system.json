@@ -1,0 +1,52 @@
+{
+  "data": {
+    "command": "telescopectl quota system",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.SystemQuota",
+      "properties": {
+        "counters": {
+          "items": {
+            "description": "telescope.v1.SystemQuotaCounter",
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "operation": {
+                "enum": [
+                  "SYSTEM_OPERATION_UNSPECIFIED",
+                  "SYSTEM_OPERATION_API",
+                  "SYSTEM_OPERATION_MCP"
+                ],
+                "type": "string"
+              },
+              "period": {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+                "type": "string"
+              },
+              "personal": {
+                "type": "boolean"
+              },
+              "reset_delay": {
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+                "type": "string"
+              },
+              "used": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/GetSystemQuota"
+    ],
+    "short": "Show your limits of gRPC and MCP calls",
+    "usage": "telescopectl quota system"
+  },
+  "next": []
+}

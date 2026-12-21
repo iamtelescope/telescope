@@ -30,6 +30,7 @@ import { AuditPage } from '@/pages/audit/AuditPage'
 import { GuardrailsPage } from '@/pages/guardrails/GuardrailsPage'
 import { Logs } from '@/pages/logs/Logs'
 import { ConsentPage } from '@/pages/oauth/ConsentPage'
+import { DevicePage } from '@/pages/oauth/DevicePage'
 import { ServiceAccountDetail } from '@/pages/serviceaccounts/ServiceAccountDetail'
 import { ServiceAccountNew } from '@/pages/serviceaccounts/ServiceAccountNew'
 import { ServiceAccounts } from '@/pages/serviceaccounts/ServiceAccounts'
@@ -46,6 +47,7 @@ export const router = createBrowserRouter(
         // The OAuth consent screen, outside the shell: no navigation, nothing
         // but the question. The server sends this path with a no-framing policy.
         { path: '/oauth/consent', caseSensitive: true, element: <ConsentPage /> },
+        { path: '/oauth/device', caseSensitive: true, element: <DevicePage /> },
         {
             path: '/',
             element: <AppShell />,

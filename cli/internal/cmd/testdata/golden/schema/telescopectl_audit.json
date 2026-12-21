@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl audit",
+    "flags": [],
+    "short": "The audit log",
+    "usage": "telescopectl audit"
+  },
+  "next": []
+}

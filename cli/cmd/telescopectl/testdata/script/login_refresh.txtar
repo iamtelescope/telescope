@@ -1,0 +1,18 @@
+# The first access token lives 30 seconds, less than the minute of margin:
+# five commands at once renew it once, under the lock.
+exitcode 0 telescopectl login --server $FAKE_SERVER --device --insecure-storage --context dev
+telescopectl whoami --context dev &
+telescopectl whoami --context dev &
+telescopectl whoami --context dev &
+telescopectl whoami --context dev &
+telescopectl whoami --context dev &
+wait
+grep -count=1 'oauth token grant_type=refresh_token' calls.log
+grep -count=6 'WhoAmi auth=oauth' calls.log
+
+# The renewed token is fresh: the next command does not renew it again.
+exitcode 0 telescopectl whoami --context dev
+grep -count=1 'oauth token grant_type=refresh_token' calls.log
+
+-- fake.json --
+{"FirstExpiresIn": 30}

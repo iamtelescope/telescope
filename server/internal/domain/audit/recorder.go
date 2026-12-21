@@ -3,9 +3,11 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -114,8 +116,22 @@ func (r *Recorder) Deleted(ctx context.Context, w Writer, kind string, id int64)
 func InTx(ctx context.Context, s TxStore, fn func(tx store.Store) error) error {
 	ctx, cancel := context.WithTimeout(ctx, MaxTxDuration)
 	defer cancel()
-	return s.WithTx(ctx, fn)
+	if !conditional.ValidateOnly(ctx) {
+		return s.WithTx(ctx, fn)
+	}
+	err := s.WithTx(ctx, func(tx store.Store) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		return errRolledBack
+	})
+	if errors.Is(err, errRolledBack) {
+		return nil
+	}
+	return err
 }
+
+var errRolledBack = errors.New("audit: validate only, rolled back")
 
 func exportAttrs(e store.AuditEvent) []slog.Attr {
 	attrs := []slog.Attr{

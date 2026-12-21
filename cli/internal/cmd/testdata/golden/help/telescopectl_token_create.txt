@@ -1,0 +1,23 @@
+The key is a secret that the server shows once: give --secret-file PATH or --show-secret, or nothing is created.
+
+Usage:
+  telescopectl token create [slug] [flags]
+
+Flags:
+      --expire time          When the token stops working: RFC 3339 time, now-1h, or a duration from now such as 720h
+  -h, --help                 help for create
+      --mode enum            full: the rights of the owner; scoped: only the --scope permissions: one of full, scoped
+      --name string          Name for people
+      --scope scopes         A permission of a scoped token: KIND[/NAME]:PERMISSION[,PERMISSION...], such as source/prod:source_read; repeat the flag for more
+      --secret-file string   Write the secret to this new file, readable only by you
+      --show-secret          Print the secret to stdout (the rest goes to stderr)
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

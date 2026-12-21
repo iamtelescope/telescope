@@ -22,6 +22,9 @@ const VALUE_COLUMNS: { key: OverrideKey; name: string }[] = [
     { key: 'max_time_range', name: 'Longest range' },
     { key: 'mcp_logs_max_rows', name: 'MCP rows' },
     { key: 'mcp_logs_max_bytes', name: 'MCP answer' },
+    { key: 'max_streams_per_user', name: 'Streams' },
+    { key: 'max_stream_bytes_per_minute', name: 'Stream data' },
+    { key: 'max_stream_targets', name: 'Stream containers' },
 ]
 
 type First = 'subject' | 'resource'

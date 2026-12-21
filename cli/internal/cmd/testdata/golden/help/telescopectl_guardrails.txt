@@ -1,0 +1,30 @@
+Guardrails of a connection or a source are addressed as connection/SLUG or source/SLUG. Overrides change them for one user, group or service account. The system guardrails limit gRPC and MCP calls.
+
+Usage:
+  telescopectl guardrails [command]
+
+Aliases:
+  guardrails, gr
+
+Available Commands:
+  get         Show the guardrails of connection/SLUG or source/SLUG; -o yaml gives a manifest
+  list        List the guardrails of every connection and source you may see
+  override    Guardrails of one subject on a connection or a source
+  system      Limits of gRPC and MCP calls per user
+  update      Change the guardrails of connection/SLUG or source/SLUG
+  usage       Show what the guardrails count now
+
+Flags:
+  -h, --help   help for guardrails
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question
+
+Use "telescopectl guardrails [command] --help" for more information about a command.

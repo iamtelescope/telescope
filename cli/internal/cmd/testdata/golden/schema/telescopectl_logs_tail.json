@@ -1,0 +1,72 @@
+{
+  "data": {
+    "command": "telescopectl logs tail",
+    "flags": [
+      {
+        "name": "columns",
+        "type": "string",
+        "usage": "FlyQL columns expression, such as 'time, level, body|firstline as line' (default: the columns of the source)"
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter, such as 'level = \"error\" and message ~ \"timeout\"'; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "resume-token",
+        "type": "string",
+        "usage": "Go on from this resume token of an earlier stream"
+      },
+      {
+        "default": "[]",
+        "name": "scope",
+        "type": "stringArray",
+        "usage": "A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      },
+      {
+        "name": "view",
+        "type": "string",
+        "usage": "Read as this saved view of the source: its query, columns, scope and window"
+      }
+    ],
+    "long": "A stream from the server; after a break it goes on from the last row it got. Rows are not promised to be complete: a known loss is shown as a gap. -o ndjson prints one row per line, and a gap as a line with \"gap\".",
+    "output": {
+      "properties": {
+        "log_time": {
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "log_time",
+        "values"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/TailLogs"
+    ],
+    "short": "Follow the rows of a source as they arrive, until Ctrl-C",
+    "usage": "telescopectl logs tail <source> [flags]"
+  },
+  "next": []
+}

@@ -1,0 +1,47 @@
+# An API key from stdin, for CI.
+stdin key.txt
+exitcode 0 telescopectl login --grpc-addr $FAKE_GRPC --with-token --insecure-storage --context ci -o json
+stdout '"kind": "key"'
+stdout '"user": "fake-user"'
+exitcode 0 telescopectl whoami --context ci --jq .data.name
+stdout '^fake-user$'
+grep 'WhoAmi auth=key' calls.log
+
+# Another server takes no stored sign-in: only a context made for it, or TELESCOPE_TOKEN.
+exitcode 4 telescopectl whoami --server https://elsewhere.example.com -o json
+stdout '"code": "login_required"'
+! grep 'elsewhere' calls.log
+
+# Not a key: refused before any call.
+stdin notakey.txt
+exitcode 2 telescopectl login --grpc-addr $FAKE_GRPC --with-token --insecure-storage --context ci2
+stderr 'starts with tlsc_'
+
+# A wrong key: refused by the server, nothing stored.
+stdin wrongkey.txt
+exitcode 4 telescopectl login --grpc-addr $FAKE_GRPC --with-token --insecure-storage --context ci3
+! exists .config/telescope/credentials/ci3.json
+
+# logout of a key only forgets it here.
+exitcode 0 telescopectl logout --context ci -o json
+stdout '"key_still_valid": true'
+stdout '"revoked": false'
+
+# A sign-in whose context now points elsewhere is neither printed nor removed.
+stdin key.txt
+exitcode 0 telescopectl login --grpc-addr $FAKE_GRPC --with-token --insecure-storage --context moved
+exec sh -c 'printf "current-context: moved\ncontexts:\n  - name: moved\n    grpc: http://127.0.0.1:2\n    storage: file\n" > $XDG_CONFIG_HOME/telescope/config.yaml'
+exitcode 1 telescopectl auth token --show-secret
+stderr 'is not sent to another address'
+! stdout tlsc_
+exitcode 1 telescopectl logout
+exists .config/telescope/credentials/moved.json
+
+-- key.txt --
+tlsc_fake_token
+-- notakey.txt --
+password123
+-- wrongkey.txt --
+tlsc_wrong
+-- fake.json --
+{}

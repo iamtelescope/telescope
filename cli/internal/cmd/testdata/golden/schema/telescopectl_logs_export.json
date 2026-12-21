@@ -1,0 +1,114 @@
+{
+  "data": {
+    "command": "telescopectl logs export",
+    "flags": [
+      {
+        "name": "columns",
+        "type": "string",
+        "usage": "FlyQL columns expression, such as 'time, level, body|firstline as line' (default: the columns of the source)"
+      },
+      {
+        "name": "file",
+        "type": "string",
+        "usage": "Write to this new file, not to stdout"
+      },
+      {
+        "default": "ndjson",
+        "name": "format",
+        "type": "string",
+        "usage": "ndjson, csv, or csv-spreadsheet"
+      },
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "default": "1000",
+        "name": "page-size",
+        "type": "int",
+        "usage": "Rows per call to the server, 1 to 10000"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter, such as 'level = \"error\" and message ~ \"timeout\"'; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "raw",
+        "type": "string",
+        "usage": "Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin"
+      },
+      {
+        "default": "[]",
+        "name": "scope",
+        "type": "stringArray",
+        "usage": "A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      },
+      {
+        "name": "view",
+        "type": "string",
+        "usage": "Read as this saved view of the source: its query, columns, scope and window"
+      }
+    ],
+    "long": "Without --from or --since it exports the last 5 minutes. The rows go to stdout, or to a new file with --file; the progress goes to stderr.\n\ncsv keeps every value as it is, for programs. A spreadsheet can run a cell that starts with =, +, -, @ (also after spaces, and in their full-width forms), a tab, a carriage return or a line feed as a formula, and log rows come from anyone who can write a log: to open the rows in a spreadsheet, use --format csv-spreadsheet, which puts ' before such a cell.",
+    "output": {
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "rows",
+        "format"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryLogs"
+    ],
+    "short": "Write every row of a window, all pages, as NDJSON or CSV",
+    "usage": "telescopectl logs export <source> [flags]"
+  },
+  "next": []
+}

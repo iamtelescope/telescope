@@ -1,0 +1,31 @@
+Without --from or --since it exports the last 5 minutes. The rows go to stdout, or to a new file with --file; the progress goes to stderr.
+
+csv keeps every value as it is, for programs. A spreadsheet can run a cell that starts with =, +, -, @ (also after spaces, and in their full-width forms), a tab, a carriage return or a line feed as a formula, and log rows come from anyone who can write a log: to open the rows in a spreadsheet, use --format csv-spreadsheet, which puts ' before such a cell.
+
+Usage:
+  telescopectl logs export <source> [flags]
+
+Flags:
+      --columns string      FlyQL columns expression, such as 'time, level, body|firstline as line' (default: the columns of the source)
+      --file string         Write to this new file, not to stdout
+      --format string       ndjson, csv, or csv-spreadsheet (default "ndjson")
+      --from string         Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)
+  -h, --help                help for export
+      --page-size int       Rows per call to the server, 1 to 10000 (default 1000)
+  -q, --query string        FlyQL filter, such as 'level = "error" and message ~ "timeout"'; @FILE reads it from a file, - from stdin
+      --raw string          Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin
+      --scope stringArray   A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more
+      --since duration      The last period, such as 15m, 1h30m or 2d
+      --to string           End of the window, in the same forms as --from (default: now)
+      --tz string           Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)
+      --view string         Read as this saved view of the source: its query, columns, scope and window
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

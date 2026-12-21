@@ -109,7 +109,7 @@ location ~ ^/\.well-known/oauth-(authorization-server|protected-resource)/telesc
 ```
 
 OAuth is on only when `http.public_base_url` is set; see
-[OAuth for MCP clients](/setup/config#oauth-for-mcp-clients).
+[OAuth](/setup/config#oauth).
 
 ## How it works
 

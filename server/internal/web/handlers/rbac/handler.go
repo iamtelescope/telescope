@@ -269,7 +269,7 @@ func (h *Handler) patchGroup(c *gin.Context) {
 	if !bindJSON(c, &body) {
 		return
 	}
-	_, fieldErrs, err := h.svc.UpdateGroupName(c.Request.Context(), u, c.Param("slug"), body.Name)
+	_, fieldErrs, err := h.svc.UpdateGroupName(c.Request.Context(), u, c.Param("slug"), body.Name, "")
 	if failed(c, err, "group not found") {
 		return
 	}
@@ -285,7 +285,7 @@ func (h *Handler) deleteGroup(c *gin.Context) {
 	if !ok {
 		return
 	}
-	if failed(c, h.svc.DeleteGroup(c.Request.Context(), u, c.Param("slug")), "group not found") {
+	if failed(c, h.svc.DeleteGroup(c.Request.Context(), u, c.Param("slug"), ""), "group not found") {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().AddMessage("group deleted"))

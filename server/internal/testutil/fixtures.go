@@ -209,10 +209,12 @@ func CreateSource(t testing.TB, s store.Store, kind, slug string, connID *int64)
 				'[]'::jsonb, FALSE, '{}'::jsonb, $4, '{}'::jsonb)
 			RETURNING id
 		), limits AS (
-			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms) SELECT id, $5, $6 FROM s
+			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms, max_streams_per_user, max_stream_targets)
+			SELECT id, $5, $6, $7, $8 FROM s
 		)
 		SELECT id FROM s`,
-		kind, slug, slug, connID, store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS).Scan(&id)
+		kind, slug, slug, connID, store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS,
+		store.DefaultSourceMaxStreamsPerUser, store.DefaultSourceMaxStreamTargets).Scan(&id)
 	if err != nil {
 		t.Fatalf("testutil: CreateSource: %v", err)
 	}

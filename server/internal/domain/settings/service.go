@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -34,6 +35,7 @@ const CacheTTL = 5 * time.Second
 type Settings struct {
 	MCPAccess  MCPAccess
 	UpdateTime time.Time
+	Etag       string
 }
 
 type Service interface {
@@ -84,7 +86,7 @@ func project(s Settings) settingsAudit {
 }
 
 func fromStore(row store.SystemSettings) Settings {
-	return Settings{MCPAccess: MCPAccess(row.MCPAccess), UpdateTime: row.UpdatedAt}
+	return Settings{MCPAccess: MCPAccess(row.MCPAccess), UpdateTime: row.UpdatedAt, Etag: row.Etag}
 }
 
 func (svc *service) require(ctx context.Context, u model.Principal, attempt bool) error {
@@ -145,6 +147,13 @@ func (svc *service) Update(ctx context.Context, u model.Principal, in Settings, 
 		if err != nil {
 			return err
 		}
+		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
+			return err
+		}
+		if cur.MCPAccess == string(in.MCPAccess) {
+			row = cur
+			return nil
+		}
 		if row, err = tx.UpdateSystemSettings(ctx, store.SystemSettings{MCPAccess: string(in.MCPAccess)}); err != nil {
 			return err
 		}
@@ -158,7 +167,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, in Settings, 
 		return Settings{}, nil, err
 	}
 	out := fromStore(row)
-	svc.remember(out)
+	if !conditional.ValidateOnly(ctx) {
+		svc.remember(out)
+	}
 	return out, nil, nil
 }
 

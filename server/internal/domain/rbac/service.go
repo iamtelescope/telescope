@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -57,6 +58,7 @@ const groupNameMax = 64
 type Service interface {
 	ListSimpleUsers(ctx context.Context, caller model.Principal, q SimpleUserQuery) (listing.Result[SimpleUser], error)
 	ListSimpleGroups(ctx context.Context, caller model.Principal, q ListQuery) (listing.Result[SimpleGroup], error)
+	ListSubjects(ctx context.Context, caller model.Principal, q SubjectQuery) (listing.Result[SubjectSummary], error)
 
 	ListUsers(ctx context.Context, caller model.Principal, q UserListQuery) (listing.Result[UserAccess], error)
 	GetUser(ctx context.Context, caller model.Principal, username string) (UserAccess, error)
@@ -65,8 +67,8 @@ type Service interface {
 	GetGroup(ctx context.Context, caller model.Principal, slug string) (Group, error)
 	ListGroupMembers(ctx context.Context, caller model.Principal, slug string, q ListQuery) (listing.Result[GroupMember], error)
 	CreateGroup(ctx context.Context, caller model.Principal, in CreateGroupInput) (Group, FieldErrors, error)
-	UpdateGroupName(ctx context.Context, caller model.Principal, slug string, name string) (Group, FieldErrors, error)
-	DeleteGroup(ctx context.Context, caller model.Principal, slug string) error
+	UpdateGroupName(ctx context.Context, caller model.Principal, slug, name, etag string) (Group, FieldErrors, error)
+	DeleteGroup(ctx context.Context, caller model.Principal, slug, etag string) error
 	AddGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error)
 	RemoveGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error)
 	AddUsersToGroup(ctx context.Context, caller model.Principal, slug string, usernames []string) error
@@ -386,6 +388,65 @@ func (svc *service) ListSimpleGroups(ctx context.Context, caller model.Principal
 	return listing.Result[SimpleGroup]{Items: out, Total: total}, nil
 }
 
+func (svc *service) ListSubjects(ctx context.Context, caller model.Principal, q SubjectQuery) (listing.Result[SubjectSummary], error) {
+	switch q.Kind {
+	case store.UserKindUser, store.UserKindServiceAccount:
+		return svc.listUserSubjects(ctx, caller, q)
+	case "group":
+		return svc.listGroupSubjects(ctx, caller, q.ListQuery)
+	}
+	return listing.Result[SubjectSummary]{}, listing.Invalid("kind", "must be user, group or service_account")
+}
+
+func (svc *service) listUserSubjects(ctx context.Context, caller model.Principal, q SubjectQuery) (listing.Result[SubjectSummary], error) {
+	if err := svc.requireSubjectPicker(ctx, caller, rbac.PermGlobalReadUser); err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	params, err := userListParams(q.ListQuery, simpleUserSortKeys)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	fq, err := SubjectUserFilter.Compile(q.Filter, q.OrderBy)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	params.Kind = q.Kind
+	params.Where, params.OrderColumn, params.Desc = fq.Where, fq.OrderColumn, fq.DescOr(params.Desc)
+	rows, total, err := svc.store.ListUsersPage(ctx, params)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	out := make([]SubjectSummary, 0, len(rows))
+	for _, u := range rows {
+		out = append(out, SubjectSummary{Kind: q.Kind, Name: u.Username, DisplayName: strings.TrimSpace(u.FirstName + " " + u.LastName)})
+	}
+	return listing.Result[SubjectSummary]{Items: out, Total: total}, nil
+}
+
+func (svc *service) listGroupSubjects(ctx context.Context, caller model.Principal, q ListQuery) (listing.Result[SubjectSummary], error) {
+	if err := svc.requireSubjectPicker(ctx, caller, rbac.PermGlobalReadGroup); err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	params, err := groupListParams(q, simpleGroupSortKeys)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	fq, err := SubjectGroupFilter.Compile(q.Filter, q.OrderBy)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	params.Where, params.OrderColumn, params.Desc = fq.Where, fq.OrderColumn, fq.DescOr(params.Desc)
+	rows, total, err := svc.store.ListGroupsPage(ctx, params)
+	if err != nil {
+		return listing.Result[SubjectSummary]{}, err
+	}
+	out := make([]SubjectSummary, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, SubjectSummary{Kind: "group", Name: g.Slug, DisplayName: g.Name})
+	}
+	return listing.Result[SubjectSummary]{Items: out, Total: total}, nil
+}
+
 func (svc *service) ListGroups(ctx context.Context, caller model.Principal, q GroupListQuery) (listing.Result[Group], error) {
 	if err := svc.require(ctx, caller, rbac.PermGlobalReadGroup); err != nil {
 		return listing.Result[Group]{}, err
@@ -416,7 +477,7 @@ func (svc *service) ListGroups(ctx context.Context, caller model.Principal, q Gr
 	}
 	out := make([]Group, 0, len(rows))
 	for _, g := range rows {
-		out = append(out, Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, UserCount: g.UserCount, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt})
+		out = append(out, Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, UserCount: g.UserCount, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt})
 	}
 	return listing.Result[Group]{Items: out, Total: total}, nil
 }
@@ -432,8 +493,17 @@ func (svc *service) groupID(ctx context.Context, slug string) (int64, error) {
 	return g.ID, nil
 }
 
+type groupReader interface {
+	rbac.GlobalRBACStore
+	GetGroupWithDetailsByID(ctx context.Context, id int64) (store.GroupWithDetails, error)
+}
+
 func (svc *service) group(ctx context.Context, caller model.Principal, id int64) (Group, error) {
-	r, err := svc.store.GetGroupWithDetailsByID(ctx, id)
+	return loadGroup(ctx, svc.store, caller, id)
+}
+
+func loadGroup(ctx context.Context, s groupReader, caller model.Principal, id int64) (Group, error) {
+	r, err := s.GetGroupWithDetailsByID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return Group{}, ErrGroupNotFound
 	}
@@ -441,7 +511,7 @@ func (svc *service) group(ctx context.Context, caller model.Principal, id int64)
 		return Group{}, err
 	}
 	g := groupFromStore(r)
-	visible, err := GlobalRolesVisible(ctx, svc.store, caller)
+	visible, err := GlobalRolesVisible(ctx, s, caller)
 	if err != nil {
 		return Group{}, err
 	}
@@ -506,7 +576,7 @@ func (svc *service) ListGroupMembers(ctx context.Context, caller model.Principal
 	return listing.Result[GroupMember]{Items: out, Total: total}, nil
 }
 
-func (svc *service) DeleteGroup(ctx context.Context, caller model.Principal, slug string) error {
+func (svc *service) DeleteGroup(ctx context.Context, caller model.Principal, slug, etag string) error {
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalDeleteGroup, audit.GroupDelete, svc.groupBySlug(ctx, slug)); err != nil {
 		return err
 	}
@@ -519,6 +589,13 @@ func (svc *service) DeleteGroup(ctx context.Context, caller model.Principal, slu
 	}
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		if err := tx.LockGroup(ctx, g.ID); err != nil {
+			return err
+		}
+		current, err := tx.GetGroupByID(ctx, g.ID)
+		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		if err := requireCoversGroup(ctx, tx, caller, g.ID); err != nil {

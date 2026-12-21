@@ -111,6 +111,22 @@ func (s *Session) SendJSON(ctx context.Context, method, path string, payload any
 	return s.do(req)
 }
 
+// Location sends a GET with the session and returns the status and the
+// Location header of the answer, without following it.
+func (s *Session) Location(ctx context.Context, path string) (int, string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.base+path, nil)
+	if err != nil {
+		return 0, "", err
+	}
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0, "", err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode, resp.Header.Get("Location"), nil
+}
+
 func (s *Session) do(req *http.Request) (int, []byte, error) {
 	resp, err := s.client.Do(req)
 	if err != nil {

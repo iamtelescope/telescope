@@ -1,0 +1,3 @@
+name: docker_log_writer
+description: Start a container that prints numbered lines, for the Docker tail.
+revertable: true

@@ -1,0 +1,45 @@
+# Sign in with a code, use the sign-in, print its token, and end it.
+exitcode 0 telescopectl login --server $FAKE_SERVER --device --insecure-storage --context dev -o json
+stderr 'type the code BCDF-GHJK'
+stderr 'Confirm only a sign-in you started yourself'
+stdout '"context": "dev"'
+stdout '"kind": "oauth"'
+stdout '"set": "full"'
+stdout '"storage": "file"'
+stdout '"user": "fake-user"'
+grep 'oauth device set=full name=telescopectl @ test-host' calls.log
+exists .config/telescope/credentials/dev.json
+
+# The new context is not the current one: --context was given and fake is current.
+exitcode 0 telescopectl config get current-context --jq .data.value
+stdout '^fake$'
+
+exitcode 0 telescopectl whoami --context dev --jq .data.name
+stdout '^fake-user$'
+grep 'WhoAmi auth=oauth' calls.log
+
+exitcode 0 telescopectl auth status --context dev --jq '.data | [.kind, .storage, .set, .user.name] | join(" ")'
+stdout '^oauth file full fake-user$'
+
+# The token is a secret: only with an explicit flag.
+exitcode 2 telescopectl auth token --context dev
+stderr 'add --show-secret'
+exitcode 0 telescopectl auth token --context dev --show-secret
+stdout '^tlsc_oa_[0-9a-f]+$'
+exitcode 0 telescopectl auth token --context dev --secret-file token.txt
+exists token.txt
+grep '^tlsc_oa_' token.txt
+exitcode 1 telescopectl auth token --context dev --secret-file token.txt
+stderr 'does not overwrite'
+
+# logout revokes the sign-in on the server and removes it here.
+exitcode 0 telescopectl logout --context dev -o json
+stdout '"revoked": true'
+grep 'oauth revoke refresh' calls.log
+! exists .config/telescope/credentials/dev.json
+exitcode 4 telescopectl whoami --context dev -o json
+stdout '"code": "login_required"'
+stdout '"--context",\s*"dev"'
+
+-- fake.json --
+{}

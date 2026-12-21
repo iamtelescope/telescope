@@ -44,3 +44,45 @@ func (svc *service) ListScope(ctx context.Context, u model.Principal, slug strin
 	}
 	return res, nil, nil
 }
+
+func (svc *service) ListStreams(ctx context.Context, u model.Principal, slug string, req datasources.StreamListQuery) (datasources.StreamList, error) {
+	t, err := svc.prepareFetch(ctx, u, slug)
+	if err != nil {
+		return datasources.StreamList{}, err
+	}
+	lister, ok := t.ds.(datasources.StreamLister)
+	if !ok {
+		return datasources.StreamList{}, &UnsupportedKindError{Kind: t.src.Kind}
+	}
+	run, _, err := svc.start(ctx, u, t, datasources.OperationScope, 0)
+	if err != nil {
+		return datasources.StreamList{}, err
+	}
+	defer run.end()
+	res, err := lister.ListStreams(run.ctx, t.src, t.connData, req)
+	if err != nil {
+		return datasources.StreamList{}, run.fail(err)
+	}
+	return res, nil
+}
+
+func (svc *service) ListContainers(ctx context.Context, u model.Principal, slug string) ([]datasources.Container, error) {
+	t, err := svc.prepareFetch(ctx, u, slug)
+	if err != nil {
+		return nil, err
+	}
+	lister, ok := t.ds.(datasources.ContainerLister)
+	if !ok {
+		return nil, &UnsupportedKindError{Kind: t.src.Kind}
+	}
+	run, _, err := svc.start(ctx, u, t, datasources.OperationScope, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer run.end()
+	res, err := lister.ListContainers(run.ctx, t.src, t.connData)
+	if err != nil {
+		return nil, run.fail(err)
+	}
+	return res, nil
+}

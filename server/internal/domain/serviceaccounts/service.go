@@ -10,6 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	tokensdomain "github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
@@ -21,6 +22,7 @@ import (
 var (
 	ErrNotFound  = errors.New("serviceaccounts: not found")
 	ErrForbidden = errors.New("serviceaccounts: forbidden")
+	ErrNoOwner   = errors.New("serviceaccounts: user or group not found")
 	ErrDisabled  = errors.New("serviceaccounts: the service account is disabled")
 	ErrSlugTaken = errors.New("serviceaccounts: a user or service account with this slug already exists")
 )
@@ -34,7 +36,7 @@ type Service interface {
 	Get(ctx context.Context, caller model.Principal, name string) (ServiceAccount, error)
 	Create(ctx context.Context, caller model.Principal, in CreateInput) (ServiceAccount, FieldErrors, error)
 	Update(ctx context.Context, caller model.Principal, name string, in UpdateInput) (ServiceAccount, FieldErrors, error)
-	Delete(ctx context.Context, caller model.Principal, name string) error
+	Delete(ctx context.Context, caller model.Principal, name, etag string) error
 
 	ListRoleBindings(ctx context.Context, caller model.Principal, name string, q RoleBindingQuery) (listing.Result[RoleBinding], error)
 	GrantableRoles(ctx context.Context, caller model.Principal, name string) ([]rbac.GrantableRole, error)
@@ -132,12 +134,22 @@ func (svc *service) ListPage(ctx context.Context, caller model.Principal, q List
 	return listing.Result[ServiceAccount]{Items: out, Total: total}, nil
 }
 
+type accountReader interface {
+	rbac.BulkServiceAccountRBACStore
+	ListServiceAccountsPage(ctx context.Context, in store.ServiceAccountListParams) ([]store.ServiceAccountListRow, int, error)
+	ServiceAccountHasActiveOwner(ctx context.Context, accountID int64) (bool, error)
+}
+
 func (svc *service) withDetails(ctx context.Context, caller model.Principal, rows []store.ServiceAccountListRow) ([]ServiceAccount, error) {
+	return withDetails(ctx, svc.store, caller, rows)
+}
+
+func withDetails(ctx context.Context, s accountReader, caller model.Principal, rows []store.ServiceAccountListRow) ([]ServiceAccount, error) {
 	ids := make([]int64, len(rows))
 	for i, r := range rows {
 		ids[i] = r.ID
 	}
-	perms, err := rbac.ComputeServiceAccountPermissionsBulk(ctx, svc.store, caller, ids)
+	perms, err := rbac.ComputeServiceAccountPermissionsBulk(ctx, s, caller, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -153,11 +165,11 @@ func (svc *service) Get(ctx context.Context, caller model.Principal, name string
 	if err != nil {
 		return ServiceAccount{}, err
 	}
-	return svc.load(ctx, caller, sa)
+	return load(ctx, svc.store, caller, sa)
 }
 
-func (svc *service) load(ctx context.Context, caller model.Principal, sa store.ServiceAccount) (ServiceAccount, error) {
-	rows, _, err := svc.store.ListServiceAccountsPage(ctx, store.ServiceAccountListParams{
+func load(ctx context.Context, s accountReader, caller model.Principal, sa store.ServiceAccount) (ServiceAccount, error) {
+	rows, _, err := s.ListServiceAccountsPage(ctx, store.ServiceAccountListParams{
 		Visibility: store.Visibility{All: true, Restrict: true, IDs: []int64{sa.ID}},
 		Window:     store.Window{Limit: 1},
 	})
@@ -167,11 +179,11 @@ func (svc *service) load(ctx context.Context, caller model.Principal, sa store.S
 	if len(rows) == 0 {
 		return ServiceAccount{}, ErrNotFound
 	}
-	out, err := svc.withDetails(ctx, caller, rows)
+	out, err := withDetails(ctx, s, caller, rows)
 	if err != nil {
 		return ServiceAccount{}, err
 	}
-	backed, err := svc.store.ServiceAccountHasActiveOwner(ctx, sa.ID)
+	backed, err := s.ServiceAccountHasActiveOwner(ctx, sa.ID)
 	if err != nil {
 		return ServiceAccount{}, err
 	}
@@ -199,10 +211,9 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 	if len(errs) > 0 {
 		return ServiceAccount{}, errs, nil
 	}
-	var sa store.ServiceAccount
+	var out ServiceAccount
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		var err error
-		sa, err = tx.CreateServiceAccount(ctx, store.CreateServiceAccountParams{
+		sa, err := tx.CreateServiceAccount(ctx, store.CreateServiceAccountParams{
 			Username:    slug,
 			Description: description,
 			CreatedBy:   caller.ID,
@@ -223,6 +234,10 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 			Subject: audit.SubjectOf(caller.Kind, caller.ID, caller.Username),
 			Details: map[string]any{"role": rbac.RoleServiceAccountOwner},
 		})
+		if err != nil {
+			return err
+		}
+		out, err = load(ctx, tx, caller, sa)
 		return err
 	})
 	if errors.Is(err, store.ErrUsernameTaken) {
@@ -231,8 +246,7 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 	if err != nil {
 		return ServiceAccount{}, nil, err
 	}
-	out, err := svc.load(ctx, caller, sa)
-	return out, nil, err
+	return out, nil, nil
 }
 
 func (svc *service) Update(ctx context.Context, caller model.Principal, name string, in UpdateInput) (ServiceAccount, FieldErrors, error) {
@@ -247,6 +261,7 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, name str
 		}
 		in.Description = &trimmed
 	}
+	var out ServiceAccount
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		if err := tx.LockUser(ctx, sa.ID); err != nil {
 			return err
@@ -255,38 +270,51 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, name str
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateServiceAccount(ctx, store.UpdateServiceAccountParams{
-			ID: sa.ID, Description: in.Description, IsActive: in.IsActive,
-		}); err != nil {
+		if err := conditional.Check(in.Etag, before.Etag); err != nil {
 			return err
 		}
-		after := before
-		if in.Description != nil {
-			after.Description = *in.Description
-		}
-		actor, target := audit.ActorFrom(caller), accountTarget(before)
-		if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.ServiceAccountUpdate, Actor: actor, Target: target},
-			map[string]any{"description": before.Description}, map[string]any{"description": after.Description}); err != nil {
+		if err := svc.writeUpdate(ctx, tx, caller, before, in); err != nil {
 			return err
 		}
-		if in.IsActive == nil || *in.IsActive == before.IsActive {
-			return nil
-		}
-		action := audit.ServiceAccountDeactivate
-		if *in.IsActive {
-			action = audit.ServiceAccountActivate
-		}
-		_, err = svc.audit.Record(ctx, tx, audit.Event{Action: action, Actor: actor, Target: target})
+		out, err = load(ctx, tx, caller, before)
 		return err
 	})
 	if err != nil {
 		return ServiceAccount{}, nil, err
 	}
-	out, err := svc.load(ctx, caller, sa)
-	return out, nil, err
+	return out, nil, nil
 }
 
-func (svc *service) Delete(ctx context.Context, caller model.Principal, name string) error {
+func (svc *service) writeUpdate(ctx context.Context, tx store.Store, caller model.Principal, before store.ServiceAccount, in UpdateInput) error {
+	if (in.Description == nil || *in.Description == before.Description) && (in.IsActive == nil || *in.IsActive == before.IsActive) {
+		return nil
+	}
+	if err := tx.UpdateServiceAccount(ctx, store.UpdateServiceAccountParams{
+		ID: before.ID, Description: in.Description, IsActive: in.IsActive,
+	}); err != nil {
+		return err
+	}
+	after := before
+	if in.Description != nil {
+		after.Description = *in.Description
+	}
+	actor, target := audit.ActorFrom(caller), accountTarget(before)
+	if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.ServiceAccountUpdate, Actor: actor, Target: target},
+		map[string]any{"description": before.Description}, map[string]any{"description": after.Description}); err != nil {
+		return err
+	}
+	if in.IsActive == nil || *in.IsActive == before.IsActive {
+		return nil
+	}
+	action := audit.ServiceAccountDeactivate
+	if *in.IsActive {
+		action = audit.ServiceAccountActivate
+	}
+	_, err := svc.audit.Record(ctx, tx, audit.Event{Action: action, Actor: actor, Target: target})
+	return err
+}
+
+func (svc *service) Delete(ctx context.Context, caller model.Principal, name, etag string) error {
 	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountDelete, audit.ServiceAccountDelete)
 	if err != nil {
 		return err
@@ -297,6 +325,9 @@ func (svc *service) Delete(ctx context.Context, caller model.Principal, name str
 		}
 		current, err := tx.GetServiceAccountByUsername(ctx, sa.Username)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		actor := audit.ActorFrom(caller)
@@ -624,6 +655,9 @@ func (svc *service) OrphanedBy(ctx context.Context, caller model.Principal, q Or
 	var loss store.OwnerLoss
 	if q.Username != "" {
 		usr, err := svc.store.GetUserByUsername(ctx, q.Username)
+		if errors.Is(err, store.ErrNotFound) {
+			return Orphans{}, ErrNoOwner
+		}
 		if err != nil {
 			return Orphans{}, err
 		}
@@ -631,6 +665,9 @@ func (svc *service) OrphanedBy(ctx context.Context, caller model.Principal, q Or
 	}
 	if q.GroupSlug != "" {
 		grp, err := svc.store.GetGroupBySlug(ctx, q.GroupSlug)
+		if errors.Is(err, store.ErrNotFound) {
+			return Orphans{}, ErrNoOwner
+		}
 		if err != nil {
 			return Orphans{}, err
 		}

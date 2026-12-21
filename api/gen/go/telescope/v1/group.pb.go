@@ -41,7 +41,11 @@ type Group struct {
 	// When the group was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the group was last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,7,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -116,6 +120,13 @@ func (x *Group) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Group) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 // A member of a group.
@@ -373,7 +384,10 @@ func (x *GetGroupRequest) GetSlug() string {
 type CreateGroupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The group. Output-only fields are ignored.
-	Group         *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	Group *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -415,13 +429,23 @@ func (x *CreateGroupRequest) GetGroup() *Group {
 	return nil
 }
 
+func (x *CreateGroupRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for UpdateGroup.
 type UpdateGroupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The group, addressed by its `slug`.
 	Group *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// Fields to change: only `name`. Empty: every field set in `group`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -470,11 +494,24 @@ func (x *UpdateGroupRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateGroupRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for DeleteGroup.
 type DeleteGroupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the group.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -514,6 +551,20 @@ func (x *DeleteGroupRequest) GetSlug() string {
 		return x.Slug
 	}
 	return ""
+}
+
+func (x *DeleteGroupRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteGroupRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
 }
 
 // Request for ListGroupMembers.
@@ -854,7 +905,7 @@ var File_telescope_v1_group_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_group_proto_rawDesc = "" +
 	"\n" +
-	"\x18telescope/v1/group.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\x8a\x02\n" +
+	"\x18telescope/v1/group.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xa4\x02\n" +
 	"\x05Group\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -863,7 +914,8 @@ const file_telescope_v1_group_proto_rawDesc = "" +
 	"\vcreate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\x87\x01\n" +
+	"updateTime\x12\x18\n" +
+	"\x04etag\x18\a \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x87\x01\n" +
 	"\vGroupMember\x125\n" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x03R\asubject\x12A\n" +
 	"\vcreate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
@@ -881,15 +933,19 @@ const file_telescope_v1_group_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"+\n" +
 	"\x0fGetGroupRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"E\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"p\n" +
 	"\x12CreateGroupRequest\x12/\n" +
-	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.GroupB\x04\xe2A\x01\x02R\x05group\"\x88\x01\n" +
+	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.GroupB\x04\xe2A\x01\x02R\x05group\x12)\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xb3\x01\n" +
 	"\x12UpdateGroupRequest\x12/\n" +
 	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.GroupB\x04\xe2A\x01\x02R\x05group\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\".\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"s\n" +
 	"\x12DeleteGroupRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xc9\x01\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xc9\x01\n" +
 	"\x17ListGroupMembersRequest\x12\x1a\n" +
 	"\x05group\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x05group\x12!\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +

@@ -32,3 +32,7 @@ func (s *Service) ListAll(ctx context.Context, req *telescopev1.ListAuditEventsR
 		(*telescopev1.ListAuditEventsResponse).GetAuditEvents,
 	)
 }
+
+func (s *Service) FilterSchema(ctx context.Context, req *telescopev1.GetAuditFilterSchemaRequest, opts ...grpc.CallOption) (*telescopev1.AuditFilterSchema, error) {
+	return s.Srv.GetAuditFilterSchema(ctx, req, opts...)
+}

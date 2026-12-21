@@ -1,0 +1,13 @@
+{
+  "data": {
+    "aliases": [
+      "gr"
+    ],
+    "command": "telescopectl guardrails",
+    "flags": [],
+    "long": "Guardrails of a connection or a source are addressed as connection/SLUG or source/SLUG. Overrides change them for one user, group or service account. The system guardrails limit gRPC and MCP calls.",
+    "short": "Guardrails: query limits of connections and sources, and their overrides",
+    "usage": "telescopectl guardrails"
+  },
+  "next": []
+}

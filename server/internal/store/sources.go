@@ -30,6 +30,7 @@ type Source struct {
 	QueryMode            string          `db:"query_mode"`
 	CreatedAt            time.Time       `db:"created_at"`
 	UpdatedAt            time.Time       `db:"updated_at"`
+	Etag                 string          `db:"etag"`
 }
 
 type SourceSort string

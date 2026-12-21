@@ -16,6 +16,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sadomain "github.com/iamtelescope/telescope/internal/domain/serviceaccounts"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
+	"github.com/iamtelescope/telescope/internal/rbac"
 )
 
 type accessService struct {
@@ -38,11 +39,12 @@ type resourceRequest interface {
 }
 
 type bindingTarget struct {
-	key    string
-	errors errorTable
-	list   func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
-	grant  func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error)
-	revoke func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error)
+	key       string
+	errors    errorTable
+	list      func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
+	grant     func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error)
+	revoke    func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error)
+	grantable func(ctx context.Context, caller model.Principal) ([]rbac.GrantableRole, error)
 }
 
 func bindings[T any](res listing.Result[T], err error, of func(T) rolebinding.Binding) (listing.Result[rolebinding.Binding], error) {
@@ -96,9 +98,10 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 	switch r.GetKind() {
 	case telescopev1.ResourceKind_RESOURCE_KIND_GLOBAL:
 		return bindingTarget{
-			key:    "global",
-			errors: rbacErrors,
-			list:   s.rbac.ListGlobalRoleBindings,
+			key:       "global",
+			errors:    rbacErrors,
+			list:      s.rbac.ListGlobalRoleBindings,
+			grantable: s.rbac.GrantableGlobalRoles,
 			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
 				b, _, errs, err := s.rbac.GrantGlobalRole(ctx, caller, sub, role)
 				return b, errs, err
@@ -111,6 +114,9 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 		return bindingTarget{
 			key:    "source:" + slug,
 			errors: sourceErrors,
+			grantable: func(ctx context.Context, caller model.Principal) ([]rbac.GrantableRole, error) {
+				return s.sources.GrantableRoles(ctx, caller, slug)
+			},
 			list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 				res, err := s.sources.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, sourceBinding)
@@ -128,6 +134,9 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 		return bindingTarget{
 			key:    "connection:" + slug,
 			errors: connectionErrors,
+			grantable: func(ctx context.Context, caller model.Principal) ([]rbac.GrantableRole, error) {
+				return s.connections.GrantableRoles(ctx, caller, slug)
+			},
 			list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 				res, err := s.connections.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, connectionBinding)
@@ -145,6 +154,9 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 		return bindingTarget{
 			key:    "service_account:" + slug,
 			errors: serviceAccountErrors,
+			grantable: func(ctx context.Context, caller model.Principal) ([]rbac.GrantableRole, error) {
+				return s.serviceAccounts.GrantableRoles(ctx, caller, slug)
+			},
 			list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 				res, err := s.serviceAccounts.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, serviceAccountBinding)
@@ -207,6 +219,52 @@ func (s *accessService) ListRoleBindings(ctx context.Context, req *telescopev1.L
 		out.RoleBindings = append(out.RoleBindings, pb)
 	}
 	out.NextPageToken, out.TotalSize = plan.next(len(res.Items), res.Total)
+	return out, nil
+}
+
+func (s *accessService) ListGrantableRoles(ctx context.Context, req *telescopev1.ListGrantableRolesRequest) (*telescopev1.ListGrantableRolesResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.target(req)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planList(listRequest{
+		method:  "ListGrantableRoles",
+		size:    req.GetPageSize(),
+		token:   req.GetPageToken(),
+		orderBy: req.GetOrderBy(),
+		params:  []string{t.key, req.GetFilter()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	page, err := plan.Page.Normalize()
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
+	}
+	roles, err := t.grantable(ctx, caller)
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
+	}
+	all := make([]*telescopev1.GrantableRole, len(roles))
+	for i, r := range roles {
+		all[i] = &telescopev1.GrantableRole{
+			Role:               r.Role.Slug,
+			Name:               r.Role.Name,
+			MissingPermissions: r.Missing,
+			Grantable:          len(r.Missing) == 0,
+		}
+	}
+	matched, err := keepInMemory(rbacdomain.GrantableRoleFilter, req.GetFilter(), req.GetOrderBy(), all)
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
+	}
+	window := pageOf(matched, page)
+	out := &telescopev1.ListGrantableRolesResponse{GrantableRoles: window}
+	out.NextPageToken, out.TotalSize = plan.next(len(window), len(matched))
 	return out, nil
 }
 
@@ -300,6 +358,42 @@ func (s *accessService) listSubjectRoleBindings(ctx context.Context, caller mode
 		pb := bindingToProto(b)
 		pb.Resource = &telescopev1.Resource{Kind: roleKindToProto(b.Resource.Kind), Name: b.Resource.Name}
 		out.RoleBindings = append(out.RoleBindings, pb)
+	}
+	out.NextPageToken, out.TotalSize = plan.next(len(res.Items), res.Total)
+	return out, nil
+}
+
+func (s *accessService) ListSubjects(ctx context.Context, req *telescopev1.ListSubjectsRequest) (*telescopev1.ListSubjectsResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kind, ok := subjectKindNames[req.GetKind()]
+	if !ok {
+		return nil, invalidArgument(map[string]string{"kind": "required"})
+	}
+	plan, err := planList(listRequest{
+		method:  "ListSubjects",
+		size:    req.GetPageSize(),
+		token:   req.GetPageToken(),
+		orderBy: req.GetOrderBy(),
+		params:  []string{kind, req.GetFilter()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.rbac.ListSubjects(ctx, caller, rbacdomain.SubjectQuery{Kind: kind, ListQuery: rbacdomain.ListQuery{
+		Filter: req.GetFilter(), OrderBy: req.GetOrderBy(), Page: plan.Page,
+	}})
+	if err != nil {
+		return nil, rbacErrors.status(ctx, s.logger, err)
+	}
+	out := &telescopev1.ListSubjectsResponse{Subjects: make([]*telescopev1.SubjectSummary, 0, len(res.Items))}
+	for _, sub := range res.Items {
+		out.Subjects = append(out.Subjects, &telescopev1.SubjectSummary{
+			Subject:     &telescopev1.Subject{Kind: req.GetKind(), Name: sub.Name},
+			DisplayName: sub.DisplayName,
+		})
 	}
 	out.NextPageToken, out.TotalSize = plan.next(len(res.Items), res.Total)
 	return out, nil

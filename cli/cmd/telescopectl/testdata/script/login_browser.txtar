@@ -1,0 +1,32 @@
+# Sign in through the browser on this machine, read-only.
+exitcode 0 telescopectl login --server $FAKE_SERVER --read-only --insecure-storage --context ro --name 'my laptop' -o json
+stderr 'The browser is open to sign in'
+stdout '"set": "explore"'
+grep 'oauth authorize set=explore name=my laptop' calls.log
+grep 'oauth token grant_type=authorization_code' calls.log
+exitcode 0 telescopectl whoami --context ro --jq '.data.permissions | length'
+stdout '^0$'
+exitcode 0 telescopectl auth status --context ro --jq '.data | .set + " " + (.grant | length > 0 | tostring)'
+stdout '^explore true$'
+
+# Without a browser, the address is printed with the other ways in.
+env FAKE_NO_BROWSER=1
+exitcode 0 telescopectl login --server $FAKE_SERVER --insecure-storage --context other
+stderr 'Cannot open a browser \(no display\)'
+stderr 'use --device'
+env FAKE_NO_BROWSER=
+
+# A second sign-in of the same context replaces the first and revokes it.
+exitcode 0 telescopectl login --context ro --read-only --insecure-storage
+grep -count=1 'oauth revoke refresh' calls.log
+
+# A context never changes its server.
+exitcode 2 telescopectl login --context ro --server https://elsewhere.example.com --insecure-storage
+stderr 'never changes its server'
+
+# Plain http is refused off loopback.
+exitcode 2 telescopectl login --server http://telescope.example.com --insecure-storage
+stderr 'https, or http on a loopback address'
+
+-- fake.json --
+{}

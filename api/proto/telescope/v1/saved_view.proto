@@ -35,8 +35,9 @@ service SavedViewService {
 // A saved state of the log explorer. Fields left empty take the defaults
 // of the UI when the view is opened.
 message SavedView {
-  // Identifier, unique in the source. The server builds it from `name`
-  // and a random tail on create. Never changes.
+  // Identifier, unique in the source: lowercase letters, digits and
+  // hyphens, starting with a letter, up to 63 characters. Given on create,
+  // or built by the server from `name` and a random tail. Never changes.
   string slug = 1 [(google.api.field_behavior) = IMMUTABLE];
   // System identifier (UUID).
   string uid = 2 [
@@ -86,6 +87,13 @@ message SavedView {
   google.protobuf.Timestamp create_time = 19 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the view was last changed.
   google.protobuf.Timestamp update_time = 20 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // What the caller may do with the view: `read`, `edit` (change and
+  // delete it).
+  repeated string permissions = 21 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 22 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListSavedViews.
@@ -135,6 +143,9 @@ message CreateSavedViewRequest {
   string source = 1 [(google.api.field_behavior) = REQUIRED];
   // The view. Output-only fields and `slug` are ignored.
   SavedView saved_view = 2 [(google.api.field_behavior) = REQUIRED];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for UpdateSavedView.
@@ -147,6 +158,9 @@ message UpdateSavedViewRequest {
   // Repeated and map fields are replaced whole. Empty: every field set in
   // `saved_view`.
   google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteSavedView.
@@ -155,6 +169,12 @@ message DeleteSavedViewRequest {
   string source = 1 [(google.api.field_behavior) = REQUIRED];
   // Slug of the view.
   string slug = 2 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the object as read. When set and the object changed after
+  // that, the call fails with ABORTED.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Who a saved view belongs to.

@@ -75,18 +75,25 @@ nodes:
     input:
       telescope: install.telescope
 
+  - name: tail_logs
+    task: ../tasks/kind_tail_logs
+    description: the producer's lines live with TailLogs, resumed
+    input:
+      telescope: install.telescope
+
   - name: ops_check
     task: ../tasks/kind_ops_check
-    after: [query_logs]
+    after: [query_logs, tail_logs]
     description: ops Service, metrics of the reads and the poller
     raw_input:
       local_port: 19911
 
-  # Last of the checks: it replaces the Telescope pod.
+  # Last of the checks: it replaces the Telescope pod, with a live stream open
+  # across it.
   - name: rollout
     task: ../tasks/kind_rollout
     after: [ops_check]
-    description: helm upgrade under load, no call fails
+    description: helm upgrade under load, no call fails, the live stream goes on
     input:
       telescope: install.telescope
 

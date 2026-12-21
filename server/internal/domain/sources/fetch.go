@@ -52,6 +52,10 @@ type fetchTarget struct {
 	ref                guardrails.SourceRef
 	scope              []ScopeField
 	requestDiagnostics bool
+	sourceID           int64
+	sourceEtag         string
+	connectionID       int64
+	connectionEtag     string
 }
 
 func (svc *service) prepareFetch(ctx context.Context, u model.Principal, slug string) (fetchTarget, error) {
@@ -104,6 +108,7 @@ func (svc *service) target(ctx context.Context, row store.Source, conn store.Con
 	return fetchTarget{
 		src: src, connData: connData, ds: ds, ref: ref, scope: scope,
 		requestDiagnostics: slices.Contains(perms, rbac.PermSourceViewRequestDiagnostics),
+		sourceID:           row.ID, sourceEtag: row.Etag, connectionID: conn.ID, connectionEtag: conn.Etag,
 	}, nil
 }
 

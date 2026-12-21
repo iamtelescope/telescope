@@ -10,6 +10,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
 )
 
@@ -29,6 +30,8 @@ var guardrailCounters = map[guardrailsdomain.Counter]telescopev1.GuardrailCounte
 	guardrailsdomain.CounterConcurrentPerUser: telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_CONCURRENT_PER_USER,
 	guardrailsdomain.CounterRate:              telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_RATE,
 	guardrailsdomain.CounterRatePerUser:       telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_RATE_PER_USER,
+	guardrailsdomain.CounterStreams:           telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_STREAMS,
+	guardrailsdomain.CounterStreamsPerUser:    telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_STREAMS_PER_USER,
 }
 
 func (s *guardrailService) fail(ctx context.Context, err error) error {
@@ -110,15 +113,20 @@ func rateFromProto(r *telescopev1.RateLimit) *guardrailsdomain.Rate {
 
 func guardrailsToProto(r guardrailsdomain.Resource, l guardrailsdomain.Limits) *telescopev1.Guardrails {
 	out := &telescopev1.Guardrails{
-		Resource:             guardrailResourceToProto(r),
-		MaxConcurrent:        optionalInt32(l.MaxConcurrent),
-		MaxConcurrentPerUser: optionalInt32(l.MaxConcurrentPerUser),
-		Rate:                 rateToProto(l.Rate),
-		RatePerUser:          rateToProto(l.RatePerUser),
-		Timeout:              durationpb.New(l.Timeout),
-		MaxTimeRange:         durationOrNil(l.MaxTimeRange),
-		McpLogsMaxRows:       optionalInt32(l.MCPLogsMaxRows),
-		McpLogsMaxBytes:      optionalInt32(l.MCPLogsMaxBytes),
+		Resource:                guardrailResourceToProto(r),
+		MaxConcurrent:           optionalInt32(l.MaxConcurrent),
+		MaxConcurrentPerUser:    optionalInt32(l.MaxConcurrentPerUser),
+		Rate:                    rateToProto(l.Rate),
+		RatePerUser:             rateToProto(l.RatePerUser),
+		Timeout:                 durationpb.New(l.Timeout),
+		MaxTimeRange:            durationOrNil(l.MaxTimeRange),
+		McpLogsMaxRows:          optionalInt32(l.MCPLogsMaxRows),
+		McpLogsMaxBytes:         optionalInt32(l.MCPLogsMaxBytes),
+		MaxStreams:              optionalInt32(l.MaxStreams),
+		MaxStreamsPerUser:       optionalInt32(l.MaxStreamsPerUser),
+		MaxStreamBytesPerMinute: optionalInt32(l.MaxStreamBytesPerMin),
+		MaxStreamTargets:        optionalInt32(l.MaxStreamTargets),
+		Etag:                    l.Etag,
 	}
 	if !l.UpdateTime.IsZero() {
 		out.UpdateTime = timestamppb.New(l.UpdateTime)
@@ -128,12 +136,17 @@ func guardrailsToProto(r guardrailsdomain.Resource, l guardrailsdomain.Limits) *
 
 func guardrailsFromProto(p *telescopev1.Guardrails) guardrailsdomain.Limits {
 	out := guardrailsdomain.Limits{
+		Etag:                 p.GetEtag(),
 		MaxConcurrent:        optionalInt(p.MaxConcurrent),
 		MaxConcurrentPerUser: optionalInt(p.MaxConcurrentPerUser),
 		Rate:                 rateFromProto(p.GetRate()),
 		RatePerUser:          rateFromProto(p.GetRatePerUser()),
 		MCPLogsMaxRows:       optionalInt(p.McpLogsMaxRows),
 		MCPLogsMaxBytes:      optionalInt(p.McpLogsMaxBytes),
+		MaxStreams:           optionalInt(p.MaxStreams),
+		MaxStreamsPerUser:    optionalInt(p.MaxStreamsPerUser),
+		MaxStreamBytesPerMin: optionalInt(p.MaxStreamBytesPerMinute),
+		MaxStreamTargets:     optionalInt(p.MaxStreamTargets),
 	}
 	if p.GetTimeout() != nil {
 		out.Timeout = p.GetTimeout().AsDuration()
@@ -177,6 +190,7 @@ func (s *guardrailService) UpdateGuardrails(ctx context.Context, req *telescopev
 	if err != nil {
 		return nil, err
 	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	l, fieldErrs, err := s.limits.Update(ctx, caller, res, guardrailsFromProto(req.GetGuardrails()), req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -185,6 +199,35 @@ func (s *guardrailService) UpdateGuardrails(ctx context.Context, req *telescopev
 		return nil, fieldViolations(fieldErrs, guardrailFieldPath)
 	}
 	return guardrailsToProto(res, l), nil
+}
+
+func (s *guardrailService) ListGuardrails(ctx context.Context, req *telescopev1.ListGuardrailsRequest) (*telescopev1.ListGuardrailsResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planList(listRequest{
+		method:  "ListGuardrails",
+		size:    req.GetPageSize(),
+		token:   req.GetPageToken(),
+		orderBy: req.GetOrderBy(),
+		params:  []string{req.GetFilter()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := s.limits.ListLimits(ctx, caller, guardrailsdomain.LimitsQuery{
+		Filter: req.GetFilter(), OrderBy: req.GetOrderBy(), Page: plan.Page,
+	})
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	out := &telescopev1.ListGuardrailsResponse{Guardrails: make([]*telescopev1.Guardrails, 0, len(res.Items))}
+	for _, c := range res.Items {
+		out.Guardrails = append(out.Guardrails, guardrailsToProto(c.Resource, c.Limits))
+	}
+	out.NextPageToken, out.TotalSize = plan.next(len(res.Items), res.Total)
+	return out, nil
 }
 
 func (s *guardrailService) ListGuardrailUsage(ctx context.Context, req *telescopev1.ListGuardrailUsageRequest) (*telescopev1.ListGuardrailUsageResponse, error) {
@@ -264,6 +307,14 @@ func (s *guardrailService) GetQuota(ctx context.Context, req *telescopev1.GetQuo
 	}
 	if q.MaxTimeRangeFrom != nil {
 		out.MaxTimeRangeResource = guardrailResourceToProto(*q.MaxTimeRangeFrom)
+	}
+	if e := q.StreamBytes; e != nil {
+		v := int32(e.Value)
+		out.MaxStreamBytesPerMinute, out.MaxStreamBytesPerMinuteResource = &v, guardrailResourceToProto(e.From)
+	}
+	if e := q.StreamTargets; e != nil {
+		v := int32(e.Value)
+		out.MaxStreamTargets, out.MaxStreamTargetsResource = &v, guardrailResourceToProto(e.From)
 	}
 	for _, r := range q.Personal {
 		out.PersonalResources = append(out.PersonalResources, guardrailResourceToProto(r))

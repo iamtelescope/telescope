@@ -1,0 +1,58 @@
+{
+  "data": {
+    "command": "telescopectl user list",
+    "flags": [
+      {
+        "default": "false",
+        "name": "all",
+        "type": "bool",
+        "usage": "Read every page"
+      },
+      {
+        "name": "filter",
+        "type": "string",
+        "usage": "FlyQL filter on the fields of the list"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Items per page (default: the server's page size)"
+      },
+      {
+        "name": "order-by",
+        "type": "string",
+        "usage": "Sort order, such as \"name desc\""
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.UserService/ListUsers"
+    ],
+    "short": "List users",
+    "usage": "telescopectl user list [flags]"
+  },
+  "next": []
+}

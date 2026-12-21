@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl context",
+    "flags": [],
+    "short": "List, choose, rename and delete contexts (one per Telescope server and sign-in)",
+    "usage": "telescopectl context"
+  },
+  "next": []
+}

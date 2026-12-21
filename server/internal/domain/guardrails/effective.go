@@ -34,6 +34,10 @@ type Effective struct {
 	Timeout              EffectiveDuration
 	MaxTimeRange         *EffectiveDuration
 	MCPLogs              MCPLogLimits
+	MaxStreams           *EffectiveCount
+	MaxStreamsPerUser    *EffectiveCount
+	MaxStreamBytesPerMin *EffectiveCount
+	MaxStreamTargets     *EffectiveCount
 }
 
 func strictCount(conn, src *int, cr, sr Resource) *EffectiveCount {
@@ -78,6 +82,10 @@ func effective(conn, src Limits, cr, sr Resource, cfg MCPLogConfig) Effective {
 		RatePerUser:          strictRate(conn.RatePerUser, src.RatePerUser, cr, sr),
 		Timeout:              *strictDuration(&conn.Timeout, &src.Timeout, cr, sr),
 		MaxTimeRange:         strictDuration(conn.MaxTimeRange, src.MaxTimeRange, cr, sr),
+		MaxStreams:           strictCount(conn.MaxStreams, src.MaxStreams, cr, sr),
+		MaxStreamsPerUser:    strictCount(conn.MaxStreamsPerUser, src.MaxStreamsPerUser, cr, sr),
+		MaxStreamBytesPerMin: strictCount(conn.MaxStreamBytesPerMin, src.MaxStreamBytesPerMin, cr, sr),
+		MaxStreamTargets:     strictCount(conn.MaxStreamTargets, src.MaxStreamTargets, cr, sr),
 	}
 }
 

@@ -5,6 +5,9 @@ import "time"
 const (
 	DefaultQueryTimeoutMS             int64 = 60000
 	DefaultSourceMaxConcurrentPerUser int   = 15
+	DefaultSourceMaxStreamsPerUser    int   = 3
+	DefaultSourceMaxStreamTargets     int   = 50
+	StreamOperation                         = "tail"
 )
 
 type Guardrails struct {
@@ -20,7 +23,12 @@ type Guardrails struct {
 	MaxTimeRangeMS       *int64    `db:"max_time_range_ms"`
 	MCPLogsMaxRows       *int      `db:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int      `db:"mcp_logs_max_bytes"`
+	MaxStreams           *int      `db:"max_streams"`
+	MaxStreamsPerUser    *int      `db:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int      `db:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int      `db:"max_stream_targets"`
 	UpdatedAt            time.Time `db:"updated_at"`
+	Etag                 string    `db:"etag"`
 	BypassShared         bool      `db:"bypass_shared"`
 	HasOverride          bool      `db:"has_override"`
 }
@@ -38,6 +46,8 @@ const (
 	GuardrailCounterRate              GuardrailCounter = "rate"
 	GuardrailCounterRatePerUser       GuardrailCounter = "rate_per_user"
 	GuardrailCounterMaxTimeRange      GuardrailCounter = "max_time_range"
+	GuardrailCounterStreams           GuardrailCounter = "streams"
+	GuardrailCounterStreamsPerUser    GuardrailCounter = "streams_per_user"
 )
 
 type GuardrailLevel string
@@ -54,6 +64,21 @@ type AcquireQueryParams struct {
 	TokenSlug    *string
 	Operation    string
 	Window       time.Duration
+}
+
+type AcquireStreamParams struct {
+	ConnectionID int64
+	SourceID     int64
+	SubjectID    int64
+	TokenSlug    *string
+	Window       time.Duration
+	TTL          time.Duration
+}
+
+type StreamLease struct {
+	ID         int64
+	Connection Guardrails
+	Source     Guardrails
 }
 
 type QueryLease struct {
@@ -89,6 +114,7 @@ type GuardrailQuotaRow struct {
 	Connection Guardrails
 	Source     Guardrails
 	Counts     GuardrailCounts
+	Streams    GuardrailCounts
 	Tats       GuardrailRateTats
 }
 
@@ -119,9 +145,12 @@ type GuardrailUsageRow struct {
 }
 
 type GuardrailsListParams struct {
-	Level  GuardrailLevel
-	Search string
-	Window Window
+	Level       GuardrailLevel
+	Search      string
+	Where       string
+	OrderColumn string
+	Desc        bool
+	Window      Window
 }
 
 type GuardrailsRow struct {
@@ -142,9 +171,13 @@ type GuardrailOverride struct {
 	MaxTimeRangeMS       *int64    `db:"max_time_range_ms"`
 	MCPLogsMaxRows       *int      `db:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int      `db:"mcp_logs_max_bytes"`
+	MaxStreamsPerUser    *int      `db:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int      `db:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int      `db:"max_stream_targets"`
 	BypassShared         bool      `db:"bypass_shared"`
 	CreatedAt            time.Time `db:"created_at"`
 	UpdatedAt            time.Time `db:"updated_at"`
+	Etag                 string    `db:"etag"`
 }
 
 type GuardrailOverrideRow struct {

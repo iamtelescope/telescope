@@ -67,7 +67,13 @@ type WhoAmiResponse struct {
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// Global permissions in effect for this call: the owner's, narrowed to
 	// the token's scope when the token is scoped.
-	Permissions   []string `protobuf:"bytes,3,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	Permissions []string `protobuf:"bytes,3,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// The slug of the OAuth grant, when the call was made with a token of a
+	// sign-in. Read on every call, so a change of the grant shows at once.
+	OauthGrant string `protobuf:"bytes,4,opt,name=oauth_grant,json=oauthGrant,proto3" json:"oauth_grant,omitempty"`
+	// What the OAuth grant gives, when the call was made with a token of a
+	// sign-in.
+	OauthGrantSet OAuthGrantSet `protobuf:"varint,5,opt,name=oauth_grant_set,json=oauthGrantSet,proto3,enum=telescope.v1.OAuthGrantSet" json:"oauth_grant_set,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -121,6 +127,20 @@ func (x *WhoAmiResponse) GetPermissions() []string {
 		return x.Permissions
 	}
 	return nil
+}
+
+func (x *WhoAmiResponse) GetOauthGrant() string {
+	if x != nil {
+		return x.OauthGrant
+	}
+	return ""
+}
+
+func (x *WhoAmiResponse) GetOauthGrantSet() OAuthGrantSet {
+	if x != nil {
+		return x.OauthGrantSet
+	}
+	return OAuthGrantSet_OAUTH_GRANT_SET_UNSPECIFIED
 }
 
 // Request for GetVersion.
@@ -219,12 +239,15 @@ var File_telescope_v1_identity_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_identity_proto_rawDesc = "" +
 	"\n" +
-	"\x1btelescope/v1/identity.proto\x12\ftelescope.v1\x1a\x19telescope/v1/common.proto\"\x0f\n" +
-	"\rWhoAmiRequest\"u\n" +
+	"\x1btelescope/v1/identity.proto\x12\ftelescope.v1\x1a\x19telescope/v1/common.proto\x1a\x1etelescope/v1/oauth_grant.proto\"\x0f\n" +
+	"\rWhoAmiRequest\"\xdb\x01\n" +
 	"\x0eWhoAmiResponse\x12-\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x19.telescope.v1.SubjectKindR\x04kind\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
-	"\vpermissions\x18\x03 \x03(\tR\vpermissions\"\x13\n" +
+	"\vpermissions\x18\x03 \x03(\tR\vpermissions\x12\x1f\n" +
+	"\voauth_grant\x18\x04 \x01(\tR\n" +
+	"oauthGrant\x12C\n" +
+	"\x0foauth_grant_set\x18\x05 \x01(\x0e2\x1b.telescope.v1.OAuthGrantSetR\roauthGrantSet\"\x13\n" +
 	"\x11GetVersionRequest\"F\n" +
 	"\x12GetVersionResponse\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x16\n" +
@@ -253,18 +276,20 @@ var file_telescope_v1_identity_proto_goTypes = []any{
 	(*GetVersionRequest)(nil),  // 2: telescope.v1.GetVersionRequest
 	(*GetVersionResponse)(nil), // 3: telescope.v1.GetVersionResponse
 	(SubjectKind)(0),           // 4: telescope.v1.SubjectKind
+	(OAuthGrantSet)(0),         // 5: telescope.v1.OAuthGrantSet
 }
 var file_telescope_v1_identity_proto_depIdxs = []int32{
 	4, // 0: telescope.v1.WhoAmiResponse.kind:type_name -> telescope.v1.SubjectKind
-	0, // 1: telescope.v1.IdentityService.WhoAmi:input_type -> telescope.v1.WhoAmiRequest
-	2, // 2: telescope.v1.IdentityService.GetVersion:input_type -> telescope.v1.GetVersionRequest
-	1, // 3: telescope.v1.IdentityService.WhoAmi:output_type -> telescope.v1.WhoAmiResponse
-	3, // 4: telescope.v1.IdentityService.GetVersion:output_type -> telescope.v1.GetVersionResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	5, // 1: telescope.v1.WhoAmiResponse.oauth_grant_set:type_name -> telescope.v1.OAuthGrantSet
+	0, // 2: telescope.v1.IdentityService.WhoAmi:input_type -> telescope.v1.WhoAmiRequest
+	2, // 3: telescope.v1.IdentityService.GetVersion:input_type -> telescope.v1.GetVersionRequest
+	1, // 4: telescope.v1.IdentityService.WhoAmi:output_type -> telescope.v1.WhoAmiResponse
+	3, // 5: telescope.v1.IdentityService.GetVersion:output_type -> telescope.v1.GetVersionResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_identity_proto_init() }
@@ -273,6 +298,7 @@ func file_telescope_v1_identity_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
+	file_telescope_v1_oauth_grant_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

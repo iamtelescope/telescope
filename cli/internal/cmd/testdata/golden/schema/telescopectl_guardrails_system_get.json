@@ -1,0 +1,51 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.SystemGuardrails",
+      "properties": {
+        "api_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "mcp_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/GetSystemGuardrails"
+    ],
+    "short": "Show the system guardrails; -o yaml gives a manifest",
+    "usage": "telescopectl guardrails system get"
+  },
+  "next": []
+}

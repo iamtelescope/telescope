@@ -1,0 +1,33 @@
+{
+  "data": {
+    "command": "telescopectl binding delete",
+    "flags": [
+      {
+        "name": "resource",
+        "type": "resource",
+        "usage": "The object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global"
+      },
+      {
+        "name": "role",
+        "type": "string",
+        "usage": "Slug of the role"
+      },
+      {
+        "name": "subject",
+        "type": "subject",
+        "usage": "Who holds the role: kind/name: user/NAME, group/NAME or service-account/NAME"
+      }
+    ],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.AccessService/RevokeRole"
+    ],
+    "short": "Revoke a role on an object",
+    "usage": "telescopectl binding delete [flags]"
+  },
+  "next": []
+}

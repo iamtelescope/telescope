@@ -1,0 +1,35 @@
+# Usage errors exit 2; for a person on stderr, for an agent as an envelope on stdout.
+exitcode 2 telescopectl version --bogus
+stderr '^Error: unknown flag: --bogus$'
+! stdout .
+exitcode 2 telescopectl version -o json --bogus
+stdout '"code": "usage"'
+exitcode 2 telescopectl version -o xml
+stderr 'is not a format'
+exitcode 2 telescopectl version --jq '.data['
+stderr '--jq'
+exitcode 2 telescopectl nosuchcommand
+exitcode 2 telescopectl schema nosuchcommand
+stderr 'is not a command'
+
+# A wrong token: the call is refused and the next step is to sign in.
+env TELESCOPE_TOKEN=tlsc_wrong
+exitcode 0 telescopectl version --jq .data.server_error.code
+stdout '^unauthenticated$'
+exitcode 0 telescopectl version --jq '.next[0] | join(" ")'
+stdout '^telescopectl login$'
+
+# A context that is not in the file.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+exitcode 0 telescopectl version --context nope --jq .data.server_error.code
+stdout '^config$'
+env TELESCOPE_CONTEXT=nope
+exitcode 0 telescopectl version --jq .data.server_error.code
+stdout '^config$'
+env TELESCOPE_CONTEXT=
+
+# A server that does not answer.
+exitcode 0 telescopectl version --context gone --jq .data.server_error.code
+stdout '^unavailable$'
+exitcode 0 telescopectl version --context gone --jq .data.server_error.retryable
+stdout '^true$'

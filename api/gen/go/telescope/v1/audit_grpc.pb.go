@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuditService_ListAuditEvents_FullMethodName = "/telescope.v1.AuditService/ListAuditEvents"
+	AuditService_ListAuditEvents_FullMethodName      = "/telescope.v1.AuditService/ListAuditEvents"
+	AuditService_GetAuditFilterSchema_FullMethodName = "/telescope.v1.AuditService/GetAuditFilterSchema"
 )
 
 // AuditServiceClient is the client API for AuditService service.
@@ -32,22 +33,26 @@ const (
 type AuditServiceClient interface {
 	// Records in a time window, newest first, a page at a time. Whose records
 	// depends on `history`:
-	//   - not set: the whole log. Needs the global `view_audit_log` permission;
-	//   - `resource`: the history of a connection, source or service account.
-	//     Needs `view_history` on it or `view_audit_log`;
-	//   - `subject`: the history of a person, group or service account,
-	//     including what was done to it elsewhere, such as roles granted to it.
-	//     Needs `global_read_user` or `view_audit_log` for a person,
-	//     `global_read_group` or `view_audit_log` for a group;
-	//     `view_history` or `view_audit_log` for a service account;
-	//   - `mine`: the caller's own history. Needs `view_own_history`, which
-	//     every person and service account holds; a scoped token needs it in
-	//     its scopes.
-	//
+	// - not set: the whole log. Needs the global `view_audit_log` permission;
+	// - `resource`: the history of a connection, source or service account.
+	//   Needs `view_history` on it or `view_audit_log`;
+	// - `subject`: the history of a person, group or service account,
+	//   including what was done to it elsewhere, such as roles granted to it.
+	//   Needs `global_read_user` or `view_audit_log` for a person,
+	//   `global_read_group` or `view_audit_log` for a group;
+	//   `view_history` or `view_audit_log` for a service account;
+	// - `mine`: the caller's own history. Needs `view_own_history`, which
+	//   every person and service account holds; a scoped token needs it in
+	//   its scopes.
 	// The client address and User-Agent are shown only to `view_audit_log`
 	// and in the caller's own history. A deleted object's history is in the
 	// whole log, by `target_kind` and `target_id`.
 	ListAuditEvents(ctx context.Context, in *ListAuditEventsRequest, opts ...grpc.CallOption) (*ListAuditEventsResponse, error)
+	// The fields `filter` of ListAuditEvents takes, with their types and,
+	// where the set is closed, their values: what a client offers while a
+	// filter is typed. `ip` and `user_agent` are listed only for a caller
+	// with the global `view_audit_log` permission. Any caller may ask.
+	GetAuditFilterSchema(ctx context.Context, in *GetAuditFilterSchemaRequest, opts ...grpc.CallOption) (*AuditFilterSchema, error)
 }
 
 type auditServiceClient struct {
@@ -68,6 +73,16 @@ func (c *auditServiceClient) ListAuditEvents(ctx context.Context, in *ListAuditE
 	return out, nil
 }
 
+func (c *auditServiceClient) GetAuditFilterSchema(ctx context.Context, in *GetAuditFilterSchemaRequest, opts ...grpc.CallOption) (*AuditFilterSchema, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AuditFilterSchema)
+	err := c.cc.Invoke(ctx, AuditService_GetAuditFilterSchema_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuditServiceServer is the server API for AuditService service.
 // All implementations must embed UnimplementedAuditServiceServer
 // for forward compatibility.
@@ -78,22 +93,26 @@ func (c *auditServiceClient) ListAuditEvents(ctx context.Context, in *ListAuditE
 type AuditServiceServer interface {
 	// Records in a time window, newest first, a page at a time. Whose records
 	// depends on `history`:
-	//   - not set: the whole log. Needs the global `view_audit_log` permission;
-	//   - `resource`: the history of a connection, source or service account.
-	//     Needs `view_history` on it or `view_audit_log`;
-	//   - `subject`: the history of a person, group or service account,
-	//     including what was done to it elsewhere, such as roles granted to it.
-	//     Needs `global_read_user` or `view_audit_log` for a person,
-	//     `global_read_group` or `view_audit_log` for a group;
-	//     `view_history` or `view_audit_log` for a service account;
-	//   - `mine`: the caller's own history. Needs `view_own_history`, which
-	//     every person and service account holds; a scoped token needs it in
-	//     its scopes.
-	//
+	// - not set: the whole log. Needs the global `view_audit_log` permission;
+	// - `resource`: the history of a connection, source or service account.
+	//   Needs `view_history` on it or `view_audit_log`;
+	// - `subject`: the history of a person, group or service account,
+	//   including what was done to it elsewhere, such as roles granted to it.
+	//   Needs `global_read_user` or `view_audit_log` for a person,
+	//   `global_read_group` or `view_audit_log` for a group;
+	//   `view_history` or `view_audit_log` for a service account;
+	// - `mine`: the caller's own history. Needs `view_own_history`, which
+	//   every person and service account holds; a scoped token needs it in
+	//   its scopes.
 	// The client address and User-Agent are shown only to `view_audit_log`
 	// and in the caller's own history. A deleted object's history is in the
 	// whole log, by `target_kind` and `target_id`.
 	ListAuditEvents(context.Context, *ListAuditEventsRequest) (*ListAuditEventsResponse, error)
+	// The fields `filter` of ListAuditEvents takes, with their types and,
+	// where the set is closed, their values: what a client offers while a
+	// filter is typed. `ip` and `user_agent` are listed only for a caller
+	// with the global `view_audit_log` permission. Any caller may ask.
+	GetAuditFilterSchema(context.Context, *GetAuditFilterSchemaRequest) (*AuditFilterSchema, error)
 	mustEmbedUnimplementedAuditServiceServer()
 }
 
@@ -106,6 +125,9 @@ type UnimplementedAuditServiceServer struct{}
 
 func (UnimplementedAuditServiceServer) ListAuditEvents(context.Context, *ListAuditEventsRequest) (*ListAuditEventsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAuditEvents not implemented")
+}
+func (UnimplementedAuditServiceServer) GetAuditFilterSchema(context.Context, *GetAuditFilterSchemaRequest) (*AuditFilterSchema, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetAuditFilterSchema not implemented")
 }
 func (UnimplementedAuditServiceServer) mustEmbedUnimplementedAuditServiceServer() {}
 func (UnimplementedAuditServiceServer) testEmbeddedByValue()                      {}
@@ -146,6 +168,24 @@ func _AuditService_ListAuditEvents_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuditService_GetAuditFilterSchema_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetAuditFilterSchemaRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuditServiceServer).GetAuditFilterSchema(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuditService_GetAuditFilterSchema_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuditServiceServer).GetAuditFilterSchema(ctx, req.(*GetAuditFilterSchemaRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuditService_ServiceDesc is the grpc.ServiceDesc for AuditService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -156,6 +196,10 @@ var AuditService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAuditEvents",
 			Handler:    _AuditService_ListAuditEvents_Handler,
+		},
+		{
+			MethodName: "GetAuditFilterSchema",
+			Handler:    _AuditService_GetAuditFilterSchema_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

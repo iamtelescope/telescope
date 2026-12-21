@@ -39,6 +39,7 @@ type APIToken struct {
 	RefreshExpiresAt *time.Time `db:"refresh_expires_at"`
 	RefreshedAt      *time.Time `db:"refreshed_at"`
 	GrantSet         *string    `db:"grant_set"`
+	MaxExpiresAt     *time.Time `db:"max_expires_at"`
 }
 
 type APITokenScope struct {

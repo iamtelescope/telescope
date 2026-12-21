@@ -1,0 +1,37 @@
+{
+  "data": {
+    "command": "telescopectl whoami",
+    "flags": [],
+    "output": {
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "permissions"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.IdentityService/WhoAmi"
+    ],
+    "short": "Show who the server takes you for, and your global permissions",
+    "usage": "telescopectl whoami"
+  },
+  "next": []
+}

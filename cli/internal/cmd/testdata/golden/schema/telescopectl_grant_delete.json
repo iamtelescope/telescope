@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl grant delete",
+    "flags": [],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.OAuthGrantService/DeleteOAuthGrant"
+    ],
+    "short": "Revoke a grant; its tokens stop working at once",
+    "usage": "telescopectl grant delete <slug>"
+  },
+  "next": []
+}

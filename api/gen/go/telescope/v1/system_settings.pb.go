@@ -89,7 +89,11 @@ type SystemSettings struct {
 	// Who may use MCP.
 	McpAccess McpAccess `protobuf:"varint,1,opt,name=mcp_access,json=mcpAccess,proto3,enum=telescope.v1.McpAccess" json:"mcp_access,omitempty"`
 	// When the settings were last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,6 +142,13 @@ func (x *SystemSettings) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *SystemSettings) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 // Request for GetSystemSettings.
 type GetSystemSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -181,7 +192,10 @@ type UpdateSystemSettingsRequest struct {
 	// The settings.
 	SystemSettings *SystemSettings `protobuf:"bytes,1,opt,name=system_settings,json=systemSettings,proto3" json:"system_settings,omitempty"`
 	// Settings to change: `mcp_access`. Empty: replace every setting.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,21 +244,30 @@ func (x *UpdateSystemSettingsRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateSystemSettingsRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 var File_telescope_v1_system_settings_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_system_settings_proto_rawDesc = "" +
 	"\n" +
-	"\"telescope/v1/system_settings.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x91\x01\n" +
+	"\"telescope/v1/system_settings.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xab\x01\n" +
 	"\x0eSystemSettings\x12<\n" +
 	"\n" +
 	"mcp_access\x18\x01 \x01(\x0e2\x17.telescope.v1.McpAccessB\x04\xe2A\x01\x02R\tmcpAccess\x12A\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\x1a\n" +
-	"\x18GetSystemSettingsRequest\"\xad\x01\n" +
+	"updateTime\x12\x18\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x1a\n" +
+	"\x18GetSystemSettingsRequest\"\xd8\x01\n" +
 	"\x1bUpdateSystemSettingsRequest\x12K\n" +
 	"\x0fsystem_settings\x18\x01 \x01(\v2\x1c.telescope.v1.SystemSettingsB\x04\xe2A\x01\x02R\x0esystemSettings\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask*o\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly*o\n" +
 	"\tMcpAccess\x12\x1a\n" +
 	"\x16MCP_ACCESS_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eMCP_ACCESS_OFF\x10\x01\x12\x19\n" +

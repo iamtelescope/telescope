@@ -51,7 +51,12 @@ type Role struct {
 	// When the role was created. Empty for a built-in role.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the role was last changed. Empty for a built-in role.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	// Empty for a built-in role, which never changes.
+	Etag          string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -147,6 +152,13 @@ func (x *Role) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *Role) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 // A permission a role can give.
@@ -423,7 +435,10 @@ func (x *GetRoleRequest) GetSlug() string {
 type CreateRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The role. Output-only fields are ignored.
-	Role          *Role `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	Role *Role `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -465,6 +480,13 @@ func (x *CreateRoleRequest) GetRole() *Role {
 	return nil
 }
 
+func (x *CreateRoleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for UpdateRole.
 type UpdateRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -472,7 +494,10 @@ type UpdateRoleRequest struct {
 	Role *Role `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
 	// Fields to change: `name`, `description`, `permissions`. Empty: every
 	// field set in `role`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -521,13 +546,26 @@ func (x *UpdateRoleRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateRoleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for DeleteRole.
 type DeleteRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The kind of resource the role is defined on.
 	Kind ResourceKind `protobuf:"varint,1,opt,name=kind,proto3,enum=telescope.v1.ResourceKind" json:"kind,omitempty"`
 	// Slug of the role.
-	Slug          string `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -574,6 +612,20 @@ func (x *DeleteRoleRequest) GetSlug() string {
 		return x.Slug
 	}
 	return ""
+}
+
+func (x *DeleteRoleRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteRoleRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
 }
 
 // Request for ListPermissions.
@@ -721,7 +773,7 @@ var File_telescope_v1_role_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_role_proto_rawDesc = "" +
 	"\n" +
-	"\x17telescope/v1/role.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\x92\x03\n" +
+	"\x17telescope/v1/role.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xac\x03\n" +
 	"\x04Role\x125\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x05\xe2A\x02\x02\x05R\x04kind\x12\x18\n" +
 	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12&\n" +
@@ -733,7 +785,9 @@ const file_telescope_v1_role_proto_rawDesc = "" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\xaa\x01\n" +
+	"updateTime\x12\x18\n" +
+	"\x04etag\x18\n" +
+	" \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\xaa\x01\n" +
 	"\n" +
 	"Permission\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x03R\x04kind\x12\x18\n" +
@@ -755,16 +809,20 @@ const file_telescope_v1_role_proto_rawDesc = "" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"`\n" +
 	"\x0eGetRoleRequest\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x02R\x04kind\x12\x18\n" +
-	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"A\n" +
+	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"l\n" +
 	"\x11CreateRoleRequest\x12,\n" +
-	"\x04role\x18\x01 \x01(\v2\x12.telescope.v1.RoleB\x04\xe2A\x01\x02R\x04role\"\x84\x01\n" +
+	"\x04role\x18\x01 \x01(\v2\x12.telescope.v1.RoleB\x04\xe2A\x01\x02R\x04role\x12)\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xaf\x01\n" +
 	"\x11UpdateRoleRequest\x12,\n" +
 	"\x04role\x18\x01 \x01(\v2\x12.telescope.v1.RoleB\x04\xe2A\x01\x02R\x04role\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"c\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xa8\x01\n" +
 	"\x11DeleteRoleRequest\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x02R\x04kind\x12\x18\n" +
-	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\x9f\x01\n" +
+	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x9f\x01\n" +
 	"\x16ListPermissionsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +

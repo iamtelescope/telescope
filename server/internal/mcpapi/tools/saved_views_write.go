@@ -171,7 +171,7 @@ func (d Deps) savedViewWriteTools() []mcpapi.Tool {
 			Visible:     visible,
 			Errors:      savedViewErrors,
 		}, func(ctx context.Context, caller model.Principal, in getSavedViewIn) (string, error) {
-			if err := d.SavedViews.Delete(ctx, caller, in.Source, in.Slug); err != nil {
+			if err := d.SavedViews.Delete(ctx, caller, in.Source, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})

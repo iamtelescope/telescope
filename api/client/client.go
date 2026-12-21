@@ -13,6 +13,7 @@ import (
 	"github.com/iamtelescope/telescope/api/client/service/groups"
 	"github.com/iamtelescope/telescope/api/client/service/guardrails"
 	"github.com/iamtelescope/telescope/api/client/service/identity"
+	"github.com/iamtelescope/telescope/api/client/service/oauthgrants"
 	"github.com/iamtelescope/telescope/api/client/service/query"
 	"github.com/iamtelescope/telescope/api/client/service/roles"
 	"github.com/iamtelescope/telescope/api/client/service/savedviews"
@@ -26,6 +27,7 @@ import (
 
 type Client struct {
 	conn *grpc.ClientConn
+	cc   grpc.ClientConnInterface
 
 	Identity        *identity.Service
 	Connections     *connections.Service
@@ -38,6 +40,7 @@ type Client struct {
 	Groups          *groups.Service
 	ServiceAccounts *serviceaccounts.Service
 	Tokens          *tokens.Service
+	OAuthGrants     *oauthgrants.Service
 	Guardrails      *guardrails.Service
 	SystemSettings  *settings.Service
 	Audit           *audit.Service
@@ -57,6 +60,7 @@ func New(target string, opts ...Option) (*Client, error) {
 func NewFromConn(cc grpc.ClientConnInterface) *Client {
 	cc = errorConn{cc}
 	return &Client{
+		cc:              cc,
 		Identity:        identity.New(telescopev1.NewIdentityServiceClient(cc)),
 		Connections:     connections.New(telescopev1.NewConnectionServiceClient(cc)),
 		Sources:         sources.New(telescopev1.NewSourceServiceClient(cc)),
@@ -68,10 +72,19 @@ func NewFromConn(cc grpc.ClientConnInterface) *Client {
 		Groups:          groups.New(telescopev1.NewGroupServiceClient(cc)),
 		ServiceAccounts: serviceaccounts.New(telescopev1.NewServiceAccountServiceClient(cc)),
 		Tokens:          tokens.New(telescopev1.NewTokenServiceClient(cc)),
+		OAuthGrants:     oauthgrants.New(telescopev1.NewOAuthGrantServiceClient(cc)),
 		Guardrails:      guardrails.New(telescopev1.NewGuardrailServiceClient(cc)),
 		SystemSettings:  settings.New(telescopev1.NewSystemSettingsServiceClient(cc)),
 		Audit:           audit.New(telescopev1.NewAuditServiceClient(cc)),
 	}
+}
+
+func (c *Client) Invoke(ctx context.Context, method string, req, reply any, opts ...grpc.CallOption) error {
+	return c.cc.Invoke(ctx, method, req, reply, opts...)
+}
+
+func (c *Client) NewStream(ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) (grpc.ClientStream, error) {
+	return c.cc.NewStream(ctx, desc, method, opts...)
 }
 
 func (c *Client) Close() error {

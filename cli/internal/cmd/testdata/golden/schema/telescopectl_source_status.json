@@ -1,0 +1,166 @@
+{
+  "data": {
+    "command": "telescopectl source status",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.DataSourceStatus",
+      "properties": {
+        "blocks": {
+          "items": {
+            "description": "telescope.v1.StatusBlock",
+            "properties": {
+              "charts": {
+                "items": {
+                  "description": "telescope.v1.StatusChart",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "series": {
+                      "items": {
+                        "description": "telescope.v1.StatusSeries",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "type": "number"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "stacked": {
+                      "type": "boolean"
+                    },
+                    "timestamps": {
+                      "items": {
+                        "description": "a 64-bit integer, as a string",
+                        "pattern": "^-?[0-9]+$",
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "error": {
+                "type": "string"
+              },
+              "items": {
+                "items": {
+                  "description": "telescope.v1.StatusItem",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    },
+                    "warning": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "key": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "connection_load": {
+          "description": "telescope.v1.ConnectionLoad",
+          "properties": {
+            "max_concurrent": {
+              "type": "integer"
+            },
+            "running_queries": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "kind": {
+          "enum": [
+            "CONNECTION_KIND_UNSPECIFIED",
+            "CONNECTION_KIND_CLICKHOUSE",
+            "CONNECTION_KIND_STARROCKS",
+            "CONNECTION_KIND_DOCKER",
+            "CONNECTION_KIND_KUBERNETES"
+          ],
+          "type": "string"
+        },
+        "max_concurrent": {
+          "type": "integer"
+        },
+        "pool": {
+          "description": "telescope.v1.ConnectionPoolStatus",
+          "properties": {
+            "busy": {
+              "type": "integer"
+            },
+            "idle": {
+              "type": "integer"
+            },
+            "last_error": {
+              "type": "string"
+            },
+            "last_error_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "last_use_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "max_open": {
+              "type": "integer"
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "query_count": {
+              "description": "a 64-bit integer, as a string",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "replica": {
+          "type": "string"
+        },
+        "running_queries": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SourceService/GetSourceStatus"
+    ],
+    "short": "Show the status of a source and its connection",
+    "usage": "telescopectl source status <slug>"
+  },
+  "next": []
+}

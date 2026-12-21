@@ -82,8 +82,9 @@ func (SavedViewScope) EnumDescriptor() ([]byte, []int) {
 // of the UI when the view is opened.
 type SavedView struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Identifier, unique in the source. The server builds it from `name`
-	// and a random tail on create. Never changes.
+	// Identifier, unique in the source: lowercase letters, digits and
+	// hyphens, starting with a letter, up to 63 characters. Given on create,
+	// or built by the server from `name` and a random tail. Never changes.
 	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
 	// System identifier (UUID).
 	Uid string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
@@ -129,7 +130,14 @@ type SavedView struct {
 	// When the view was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the view was last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,20,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// What the caller may do with the view: `read`, `edit` (change and
+	// delete it).
+	Permissions []string `protobuf:"bytes,21,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,22,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -302,6 +310,20 @@ func (x *SavedView) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *SavedView) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+func (x *SavedView) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 // Request for ListSavedViews.
@@ -518,7 +540,10 @@ type CreateSavedViewRequest struct {
 	// Slug of the source.
 	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	// The view. Output-only fields and `slug` are ignored.
-	SavedView     *SavedView `protobuf:"bytes,2,opt,name=saved_view,json=savedView,proto3" json:"saved_view,omitempty"`
+	SavedView *SavedView `protobuf:"bytes,2,opt,name=saved_view,json=savedView,proto3" json:"saved_view,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -567,6 +592,13 @@ func (x *CreateSavedViewRequest) GetSavedView() *SavedView {
 	return nil
 }
 
+func (x *CreateSavedViewRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for UpdateSavedView.
 type UpdateSavedViewRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -577,7 +609,10 @@ type UpdateSavedViewRequest struct {
 	// Fields to change, as paths in SavedView: `name`, `query`, `columns`.
 	// Repeated and map fields are replaced whole. Empty: every field set in
 	// `saved_view`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,3,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -633,13 +668,26 @@ func (x *UpdateSavedViewRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateSavedViewRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for DeleteSavedView.
 type DeleteSavedViewRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the source.
 	Source string `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
 	// Slug of the view.
-	Slug          string `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,2,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -688,11 +736,25 @@ func (x *DeleteSavedViewRequest) GetSlug() string {
 	return ""
 }
 
+func (x *DeleteSavedViewRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteSavedViewRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 var File_telescope_v1_saved_view_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_saved_view_proto_rawDesc = "" +
 	"\n" +
-	"\x1dtelescope/v1/saved_view.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xac\a\n" +
+	"\x1dtelescope/v1/saved_view.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xee\a\n" +
 	"\tSavedView\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -717,7 +779,9 @@ const file_telescope_v1_saved_view_proto_rawDesc = "" +
 	"\vcreate_time\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x14 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\x1aA\n" +
+	"updateTime\x12&\n" +
+	"\vpermissions\x18\x15 \x03(\tB\x04\xe2A\x01\x03R\vpermissions\x12\x18\n" +
+	"\x04etag\x18\x16 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x1aA\n" +
 	"\x13ContextColumnsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\n" +
@@ -740,20 +804,24 @@ const file_telescope_v1_saved_view_proto_rawDesc = "" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"M\n" +
 	"\x13GetSavedViewRequest\x12\x1c\n" +
 	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12\x18\n" +
-	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"t\n" +
+	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\x9f\x01\n" +
 	"\x16CreateSavedViewRequest\x12\x1c\n" +
 	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12<\n" +
 	"\n" +
-	"saved_view\x18\x02 \x01(\v2\x17.telescope.v1.SavedViewB\x04\xe2A\x01\x02R\tsavedView\"\xb7\x01\n" +
+	"saved_view\x18\x02 \x01(\v2\x17.telescope.v1.SavedViewB\x04\xe2A\x01\x02R\tsavedView\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xe2\x01\n" +
 	"\x16UpdateSavedViewRequest\x12\x1c\n" +
 	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12<\n" +
 	"\n" +
 	"saved_view\x18\x02 \x01(\v2\x17.telescope.v1.SavedViewB\x04\xe2A\x01\x02R\tsavedView\x12A\n" +
 	"\vupdate_mask\x18\x03 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"P\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x95\x01\n" +
 	"\x16DeleteSavedViewRequest\x12\x1c\n" +
 	"\x06source\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06source\x12\x18\n" +
-	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug*n\n" +
+	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly*n\n" +
 	"\x0eSavedViewScope\x12 \n" +
 	"\x1cSAVED_VIEW_SCOPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SAVED_VIEW_SCOPE_PERSONAL\x10\x01\x12\x1b\n" +

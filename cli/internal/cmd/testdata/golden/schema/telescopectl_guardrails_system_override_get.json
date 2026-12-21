@@ -1,0 +1,73 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system override get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.SystemGuardrailOverride",
+      "properties": {
+        "api_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "mcp_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/GetSystemGuardrailOverride"
+    ],
+    "short": "Show a system override; -o yaml gives a manifest",
+    "usage": "telescopectl guardrails system override get <subject>"
+  },
+  "next": []
+}

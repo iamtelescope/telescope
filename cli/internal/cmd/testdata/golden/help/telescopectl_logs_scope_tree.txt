@@ -1,0 +1,22 @@
+The clusters, namespaces or workloads of a Kubernetes source, each with its path for --scope scope=PATH
+
+Usage:
+  telescopectl logs scope tree <source> [flags]
+
+Flags:
+      --all                 Read every page
+      --filter string       FlyQL filter on the fields of the list
+  -h, --help                help for tree
+      --level enum          What one entry is (default workload): one of context, namespace, workload
+      --limit int           Items per page (default: the server's page size)
+      --page-token string   Continue from this page token
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

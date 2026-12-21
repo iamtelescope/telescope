@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl token delete",
+    "flags": [],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.TokenService/DeleteToken"
+    ],
+    "short": "Delete an API key; it stops working at once",
+    "usage": "telescopectl token delete <slug>"
+  },
+  "next": []
+}

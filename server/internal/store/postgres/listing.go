@@ -165,3 +165,11 @@ func (s *Store) AnyVisible(ctx context.Context, kind store.VisibleKind, v store.
 	err := s.q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+from+whereSQL(clause)+`)`, args...).Scan(&ok)
 	return ok, mapErr(err)
 }
+
+func etagColumn(ref string, volatile ...string) string {
+	row := "to_jsonb(" + ref + ") - 'updated_at'"
+	for _, v := range volatile {
+		row += " - '" + v + "'"
+	}
+	return "encode(sha256(convert_to((" + row + ")::text, 'UTF8')), 'hex') AS etag"
+}

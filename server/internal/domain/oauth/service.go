@@ -17,8 +17,10 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
+	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -43,9 +45,13 @@ type FieldErrors = map[string]string
 type Config struct {
 	Issuer       string
 	Resource     string
+	GRPCResource string
 	AccessTTL    time.Duration
 	RefreshTTL   time.Duration
 	ManageMaxTTL time.Duration
+	ReuseWindow  time.Duration
+	DeviceFlow   bool
+	DeviceMaxTTL time.Duration
 }
 
 type AuthorizeInput struct {
@@ -57,6 +63,8 @@ type AuthorizeInput struct {
 	CodeChallengeMethod string
 	Resource            string
 	Scope               string
+	GrantName           string
+	OnlySet             string
 }
 
 type Request struct {
@@ -65,11 +73,13 @@ type Request struct {
 	ClientName  string
 	RedirectURI string
 	ExpiresAt   time.Time
+	NameHint    string
 }
 
 type Consent struct {
 	Request          Request
 	Builtin          bool
+	CLI              bool
 	Sets             []SetInfo
 	ManageDefaultTTL time.Duration
 	ManageMaxTTL     time.Duration
@@ -80,6 +90,7 @@ type Connection struct {
 	Name             string
 	ClientID         string
 	Builtin          bool
+	CLI              bool
 	Set              string
 	Scopes           []store.APITokenScope
 	CreatedAt        time.Time
@@ -114,6 +125,8 @@ type Tokens struct {
 	RefreshToken string
 	ExpiresIn    time.Duration
 	Scope        string
+	Grant        string
+	GrantSet     string
 }
 
 type Service interface {
@@ -125,10 +138,18 @@ type Service interface {
 	Refresh(ctx context.Context, in RefreshInput) (Tokens, error)
 	Revoke(ctx context.Context, token string) error
 	Connections(ctx context.Context, caller model.Principal, q ListQuery) (listing.Result[Connection], error)
+	AllConnections(ctx context.Context, caller model.Principal) ([]Connection, error)
 	Connection(ctx context.Context, caller model.Principal, slug string) (ConnectionForm, error)
 	UpdateConnection(ctx context.Context, caller model.Principal, slug string, grant Grant) (FieldErrors, error)
+	UpdateConnectionWith(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error)
 	RevokeConnection(ctx context.Context, caller model.Principal, slug string) error
 	RevokeCurrent(ctx context.Context, caller model.Principal) error
+	DeviceFlow() bool
+	DeviceAuthorize(ctx context.Context, in DeviceAuthorizationInput) (DeviceAuthorization, error)
+	DeviceLookup(ctx context.Context, caller model.Principal, userCode string) (DeviceConsent, error)
+	DeviceApprove(ctx context.Context, caller model.Principal, uid string, grant Grant) (FieldErrors, error)
+	DeviceDeny(ctx context.Context, caller model.Principal, uid string) error
+	DeviceToken(ctx context.Context, in DeviceTokenInput) (Tokens, error)
 }
 
 func NewService(s store.Store, clients Clients, scopes apitokens.ScopeResolver, rec *audit.Recorder, cfg Config) Service {
@@ -186,16 +207,30 @@ func (svc *service) Authorize(ctx context.Context, caller model.Principal, in Au
 	if !isChallenge(in.CodeChallenge) {
 		return refuse(CodeInvalidRequest, "code_challenge must be a base64url SHA-256 digest")
 	}
-	if in.Resource != svc.cfg.Resource {
-		return refuse(CodeInvalidTarget, "resource must be "+svc.cfg.Resource)
+	resource := svc.resourceFor(client.ID)
+	if resource == "" {
+		return refuse(CodeInvalidTarget, "sign-in for "+client.Name+" is off on this server: grpc.public_url is not set")
+	}
+	if in.Resource != resource {
+		return refuse(CodeInvalidTarget, "resource must be "+resource)
 	}
 	for _, name := range strings.Fields(in.Scope) {
 		if name != Scope {
 			return refuse(CodeInvalidScope, "the only scope is "+Scope)
 		}
 	}
+	if in.OnlySet != "" && (!client.CLI || in.OnlySet != SetExplore) {
+		return refuse(CodeInvalidRequest, OnlySetProblem)
+	}
 	if !isSessionUser(caller) {
 		return refuse(CodeAccessDenied, "only a signed-in user can authorize a client")
+	}
+
+	hint := ""
+	if client.CLI {
+		if name, bad := cleanName(in.GrantName); bad == "" {
+			hint = name
+		}
 	}
 
 	uid, err := randomHex(16)
@@ -204,6 +239,7 @@ func (svc *service) Authorize(ctx context.Context, caller model.Principal, in Au
 	}
 	now := svc.now().UTC()
 	row, err := svc.store.CreateOAuthRequest(ctx, store.CreateOAuthRequestParams{
+		NameHint:      hint,
 		UID:           uid,
 		UserID:        caller.ID,
 		ClientID:      client.ID,
@@ -215,17 +251,33 @@ func (svc *service) Authorize(ctx context.Context, caller model.Principal, in Au
 		Now:           now,
 		ExpiresAt:     now.Add(requestTTL),
 		PruneBefore:   now.Add(-requestRetention),
+		OnlySet:       in.OnlySet,
 	})
 	if err != nil {
 		return Request{}, err
 	}
-	return Request{
+	return requestOf(row), nil
+}
+
+func requestOf(row store.OAuthRequest) Request {
+	out := Request{
 		ID:          row.UID,
-		ClientID:    client.ID,
-		ClientName:  client.Name,
+		ClientID:    row.ClientID,
+		ClientName:  row.ClientName,
 		RedirectURI: row.RedirectURI,
 		ExpiresAt:   row.ExpiresAt,
-	}, nil
+	}
+	if row.ConnectionName != nil {
+		out.NameHint = *row.ConnectionName
+	}
+	return out
+}
+
+func (svc *service) resourceFor(clientID string) string {
+	if clientID == CLIClientID {
+		return svc.cfg.GRPCResource
+	}
+	return svc.cfg.Resource
 }
 
 func (svc *service) refuseClient(ctx context.Context, caller model.Principal, in AuthorizeInput, reason string) {
@@ -263,19 +315,15 @@ func (svc *service) Pending(ctx context.Context, caller model.Principal, request
 	if err != nil {
 		return Consent{}, err
 	}
-	sets, err := svc.sets(ctx, caller)
+	cli := row.ClientID == CLIClientID
+	sets, err := svc.sets(ctx, caller, cli, deref(row.OnlySet))
 	if err != nil {
 		return Consent{}, err
 	}
 	return Consent{
-		Request: Request{
-			ID:          row.UID,
-			ClientID:    row.ClientID,
-			ClientName:  row.ClientName,
-			RedirectURI: row.RedirectURI,
-			ExpiresAt:   row.ExpiresAt,
-		},
-		Builtin:          row.ClientID == BuiltinClientID,
+		Request:          requestOf(row),
+		Builtin:          IsBuiltinClientID(row.ClientID),
+		CLI:              cli,
 		Sets:             sets,
 		ManageDefaultTTL: min(ManageDefaultTTL, svc.cfg.ManageMaxTTL),
 		ManageMaxTTL:     svc.cfg.ManageMaxTTL,
@@ -293,7 +341,7 @@ func (svc *service) Approve(ctx context.Context, caller model.Principal, request
 	}
 
 	name, nameErr := cleanName(grant.Name)
-	inputs, errs, err := svc.scopesOf(ctx, caller, grant, now)
+	inputs, errs, err := svc.scopesOf(ctx, caller, pending.ClientID == CLIClientID, deref(pending.OnlySet), grant, now)
 	if err != nil {
 		return "", nil, err
 	}
@@ -349,7 +397,7 @@ func (svc *service) Approve(ctx context.Context, caller model.Principal, request
 			details["until"] = grant.Until.UTC().Format(time.RFC3339)
 		}
 		_, err := svc.audit.Record(ctx, tx, audit.Event{
-			Action:  audit.UserMCPConnectionApprove,
+			Action:  apitokens.GrantAction(&pending.ClientID, audit.UserMCPConnectionApprove),
 			Actor:   audit.ActorFrom(caller),
 			Target:  audit.TargetOf(audit.TargetUser, caller.ID, caller.Username),
 			Details: details,
@@ -450,63 +498,19 @@ func (svc *service) Exchange(ctx context.Context, in ExchangeInput) (Tokens, err
 			if refusal = svc.checkExchange(in, req, now); refusal != nil {
 				return nil
 			}
-			owner, err := tx.GetUserByID(ctx, req.UserID)
-			if err != nil {
+			var row store.APIToken
+			tokens, row, refusal, err = svc.issue(ctx, tx, issued{
+				userID:      req.UserID,
+				clientID:    req.ClientID,
+				clientName:  req.ClientName,
+				name:        req.ConnectionName,
+				resource:    req.Resource,
+				scopes:      req.Scopes,
+				accessUntil: req.AccessUntil,
+				set:         grantSetOf(req),
+			}, pair, now)
+			if err != nil || refusal != nil {
 				return err
-			}
-			if !owner.IsActive {
-				refusal = fail(CodeInvalidGrant, "the user who approved the request is disabled")
-				return nil
-			}
-			var scopes []store.APITokenScope
-			if err := json.Unmarshal(req.Scopes, &scopes); err != nil {
-				return err
-			}
-			name := req.ClientName
-			if req.ConnectionName != nil && *req.ConnectionName != "" {
-				name = *req.ConnectionName
-			}
-			slug, err := common.GenerateSlug(ctx, name, "mcp", func(ctx context.Context, candidate string) (bool, error) {
-				return tx.APITokenSlugExists(ctx, req.UserID, candidate)
-			})
-			if err != nil {
-				return err
-			}
-			accessExpires := now.Add(svc.cfg.AccessTTL)
-			if req.AccessUntil != nil && req.AccessUntil.Before(accessExpires) {
-				accessExpires = *req.AccessUntil
-			}
-			row, err := tx.CreateOAuthConnection(ctx, store.CreateOAuthConnectionParams{
-				UserID:           req.UserID,
-				Slug:             slug,
-				Name:             name,
-				AccessHash:       common.HashSecret(pair.access),
-				Prefix:           common.APITokenDisplayPrefix(pair.access),
-				RefreshHash:      common.HashSecret(pair.refresh),
-				ClientID:         req.ClientID,
-				Resource:         req.Resource,
-				Now:              now,
-				AccessExpiresAt:  accessExpires,
-				RefreshExpiresAt: now.Add(svc.cfg.RefreshTTL),
-				ExpiresAt:        req.AccessUntil,
-				GrantSet:         grantSetOf(req),
-				Scopes:           scopes,
-			})
-			if err != nil {
-				return err
-			}
-			if err := apitokens.RecordConnection(ctx, svc.audit, tx, audit.Event{
-				Action: audit.UserMCPConnectionCreate,
-				Actor:  connectionActor(owner, row),
-				Target: audit.TargetOf(audit.TargetUser, owner.ID, owner.Username),
-			}, row, true); err != nil {
-				return err
-			}
-			tokens = Tokens{
-				AccessToken:  pair.access,
-				RefreshToken: pair.refresh,
-				ExpiresIn:    accessExpires.Sub(now),
-				Scope:        Scope,
 			}
 			return tx.SetOAuthRequestToken(ctx, req.ID, row.ID)
 		})
@@ -523,6 +527,86 @@ func (svc *service) Exchange(ctx context.Context, in ExchangeInput) (Tokens, err
 	}
 }
 
+type issued struct {
+	userID       int64
+	clientID     string
+	clientName   string
+	name         *string
+	resource     string
+	scopes       []byte
+	accessUntil  *time.Time
+	maxExpiresAt *time.Time
+	set          string
+}
+
+func (svc *service) issue(ctx context.Context, tx store.Store, in issued, pair pair, now time.Time) (Tokens, store.APIToken, error, error) {
+	owner, err := tx.GetUserByID(ctx, in.userID)
+	if err != nil {
+		return Tokens{}, store.APIToken{}, nil, err
+	}
+	if !owner.IsActive {
+		return Tokens{}, store.APIToken{}, fail(CodeInvalidGrant, "the user who approved the request is disabled"), nil
+	}
+	var scopes []store.APITokenScope
+	if err := json.Unmarshal(in.scopes, &scopes); err != nil {
+		return Tokens{}, store.APIToken{}, nil, err
+	}
+	name := in.clientName
+	if in.name != nil && *in.name != "" {
+		name = *in.name
+	}
+	fallback := "mcp"
+	if in.clientID == CLIClientID {
+		fallback = "cli"
+	}
+	slug, err := common.GenerateSlug(ctx, name, fallback, func(ctx context.Context, candidate string) (bool, error) {
+		return tx.APITokenSlugExists(ctx, in.userID, candidate)
+	})
+	if err != nil {
+		return Tokens{}, store.APIToken{}, nil, err
+	}
+	accessExpires := now.Add(svc.cfg.AccessTTL)
+	if in.accessUntil != nil && in.accessUntil.Before(accessExpires) {
+		accessExpires = *in.accessUntil
+	}
+	row, err := tx.CreateOAuthConnection(ctx, store.CreateOAuthConnectionParams{
+		UserID:           in.userID,
+		Slug:             slug,
+		Name:             name,
+		AccessHash:       common.HashSecret(pair.access),
+		Prefix:           common.APITokenDisplayPrefix(pair.access),
+		RefreshHash:      common.HashSecret(pair.refresh),
+		ClientID:         in.clientID,
+		Resource:         in.resource,
+		Now:              now,
+		AccessExpiresAt:  accessExpires,
+		RefreshExpiresAt: now.Add(svc.cfg.RefreshTTL),
+		ExpiresAt:        in.accessUntil,
+		MaxExpiresAt:     in.maxExpiresAt,
+		Mode:             modeOf(in.set),
+		GrantSet:         in.set,
+		Scopes:           scopes,
+	})
+	if err != nil {
+		return Tokens{}, store.APIToken{}, nil, err
+	}
+	if err := apitokens.RecordConnection(ctx, svc.audit, tx, audit.Event{
+		Action: apitokens.GrantAction(&in.clientID, audit.UserMCPConnectionCreate),
+		Actor:  connectionActor(owner, row),
+		Target: audit.TargetOf(audit.TargetUser, owner.ID, owner.Username),
+	}, row, true); err != nil {
+		return Tokens{}, store.APIToken{}, nil, err
+	}
+	return Tokens{
+		AccessToken:  pair.access,
+		RefreshToken: pair.refresh,
+		ExpiresIn:    accessExpires.Sub(now),
+		Scope:        Scope,
+		Grant:        row.Slug,
+		GrantSet:     in.set,
+	}, row, nil, nil
+}
+
 func (svc *service) checkExchange(in ExchangeInput, req store.OAuthRequest, now time.Time) error {
 	if in.ClientID != req.ClientID {
 		return fail(CodeInvalidGrant, "the code was issued to another client")
@@ -535,6 +619,12 @@ func (svc *service) checkExchange(in ExchangeInput, req store.OAuthRequest, now 
 	}
 	if in.Resource != "" && in.Resource != req.Resource {
 		return fail(CodeInvalidTarget, "resource does not match the authorization request")
+	}
+	if req.Resource != svc.resourceFor(req.ClientID) {
+		return fail(CodeInvalidTarget, "the resource of the request is not one this client may use")
+	}
+	if grantSetOf(req) == SetFull && req.ClientID != CLIClientID {
+		return fail(CodeInvalidGrant, "this client cannot hold every permission of its user")
 	}
 	if req.AccessUntil != nil && !now.Before(*req.AccessUntil) {
 		return fail(CodeInvalidGrant, "the access this code grants has ended")
@@ -600,7 +690,7 @@ func (svc *service) drop(ctx context.Context, tx store.Store, id int64, why revo
 		actor = *why.actor
 	}
 	if err := apitokens.RecordConnection(ctx, svc.audit, tx, audit.Event{
-		Action: why.action,
+		Action: apitokens.GrantAction(t.ClientID, why.action),
 		Reason: why.reason,
 		Actor:  actor,
 		Target: audit.TargetOf(audit.TargetUser, owner.ID, owner.Username),
@@ -629,8 +719,9 @@ func (svc *service) Refresh(ctx context.Context, in RefreshInput) (Tokens, error
 	if in.RefreshToken == "" {
 		return Tokens{}, fail(CodeInvalidRequest, "refresh_token is required")
 	}
-	if in.Resource != "" && in.Resource != svc.cfg.Resource {
-		return Tokens{}, fail(CodeInvalidTarget, "resource must be "+svc.cfg.Resource)
+	resource := svc.resourceFor(in.ClientID)
+	if in.Resource != "" && in.Resource != resource {
+		return Tokens{}, fail(CodeInvalidTarget, "resource must be "+resource)
 	}
 	refused := fail(CodeInvalidGrant, "the refresh token is unknown, expired or already used")
 	if !common.IsOAuthRefreshTokenFormat(in.RefreshToken) {
@@ -642,7 +733,7 @@ func (svc *service) Refresh(ctx context.Context, in RefreshInput) (Tokens, error
 	}
 	now := svc.now().UTC()
 	oldHash := common.HashSecret(in.RefreshToken)
-	row, err := svc.store.RotateOAuthRefresh(ctx, store.RotateOAuthRefreshParams{
+	rotate := store.RotateOAuthRefreshParams{
 		OldRefreshHash: oldHash,
 		ClientID:       in.ClientID,
 		AccessHash:     common.HashSecret(pair.access),
@@ -651,21 +742,13 @@ func (svc *service) Refresh(ctx context.Context, in RefreshInput) (Tokens, error
 		Now:            now,
 		AccessTTL:      svc.cfg.AccessTTL,
 		RefreshTTL:     svc.cfg.RefreshTTL,
-		Resource:       svc.cfg.Resource,
-	})
+		Resource:       resource,
+	}
+	row, err := svc.store.RotateOAuthRefresh(ctx, rotate)
 	if errors.Is(err, store.ErrNotFound) {
-		tokenID, err := svc.store.GetOAuthRefreshGeneration(ctx, oldHash)
-		if errors.Is(err, store.ErrNotFound) {
-			return Tokens{}, refused
-		}
-		if err != nil {
-			return Tokens{}, err
-		}
-		if _, err := svc.dropInTx(ctx, tokenID, revocation{
-			action: audit.UserMCPConnectionReplay, reason: "a refresh token was shown again", metric: revokedRefreshReplay,
-		}); err != nil {
-			return Tokens{}, err
-		}
+		row, err = svc.reuse(ctx, rotate, now)
+	}
+	if errors.Is(err, store.ErrNotFound) {
 		return Tokens{}, refused
 	}
 	if err != nil {
@@ -677,6 +760,25 @@ func (svc *service) Refresh(ctx context.Context, in RefreshInput) (Tokens, error
 		ExpiresIn:    row.AccessExpiresAt.Sub(now),
 		Scope:        Scope,
 	}, nil
+}
+
+func (svc *service) reuse(ctx context.Context, rotate store.RotateOAuthRefreshParams, now time.Time) (store.APIToken, error) {
+	gen, err := svc.store.GetOAuthRefreshGeneration(ctx, rotate.OldRefreshHash)
+	if err != nil {
+		return store.APIToken{}, err
+	}
+	if svc.cfg.ReuseWindow > 0 && now.Sub(gen.UsedAt) < svc.cfg.ReuseWindow {
+		return svc.store.ReissueOAuthPair(ctx, store.ReissueOAuthPairParams{
+			RotateOAuthRefreshParams: rotate,
+			Window:                   svc.cfg.ReuseWindow,
+		})
+	}
+	if _, err := svc.dropInTx(ctx, gen.TokenID, revocation{
+		action: audit.UserMCPConnectionReplay, reason: "a refresh token was shown again", metric: revokedRefreshReplay,
+	}); err != nil {
+		return store.APIToken{}, err
+	}
+	return store.APIToken{}, store.ErrNotFound
 }
 
 func (svc *service) Revoke(ctx context.Context, token string) error {
@@ -705,10 +807,39 @@ type ListQuery struct {
 
 var connectionSortKeys = []store.APITokenSort{store.APITokenSortName, store.APITokenSortCreated}
 
+func (svc *service) requireOwn(ctx context.Context, caller model.Principal) error {
+	err := rbac.RequireGlobalPermission(ctx, svc.store, caller, rbac.PermManageOwnTokens)
+	if errors.Is(err, rbac.ErrForbidden) {
+		return ErrForbidden
+	}
+	return err
+}
+
+func (svc *service) requireOwnChange(ctx context.Context, caller model.Principal, slug string, action audit.Action) error {
+	err := rbac.RequireGlobalPermission(ctx, svc.store, caller, rbac.PermManageOwnTokens)
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, rbac.ErrForbidden) {
+		var client *string
+		if row, rerr := ownConnection(ctx, svc.store, caller.ID, slug); rerr == nil {
+			client = row.ClientID
+		}
+		svc.audit.Refused(ctx, svc.store, err, audit.Event{
+			Action:  apitokens.GrantAction(client, action),
+			Actor:   audit.ActorFrom(caller),
+			Target:  audit.TargetOf(audit.TargetUser, caller.ID, caller.Username),
+			Details: map[string]any{"token_slug": slug},
+		})
+		return ErrForbidden
+	}
+	return err
+}
+
 func (svc *service) Connections(ctx context.Context, caller model.Principal, q ListQuery) (listing.Result[Connection], error) {
 	none := listing.Result[Connection]{}
-	if !isSessionUser(caller) {
-		return none, ErrForbidden
+	if err := svc.requireOwn(ctx, caller); err != nil {
+		return none, err
 	}
 	page, err := q.Page.Normalize()
 	if err != nil {
@@ -748,6 +879,29 @@ func (svc *service) Connections(ctx context.Context, caller model.Principal, q L
 	return listing.Result[Connection]{Items: out, Total: total}, nil
 }
 
+func (svc *service) AllConnections(ctx context.Context, caller model.Principal) ([]Connection, error) {
+	if err := svc.requireOwn(ctx, caller); err != nil {
+		return nil, err
+	}
+	rows, err := svc.store.ListOAuthConnections(ctx, caller.ID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(rows))
+	for i, t := range rows {
+		ids[i] = t.ID
+	}
+	scopes, err := svc.store.ListAPITokenScopes(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Connection, 0, len(rows))
+	for _, t := range rows {
+		out = append(out, connectionOf(t, scopes[t.ID]))
+	}
+	return out, nil
+}
+
 func connectionOf(t store.APIToken, scopes []store.APITokenScope) Connection {
 	c := Connection{
 		Slug:             t.Slug,
@@ -760,7 +914,8 @@ func connectionOf(t store.APIToken, scopes []store.APITokenScope) Connection {
 	}
 	if t.ClientID != nil {
 		c.ClientID = *t.ClientID
-		c.Builtin = c.ClientID == BuiltinClientID
+		c.Builtin = IsBuiltinClientID(c.ClientID)
+		c.CLI = c.ClientID == CLIClientID
 	}
 	if t.GrantSet != nil {
 		c.Set = *t.GrantSet
@@ -781,8 +936,8 @@ func ownConnection(ctx context.Context, s store.Store, userID int64, slug string
 }
 
 func (svc *service) Connection(ctx context.Context, caller model.Principal, slug string) (ConnectionForm, error) {
-	if !isSessionUser(caller) {
-		return ConnectionForm{}, ErrForbidden
+	if err := svc.requireOwn(ctx, caller); err != nil {
+		return ConnectionForm{}, err
 	}
 	row, err := ownConnection(ctx, svc.store, caller.ID, slug)
 	if err != nil {
@@ -792,7 +947,7 @@ func (svc *service) Connection(ctx context.Context, caller model.Principal, slug
 	if err != nil {
 		return ConnectionForm{}, err
 	}
-	sets, err := svc.sets(ctx, caller)
+	sets, err := svc.sets(ctx, caller, row.ClientID != nil && *row.ClientID == CLIClientID, "")
 	if err != nil {
 		return ConnectionForm{}, err
 	}
@@ -805,19 +960,46 @@ func (svc *service) Connection(ctx context.Context, caller model.Principal, slug
 }
 
 func (svc *service) UpdateConnection(ctx context.Context, caller model.Principal, slug string, grant Grant) (FieldErrors, error) {
-	if !isSessionUser(caller) {
-		return nil, ErrForbidden
-	}
-	now := svc.now().UTC()
-	if _, err := ownConnection(ctx, svc.store, caller.ID, slug); err != nil {
+	return svc.UpdateConnectionWith(ctx, caller, slug, func(Grant) Grant { return grant })
+}
+
+func (svc *service) UpdateConnectionWith(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error) {
+	if err := svc.requireOwnChange(ctx, caller, slug, audit.UserMCPConnectionUpdate); err != nil {
 		return nil, err
 	}
+	for range 3 {
+		errs, err := svc.updateConnection(ctx, caller, slug, change)
+		if !errors.Is(err, errGrantMoved) {
+			return errs, err
+		}
+	}
+	return nil, conditional.ErrEtagMismatch
+}
+
+var errGrantMoved = errors.New("oauth: the grant changed while it was updated")
+
+func (svc *service) updateConnection(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error) {
+	now := svc.now().UTC()
+	current, err := ownConnection(ctx, svc.store, caller.ID, slug)
+	if err != nil {
+		return nil, err
+	}
+	currentScopes, err := svc.store.ListAPITokenScopes(ctx, []int64{current.ID})
+	if err != nil {
+		return nil, err
+	}
+	if withoutSources(current, currentScopes[current.ID]) {
+		return nil, ErrConnectionNotFound
+	}
+	basis := GrantOf(connectionOf(current, currentScopes[current.ID]))
+	grant := change(basis)
+	cli := current.ClientID != nil && *current.ClientID == CLIClientID
 
 	name, nameErr := cleanName(grant.Name)
 	if nameErr == "" && name == "" {
 		nameErr = "the name is required"
 	}
-	inputs, errs, err := svc.scopesOf(ctx, caller, grant, now)
+	inputs, errs, err := svc.scopesOf(ctx, caller, cli, "", grant, now)
 	if err != nil {
 		return nil, err
 	}
@@ -842,25 +1024,32 @@ func (svc *service) UpdateConnection(ctx context.Context, caller model.Principal
 		if err := tx.LockUser(ctx, caller.ID); err != nil {
 			return err
 		}
-		found, err := ownConnection(ctx, tx, caller.ID, slug)
+		before, err := tx.GetOAuthConnectionForUpdate(ctx, current.ID)
 		if err != nil {
 			return err
 		}
-		before, err := tx.GetOAuthConnectionForUpdate(ctx, found.ID)
-		if err != nil {
-			return err
-		}
-		if before.UserID != caller.ID {
+		if before.UserID != caller.ID || (before.ClientID != nil && *before.ClientID == CLIClientID) != cli {
 			return ErrConnectionNotFound
 		}
 		beforeScopes, err := tx.ListAPITokenScopes(ctx, []int64{before.ID})
 		if err != nil {
 			return err
 		}
+		if withoutSources(before, beforeScopes[before.ID]) {
+			return ErrConnectionNotFound
+		}
+		if !sameGrant(GrantOf(connectionOf(before, beforeScopes[before.ID])), basis) {
+			return errGrantMoved
+		}
+		until := grant.Until
+		if limit := before.MaxExpiresAt; limit != nil && (until == nil || until.After(*limit)) {
+			until = limit
+		}
 		after, err := tx.UpdateOAuthConnection(ctx, store.UpdateOAuthConnectionParams{
 			ID:        before.ID,
 			Name:      name,
-			ExpiresAt: grant.Until,
+			ExpiresAt: until,
+			Mode:      modeOf(grant.Set),
 			GrantSet:  grant.Set,
 			Scopes:    scopes,
 		})
@@ -872,7 +1061,7 @@ func (svc *service) UpdateConnection(ctx context.Context, caller model.Principal
 			return err
 		}
 		return apitokens.RecordConnectionUpdate(ctx, svc.audit, tx, audit.Event{
-			Action: audit.UserMCPConnectionUpdate,
+			Action: apitokens.GrantAction(before.ClientID, audit.UserMCPConnectionUpdate),
 			Actor:  audit.ActorFrom(caller),
 			Target: audit.TargetOf(audit.TargetUser, caller.ID, caller.Username),
 		}, before, beforeScopes[before.ID], after, afterScopes[after.ID])
@@ -883,9 +1072,26 @@ func (svc *service) UpdateConnection(ctx context.Context, caller model.Principal
 	return nil, err
 }
 
+func withoutSources(t store.APIToken, scopes []store.APITokenScope) bool {
+	if t.Mode != store.APITokenModeScoped {
+		return false
+	}
+	return !slices.ContainsFunc(scopes, func(sc store.APITokenScope) bool { return sc.Kind == rbac.RoleKindSource })
+}
+
+func sameGrant(a, b Grant) bool {
+	if a.Name != b.Name || a.Set != b.Set || a.RawQuery != b.RawQuery {
+		return false
+	}
+	if (a.Until == nil) != (b.Until == nil) || a.Until != nil && !a.Until.Equal(*b.Until) {
+		return false
+	}
+	return slices.Equal(slices.Sorted(slices.Values(a.Sources)), slices.Sorted(slices.Values(b.Sources)))
+}
+
 func (svc *service) RevokeConnection(ctx context.Context, caller model.Principal, slug string) error {
-	if !isSessionUser(caller) {
-		return ErrForbidden
+	if err := svc.requireOwnChange(ctx, caller, slug, audit.UserMCPConnectionRevoke); err != nil {
+		return err
 	}
 	row, err := ownConnection(ctx, svc.store, caller.ID, slug)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"slices"
@@ -70,6 +71,9 @@ type Application struct {
 }
 
 func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Application, error) {
+	for _, old := range slices.Sorted(maps.Keys(cfg.DeprecatedKeys())) {
+		logger.Warn("a deprecated config key is set; it stops working in 2.0", "key", old, "use", cfg.DeprecatedKeys()[old])
+	}
 	rt, err := NewRuntime(ctx, cfg, logger)
 	if err != nil {
 		return nil, err
@@ -187,6 +191,7 @@ func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		serviceAccounts: serviceAccountsSvc,
 		tokens:          tokensSvc,
 		tester:          servicesSvc,
+		oauth:           oauthSvc,
 	}, logger)
 	if err != nil {
 		rt.Close()

@@ -23,6 +23,7 @@ type OAuthRequest struct {
 	CodeExpiresAt  *time.Time `db:"code_expires_at"`
 	ConsumedAt     *time.Time `db:"consumed_at"`
 	TokenID        *int64     `db:"token_id"`
+	OnlySet        *string    `db:"only_set"`
 }
 
 type CreateOAuthRequestParams struct {
@@ -37,6 +38,8 @@ type CreateOAuthRequestParams struct {
 	Now           time.Time
 	ExpiresAt     time.Time
 	PruneBefore   time.Time
+	NameHint      string
+	OnlySet       string
 }
 
 type DecideOAuthRequestParams struct {
@@ -56,6 +59,7 @@ type UpdateOAuthConnectionParams struct {
 	ID        int64
 	Name      string
 	ExpiresAt *time.Time
+	Mode      string
 	GrantSet  string
 	Scopes    []APITokenScope
 }
@@ -73,8 +77,20 @@ type CreateOAuthConnectionParams struct {
 	AccessExpiresAt  time.Time
 	RefreshExpiresAt time.Time
 	ExpiresAt        *time.Time
+	MaxExpiresAt     *time.Time
+	Mode             string
 	GrantSet         string
 	Scopes           []APITokenScope
+}
+
+type OAuthRefreshGeneration struct {
+	TokenID int64
+	UsedAt  time.Time
+}
+
+type ReissueOAuthPairParams struct {
+	RotateOAuthRefreshParams
+	Window time.Duration
 }
 
 type RotateOAuthRefreshParams struct {
@@ -87,4 +103,63 @@ type RotateOAuthRefreshParams struct {
 	AccessTTL      time.Duration
 	RefreshTTL     time.Duration
 	Resource       string
+}
+
+type OAuthDeviceRequest struct {
+	ID             int64      `db:"id"`
+	UID            string     `db:"uid"`
+	DeviceHash     string     `db:"device_hash"`
+	UserCodeHash   string     `db:"user_code_hash"`
+	ClientID       string     `db:"client_id"`
+	ClientName     string     `db:"client_name"`
+	Resource       string     `db:"resource"`
+	NameHint       *string    `db:"name_hint"`
+	ClientAddr     string     `db:"client_addr"`
+	CreatedAt      time.Time  `db:"created_at"`
+	ExpiresAt      time.Time  `db:"expires_at"`
+	PollInterval   int        `db:"poll_interval"`
+	PolledAt       *time.Time `db:"polled_at"`
+	UserID         *int64     `db:"user_id"`
+	DecidedAt      *time.Time `db:"decided_at"`
+	Approved       *bool      `db:"approved"`
+	Scopes         []byte     `db:"scopes"`
+	AccessUntil    *time.Time `db:"access_until"`
+	GrantSet       *string    `db:"grant_set"`
+	ConnectionName *string    `db:"connection_name"`
+	ConsumedAt     *time.Time `db:"consumed_at"`
+	TokenID        *int64     `db:"token_id"`
+	OnlySet        *string    `db:"only_set"`
+}
+
+type CreateOAuthDeviceRequestParams struct {
+	UID          string
+	DeviceHash   string
+	UserCodeHash string
+	ClientID     string
+	ClientName   string
+	Resource     string
+	NameHint     string
+	ClientAddr   string
+	Now          time.Time
+	ExpiresAt    time.Time
+	PollInterval int
+	PruneBefore  time.Time
+	OnlySet      string
+}
+
+type DecideOAuthDeviceRequestParams struct {
+	UID         string
+	UserID      int64
+	Now         time.Time
+	Approved    bool
+	Scopes      []APITokenScope
+	AccessUntil *time.Time
+	GrantSet    string
+	Name        string
+}
+
+type PollOAuthDeviceRequestParams struct {
+	DeviceHash string
+	Now        time.Time
+	SlowDown   int
 }

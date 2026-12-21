@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl alias set",
+    "flags": [],
+    "short": "Store an alias",
+    "usage": "telescopectl alias set <name> -- <command...>"
+  },
+  "next": []
+}

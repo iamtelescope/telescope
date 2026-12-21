@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -25,6 +27,9 @@ var OverrideFields = []string{
 	FieldBypassShared,
 	FieldMCPLogsMaxRows,
 	FieldMCPLogsMaxBytes,
+	FieldMaxStreamsPerUser,
+	FieldMaxStreamBytesPerMin,
+	FieldMaxStreamTargets,
 }
 
 type OverrideLimits struct {
@@ -35,6 +40,10 @@ type OverrideLimits struct {
 	BypassShared         bool
 	MCPLogsMaxRows       *int
 	MCPLogsMaxBytes      *int
+	MaxStreamsPerUser    *int
+	MaxStreamBytesPerMin *int
+	MaxStreamTargets     *int
+	Etag                 string
 }
 
 type Override struct {
@@ -247,6 +256,9 @@ func (svc *service) UpdateOverride(ctx context.Context, u model.Principal, r Res
 		if err != nil {
 			return err
 		}
+		if err := conditional.Check(in.Etag, current.Etag); err != nil {
+			return err
+		}
 		before := overrideFromStore(current).Limits
 		next, fe := applyOverrideMask(before, in, mask)
 		if fe == nil {
@@ -254,6 +266,10 @@ func (svc *service) UpdateOverride(ctx context.Context, u model.Principal, r Res
 		}
 		if fe != nil {
 			fieldErrs = fe
+			return nil
+		}
+		if reflect.DeepEqual(next, before) {
+			row = current
 			return nil
 		}
 		if row, err = tx.UpdateGuardrailOverride(ctx, overrideToStore(owner, id, next)); err != nil {
@@ -278,7 +294,7 @@ func (svc *service) UpdateOverride(ctx context.Context, u model.Principal, r Res
 	return overrideFromStore(row), nil, nil
 }
 
-func (svc *service) DeleteOverride(ctx context.Context, u model.Principal, r Resource, subject Subject) error {
+func (svc *service) DeleteOverride(ctx context.Context, u model.Principal, r Resource, subject Subject, etag string) error {
 	owner, err := svc.resolve(ctx, u, r, true, &attempt{audit.ConnectionOverrideDelete, audit.SourceOverrideDelete})
 	if err != nil {
 		return err
@@ -293,6 +309,9 @@ func (svc *service) DeleteOverride(ctx context.Context, u model.Principal, r Res
 		}
 		current, err := tx.GetGuardrailOverride(ctx, owner, id)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
 		if err := tx.DeleteGuardrailOverride(ctx, owner, id); err != nil {
@@ -332,6 +351,12 @@ func applyOverrideMask(current, in OverrideLimits, mask []string) (OverrideLimit
 			out.MCPLogsMaxRows = in.MCPLogsMaxRows
 		case FieldMCPLogsMaxBytes:
 			out.MCPLogsMaxBytes = in.MCPLogsMaxBytes
+		case FieldMaxStreamsPerUser:
+			out.MaxStreamsPerUser = in.MaxStreamsPerUser
+		case FieldMaxStreamBytesPerMin:
+			out.MaxStreamBytesPerMin = in.MaxStreamBytesPerMin
+		case FieldMaxStreamTargets:
+			out.MaxStreamTargets = in.MaxStreamTargets
 		default:
 			return OverrideLimits{}, FieldErrors{"update_mask": fmt.Sprintf("Unknown field %q; expected one of %v.", f, OverrideFields)}
 		}
@@ -353,6 +378,9 @@ func validateOverride(o OverrideLimits, mask []string, cfg MCPLogConfig) FieldEr
 	if o.MaxTimeRange != nil && *o.MaxTimeRange != 0 {
 		l.MaxTimeRange = o.MaxTimeRange
 	}
+	l.MaxStreamsPerUser = nonZero(o.MaxStreamsPerUser)
+	l.MaxStreamBytesPerMin = nonZero(o.MaxStreamBytesPerMin)
+	l.MaxStreamTargets = nonZero(o.MaxStreamTargets)
 	errs := validate(l, mask, cfg)
 	if o.Timeout != nil && *o.Timeout == 0 {
 		if errs == nil {
@@ -363,6 +391,13 @@ func validateOverride(o OverrideLimits, mask []string, cfg MCPLogConfig) FieldEr
 	return errs
 }
 
+func nonZero(v *int) *int {
+	if v == nil || *v == 0 {
+		return nil
+	}
+	return v
+}
+
 func overrideToStore(owner store.GuardrailsOwner, subjectID int64, o OverrideLimits) store.GuardrailOverride {
 	out := store.GuardrailOverride{
 		SubjectID:            subjectID,
@@ -370,6 +405,9 @@ func overrideToStore(owner store.GuardrailsOwner, subjectID int64, o OverrideLim
 		BypassShared:         o.BypassShared,
 		MCPLogsMaxRows:       o.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      o.MCPLogsMaxBytes,
+		MaxStreamsPerUser:    o.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: o.MaxStreamBytesPerMin,
+		MaxStreamTargets:     o.MaxStreamTargets,
 	}
 	if owner.ConnectionID != 0 {
 		out.ConnectionID = &owner.ConnectionID
@@ -407,6 +445,10 @@ func overrideFromStore(row store.GuardrailOverrideRow) Override {
 			BypassShared:         row.BypassShared,
 			MCPLogsMaxRows:       row.MCPLogsMaxRows,
 			MCPLogsMaxBytes:      row.MCPLogsMaxBytes,
+			MaxStreamsPerUser:    row.MaxStreamsPerUser,
+			MaxStreamBytesPerMin: row.MaxStreamBytesPerMin,
+			MaxStreamTargets:     row.MaxStreamTargets,
+			Etag:                 row.Etag,
 		},
 	}
 	if row.RatePerUserRequests != nil && row.RatePerUserPeriodMS != nil {

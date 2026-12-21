@@ -1,0 +1,22 @@
+# The deb and rpm packages of telescopectl, made by nfpm in release.yml from
+# the binary of the archive. VERSION and ARCH (amd64, arm64) come from the
+# environment; release.yml puts the binary and LICENSE of that ARCH into
+# package/ first.
+name: telescopectl
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+maintainer: Telescope <https://github.com/iamtelescope/telescope>
+description: Command line client of Telescope, the log explorer.
+homepage: https://iamtelescope.net
+license: MIT
+contents:
+  - src: package/telescopectl
+    dst: /usr/bin/telescopectl
+    file_info:
+      mode: 0755
+  - src: package/LICENSE
+    dst: /usr/share/doc/telescopectl/copyright
+    file_info:
+      mode: 0644

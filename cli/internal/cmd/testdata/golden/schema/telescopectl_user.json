@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl user",
+    "flags": [],
+    "short": "Users: people who sign in",
+    "usage": "telescopectl user"
+  },
+  "next": []
+}

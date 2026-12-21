@@ -26,8 +26,10 @@ import (
 
 type queryService struct {
 	telescopev1.UnimplementedQueryServiceServer
-	query  querydomain.Service
-	logger *slog.Logger
+	query   querydomain.Service
+	tail    querydomain.TailService
+	recheck Recheck
+	logger  *slog.Logger
 }
 
 var queryErrors = errorTable{
@@ -313,6 +315,118 @@ func (s *queryService) QueryKubernetesScope(ctx context.Context, req *telescopev
 		})
 	}
 	out.NextPageToken, out.TotalSize = plan.next(len(res.Entries), res.Total)
+	return out, fitsClient(out, "set a smaller page_size")
+}
+
+var columnValuesFieldPaths = map[string]string{
+	"from":  "start",
+	"to":    "end",
+	"value": "search",
+}
+
+func (s *queryService) QueryColumnValues(ctx context.Context, req *telescopev1.QueryColumnValuesRequest) (*telescopev1.QueryColumnValuesResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	values, fieldErrs, err := s.query.ReadColumnValues(ctx, caller, querydomain.ColumnValuesRequest{
+		Source:         req.GetSource(),
+		Column:         req.GetColumn(),
+		Search:         req.GetSearch(),
+		ContextColumns: req.GetContextColumns(),
+		Start:          req.GetStart(),
+		End:            req.GetEnd(),
+	})
+	if err != nil {
+		return nil, s.readError(ctx, err, columnValuesFieldPaths)
+	}
+	if len(fieldErrs) > 0 {
+		return nil, fieldViolations(fieldErrs, func(k string) string { return pathOr(columnValuesFieldPaths, k) })
+	}
+	out := &telescopev1.QueryColumnValuesResponse{Incomplete: values.Incomplete, Values: make([]string, len(values.Values))}
+	for i, v := range values.Values {
+		out.Values[i] = validUTF8(v)
+	}
+	return out, fitsClient(out, "use search to get fewer values")
+}
+
+func (s *queryService) QueryKubernetesStreams(ctx context.Context, req *telescopev1.QueryKubernetesStreamsRequest) (*telescopev1.QueryKubernetesStreamsResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, 0, len(req.GetContextColumns()))
+	for k := range req.GetContextColumns() {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	params := []string{req.GetSource()}
+	for _, k := range keys {
+		params = append(params, k, req.GetContextColumns()[k])
+	}
+	plan, err := planList(listRequest{
+		method: "QueryKubernetesStreams",
+		size:   req.GetPageSize(),
+		token:  req.GetPageToken(),
+		params: params,
+	})
+	if err != nil {
+		return nil, err
+	}
+	page, err := plan.Page.Normalize()
+	if err != nil {
+		return nil, queryErrors.status(ctx, s.logger, err)
+	}
+	res, err := s.query.ReadKubernetesStreams(ctx, caller, querydomain.StreamsRequest{
+		Source: req.GetSource(), ContextColumns: req.GetContextColumns(), Limit: page.Limit, Offset: page.Offset,
+	})
+	if err != nil {
+		return nil, s.readError(ctx, err, nil)
+	}
+	out := &telescopev1.QueryKubernetesStreamsResponse{PodCount: int32(res.Pods)}
+	for _, st := range res.Streams {
+		out.Streams = append(out.Streams, &telescopev1.KubernetesStream{
+			Context: st.Context, Namespace: st.Namespace, Workload: st.Workload, Pod: st.Pod, Container: st.Container,
+			Labels: st.Labels, Annotations: st.Annotations,
+		})
+	}
+	out.NextPageToken, out.TotalSize = plan.next(len(res.Streams), res.Total)
+	return out, fitsClient(out, "set a smaller page_size")
+}
+
+func (s *queryService) QueryDockerContainers(ctx context.Context, req *telescopev1.QueryDockerContainersRequest) (*telescopev1.QueryDockerContainersResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := planList(listRequest{
+		method: "QueryDockerContainers",
+		size:   req.GetPageSize(),
+		token:  req.GetPageToken(),
+		params: []string{req.GetSource(), req.GetFilter()},
+	})
+	if err != nil {
+		return nil, err
+	}
+	page, err := plan.Page.Normalize()
+	if err != nil {
+		return nil, queryErrors.status(ctx, s.logger, err)
+	}
+	containers, err := s.query.ReadDockerContainers(ctx, caller, req.GetSource())
+	if err != nil {
+		return nil, s.readError(ctx, err, nil)
+	}
+	all := make([]*telescopev1.DockerContainer, len(containers))
+	for i, c := range containers {
+		all[i] = &telescopev1.DockerContainer{Name: c.Name, ShortId: c.ShortID, State: c.Status, Labels: c.Labels}
+	}
+	matched, err := keepInMemory(querydomain.DockerContainerFilter, req.GetFilter(), "", all)
+	if err != nil {
+		return nil, queryErrors.status(ctx, s.logger, err)
+	}
+	window := pageOf(matched, page)
+	out := &telescopev1.QueryDockerContainersResponse{Containers: window}
+	out.NextPageToken, out.TotalSize = plan.next(len(window), len(matched))
 	return out, fitsClient(out, "set a smaller page_size")
 }
 

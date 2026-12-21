@@ -39,10 +39,17 @@ For production, see [Setup](https://docs.iamtelescope.net/setup/) and the
 helm install telescope oci://ghcr.io/iamtelescope/charts/telescope --version <version>
 ```
 
-## Three ways to work with it
+## Four ways to work with it
 
 - **The web interface**, for people: explore logs, set up connections and
   sources, give access.
+- **[telescopectl](https://docs.iamtelescope.net/cli/)**, the command line:
+  all that the web interface does, for people, CI and AI agents with a shell.
+
+  ```sh
+  brew install iamtelescope/tap/telescopectl
+  ```
+
 - **The [gRPC API](https://docs.iamtelescope.net/api/)**, for automation:
   every entity and the log queries, with an API token. There is a
   [Go client](https://docs.iamtelescope.net/api/go-client/).

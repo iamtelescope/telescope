@@ -1,0 +1,34 @@
+{
+  "data": {
+    "command": "telescopectl skills status",
+    "flags": [
+      {
+        "default": "project",
+        "name": "scope",
+        "type": "string",
+        "usage": "Where: project (the current directory) or global (your home directory)"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "short": "Show which skills are installed, outdated or changed by you",
+    "usage": "telescopectl skills status [flags]"
+  },
+  "next": []
+}

@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl role",
+    "flags": [],
+    "short": "Roles: named sets of permissions on one kind of object",
+    "usage": "telescopectl role"
+  },
+  "next": []
+}

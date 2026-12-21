@@ -36,7 +36,8 @@ type ServiceAccount struct {
 	Uid string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
 	// What the account is for, up to 1000 characters.
 	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
-	// An inactive account and its tokens cannot sign in. True on create.
+	// An inactive account and its tokens cannot sign in. True on create,
+	// and true when an update names it in the mask without a value.
 	Active *bool `protobuf:"varint,4,opt,name=active,proto3,oneof" json:"active,omitempty"`
 	// Username of the person who created the account. Empty when that
 	// person no longer exists.
@@ -46,7 +47,14 @@ type ServiceAccount struct {
 	// When one of its tokens was last used.
 	LastUseTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=last_use_time,json=lastUseTime,proto3" json:"last_use_time,omitempty"`
 	// When the account was created.
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// What the caller may do with the account: `read`, `edit`, `delete`,
+	// `grant`, `manage_tokens`.
+	Permissions []string `protobuf:"bytes,9,rep,name=permissions,proto3" json:"permissions,omitempty"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -135,6 +143,20 @@ func (x *ServiceAccount) GetCreateTime() *timestamppb.Timestamp {
 		return x.CreateTime
 	}
 	return nil
+}
+
+func (x *ServiceAccount) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
+func (x *ServiceAccount) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 // Request for ListServiceAccounts.
@@ -328,8 +350,11 @@ type CreateServiceAccountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The service account. Output-only fields and `active` are ignored.
 	ServiceAccount *ServiceAccount `protobuf:"bytes,1,opt,name=service_account,json=serviceAccount,proto3" json:"service_account,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CreateServiceAccountRequest) Reset() {
@@ -369,6 +394,13 @@ func (x *CreateServiceAccountRequest) GetServiceAccount() *ServiceAccount {
 	return nil
 }
 
+func (x *CreateServiceAccountRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for UpdateServiceAccount.
 type UpdateServiceAccountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -376,7 +408,10 @@ type UpdateServiceAccountRequest struct {
 	ServiceAccount *ServiceAccount `protobuf:"bytes,1,opt,name=service_account,json=serviceAccount,proto3" json:"service_account,omitempty"`
 	// Fields to change: `description`, `active`. Empty: every field set in
 	// `service_account`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -425,11 +460,24 @@ func (x *UpdateServiceAccountRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateServiceAccountRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
 // Request for DeleteServiceAccount.
 type DeleteServiceAccountRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the service account.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -469,6 +517,20 @@ func (x *DeleteServiceAccountRequest) GetSlug() string {
 		return x.Slug
 	}
 	return ""
+}
+
+func (x *DeleteServiceAccountRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteServiceAccountRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
 }
 
 // Request for ListServiceAccountTokens.
@@ -731,11 +793,251 @@ func (x *DeleteServiceAccountTokenRequest) GetSlug() string {
 	return ""
 }
 
+// Request for GetOrphanedServiceAccounts: the change to check. One is
+// required.
+type GetOrphanedServiceAccountsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The change.
+	//
+	// Types that are valid to be assigned to Change:
+	//
+	//	*GetOrphanedServiceAccountsRequest_DisabledUser
+	//	*GetOrphanedServiceAccountsRequest_DeletedGroup
+	//	*GetOrphanedServiceAccountsRequest_DisabledServiceAccount
+	//	*GetOrphanedServiceAccountsRequest_RevokedOwners
+	Change        isGetOrphanedServiceAccountsRequest_Change `protobuf_oneof:"change"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetOrphanedServiceAccountsRequest) Reset() {
+	*x = GetOrphanedServiceAccountsRequest{}
+	mi := &file_telescope_v1_service_account_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetOrphanedServiceAccountsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetOrphanedServiceAccountsRequest) ProtoMessage() {}
+
+func (x *GetOrphanedServiceAccountsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_service_account_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetOrphanedServiceAccountsRequest.ProtoReflect.Descriptor instead.
+func (*GetOrphanedServiceAccountsRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_service_account_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GetOrphanedServiceAccountsRequest) GetChange() isGetOrphanedServiceAccountsRequest_Change {
+	if x != nil {
+		return x.Change
+	}
+	return nil
+}
+
+func (x *GetOrphanedServiceAccountsRequest) GetDisabledUser() string {
+	if x != nil {
+		if x, ok := x.Change.(*GetOrphanedServiceAccountsRequest_DisabledUser); ok {
+			return x.DisabledUser
+		}
+	}
+	return ""
+}
+
+func (x *GetOrphanedServiceAccountsRequest) GetDeletedGroup() string {
+	if x != nil {
+		if x, ok := x.Change.(*GetOrphanedServiceAccountsRequest_DeletedGroup); ok {
+			return x.DeletedGroup
+		}
+	}
+	return ""
+}
+
+func (x *GetOrphanedServiceAccountsRequest) GetDisabledServiceAccount() string {
+	if x != nil {
+		if x, ok := x.Change.(*GetOrphanedServiceAccountsRequest_DisabledServiceAccount); ok {
+			return x.DisabledServiceAccount
+		}
+	}
+	return ""
+}
+
+func (x *GetOrphanedServiceAccountsRequest) GetRevokedOwners() *OwnerRevocation {
+	if x != nil {
+		if x, ok := x.Change.(*GetOrphanedServiceAccountsRequest_RevokedOwners); ok {
+			return x.RevokedOwners
+		}
+	}
+	return nil
+}
+
+type isGetOrphanedServiceAccountsRequest_Change interface {
+	isGetOrphanedServiceAccountsRequest_Change()
+}
+
+type GetOrphanedServiceAccountsRequest_DisabledUser struct {
+	// A person who would be disabled. Needs the global `global_edit_user`
+	// permission.
+	DisabledUser string `protobuf:"bytes,1,opt,name=disabled_user,json=disabledUser,proto3,oneof"`
+}
+
+type GetOrphanedServiceAccountsRequest_DeletedGroup struct {
+	// A group that would be deleted. Needs the global `global_delete_group`
+	// permission.
+	DeletedGroup string `protobuf:"bytes,2,opt,name=deleted_group,json=deletedGroup,proto3,oneof"`
+}
+
+type GetOrphanedServiceAccountsRequest_DisabledServiceAccount struct {
+	// A service account that would be made inactive. Needs `edit` on it.
+	DisabledServiceAccount string `protobuf:"bytes,3,opt,name=disabled_service_account,json=disabledServiceAccount,proto3,oneof"`
+}
+
+type GetOrphanedServiceAccountsRequest_RevokedOwners struct {
+	// Owners that would lose the owner role on a service account. Needs
+	// `grant` on it.
+	RevokedOwners *OwnerRevocation `protobuf:"bytes,4,opt,name=revoked_owners,json=revokedOwners,proto3,oneof"`
+}
+
+func (*GetOrphanedServiceAccountsRequest_DisabledUser) isGetOrphanedServiceAccountsRequest_Change() {}
+
+func (*GetOrphanedServiceAccountsRequest_DeletedGroup) isGetOrphanedServiceAccountsRequest_Change() {}
+
+func (*GetOrphanedServiceAccountsRequest_DisabledServiceAccount) isGetOrphanedServiceAccountsRequest_Change() {
+}
+
+func (*GetOrphanedServiceAccountsRequest_RevokedOwners) isGetOrphanedServiceAccountsRequest_Change() {
+}
+
+// Owners that would lose the owner role on a service account.
+type OwnerRevocation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the service account.
+	ServiceAccount string `protobuf:"bytes,1,opt,name=service_account,json=serviceAccount,proto3" json:"service_account,omitempty"`
+	// The owners, people or groups.
+	Owners        []*Subject `protobuf:"bytes,2,rep,name=owners,proto3" json:"owners,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OwnerRevocation) Reset() {
+	*x = OwnerRevocation{}
+	mi := &file_telescope_v1_service_account_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OwnerRevocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OwnerRevocation) ProtoMessage() {}
+
+func (x *OwnerRevocation) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_service_account_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OwnerRevocation.ProtoReflect.Descriptor instead.
+func (*OwnerRevocation) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_service_account_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *OwnerRevocation) GetServiceAccount() string {
+	if x != nil {
+		return x.ServiceAccount
+	}
+	return ""
+}
+
+func (x *OwnerRevocation) GetOwners() []*Subject {
+	if x != nil {
+		return x.Owners
+	}
+	return nil
+}
+
+// The service accounts a change would leave without an active owner.
+type OrphanedServiceAccounts struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slugs of the accounts the caller can read.
+	ServiceAccounts []string `protobuf:"bytes,1,rep,name=service_accounts,json=serviceAccounts,proto3" json:"service_accounts,omitempty"`
+	// How many other accounts would be left without an owner: ones the
+	// caller cannot read. Only for `disabled_service_account` and
+	// `revoked_owners`; the other changes need a global permission that
+	// shows every account.
+	HiddenCount   int32 `protobuf:"varint,2,opt,name=hidden_count,json=hiddenCount,proto3" json:"hidden_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OrphanedServiceAccounts) Reset() {
+	*x = OrphanedServiceAccounts{}
+	mi := &file_telescope_v1_service_account_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OrphanedServiceAccounts) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OrphanedServiceAccounts) ProtoMessage() {}
+
+func (x *OrphanedServiceAccounts) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_service_account_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OrphanedServiceAccounts.ProtoReflect.Descriptor instead.
+func (*OrphanedServiceAccounts) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_service_account_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *OrphanedServiceAccounts) GetServiceAccounts() []string {
+	if x != nil {
+		return x.ServiceAccounts
+	}
+	return nil
+}
+
+func (x *OrphanedServiceAccounts) GetHiddenCount() int32 {
+	if x != nil {
+		return x.HiddenCount
+	}
+	return 0
+}
+
 var File_telescope_v1_service_account_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_service_account_proto_rawDesc = "" +
 	"\n" +
-	"\"telescope/v1/service_account.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18telescope/v1/token.proto\"\xf1\x02\n" +
+	"\"telescope/v1/service_account.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x18telescope/v1/field.proto\x1a\x18telescope/v1/token.proto\"\xb3\x03\n" +
 	"\x0eServiceAccount\x12\x19\n" +
 	"\x04slug\x18\x01 \x01(\tB\x05\xe2A\x02\x05\x02R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12&\n" +
@@ -746,7 +1048,10 @@ const file_telescope_v1_service_account_proto_rawDesc = "" +
 	"tokenCount\x12D\n" +
 	"\rlast_use_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\vlastUseTime\x12A\n" +
 	"\vcreate_time\x18\b \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"createTimeB\t\n" +
+	"createTime\x12&\n" +
+	"\vpermissions\x18\t \x03(\tB\x04\xe2A\x01\x03R\vpermissions\x12\x18\n" +
+	"\x04etag\x18\n" +
+	" \x01(\tB\x04\xe2A\x01\x01R\x04etagB\t\n" +
 	"\a_active\"\xb0\x01\n" +
 	"\x1aListServiceAccountsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
@@ -760,15 +1065,19 @@ const file_telescope_v1_service_account_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"4\n" +
 	"\x18GetServiceAccountRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"j\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\x95\x01\n" +
 	"\x1bCreateServiceAccountRequest\x12K\n" +
-	"\x0fservice_account\x18\x01 \x01(\v2\x1c.telescope.v1.ServiceAccountB\x04\xe2A\x01\x02R\x0eserviceAccount\"\xad\x01\n" +
+	"\x0fservice_account\x18\x01 \x01(\v2\x1c.telescope.v1.ServiceAccountB\x04\xe2A\x01\x02R\x0eserviceAccount\x12)\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xd8\x01\n" +
 	"\x1bUpdateServiceAccountRequest\x12K\n" +
 	"\x0fservice_account\x18\x01 \x01(\v2\x1c.telescope.v1.ServiceAccountB\x04\xe2A\x01\x02R\x0eserviceAccount\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"7\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"|\n" +
 	"\x1bDeleteServiceAccountRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xe4\x01\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xe4\x01\n" +
 	"\x1fListServiceAccountTokensRequest\x12-\n" +
 	"\x0fservice_account\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eserviceAccount\x12!\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
@@ -786,16 +1095,29 @@ const file_telescope_v1_service_account_proto_rawDesc = "" +
 	"\x05token\x18\x02 \x01(\v2\x13.telescope.v1.TokenB\x04\xe2A\x01\x02R\x05token\"k\n" +
 	" DeleteServiceAccountTokenRequest\x12-\n" +
 	"\x0fservice_account\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eserviceAccount\x12\x18\n" +
-	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug2\xbd\x06\n" +
+	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xff\x01\n" +
+	"!GetOrphanedServiceAccountsRequest\x12%\n" +
+	"\rdisabled_user\x18\x01 \x01(\tH\x00R\fdisabledUser\x12%\n" +
+	"\rdeleted_group\x18\x02 \x01(\tH\x00R\fdeletedGroup\x12:\n" +
+	"\x18disabled_service_account\x18\x03 \x01(\tH\x00R\x16disabledServiceAccount\x12F\n" +
+	"\x0erevoked_owners\x18\x04 \x01(\v2\x1d.telescope.v1.OwnerRevocationH\x00R\rrevokedOwnersB\b\n" +
+	"\x06change\"u\n" +
+	"\x0fOwnerRevocation\x12-\n" +
+	"\x0fservice_account\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x0eserviceAccount\x123\n" +
+	"\x06owners\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\x06owners\"g\n" +
+	"\x17OrphanedServiceAccounts\x12)\n" +
+	"\x10service_accounts\x18\x01 \x03(\tR\x0fserviceAccounts\x12!\n" +
+	"\fhidden_count\x18\x02 \x01(\x05R\vhiddenCount2\xb9\a\n" +
 	"\x15ServiceAccountService\x12j\n" +
 	"\x13ListServiceAccounts\x12(.telescope.v1.ListServiceAccountsRequest\x1a).telescope.v1.ListServiceAccountsResponse\x12Y\n" +
 	"\x11GetServiceAccount\x12&.telescope.v1.GetServiceAccountRequest\x1a\x1c.telescope.v1.ServiceAccount\x12_\n" +
 	"\x14CreateServiceAccount\x12).telescope.v1.CreateServiceAccountRequest\x1a\x1c.telescope.v1.ServiceAccount\x12_\n" +
 	"\x14UpdateServiceAccount\x12).telescope.v1.UpdateServiceAccountRequest\x1a\x1c.telescope.v1.ServiceAccount\x12Y\n" +
 	"\x14DeleteServiceAccount\x12).telescope.v1.DeleteServiceAccountRequest\x1a\x16.google.protobuf.Empty\x12y\n" +
-	"\x18ListServiceAccountTokens\x12-.telescope.v1.ListServiceAccountTokensRequest\x1a..telescope.v1.ListServiceAccountTokensResponse\x12`\n" +
-	"\x19CreateServiceAccountToken\x12..telescope.v1.CreateServiceAccountTokenRequest\x1a\x13.telescope.v1.Token\x12c\n" +
-	"\x19DeleteServiceAccountToken\x12..telescope.v1.DeleteServiceAccountTokenRequest\x1a\x16.google.protobuf.EmptyBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\x18ListServiceAccountTokens\x12-.telescope.v1.ListServiceAccountTokensRequest\x1a..telescope.v1.ListServiceAccountTokensResponse\x12f\n" +
+	"\x19CreateServiceAccountToken\x12..telescope.v1.CreateServiceAccountTokenRequest\x1a\x13.telescope.v1.Token\"\x04\x90\xb5\x18\x01\x12c\n" +
+	"\x19DeleteServiceAccountToken\x12..telescope.v1.DeleteServiceAccountTokenRequest\x1a\x16.google.protobuf.Empty\x12t\n" +
+	"\x1aGetOrphanedServiceAccounts\x12/.telescope.v1.GetOrphanedServiceAccountsRequest\x1a%.telescope.v1.OrphanedServiceAccountsBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_service_account_proto_rawDescOnce sync.Once
@@ -809,54 +1131,62 @@ func file_telescope_v1_service_account_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_service_account_proto_rawDescData
 }
 
-var file_telescope_v1_service_account_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_telescope_v1_service_account_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_telescope_v1_service_account_proto_goTypes = []any{
-	(*ServiceAccount)(nil),                   // 0: telescope.v1.ServiceAccount
-	(*ListServiceAccountsRequest)(nil),       // 1: telescope.v1.ListServiceAccountsRequest
-	(*ListServiceAccountsResponse)(nil),      // 2: telescope.v1.ListServiceAccountsResponse
-	(*GetServiceAccountRequest)(nil),         // 3: telescope.v1.GetServiceAccountRequest
-	(*CreateServiceAccountRequest)(nil),      // 4: telescope.v1.CreateServiceAccountRequest
-	(*UpdateServiceAccountRequest)(nil),      // 5: telescope.v1.UpdateServiceAccountRequest
-	(*DeleteServiceAccountRequest)(nil),      // 6: telescope.v1.DeleteServiceAccountRequest
-	(*ListServiceAccountTokensRequest)(nil),  // 7: telescope.v1.ListServiceAccountTokensRequest
-	(*ListServiceAccountTokensResponse)(nil), // 8: telescope.v1.ListServiceAccountTokensResponse
-	(*CreateServiceAccountTokenRequest)(nil), // 9: telescope.v1.CreateServiceAccountTokenRequest
-	(*DeleteServiceAccountTokenRequest)(nil), // 10: telescope.v1.DeleteServiceAccountTokenRequest
-	(*timestamppb.Timestamp)(nil),            // 11: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),            // 12: google.protobuf.FieldMask
-	(*Token)(nil),                            // 13: telescope.v1.Token
-	(*emptypb.Empty)(nil),                    // 14: google.protobuf.Empty
+	(*ServiceAccount)(nil),                    // 0: telescope.v1.ServiceAccount
+	(*ListServiceAccountsRequest)(nil),        // 1: telescope.v1.ListServiceAccountsRequest
+	(*ListServiceAccountsResponse)(nil),       // 2: telescope.v1.ListServiceAccountsResponse
+	(*GetServiceAccountRequest)(nil),          // 3: telescope.v1.GetServiceAccountRequest
+	(*CreateServiceAccountRequest)(nil),       // 4: telescope.v1.CreateServiceAccountRequest
+	(*UpdateServiceAccountRequest)(nil),       // 5: telescope.v1.UpdateServiceAccountRequest
+	(*DeleteServiceAccountRequest)(nil),       // 6: telescope.v1.DeleteServiceAccountRequest
+	(*ListServiceAccountTokensRequest)(nil),   // 7: telescope.v1.ListServiceAccountTokensRequest
+	(*ListServiceAccountTokensResponse)(nil),  // 8: telescope.v1.ListServiceAccountTokensResponse
+	(*CreateServiceAccountTokenRequest)(nil),  // 9: telescope.v1.CreateServiceAccountTokenRequest
+	(*DeleteServiceAccountTokenRequest)(nil),  // 10: telescope.v1.DeleteServiceAccountTokenRequest
+	(*GetOrphanedServiceAccountsRequest)(nil), // 11: telescope.v1.GetOrphanedServiceAccountsRequest
+	(*OwnerRevocation)(nil),                   // 12: telescope.v1.OwnerRevocation
+	(*OrphanedServiceAccounts)(nil),           // 13: telescope.v1.OrphanedServiceAccounts
+	(*timestamppb.Timestamp)(nil),             // 14: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),             // 15: google.protobuf.FieldMask
+	(*Token)(nil),                             // 16: telescope.v1.Token
+	(*Subject)(nil),                           // 17: telescope.v1.Subject
+	(*emptypb.Empty)(nil),                     // 18: google.protobuf.Empty
 }
 var file_telescope_v1_service_account_proto_depIdxs = []int32{
-	11, // 0: telescope.v1.ServiceAccount.last_use_time:type_name -> google.protobuf.Timestamp
-	11, // 1: telescope.v1.ServiceAccount.create_time:type_name -> google.protobuf.Timestamp
+	14, // 0: telescope.v1.ServiceAccount.last_use_time:type_name -> google.protobuf.Timestamp
+	14, // 1: telescope.v1.ServiceAccount.create_time:type_name -> google.protobuf.Timestamp
 	0,  // 2: telescope.v1.ListServiceAccountsResponse.service_accounts:type_name -> telescope.v1.ServiceAccount
 	0,  // 3: telescope.v1.CreateServiceAccountRequest.service_account:type_name -> telescope.v1.ServiceAccount
 	0,  // 4: telescope.v1.UpdateServiceAccountRequest.service_account:type_name -> telescope.v1.ServiceAccount
-	12, // 5: telescope.v1.UpdateServiceAccountRequest.update_mask:type_name -> google.protobuf.FieldMask
-	13, // 6: telescope.v1.ListServiceAccountTokensResponse.tokens:type_name -> telescope.v1.Token
-	13, // 7: telescope.v1.CreateServiceAccountTokenRequest.token:type_name -> telescope.v1.Token
-	1,  // 8: telescope.v1.ServiceAccountService.ListServiceAccounts:input_type -> telescope.v1.ListServiceAccountsRequest
-	3,  // 9: telescope.v1.ServiceAccountService.GetServiceAccount:input_type -> telescope.v1.GetServiceAccountRequest
-	4,  // 10: telescope.v1.ServiceAccountService.CreateServiceAccount:input_type -> telescope.v1.CreateServiceAccountRequest
-	5,  // 11: telescope.v1.ServiceAccountService.UpdateServiceAccount:input_type -> telescope.v1.UpdateServiceAccountRequest
-	6,  // 12: telescope.v1.ServiceAccountService.DeleteServiceAccount:input_type -> telescope.v1.DeleteServiceAccountRequest
-	7,  // 13: telescope.v1.ServiceAccountService.ListServiceAccountTokens:input_type -> telescope.v1.ListServiceAccountTokensRequest
-	9,  // 14: telescope.v1.ServiceAccountService.CreateServiceAccountToken:input_type -> telescope.v1.CreateServiceAccountTokenRequest
-	10, // 15: telescope.v1.ServiceAccountService.DeleteServiceAccountToken:input_type -> telescope.v1.DeleteServiceAccountTokenRequest
-	2,  // 16: telescope.v1.ServiceAccountService.ListServiceAccounts:output_type -> telescope.v1.ListServiceAccountsResponse
-	0,  // 17: telescope.v1.ServiceAccountService.GetServiceAccount:output_type -> telescope.v1.ServiceAccount
-	0,  // 18: telescope.v1.ServiceAccountService.CreateServiceAccount:output_type -> telescope.v1.ServiceAccount
-	0,  // 19: telescope.v1.ServiceAccountService.UpdateServiceAccount:output_type -> telescope.v1.ServiceAccount
-	14, // 20: telescope.v1.ServiceAccountService.DeleteServiceAccount:output_type -> google.protobuf.Empty
-	8,  // 21: telescope.v1.ServiceAccountService.ListServiceAccountTokens:output_type -> telescope.v1.ListServiceAccountTokensResponse
-	13, // 22: telescope.v1.ServiceAccountService.CreateServiceAccountToken:output_type -> telescope.v1.Token
-	14, // 23: telescope.v1.ServiceAccountService.DeleteServiceAccountToken:output_type -> google.protobuf.Empty
-	16, // [16:24] is the sub-list for method output_type
-	8,  // [8:16] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	15, // 5: telescope.v1.UpdateServiceAccountRequest.update_mask:type_name -> google.protobuf.FieldMask
+	16, // 6: telescope.v1.ListServiceAccountTokensResponse.tokens:type_name -> telescope.v1.Token
+	16, // 7: telescope.v1.CreateServiceAccountTokenRequest.token:type_name -> telescope.v1.Token
+	12, // 8: telescope.v1.GetOrphanedServiceAccountsRequest.revoked_owners:type_name -> telescope.v1.OwnerRevocation
+	17, // 9: telescope.v1.OwnerRevocation.owners:type_name -> telescope.v1.Subject
+	1,  // 10: telescope.v1.ServiceAccountService.ListServiceAccounts:input_type -> telescope.v1.ListServiceAccountsRequest
+	3,  // 11: telescope.v1.ServiceAccountService.GetServiceAccount:input_type -> telescope.v1.GetServiceAccountRequest
+	4,  // 12: telescope.v1.ServiceAccountService.CreateServiceAccount:input_type -> telescope.v1.CreateServiceAccountRequest
+	5,  // 13: telescope.v1.ServiceAccountService.UpdateServiceAccount:input_type -> telescope.v1.UpdateServiceAccountRequest
+	6,  // 14: telescope.v1.ServiceAccountService.DeleteServiceAccount:input_type -> telescope.v1.DeleteServiceAccountRequest
+	7,  // 15: telescope.v1.ServiceAccountService.ListServiceAccountTokens:input_type -> telescope.v1.ListServiceAccountTokensRequest
+	9,  // 16: telescope.v1.ServiceAccountService.CreateServiceAccountToken:input_type -> telescope.v1.CreateServiceAccountTokenRequest
+	10, // 17: telescope.v1.ServiceAccountService.DeleteServiceAccountToken:input_type -> telescope.v1.DeleteServiceAccountTokenRequest
+	11, // 18: telescope.v1.ServiceAccountService.GetOrphanedServiceAccounts:input_type -> telescope.v1.GetOrphanedServiceAccountsRequest
+	2,  // 19: telescope.v1.ServiceAccountService.ListServiceAccounts:output_type -> telescope.v1.ListServiceAccountsResponse
+	0,  // 20: telescope.v1.ServiceAccountService.GetServiceAccount:output_type -> telescope.v1.ServiceAccount
+	0,  // 21: telescope.v1.ServiceAccountService.CreateServiceAccount:output_type -> telescope.v1.ServiceAccount
+	0,  // 22: telescope.v1.ServiceAccountService.UpdateServiceAccount:output_type -> telescope.v1.ServiceAccount
+	18, // 23: telescope.v1.ServiceAccountService.DeleteServiceAccount:output_type -> google.protobuf.Empty
+	8,  // 24: telescope.v1.ServiceAccountService.ListServiceAccountTokens:output_type -> telescope.v1.ListServiceAccountTokensResponse
+	16, // 25: telescope.v1.ServiceAccountService.CreateServiceAccountToken:output_type -> telescope.v1.Token
+	18, // 26: telescope.v1.ServiceAccountService.DeleteServiceAccountToken:output_type -> google.protobuf.Empty
+	13, // 27: telescope.v1.ServiceAccountService.GetOrphanedServiceAccounts:output_type -> telescope.v1.OrphanedServiceAccounts
+	19, // [19:28] is the sub-list for method output_type
+	10, // [10:19] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_service_account_proto_init() }
@@ -864,15 +1194,23 @@ func file_telescope_v1_service_account_proto_init() {
 	if File_telescope_v1_service_account_proto != nil {
 		return
 	}
+	file_telescope_v1_common_proto_init()
+	file_telescope_v1_field_proto_init()
 	file_telescope_v1_token_proto_init()
 	file_telescope_v1_service_account_proto_msgTypes[0].OneofWrappers = []any{}
+	file_telescope_v1_service_account_proto_msgTypes[11].OneofWrappers = []any{
+		(*GetOrphanedServiceAccountsRequest_DisabledUser)(nil),
+		(*GetOrphanedServiceAccountsRequest_DeletedGroup)(nil),
+		(*GetOrphanedServiceAccountsRequest_DisabledServiceAccount)(nil),
+		(*GetOrphanedServiceAccountsRequest_RevokedOwners)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_service_account_proto_rawDesc), len(file_telescope_v1_service_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

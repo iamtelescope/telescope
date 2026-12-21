@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package tail_starrocks;
+
+import "prepare_starrocks_source/task.proto";
+import "prepare_telescope/task.proto";
+import "starrocks_container/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/tail_starrocks;tailstarrockspb";
+
+// tail_starrocks follows the StarRocks source of prepare_starrocks_source live
+// with QueryService.TailLogs: rows written into its table with the current
+// time arrive, the rows of another service do not, and a stream opened again
+// with the last resume_token gets exactly the rows written while none was
+// open. It writes into logs.app, so it runs after query_starrocks, which
+// counts the rows of that table.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  starrocks_container.Output starrocks = 3;
+  prepare_starrocks_source.Output source = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

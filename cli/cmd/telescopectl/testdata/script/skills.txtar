@@ -1,0 +1,82 @@
+# install writes every skill to both roots, with a manifest of hashes.
+exitcode 0 telescopectl skills install -o json
+stdout '"status": "written"'
+exists .claude/skills/telescope/SKILL.md
+exists .agents/skills/telescope-logs/SKILL.md
+exists .claude/skills/.telescopectl.json
+grep '"telescope/SKILL.md": "[0-9a-f]{64}"' .claude/skills/.telescopectl.json
+
+# Run again: nothing to write.
+exitcode 0 telescopectl skills install
+! stdout written
+stdout 'unchanged'
+exitcode 0 telescopectl skills status
+stdout '\.claude/skills\s+telescope/SKILL\.md\s+current'
+
+# A file the person changed is kept, and status says so.
+exec sh -c 'echo mine >> .claude/skills/telescope/SKILL.md'
+exitcode 0 telescopectl skills status
+stdout 'telescope/SKILL\.md\s+modified'
+exitcode 0 telescopectl skills install
+stdout 'kept: modified; --force overwrites it'
+grep mine .claude/skills/telescope/SKILL.md
+
+# A file of an older version is outdated, and install replaces it.
+exec sh -c 'printf "old\n" > .agents/skills/telescope-rbac/SKILL.md'
+exec sh -c 'H=$( (sha256sum 2>/dev/null || shasum -a 256) < .agents/skills/telescope-rbac/SKILL.md | cut -d" " -f1); sed -i.bak "s/\"telescope-rbac\/SKILL.md\": \"[0-9a-f]*\"/\"telescope-rbac\/SKILL.md\": \"$H\"/" .agents/skills/.telescopectl.json'
+exitcode 0 telescopectl skills status
+stdout '\.agents/skills\s+telescope-rbac/SKILL\.md\s+outdated'
+exitcode 0 telescopectl skills install
+stdout '\.agents/skills\s+telescope-rbac/SKILL\.md\s+written'
+
+# A file telescopectl did not write is not overwritten either.
+exec sh -c 'rm -r .agents'
+mkdir .agents/skills/telescope
+exec sh -c 'echo theirs > .agents/skills/telescope/SKILL.md'
+exitcode 0 telescopectl skills install
+stdout '\.agents/skills\s+telescope/SKILL\.md\s+kept: not ours'
+
+# uninstall needs a confirmation, removes only unchanged files, and --force the rest.
+exitcode 5 telescopectl skills uninstall
+exitcode 0 telescopectl skills uninstall --yes
+stdout 'telescope/SKILL\.md\s+kept: modified'
+stdout 'telescope-logs/SKILL\.md\s+removed'
+! exists .claude/skills/telescope-logs
+exists .claude/skills/telescope/SKILL.md
+exists .agents/skills/telescope/SKILL.md
+exitcode 0 telescopectl skills uninstall --yes --force
+! exists .claude
+grep theirs .agents/skills/telescope/SKILL.md
+
+# --scope global uses the home directory.
+env HOME=$WORK/home
+exitcode 0 telescopectl skills install --scope global
+exists home/.claude/skills/telescope/SKILL.md
+exitcode 2 telescopectl skills install --scope team
+stderr 'use project or global'
+
+# A record of a checkout cannot reach outside it: a path that is not a skill is only dropped from the record.
+env HOME=$WORK
+mkdir project/.claude/skills
+cp record.json project/.claude/skills/.telescopectl.json
+cd project
+exitcode 0 telescopectl skills uninstall --yes --force
+stdout 'kept: not a file of telescopectl'
+exists $WORK/victim
+
+# Links are not followed, not even to a file that does not exist yet.
+symlink .agents -> $WORK/elsewhere
+exitcode 1 telescopectl skills install
+stderr 'does not follow links'
+! exists $WORK/elsewhere
+exec rm .agents
+mkdir .agents/skills
+symlink .agents/skills/.telescopectl.json -> $WORK/outside.json
+exitcode 1 telescopectl skills install
+stderr 'does not follow links'
+! exists $WORK/outside.json
+
+-- victim --
+keep me
+-- record.json --
+{"version": "dev", "files": {"../../../victim": "0000"}}

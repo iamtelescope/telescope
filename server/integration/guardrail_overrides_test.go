@@ -382,10 +382,10 @@ func TestLimitsService_Overrides(t *testing.T) {
 		}
 	}
 
-	if err := svc.DeleteOverride(ctx, asViewer, src, who); !errors.Is(err, guardrails.ErrInsufficientPermissions) {
+	if err := svc.DeleteOverride(ctx, asViewer, src, who, ""); !errors.Is(err, guardrails.ErrInsufficientPermissions) {
 		t.Fatalf("viewer delete: %v", err)
 	}
-	if err := svc.DeleteOverride(ctx, asEditor, src, who); err != nil {
+	if err := svc.DeleteOverride(ctx, asEditor, src, who, ""); err != nil {
 		t.Fatalf("delete: %v", err)
 	}
 	if _, err := svc.GetOverride(ctx, asEditor, src, who); !errors.Is(err, guardrails.ErrNotFound) {

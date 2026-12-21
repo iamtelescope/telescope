@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl grant",
+    "flags": [],
+    "short": "Your sign-ins of telescopectl and MCP clients (OAuth grants)",
+    "usage": "telescopectl grant"
+  },
+  "next": []
+}

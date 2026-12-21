@@ -1,0 +1,64 @@
+{
+  "data": {
+    "command": "telescopectl settings update",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the systemsettings from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "mcp-access",
+        "type": "enum",
+        "usage": "Who may use MCP: one of off, permission, everyone"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.SystemSettings",
+      "properties": {
+        "etag": {
+          "type": "string"
+        },
+        "mcp_access": {
+          "enum": [
+            "MCP_ACCESS_UNSPECIFIED",
+            "MCP_ACCESS_OFF",
+            "MCP_ACCESS_PERMISSION",
+            "MCP_ACCESS_EVERYONE"
+          ],
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SystemSettingsService/UpdateSystemSettings"
+    ],
+    "short": "Change the system settings",
+    "usage": "telescopectl settings update [flags]"
+  },
+  "next": []
+}

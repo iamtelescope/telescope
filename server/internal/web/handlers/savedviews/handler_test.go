@@ -53,7 +53,9 @@ func (f *fakeSvc) Create(_ context.Context, _ model.Principal, _ string, _ svdom
 func (f *fakeSvc) Update(_ context.Context, _ model.Principal, _, _ string, _ svdomain.UpdateInput, _ patch.Mask) (svdomain.SavedView, svdomain.FieldErrors, error) {
 	return f.updated, f.updateFErr, f.updateErr
 }
-func (f *fakeSvc) Delete(_ context.Context, _ model.Principal, _, _ string) error { return f.deleteErr }
+func (f *fakeSvc) Delete(_ context.Context, _ model.Principal, _, _, _ string) error {
+	return f.deleteErr
+}
 
 type fakeLookup struct {
 	users map[int64]store.User

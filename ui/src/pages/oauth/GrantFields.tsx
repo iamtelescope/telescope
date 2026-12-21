@@ -136,7 +136,7 @@ export function GrantFields({
                             validationState={errors.name ? 'invalid' : undefined}
                         />
                         <Text variant="body-1" color="secondary">
-                            How you tell this connection from the others in Settings → MCP connections.
+                            How you tell this one from the others in Settings → MCP connections.
                         </Text>
                     </Flex>
                 )}
@@ -240,7 +240,11 @@ export function GrantFields({
                             )}
                         </Flex>
                     ) : (
-                        <Text variant="body-1">All sources and all connections.</Text>
+                        <Text variant="body-1">
+                            {set.name === 'full'
+                                ? 'Everything you can reach now and later.'
+                                : 'All sources and all connections.'}
+                        </Text>
                     )
                 }
             </FormField>

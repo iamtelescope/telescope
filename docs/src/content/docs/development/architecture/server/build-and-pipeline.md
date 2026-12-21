@@ -164,7 +164,7 @@ Each datasource drags in its own client, which is most of this list. Adding a
 runtime dep beyond that pattern deserves a hard look - each one is attack
 surface and a maintenance commitment.
 
-`go.mod` declares Go 1.26.
+`go.mod` declares Go 1.27.
 
 ## Goose specifics
 
@@ -194,7 +194,7 @@ the entry `## Unreleased` gets its date as the heading and the line
 
 The workflow first refuses what it must not release: a version that is not
 SemVer, a version that has a tag already, a stable version on a branch other
-than `main`, a version with no entry in the changelog. Then it does six
+than `main`, a version with no entry in the changelog. Then it does these
 things, each only if the one before passed:
 
 1. Runs the jobs of `ci.yml` on the commit it releases.
@@ -207,13 +207,24 @@ things, each only if the one before passed:
 4. Builds the binary for Linux and macOS, `amd64` and `arm64`, each into an
    archive `telescope-X.Y.Z-<os>-<arch>.tar.gz` with `bin/telescope` and
    `migrations/` next to it, and a file of SHA-256 checksums.
-5. For a stable version only, publishes the documentation site: it calls
+5. Builds `telescopectl` with the same version: an archive for Linux, macOS
+   and Windows, `amd64` and `arm64` (`telescopectl-X.Y.Z-<os>-<arch>.tar.gz`,
+   `.zip` for Windows), a `.deb` and an `.rpm` for Linux made by nfpm from
+   [`cli/nfpm.yaml`](https://github.com/iamtelescope/telescope/blob/main/cli/nfpm.yaml),
+   and a file of their SHA-256 checksums. The packages are not signed: they
+   are files of the release, not a package repository. The Linux binaries go
+   into the image `ghcr.io/iamtelescope/telescopectl:X.Y.Z`
+   ([`cli/Dockerfile`](https://github.com/iamtelescope/telescope/blob/main/cli/Dockerfile)),
+   so the image holds the same binary as the archive. `go install` is not a
+   way to get `telescopectl`: `cli/go.mod` takes `api/` from the tree with
+   `replace`.
+6. For a stable version only, publishes the documentation site: it calls
    [`.github/workflows/docs.yml`](https://github.com/iamtelescope/telescope/blob/main/.github/workflows/docs.yml),
    which builds `docs/` into two images. `ghcr.io/iamtelescope/docs/telescope`
    has no analytics at all. `docs/telescope-private` is the same pages with the
    Google Analytics tag, and is the image the site runs; the measurement id
    comes from the repository variable `DOCS_GA_MEASUREMENT_ID`.
-6. Makes the tags `vX.Y.Z` and `api/vX.Y.Z` (the second is what
+7. Makes the tags `vX.Y.Z` and `api/vX.Y.Z` (the second is what
    `go get github.com/iamtelescope/telescope/api@vX.Y.Z` reads) and creates the
    GitHub release with the archives attached. The tags come last, so a release
    that failed on the way can be run again with the same version. The text of
@@ -224,6 +235,12 @@ things, each only if the one before passed:
    the entry `Unreleased`, is not marked as the latest, and points to the
    documentation in the tree at the tag, because the docs site describes the
    latest stable version.
+8. For a stable version only, writes the Homebrew formula of `telescopectl`
+   ([`.github/scripts/homebrew-formula.mjs`](https://github.com/iamtelescope/telescope/blob/main/.github/scripts/homebrew-formula.mjs),
+   from the checksums of the archives) to `Formula/telescopectl.rb` in
+   `iamtelescope/homebrew-tap`. It pushes with the deploy key in the secret
+   `HOMEBREW_TAP_DEPLOY_KEY`, which can write to that repository only, and
+   fails if the secret is not set.
 
 Nothing else publishes the site: not a push to `main`, not a pre-release. To
 correct a page between two releases, start `docs.yml` by hand from the Actions

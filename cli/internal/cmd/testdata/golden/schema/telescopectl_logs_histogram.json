@@ -1,0 +1,141 @@
+{
+  "data": {
+    "command": "telescopectl logs histogram",
+    "flags": [
+      {
+        "name": "from",
+        "type": "string",
+        "usage": "Start of the window: now-1h, an RFC 3339 time, or a local time such as 2026-12-20 14:30 (in --tz)"
+      },
+      {
+        "name": "group",
+        "type": "string",
+        "usage": "Column to split the counts by, such as level; empty: one series"
+      },
+      {
+        "default": "0",
+        "name": "max-groups",
+        "type": "int",
+        "usage": "Most series when the counts are split (default 100)"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter, such as 'level = \"error\" and message ~ \"timeout\"'; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "raw",
+        "type": "string",
+        "usage": "Raw filter in the language of the source, ANDed with --query (needs raw_query); @FILE reads it from a file, - from stdin"
+      },
+      {
+        "default": "[]",
+        "name": "scope",
+        "type": "stringArray",
+        "usage": "A context column of the source, KEY=VALUE: a scope field, or scope and containers_flyql_filter of Kubernetes; repeat the flag for more"
+      },
+      {
+        "name": "since",
+        "type": "duration",
+        "usage": "The last period, such as 15m, 1h30m or 2d"
+      },
+      {
+        "name": "step",
+        "type": "duration",
+        "usage": "Length of one interval, such as 1m (default: about 150 intervals)"
+      },
+      {
+        "name": "to",
+        "type": "string",
+        "usage": "End of the window, in the same forms as --from (default: now)"
+      },
+      {
+        "name": "tz",
+        "type": "string",
+        "usage": "Time zone of local times, in and out: a name such as Europe/Berlin, UTC or local (default: local)"
+      },
+      {
+        "name": "view",
+        "type": "string",
+        "usage": "Read as this saved view of the source: its query, columns, scope and window"
+      },
+      {
+        "default": "false",
+        "name": "whole-window",
+        "type": "bool",
+        "usage": "Count the whole window as one interval"
+      }
+    ],
+    "long": "Without --from or --since it counts the last 5 minutes. --group splits the counts by the values of a column.",
+    "output": {
+      "properties": {
+        "bucket_times": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "series": {
+          "items": {
+            "properties": {
+              "counts": {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "group": {},
+              "others": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "group",
+              "counts"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "step": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "warnings": {
+          "items": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "step",
+        "bucket_times",
+        "series",
+        "total"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryHistogram"
+    ],
+    "short": "Count the rows of a source in each interval of a window",
+    "usage": "telescopectl logs histogram <source> [flags]"
+  },
+  "next": []
+}

@@ -20,4 +20,4 @@ var Filter = filtering.NewSet(
 	filtering.Field{Name: "update_time", Column: "s.updated_at", Type: "timestamptz"},
 )
 
-var NotFilterable = []string{"columns", "clickhouse", "starrocks", "docker", "kubernetes"}
+var NotFilterable = []string{"etag", "columns", "clickhouse", "starrocks", "docker", "kubernetes", "permissions"}

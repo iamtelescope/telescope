@@ -1,0 +1,22 @@
+Rename a grant, or change its rights or end
+
+Usage:
+  telescopectl grant update <slug> [flags]
+
+Flags:
+      --expire time       When the grant ends: RFC 3339 time, now-1h, or a duration from now such as 720h
+  -h, --help              help for update
+      --name string       Name for people
+      --raw-query         Allow raw SQL queries
+      --set enum          The rights of the grant: one of explore, manage, full
+      --sources strings   Sources the grant may read: separated by commas, or repeat the flag
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

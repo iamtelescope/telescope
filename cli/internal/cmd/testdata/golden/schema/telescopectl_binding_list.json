@@ -1,0 +1,68 @@
+{
+  "data": {
+    "command": "telescopectl binding list",
+    "flags": [
+      {
+        "default": "false",
+        "name": "all",
+        "type": "bool",
+        "usage": "Read every page"
+      },
+      {
+        "name": "filter",
+        "type": "string",
+        "usage": "FlyQL filter on the fields of the list"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Items per page (default: the server's page size)"
+      },
+      {
+        "name": "order-by",
+        "type": "string",
+        "usage": "Sort order, such as \"name desc\""
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      },
+      {
+        "name": "resource",
+        "type": "resource",
+        "usage": "Only bindings on this object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global"
+      },
+      {
+        "name": "subject",
+        "type": "subject",
+        "usage": "Only bindings of this subject: kind/name: user/NAME, group/NAME or service-account/NAME"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.AccessService/ListRoleBindings"
+    ],
+    "short": "List role bindings",
+    "usage": "telescopectl binding list [flags]"
+  },
+  "next": []
+}

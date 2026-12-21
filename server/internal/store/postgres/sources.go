@@ -17,13 +17,15 @@ const sourceColumns = `id, uid, kind, type, slug, name, description, time_column
 func (s *Store) ListSources(ctx context.Context) ([]store.Source, error) {
 	var rows []store.Source
 	if err := pgxscan.Select(ctx, s.q, &rows,
-		`SELECT `+sourceColumns+` FROM sources ORDER BY id`); err != nil {
+		`SELECT `+sourceSelect+` FROM sources ORDER BY id`); err != nil {
 		return nil, mapErr(err)
 	}
 	return rows, nil
 }
 
 var sourceColumnsQualified = qualifyColumns(sourceColumns, "s")
+
+var sourceSelect = sourceColumns + ", " + etagColumn("sources")
 
 func sourceSortColumn(key store.SourceSort) string {
 	switch key {
@@ -71,7 +73,7 @@ func (s *Store) ListSourcesPage(ctx context.Context, in store.SourceListParams) 
 		return []store.SourceListRow{}, 0, nil
 	}
 
-	query := `SELECT ` + sourceColumnsQualified + `, s.connection_slug, s.connection_name` + from +
+	query := `SELECT ` + sourceColumnsQualified + `, ` + etagColumn("s", "connection_slug", "connection_name", "connection", "connection_sort") + `, s.connection_slug, s.connection_name` + from +
 		where +
 		orderSQL(searchRank(&args, in.Search, "s.slug", "s.name"), orderColumn(in.OrderColumn, sourceSortColumn(in.Sort)), in.Desc, "s.id") +
 		windowSQL(&args, in.Window)
@@ -93,7 +95,7 @@ func typeClause(args *sqlArgs, sourceType string) string {
 func (s *Store) GetSourceBySlug(ctx context.Context, slug string) (store.Source, error) {
 	var src store.Source
 	err := pgxscan.Get(ctx, s.q, &src,
-		`SELECT `+sourceColumns+` FROM sources WHERE slug = $1`, slug)
+		`SELECT `+sourceSelect+` FROM sources WHERE slug = $1`, slug)
 	if err != nil {
 		return store.Source{}, mapErr(err)
 	}
@@ -103,7 +105,7 @@ func (s *Store) GetSourceBySlug(ctx context.Context, slug string) (store.Source,
 func (s *Store) GetSourceForUpdate(ctx context.Context, id int64) (store.Source, error) {
 	var src store.Source
 	err := pgxscan.Get(ctx, s.q, &src,
-		`SELECT `+sourceColumns+` FROM sources WHERE id = $1 FOR UPDATE`, id)
+		`SELECT `+sourceSelect+` FROM sources WHERE id = $1 FOR UPDATE`, id)
 	if err != nil {
 		return store.Source{}, mapErr(err)
 	}
@@ -124,17 +126,18 @@ func (s *Store) CreateSource(ctx context.Context, in store.CreateSourceParams) (
 				$7, $8, $9::jsonb, $10::jsonb, $11::jsonb,
 				$12::jsonb, $13::jsonb, $14,
 				$15, $16::jsonb, $17, $18::jsonb, $19, $20
-			) RETURNING `+sourceColumns+`
+			) RETURNING `+sourceSelect+`
 		), limits AS (
-			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms)
-			SELECT id, $21, $22 FROM s
+			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms, max_streams_per_user, max_stream_targets)
+			SELECT id, $21, $22, $23, $24 FROM s
 		)
 		SELECT * FROM s`,
 		in.Kind, in.Slug, in.Name, in.Description, in.TimeColumn, in.DateColumn,
 		in.UniqColumn, in.SeverityColumn, nullableJSON(in.SeverityRules), string(in.Columns), string(in.Transformers),
 		string(in.Renderers), string(in.DefaultChosenColumns), in.SupportRawQuery,
 		in.ExecuteQueryOnOpen, string(in.ContextColumns), in.ConnectionID, string(in.Data), in.QueryMode, in.Type,
-		store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS)
+		store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS,
+		store.DefaultSourceMaxStreamsPerUser, store.DefaultSourceMaxStreamTargets)
 	if err != nil {
 		return store.Source{}, mapErr(err)
 	}

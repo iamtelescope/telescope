@@ -117,6 +117,42 @@ with a key from the server config. This protects dumps, backups and replicas,
 not a running server, which has the key. See
 [How it is encrypted](/concepts/connection#how-it-is-encrypted).
 
+## The address of the gRPC API
+
+`telescopectl login` connects to the gRPC address that the server names in
+`grpc.public_url`, and sends its tokens there. An `http://` address sends them
+in plain text. Telescope takes one only on a loopback host, or when
+`grpc.allow_insecure_public_url` is `true`, and then writes a warning to the
+log at each start. Use it only on a test stand. A sign-in with **Everything
+you can do** has every permission of the person, as a session of the browser.
+
+## Sign-in with a code
+
+`telescopectl login --device` lets a person sign in a program on another
+machine by typing a short code at `/oauth/device`. Whoever has the code and
+the address can ask a person to type it. A person who types a code that
+somebody else sent gives that somebody access as themselves, with the
+permissions they pick. This is the usual risk of the device flow of OAuth, and
+Telescope lowers it, not removes it:
+
+- **Off by default.** `oauth.device_flow.enabled` turns it on. Only
+  `telescopectl` can use it, and its tokens work only on the gRPC API, never
+  on `/mcp`.
+- **The page warns.** It shows the address the sign-in was started from and
+  the time, and asks the person to go on only for a sign-in they started
+  themselves. Nothing is chosen for them: they pick the permissions.
+- **Short and single.** A code lives 10 minutes, is used once, and is kept
+  only as a hash. The program never gets a link with the code in it, so the
+  code is always typed.
+- **No guessing.** A code has 8 letters from 20, and a person can try 20
+  codes in 15 minutes, one address 50. A code that one person has opened
+  cannot be opened by another.
+- **It always ends.** A sign-in with a code lives no longer than
+  `oauth.device_flow.max_ttl` (default 7 days) from its approval. A refresh
+  and an edit in the settings do not move the end.
+- **A stolen code is noticed.** When a used device code is shown again, the
+  sign-in it gave ends, and the audit log records why.
+
 ## MCP
 
 Telescope has an MCP endpoint at `/mcp`, on the main HTTP port. An AI agent
@@ -216,7 +252,7 @@ in rows and in bytes, and a call of any tool has a time limit.
 
 The `WWW-Authenticate` header of a `401` names the address of the OAuth
 metadata (`resource_metadata`), so a client can start a sign-in by itself. When
-OAuth is off (see [OAuth for MCP clients](/setup/config#oauth-for-mcp-clients))
+OAuth is off (see [OAuth](/setup/config#oauth))
 the header has no such address, and only API keys work.
 
 ### Log content is data
@@ -278,7 +314,7 @@ Each refusal is in the [audit log](/concepts/audit-log) as
 `user.mcp_client.refuse` with the reason, the `client_id` and the user. The
 metric `telescope_oauth_client_documents_total` counts the outcomes.
 
-To turn the fetch off, set `mcp.oauth.client_documents.enabled: false`. Then
+To turn the fetch off, set `oauth.client_documents.enabled: false`. Then
 only the built-in client `telescope-mcp` can connect, and it returns only to a
 loopback address.
 

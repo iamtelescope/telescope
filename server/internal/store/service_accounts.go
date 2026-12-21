@@ -13,6 +13,7 @@ type ServiceAccount struct {
 	Description string    `db:"description"`
 	CreatedBy   *int64    `db:"created_by"`
 	CreatedAt   time.Time `db:"created_at"`
+	Etag        string    `db:"etag"`
 }
 
 type ServiceAccountListRow struct {

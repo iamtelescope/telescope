@@ -87,7 +87,7 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 			strings.Join(selectExprs, ", "),
 			fromDBTable(database, table),
 			datasources.Where(windowClause(src, window), filterClause, rawWhere),
-			rowOrder(src), limit, settings,
+			readOrder(src, in), limit, settings,
 		)
 	}
 
@@ -149,7 +149,7 @@ func (c *clickhouseDS) FetchData(ctx context.Context, src datasources.SourceCont
 	read := func(window datasources.TimeRange) error {
 		return datasources.RecordWindow(ctx, in, &result, window, readRows)
 	}
-	if err := datasources.ReadNewest(ctx, in, &result, read); err != nil {
+	if err := datasources.ReadWindows(ctx, in, &result, read); err != nil {
 		return datasources.ReadResult{Windows: result.Windows}, nil, err
 	}
 	return result, nil, nil

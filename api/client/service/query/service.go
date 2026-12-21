@@ -2,9 +2,11 @@ package query
 
 import (
 	"context"
+	"iter"
 
 	"google.golang.org/grpc"
 
+	"github.com/iamtelescope/telescope/api/client/internal/pager"
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 )
 
@@ -42,4 +44,38 @@ func (s *Service) KubernetesScope(ctx context.Context, req *telescopev1.QueryKub
 
 func (s *Service) Validate(ctx context.Context, req *telescopev1.ValidateQueryRequest, opts ...grpc.CallOption) (*telescopev1.ValidateQueryResponse, error) {
 	return s.Srv.ValidateQuery(ctx, req, opts...)
+}
+
+func (s *Service) KubernetesStreams(ctx context.Context, req *telescopev1.QueryKubernetesStreamsRequest, opts ...grpc.CallOption) (*telescopev1.QueryKubernetesStreamsResponse, error) {
+	return s.Srv.QueryKubernetesStreams(ctx, req, opts...)
+}
+
+func (s *Service) KubernetesStreamsAll(ctx context.Context, req *telescopev1.QueryKubernetesStreamsRequest, opts ...grpc.CallOption) iter.Seq2[*telescopev1.KubernetesStream, error] {
+	return pager.All(ctx, req,
+		func(r *telescopev1.QueryKubernetesStreamsRequest, t string) { r.PageToken = t },
+		(*telescopev1.QueryKubernetesStreamsRequest).GetPageToken,
+		func(ctx context.Context, r *telescopev1.QueryKubernetesStreamsRequest) (*telescopev1.QueryKubernetesStreamsResponse, error) {
+			return s.KubernetesStreams(ctx, r, opts...)
+		},
+		(*telescopev1.QueryKubernetesStreamsResponse).GetStreams,
+	)
+}
+
+func (s *Service) DockerContainers(ctx context.Context, req *telescopev1.QueryDockerContainersRequest, opts ...grpc.CallOption) (*telescopev1.QueryDockerContainersResponse, error) {
+	return s.Srv.QueryDockerContainers(ctx, req, opts...)
+}
+
+func (s *Service) DockerContainersAll(ctx context.Context, req *telescopev1.QueryDockerContainersRequest, opts ...grpc.CallOption) iter.Seq2[*telescopev1.DockerContainer, error] {
+	return pager.All(ctx, req,
+		func(r *telescopev1.QueryDockerContainersRequest, t string) { r.PageToken = t },
+		(*telescopev1.QueryDockerContainersRequest).GetPageToken,
+		func(ctx context.Context, r *telescopev1.QueryDockerContainersRequest) (*telescopev1.QueryDockerContainersResponse, error) {
+			return s.DockerContainers(ctx, r, opts...)
+		},
+		(*telescopev1.QueryDockerContainersResponse).GetContainers,
+	)
+}
+
+func (s *Service) ColumnValues(ctx context.Context, req *telescopev1.QueryColumnValuesRequest, opts ...grpc.CallOption) (*telescopev1.QueryColumnValuesResponse, error) {
+	return s.Srv.QueryColumnValues(ctx, req, opts...)
 }

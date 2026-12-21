@@ -1,0 +1,25 @@
+Change a custom role
+
+Usage:
+  telescopectl role update <slug> [flags]
+
+Flags:
+      --allow-env strings     Also allow secret references to these environment variables (glob patterns), besides allow-env of the context
+      --allow-file strings    Also allow secret references to files in these directories, besides allow-file of the context
+      --description string    Free-form description
+      --dry-run               Run every check on the server and change nothing
+  -f, --filename string       Read the role from a manifest file (YAML or JSON; - for stdin); flags change its fields
+  -h, --help                  help for update
+      --kind enum             The kind of object the role is for: one of global, source, connection, service-account
+      --name string           Name for people
+      --permissions strings   Permissions of the role (see role permissions): separated by commas, or repeat the flag
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

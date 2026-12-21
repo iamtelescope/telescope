@@ -44,6 +44,8 @@ const COUNTER_LABELS: Record<GuardrailCounter, string> = {
     concurrent_per_user: 'Concurrent queries per user',
     rate: 'Queries per period',
     rate_per_user: 'Queries per period per user',
+    streams: 'Open live streams',
+    streams_per_user: 'Open live streams per user',
 }
 
 export function counterLabel(counter: GuardrailCounter): string {
@@ -126,12 +128,32 @@ export type LimitKey =
     | 'rate_per_user'
     | 'timeout'
     | 'max_time_range'
+    | 'max_streams'
+    | 'max_streams_per_user'
+    | 'max_stream_bytes_per_minute'
+    | 'max_stream_targets'
+
+const MIB = 1024 * 1024
+
+/** What one stream may send per minute: whole MiB read as MiB, the rest as KiB. */
+export function streamBytesText(bytes: number | null): string {
+    if (bytes === null) {
+        return NO_LIMIT
+    }
+    const size = bytes >= MIB && bytes % MIB === 0 ? `${bytes / MIB} MiB` : bytesText(bytes)
+    return `${size} per minute`
+}
 
 export function limitText(limits: Limits, key: LimitKey): string {
     switch (key) {
         case 'max_concurrent':
         case 'max_concurrent_per_user':
+        case 'max_streams':
+        case 'max_streams_per_user':
+        case 'max_stream_targets':
             return countText(limits[key])
+        case 'max_stream_bytes_per_minute':
+            return streamBytesText(limits.max_stream_bytes_per_minute)
         case 'rate':
         case 'rate_per_user':
             return rateText(limits[key])
@@ -148,9 +170,16 @@ function effectiveText(
 ): { text: string; from: GuardrailResource } | null {
     switch (key) {
         case 'max_concurrent':
-        case 'max_concurrent_per_user': {
+        case 'max_concurrent_per_user':
+        case 'max_streams':
+        case 'max_streams_per_user':
+        case 'max_stream_targets': {
             const v = effective[key]
             return v ? { text: countText(v.value), from: v.from } : null
+        }
+        case 'max_stream_bytes_per_minute': {
+            const v = effective.max_stream_bytes_per_minute
+            return v ? { text: streamBytesText(v.value), from: v.from } : null
         }
         case 'rate':
         case 'rate_per_user': {

@@ -49,3 +49,11 @@ func (s *Service) Delete(ctx context.Context, req *telescopev1.DeleteSourceReque
 	_, err := s.Srv.DeleteSource(ctx, req, opts...)
 	return err
 }
+
+func (s *Service) Status(ctx context.Context, req *telescopev1.GetSourceStatusRequest, opts ...grpc.CallOption) (*telescopev1.DataSourceStatus, error) {
+	return s.Srv.GetSourceStatus(ctx, req, opts...)
+}
+
+func (s *Service) KubernetesMetadataStatus(ctx context.Context, req *telescopev1.GetKubernetesMetadataStatusRequest, opts ...grpc.CallOption) (*telescopev1.KubernetesMetadataStatus, error) {
+	return s.Srv.GetKubernetesMetadataStatus(ctx, req, opts...)
+}

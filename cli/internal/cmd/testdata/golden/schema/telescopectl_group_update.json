@@ -1,0 +1,71 @@
+{
+  "data": {
+    "command": "telescopectl group update",
+    "flags": [
+      {
+        "default": "[]",
+        "name": "allow-env",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context"
+      },
+      {
+        "default": "[]",
+        "name": "allow-file",
+        "type": "stringSlice",
+        "usage": "Also allow secret references to files in these directories, besides allow-file of the context"
+      },
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "filename",
+        "shorthand": "f",
+        "type": "string",
+        "usage": "Read the group from a manifest file (YAML or JSON; - for stdin); flags change its fields"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "Name for people"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.Group",
+      "properties": {
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "member_count": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GroupService/UpdateGroup"
+    ],
+    "short": "Rename a group",
+    "usage": "telescopectl group update <slug> [flags]"
+  },
+  "next": []
+}

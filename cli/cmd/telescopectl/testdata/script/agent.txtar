@@ -1,0 +1,26 @@
+# An agent gets the JSON envelope by default, and the server learns its name.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+env CLAUDECODE=1
+exitcode 0 telescopectl version
+stdout '^\{$'
+stdout '"data": \{'
+stdout '"next": \[\]'
+grep 'ua=telescopectl/dev \(agent: claude-code\) ' calls.log
+
+# --no-agent gives the table back; the rights are the same.
+exitcode 0 telescopectl version --no-agent
+stdout '^Client:'
+
+# TELESCOPE_AGENT=0 turns detection off.
+env TELESCOPE_AGENT=0
+exitcode 0 telescopectl version
+stdout '^Client:'
+
+# --agent without any variable.
+env CLAUDECODE=
+env TELESCOPE_AGENT=
+exitcode 0 telescopectl --agent version
+stdout '"data": \{'
+
+# Both flags at once are a usage error, in the envelope for an agent.
+exitcode 2 telescopectl --agent --no-agent version

@@ -192,6 +192,50 @@ says what that is.
 tools of the MCP server; see
 [Exploring logs with an agent](/concepts/mcp-explore-logs).
 
+## Live log streams
+
+A live log stream (a tail) stays open and sends new rows as they come. It does
+not end like a query, so it has its own limits. They are in the **Live log
+streams** group of the Guardrails tab.
+
+| Limit                  | What it caps                                                      | Range          |
+| ---------------------- | ----------------------------------------------------------------- | -------------- |
+| Open streams, everyone | Streams open at once, from everyone together                      | 1 to 10 000    |
+| Open streams, per user | Streams open at once from one person or service account           | 1 to 10 000    |
+| Data per stream        | Bytes one stream may send per minute                              | 1 KiB to 1 GiB |
+| Containers per stream  | Docker containers or Kubernetes pod containers one stream follows | 1 to 10 000    |
+
+The API names are `max_streams`, `max_streams_per_user`,
+`max_stream_bytes_per_minute` and `max_stream_targets`. A new source starts
+with 3 open streams per user and 50 containers per stream. A new connection
+has no stream limits. As for the other limits, the stricter of the connection
+and the source applies.
+
+- **Streams and queries are counted apart.** An open stream does not take a
+  place of the concurrent queries, and a running query does not take a place of
+  the open streams.
+- **Opening a stream counts as one query** against the queries per period.
+  What the stream reads after that does not count.
+- **A stream over its data limit stays open.** Telescope skips rows until the
+  next minute and tells the reader that there is a gap.
+- **A stream that starts in the past** asks for a time window, from its start
+  to now. The longest time range applies to that window, as to a search.
+
+An [override](#overrides) can give one person or service account its own
+open streams per user, data per stream and containers per stream on a
+connection or source: as on the resource, its own value, or no limit. **Not
+stopped by the limits on everyone** lets the subject past the open streams on
+everyone too.
+
+The **Limits** tab of **Diagnostics** and `GetQuota` show the stream counters
+with the queries. A stream counter only counts streams. A refused stream is
+`RESOURCE_EXHAUSTED` with a `google.rpc.QuotaFailure`, as for a query:
+
+> Limit reached on source nginx: 3 open streams per user. Try again later.
+
+A Telescope replica that stops without closing its streams frees their places
+on its own, within 90 s.
+
 ## System guardrails
 
 System guardrails limit calls to Telescope itself. There are two, and each is

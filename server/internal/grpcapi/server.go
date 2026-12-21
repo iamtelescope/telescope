@@ -21,6 +21,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/auditlog"
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	oauthdomain "github.com/iamtelescope/telescope/internal/domain/oauth"
 	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	rolesdomain "github.com/iamtelescope/telescope/internal/domain/roles"
@@ -46,12 +47,15 @@ type Options struct {
 	Sources         sourcesdomain.Service
 	SavedViews      svdomain.Service
 	Query           querydomain.Service
+	Tail            querydomain.TailService
+	Recheck         Recheck
 	ServiceAccounts sadomain.Service
 	Tokens          tokensdomain.Service
 	Tester          servicesdomain.Service
 	Limits          guardrailsdomain.Service
 	Settings        settingsdomain.Service
 	AuditLog        auditlog.Service
+	OAuthGrants     oauthdomain.Service
 	TrustedProxies  []string
 	Logger          *slog.Logger
 }
@@ -61,6 +65,7 @@ type Server struct {
 	health *health.Server
 	lis    net.Listener
 	tls    bool
+	tail   querydomain.TailService
 }
 
 const keepaliveMinTime = 20 * time.Second
@@ -114,7 +119,7 @@ func New(opts Options) (*Server, error) {
 	telescopev1.RegisterConnectionServiceServer(srv, &connectionService{conns: opts.Connections, tester: opts.Tester, logger: logger})
 	telescopev1.RegisterSourceServiceServer(srv, &sourceService{sources: opts.Sources, logger: logger})
 	telescopev1.RegisterSavedViewServiceServer(srv, &savedViewService{views: opts.SavedViews, logger: logger})
-	telescopev1.RegisterQueryServiceServer(srv, &queryService{query: opts.Query, logger: logger})
+	telescopev1.RegisterQueryServiceServer(srv, &queryService{query: opts.Query, tail: opts.Tail, recheck: opts.Recheck, logger: logger})
 	telescopev1.RegisterRoleServiceServer(srv, &roleService{rbac: opts.RBAC, roles: opts.Roles, logger: logger})
 	telescopev1.RegisterGroupServiceServer(srv, &groupService{rbac: opts.RBAC, logger: logger})
 	telescopev1.RegisterUserServiceServer(srv, &userService{rbac: opts.RBAC, users: opts.Users, logger: logger})
@@ -123,6 +128,7 @@ func New(opts Options) (*Server, error) {
 	telescopev1.RegisterGuardrailServiceServer(srv, &guardrailService{limits: opts.Limits, logger: logger})
 	telescopev1.RegisterSystemSettingsServiceServer(srv, &systemSettingsService{settings: opts.Settings, logger: logger})
 	telescopev1.RegisterAuditServiceServer(srv, &auditService{log: opts.AuditLog, logger: logger})
+	telescopev1.RegisterOAuthGrantServiceServer(srv, &oauthGrantService{grants: opts.OAuthGrants, logger: logger})
 	telescopev1.RegisterAccessServiceServer(srv, &accessService{
 		rbac:            opts.RBAC,
 		sources:         opts.Sources,
@@ -135,7 +141,7 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("grpc listen %s: %w", opts.Addr, err)
 	}
-	return &Server{srv: srv, health: hs, lis: lis, tls: tlsOn}, nil
+	return &Server{srv: srv, health: hs, lis: lis, tls: tlsOn, tail: opts.Tail}, nil
 }
 
 func (s *Server) Addr() string { return s.lis.Addr().String() }
@@ -154,6 +160,9 @@ func (s *Server) Drain() {
 
 func (s *Server) Shutdown(ctx context.Context) {
 	s.health.Shutdown()
+	if s.tail != nil {
+		s.tail.Drain()
+	}
 	done := make(chan struct{})
 	go func() {
 		s.srv.GracefulStop()

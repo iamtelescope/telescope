@@ -20,6 +20,7 @@ type SavedView struct {
 	UpdatedAt   time.Time       `db:"updated_at"`
 	UpdatedByID *int64          `db:"updated_by_id"`
 	Version     int             `db:"version"`
+	Etag        string          `db:"etag"`
 }
 
 type SavedViewListParams struct {

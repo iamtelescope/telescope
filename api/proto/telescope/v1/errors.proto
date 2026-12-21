@@ -53,4 +53,8 @@ enum ErrorReason {
   // Sent with FAILED_PRECONDITION: UpdateRole or DeleteRole on a built-in
   // role, which only a new Telescope version changes.
   BUILTIN_ROLE = 10;
+  // Sent with ABORTED: the `etag` of the request is not the object's
+  // current one; somebody changed the object after it was read. Read it
+  // again and repeat the change.
+  ETAG_MISMATCH = 11;
 }

@@ -1,0 +1,3 @@
+name: tail_starrocks
+description: Follow the StarRocks source with TailLogs - new rows arrive, resume without loss or repeats.
+revertable: false

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+
+	"github.com/iamtelescope/telescope/internal/domain/apitokens"
 )
 
 var ErrUnknownClient = errors.New("oauth: unknown client")
@@ -12,6 +14,8 @@ var ErrUnknownClient = errors.New("oauth: unknown client")
 const (
 	BuiltinClientID   = "telescope-mcp"
 	builtinClientName = "Local MCP client"
+	CLIClientID       = apitokens.CLIClientID
+	cliClientName     = "telescopectl"
 
 	documentClientPrefix = "https://"
 )
@@ -20,6 +24,7 @@ type Client struct {
 	ID           string
 	Name         string
 	Loopback     bool
+	CLI          bool
 	RedirectURIs []string
 }
 
@@ -32,10 +37,17 @@ type builtinClients struct{}
 func BuiltinClients() Clients { return builtinClients{} }
 
 func (builtinClients) Lookup(_ context.Context, id string) (Client, error) {
-	if id != BuiltinClientID {
-		return Client{}, ErrUnknownClient
+	switch id {
+	case BuiltinClientID:
+		return Client{ID: BuiltinClientID, Name: builtinClientName, Loopback: true}, nil
+	case CLIClientID:
+		return Client{ID: CLIClientID, Name: cliClientName, Loopback: true, CLI: true}, nil
 	}
-	return Client{ID: BuiltinClientID, Name: builtinClientName, Loopback: true}, nil
+	return Client{}, ErrUnknownClient
+}
+
+func IsBuiltinClientID(id string) bool {
+	return id == BuiltinClientID || id == CLIClientID
 }
 
 type documentClients struct {
@@ -47,7 +59,7 @@ func DocumentClients(documents *Documents) Clients {
 }
 
 func (c documentClients) Lookup(ctx context.Context, id string) (Client, error) {
-	if id == BuiltinClientID {
+	if IsBuiltinClientID(id) {
 		return builtinClients{}.Lookup(ctx, id)
 	}
 	if !IsDocumentClientID(id) {

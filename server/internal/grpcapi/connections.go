@@ -13,8 +13,11 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/model"
 	servicesdomain "github.com/iamtelescope/telescope/internal/domain/services"
 )
 
@@ -113,6 +116,8 @@ func (s *connectionService) CreateConnection(ctx context.Context, req *telescope
 		return nil, err
 	}
 	in := fromProtoConnection(req.GetConnection(), nil)
+	in.Unchecked = req.GetUncheckedSecrets()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	c, fieldErrs, err := s.conns.Create(ctx, caller, in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -134,6 +139,8 @@ func (s *connectionService) UpdateConnection(ctx context.Context, req *telescope
 		return nil, err
 	}
 	in := fromProtoConnection(withMaskedBranches(sent, m), m.covers)
+	in.Etag, in.Unchecked = sent.GetEtag(), req.GetUncheckedSecrets()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	c, fieldErrs, err := s.conns.Update(ctx, caller, sent.GetSlug(), in, connectionPatchMask(m), connsdomain.RetargetIfPermitted)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -149,7 +156,8 @@ func (s *connectionService) DeleteConnection(ctx context.Context, req *telescope
 	if err != nil {
 		return nil, err
 	}
-	n, err := s.conns.Delete(ctx, caller, req.GetSlug())
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	n, err := s.conns.Delete(ctx, caller, req.GetSlug(), req.GetEtag())
 	if n > 0 {
 		err = &connectionInUse{count: n}
 	}
@@ -164,21 +172,63 @@ func (s *connectionService) TestConnection(ctx context.Context, req *telescopev1
 	if err != nil {
 		return nil, err
 	}
-	res, fieldErrs, err := s.tester.TestExistingConnection(ctx, caller, req.GetSlug(), servicesdomain.ConnectionOverrides{}, connsdomain.RetargetIfPermitted)
-	if err == nil && len(fieldErrs) > 0 {
-		err = &connectionTestFailed{message: joinFieldErrors(fieldErrs)}
+	sent := req.GetConnection()
+	if req.GetSlug() == "" && sent == nil {
+		return nil, invalidArgument(map[string]string{"slug": "set slug, connection or both"})
 	}
-	if err == nil && !res.Result {
-		msg := res.Error
-		if msg == "" {
-			msg = "the data source did not answer"
+	var in connsdomain.Input
+	if sent != nil {
+		if sent.GetConfig() == nil {
+			return nil, invalidArgument(map[string]string{"connection": "set one config branch"})
 		}
-		err = &connectionTestFailed{message: msg}
+		in = fromProtoConnection(sent, nil)
+	}
+	var res datasources.TestConnectionResult
+	var fieldErrs map[string]string
+	switch {
+	case req.GetSlug() == "":
+		res, fieldErrs, err = s.tester.TestDraftConnection(ctx, caller, in.Kind, servicesdomain.ConnectionOverrides{Data: in.Data, Secrets: in.Secrets})
+	case sent == nil:
+		res, fieldErrs, err = s.tester.TestExistingConnection(ctx, caller, req.GetSlug(), servicesdomain.ConnectionOverrides{}, connsdomain.RetargetIfPermitted)
+	default:
+		res, fieldErrs, err = s.testOverStored(ctx, caller, req.GetSlug(), in)
 	}
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
-	return &telescopev1.TestConnectionResponse{}, nil
+	if len(fieldErrs) > 0 {
+		return nil, fieldViolations(fieldErrs, connectionFieldPath("connection", in.Kind))
+	}
+	if !res.Result {
+		msg := res.Error
+		if msg == "" {
+			msg = "the data source did not answer"
+		}
+		return nil, s.fail(ctx, &connectionTestFailed{message: msg})
+	}
+	return &telescopev1.TestConnectionResponse{
+		MatchedContexts: matchedContexts(res.MatchedContexts),
+		TotalContexts:   int32(res.TotalContexts),
+	}, nil
+}
+
+func (s *connectionService) testOverStored(ctx context.Context, caller model.Principal, slug string, in connsdomain.Input) (datasources.TestConnectionResult, map[string]string, error) {
+	stored, err := s.conns.Get(ctx, caller, slug)
+	if err != nil {
+		return datasources.TestConnectionResult{}, nil, err
+	}
+	if stored.Kind != in.Kind {
+		return datasources.TestConnectionResult{}, map[string]string{"data": fmt.Sprintf("the connection is %s, the settings are %s", stored.Kind, in.Kind)}, nil
+	}
+	return s.tester.TestExistingConnection(ctx, caller, slug, servicesdomain.ConnectionOverrides{Data: in.Data, Secrets: in.Secrets}, connsdomain.RetargetIfPermitted)
+}
+
+func matchedContexts(in []datasources.MatchedContext) []string {
+	out := make([]string, len(in))
+	for i, c := range in {
+		out[i] = c.Name
+	}
+	return out
 }
 
 func joinFieldErrors(fieldErrs map[string]string) string {

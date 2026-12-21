@@ -1,0 +1,78 @@
+{
+  "data": {
+    "command": "telescopectl binding create",
+    "flags": [
+      {
+        "name": "resource",
+        "type": "resource",
+        "usage": "The object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global"
+      },
+      {
+        "name": "role",
+        "type": "string",
+        "usage": "Slug of the role"
+      },
+      {
+        "name": "subject",
+        "type": "subject",
+        "usage": "Who holds the role: kind/name: user/NAME, group/NAME or service-account/NAME"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.RoleBinding",
+      "properties": {
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "role": {
+          "type": "string"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.AccessService/GrantRole"
+    ],
+    "short": "Grant a role on an object",
+    "usage": "telescopectl binding create [flags]"
+  },
+  "next": []
+}

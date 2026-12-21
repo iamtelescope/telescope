@@ -18,6 +18,7 @@ import {
     quotaLevel,
     rateText,
     splitDuration,
+    streamBytesText,
     windowMs,
 } from './limitsMath'
 
@@ -109,6 +110,10 @@ describe('inEffect', () => {
         max_time_range_ms: null,
         mcp_logs_max_rows: 200,
         mcp_logs_max_bytes: null,
+        max_streams: null,
+        max_streams_per_user: 3,
+        max_stream_bytes_per_minute: null,
+        max_stream_targets: 50,
     }
     const conn = { kind: 'connection' as const, name: 'ch' }
     const src = { kind: 'source' as const, name: 'nginx' }
@@ -121,6 +126,10 @@ describe('inEffect', () => {
         max_time_range: null,
         mcp_logs_max_rows: { value: 100, from: conn },
         mcp_logs_max_bytes: { value: 131_072, from: null },
+        max_streams: null,
+        max_streams_per_user: { value: 2, from: conn },
+        max_stream_bytes_per_minute: { value: 65_536, from: conn },
+        max_stream_targets: { value: 50, from: src },
     }
 
     it('names the connection when its value is what applies', () => {
@@ -131,6 +140,22 @@ describe('inEffect', () => {
     it('names the connection for an MCP log limit it lowers, and not the server', () => {
         expect(mcpLogInEffect(own, effective, 'mcp_logs_max_rows')).toEqual({ text: '100', from: conn })
         expect(mcpLogInEffect(own, effective, 'mcp_logs_max_bytes')).toBeNull()
+    })
+
+    it('names the connection for a stream limit it sets', () => {
+        expect(inEffect(own, effective, 'max_streams_per_user')).toEqual({ text: '2', from: conn })
+        expect(inEffect(own, effective, 'max_stream_bytes_per_minute')).toEqual({
+            text: '64 KiB per minute',
+            from: conn,
+        })
+        expect(inEffect(own, effective, 'max_stream_targets')).toBeNull()
+        expect(inEffect(own, effective, 'max_streams')).toBeNull()
+    })
+
+    it('reads the stream data per minute in MiB when it is whole', () => {
+        expect(streamBytesText(null)).toBe('No limit')
+        expect(streamBytesText(2 * 1_048_576)).toBe('2 MiB per minute')
+        expect(streamBytesText(1536)).toBe('1.5 KiB per minute')
     })
 
     it('says nothing when the source value applies or nothing does', () => {

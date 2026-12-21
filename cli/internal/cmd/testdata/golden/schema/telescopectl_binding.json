@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl binding",
+    "flags": [],
+    "short": "Role bindings: who holds which role on which object",
+    "usage": "telescopectl binding"
+  },
+  "next": []
+}

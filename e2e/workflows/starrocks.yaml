@@ -58,9 +58,15 @@ nodes:
     task: ../tasks/query_starrocks
     description: read the rows back
 
+  # After query_starrocks: it writes rows into the table that one counts.
+  - name: tail_starrocks
+    task: ../tasks/tail_starrocks
+    after: [query_starrocks]
+    description: TailLogs - new rows, resume
+
   - name: cleanup
     task: ../tasks/cleanup
-    after: [query_starrocks]
+    after: [query_starrocks, tail_starrocks]
     description: remove containers + network
     raw_input:
       extra_containers: [telescope-e2e-starrocks]

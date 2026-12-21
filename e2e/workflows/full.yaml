@@ -230,6 +230,26 @@ nodes:
     description: scoped token on gRPC and MCP + ownership rules
     after: [grpc_api]
 
+  # telescopectl signed in through OAuth the way the program does it, the
+  # access token used on the gRPC API, refreshed, and the sign-in ended through
+  # OAuthGrantService. After grpc_api, for the same reason as service_accounts.
+  - name: cli_sign_in
+    task: ../tasks/cli_sign_in
+    description: telescopectl OAuth sign-in on gRPC
+    after: [grpc_api]
+
+  # The real telescopectl, built for Linux, in a container on the network of
+  # the server: login with a code, through the browser with --read-only, and
+  # with an API key; whoami, auth token, the agent label in the audit log; a
+  # connection, a source, a service account with a role and a key, made and
+  # deleted through it; logs read, exported and followed on a copy of the
+  # seeded table of its own; and logout. After cli_sign_in: both type device
+  # codes as the same user.
+  - name: cli
+    task: ../tasks/cli
+    description: telescopectl sign-in, resources, logs, apply, skills and sign-out
+    after: [cli_sign_in]
+
   # A custom source role made, granted to a service account, used through the
   # gRPC API with its token, changed and deleted, with the rule that nobody
   # hands out more than they hold. Its role and accounts are run-unique and
@@ -268,6 +288,33 @@ nodes:
     description: gRPC writes, the browser reads
     after: [browser_smoke]
 
+  # Live log streams (QueryService.TailLogs). Each makes a source of its own
+  # for its run and deletes it after: after grpc_api, which changes the system
+  # guardrails for a moment and, like browser_smoke before it, would see the
+  # extra source in the list.
+  - name: tail_clickhouse
+    task: ../tasks/tail_clickhouse
+    description: TailLogs on ClickHouse - order, query, resume, heartbeats
+    after: [query_source, grpc_api]
+
+  # The Docker daemon reaches Telescope only through this read-only proxy.
+  - name: docker_proxy
+    task: ../tasks/docker_socket_proxy
+    description: telescope-e2e-docker-proxy, GET on containers only
+    raw_input:
+      container_name: telescope-e2e-docker-proxy
+
+  - name: log_writer
+    task: ../tasks/docker_log_writer
+    description: telescope-e2e-log-writer, numbered lines
+    raw_input:
+      container_name: telescope-e2e-log-writer
+
+  - name: tail_docker
+    task: ../tasks/tail_docker
+    description: TailLogs on Docker through the proxy - order, resume
+    after: [grpc_api]
+
   # The account login_limits hammers. It exists only to be throttled: the
   # throttle is per-username for a 15-minute window, so doing this to the
   # admin would deny every later task that signs in as one.
@@ -302,8 +349,9 @@ nodes:
     # sources list, it does not read anything out of it -- so the ordering has
     # to be stated rather than derived.
     # grpc_api makes a source of its own for a moment, and the sources shot
-    # expects exactly the demo fleet; api_to_ui does the same with a saved view.
-    after: [create_demo_sources, grpc_api, api_to_ui]
+    # expects exactly the demo fleet; api_to_ui does the same with a saved view,
+    # the tail tasks with a source each, and cli with three sources.
+    after: [create_demo_sources, grpc_api, api_to_ui, tail_clickhouse, tail_docker, cli]
     raw_input:
       # Written into the suite, not into the docs checkout next door: copying
       # them over is a decision for whoever is updating the documentation.
@@ -319,6 +367,8 @@ nodes:
       [
         ui_smoke,
         service_accounts,
+        cli_sign_in,
+        cli,
         custom_roles,
         server_log,
         ops_metrics,
@@ -330,7 +380,9 @@ nodes:
         create_demo_sources,
         login_limits,
         keycloak,
+        tail_clickhouse,
+        tail_docker,
       ]
     description: remove containers + network
     raw_input:
-      extra_containers: [telescope-e2e-keycloak]
+      extra_containers: [telescope-e2e-keycloak, telescope-e2e-docker-proxy, telescope-e2e-log-writer]

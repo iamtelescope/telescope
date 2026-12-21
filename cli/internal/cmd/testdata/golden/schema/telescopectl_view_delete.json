@@ -1,0 +1,29 @@
+{
+  "data": {
+    "command": "telescopectl view delete",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "usage": "Slug of the source"
+      }
+    ],
+    "output": {
+      "description": "google.protobuf.Empty",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SavedViewService/DeleteSavedView"
+    ],
+    "short": "Delete a saved view",
+    "usage": "telescopectl view delete <slug> [flags]"
+  },
+  "next": []
+}

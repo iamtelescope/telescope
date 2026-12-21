@@ -1,0 +1,17 @@
+{
+  "data": {
+    "command": "telescopectl group member remove",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.RemoveGroupMembersResponse",
+      "properties": {},
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GroupService/RemoveGroupMembers"
+    ],
+    "short": "Remove members",
+    "usage": "telescopectl group member remove <group> <subject>..."
+  },
+  "next": []
+}

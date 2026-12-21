@@ -120,3 +120,18 @@ func (s *Service) DeleteSystemOverride(ctx context.Context, req *telescopev1.Del
 func (s *Service) SystemQuota(ctx context.Context, req *telescopev1.GetSystemQuotaRequest, opts ...grpc.CallOption) (*telescopev1.SystemQuota, error) {
 	return s.Srv.GetSystemQuota(ctx, req, opts...)
 }
+
+func (s *Service) List(ctx context.Context, req *telescopev1.ListGuardrailsRequest, opts ...grpc.CallOption) (*telescopev1.ListGuardrailsResponse, error) {
+	return s.Srv.ListGuardrails(ctx, req, opts...)
+}
+
+func (s *Service) ListAll(ctx context.Context, req *telescopev1.ListGuardrailsRequest, opts ...grpc.CallOption) iter.Seq2[*telescopev1.Guardrails, error] {
+	return pager.All(ctx, req,
+		func(r *telescopev1.ListGuardrailsRequest, t string) { r.PageToken = t },
+		(*telescopev1.ListGuardrailsRequest).GetPageToken,
+		func(ctx context.Context, r *telescopev1.ListGuardrailsRequest) (*telescopev1.ListGuardrailsResponse, error) {
+			return s.List(ctx, r, opts...)
+		},
+		(*telescopev1.ListGuardrailsResponse).GetGuardrails,
+	)
+}

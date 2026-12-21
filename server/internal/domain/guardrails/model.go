@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/store"
 )
 
 var (
@@ -15,6 +16,8 @@ var (
 	ErrInsufficientPermissions = errors.New("guardrails: insufficient permissions")
 
 	ErrInvalidResource = errors.New("guardrails: resource must be a connection or a source")
+
+	ErrStreamLeaseLost = errors.New("guardrails: the stream lease is gone")
 )
 
 type FieldErrors = map[string]string
@@ -41,6 +44,8 @@ const (
 	CounterRatePerUser       Counter = "rate_per_user"
 	CounterAPIRatePerUser    Counter = "api_rate_per_user"
 	CounterMCPRatePerUser    Counter = "mcp_rate_per_user"
+	CounterStreams           Counter = "streams"
+	CounterStreamsPerUser    Counter = "streams_per_user"
 )
 
 func (c Counter) isRate() bool {
@@ -61,6 +66,7 @@ const (
 	OperationJSONKeys     Operation = "json_keys"
 	OperationScope        Operation = "scope"
 	OperationFacets       Operation = "facets"
+	OperationTail         Operation = store.StreamOperation
 )
 
 type Rate struct {
@@ -77,7 +83,12 @@ type Limits struct {
 	MaxTimeRange         *time.Duration
 	MCPLogsMaxRows       *int
 	MCPLogsMaxBytes      *int
+	MaxStreams           *int
+	MaxStreamsPerUser    *int
+	MaxStreamBytesPerMin *int
+	MaxStreamTargets     *int
 	UpdateTime           time.Time
+	Etag                 string
 }
 
 const (
@@ -89,6 +100,10 @@ const (
 	FieldMaxTimeRange         = "max_time_range"
 	FieldMCPLogsMaxRows       = "mcp_logs_max_rows"
 	FieldMCPLogsMaxBytes      = "mcp_logs_max_bytes"
+	FieldMaxStreams           = "max_streams"
+	FieldMaxStreamsPerUser    = "max_streams_per_user"
+	FieldMaxStreamBytesPerMin = "max_stream_bytes_per_minute"
+	FieldMaxStreamTargets     = "max_stream_targets"
 )
 
 var Fields = []string{
@@ -100,6 +115,10 @@ var Fields = []string{
 	FieldMaxTimeRange,
 	FieldMCPLogsMaxRows,
 	FieldMCPLogsMaxBytes,
+	FieldMaxStreams,
+	FieldMaxStreamsPerUser,
+	FieldMaxStreamBytesPerMin,
+	FieldMaxStreamTargets,
 }
 
 const (
@@ -112,6 +131,10 @@ const (
 	MinTimeRange         = time.Minute
 	MaxTimeRange         = 365 * 24 * time.Hour
 	MinMCPLogsBytes      = 1024
+	MinStreamBytesPerMin = 1024
+	MaxStreamBytesPerMin = 1 << 30
+	StreamLeaseTTL       = 90 * time.Second
+	StreamRenewInterval  = 30 * time.Second
 )
 
 type MCPLogConfig struct {
@@ -162,6 +185,15 @@ func (g Grant) TimeoutErr(parent, ctx context.Context, err error) error {
 	return nil
 }
 
+type StreamGrant struct {
+	BytesPerMinute int
+	BytesFrom      Resource
+	MaxTargets     int
+	TargetsFrom    Resource
+	Renew          func(ctx context.Context) error
+	Release        func()
+}
+
 type QuotaError struct {
 	Resource   Resource
 	Counter    Counter
@@ -189,6 +221,10 @@ func (e *QuotaError) Error() string {
 		what = fmt.Sprintf("%d queries per %s", e.Limit, formatDuration(e.Period))
 	case CounterRatePerUser:
 		what = fmt.Sprintf("%d queries per %s per user", e.Limit, formatDuration(e.Period))
+	case CounterStreams:
+		what = fmt.Sprintf("%d open streams", e.Limit)
+	case CounterStreamsPerUser:
+		what = fmt.Sprintf("%d open streams per user", e.Limit)
 	default:
 		what = fmt.Sprintf("%s = %d", e.Counter, e.Limit)
 	}
@@ -249,9 +285,11 @@ type UsageQuery struct {
 }
 
 type LimitsQuery struct {
-	Kind   ResourceKind
-	Search string
-	Page   listing.Page
+	Kind    ResourceKind
+	Search  string
+	Filter  string
+	OrderBy string
+	Page    listing.Page
 }
 
 type Configured struct {
@@ -289,6 +327,8 @@ type Quota struct {
 	MaxTimeRange     *time.Duration
 	MaxTimeRangeFrom *Resource
 	MCPLogs          MCPLogLimits
+	StreamBytes      *EffectiveCount
+	StreamTargets    *EffectiveCount
 	Counters         []QuotaCounter
 	Personal         []Resource
 }

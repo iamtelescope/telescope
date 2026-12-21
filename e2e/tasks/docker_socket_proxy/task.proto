@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package docker_socket_proxy;
+
+import "create_network/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/docker_socket_proxy;dockersocketproxypb";
+
+// docker_socket_proxy starts tecnativa/docker-socket-proxy on the shared
+// network: the one way a Docker source of the suite reaches the daemon. It
+// holds the host's socket read-only and lets through GET on containers (the
+// list, inspect and logs) and nothing else, so Telescope gets a tcp:// address
+// and never the socket itself.
+//
+// Ready means proven: from a busybox container on the network, the list of
+// containers answers, and a POST that would create one is refused with 403.
+message Input {
+  string image = 1;
+  string container_name = 2;
+  create_network.Output network = 3;
+  // The image of the probe container (default busybox:1.36).
+  string probe_image = 4;
+  // ready_timeout bounds the readiness wait, in seconds (default 30).
+  int32 ready_timeout = 5;
+}
+
+message Output {
+  string container_name = 1;
+  // The address a Docker connection uses: tcp://<container_name>:2375.
+  string address = 2;
+}

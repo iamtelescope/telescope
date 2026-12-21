@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl auth",
+    "flags": [],
+    "short": "Check the sign-in, or print its token",
+    "usage": "telescopectl auth"
+  },
+  "next": []
+}

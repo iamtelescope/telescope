@@ -45,6 +45,10 @@ type Connection struct {
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the connection was last changed.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// What the caller may do with the connection: `read`, `use`, `edit`,
+	// `delete`, `grant`, `manage_guardrails`, `retarget`. See
+	// RoleService.ListPermissions.
+	Permissions []string `protobuf:"bytes,8,rep,name=permissions,proto3" json:"permissions,omitempty"`
 	// Settings of the data source. Exactly one branch is set; the branch
 	// chosen on create is the connection's kind for good.
 	//
@@ -54,7 +58,11 @@ type Connection struct {
 	//	*Connection_Starrocks
 	//	*Connection_Docker
 	//	*Connection_Kubernetes
-	Config        isConnection_Config `protobuf_oneof:"config"`
+	Config isConnection_Config `protobuf_oneof:"config"`
+	// Changes on every write of the stored object, from any interface. Send
+	// it back in Update to make the write fail with ABORTED when the object
+	// changed after it was read.
+	Etag          string `protobuf:"bytes,14,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,6 +146,13 @@ func (x *Connection) GetUpdateTime() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *Connection) GetPermissions() []string {
+	if x != nil {
+		return x.Permissions
+	}
+	return nil
+}
+
 func (x *Connection) GetConfig() isConnection_Config {
 	if x != nil {
 		return x.Config
@@ -179,6 +194,13 @@ func (x *Connection) GetKubernetes() *KubernetesConnection {
 		}
 	}
 	return nil
+}
+
+func (x *Connection) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 type isConnection_Config interface {
@@ -661,8 +683,7 @@ type KubernetesConnection_Kubeconfig struct {
 type KubernetesConnection_InCluster struct {
 	// The cluster the Telescope server runs in, with the token of its pod.
 	// (-- api-linter: core::0140::prepositions=disabled
-	//
-	//	aip.dev/not-precedent: "in-cluster" is the Kubernetes term. --)
+	//     aip.dev/not-precedent: "in-cluster" is the Kubernetes term. --)
 	InCluster *KubernetesInCluster `protobuf:"bytes,9,opt,name=in_cluster,json=inCluster,proto3,oneof"`
 }
 
@@ -1110,9 +1131,17 @@ func (x *GetConnectionRequest) GetSlug() string {
 type CreateConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The connection. Output-only fields are ignored.
-	Connection    *Connection `protobuf:"bytes,1,opt,name=connection,proto3" json:"connection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Connection *Connection `protobuf:"bytes,1,opt,name=connection,proto3" json:"connection,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// With `validate_only` only: names of secret fields (`password`,
+	// `kubeconfig`, ...) that the real call will send. The server treats each
+	// as sent and checks everything but its value. Without `validate_only`
+	// the call fails with INVALID_ARGUMENT.
+	UncheckedSecrets []string `protobuf:"bytes,3,rep,name=unchecked_secrets,json=uncheckedSecrets,proto3" json:"unchecked_secrets,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateConnectionRequest) Reset() {
@@ -1152,6 +1181,20 @@ func (x *CreateConnectionRequest) GetConnection() *Connection {
 	return nil
 }
 
+func (x *CreateConnectionRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *CreateConnectionRequest) GetUncheckedSecrets() []string {
+	if x != nil {
+		return x.UncheckedSecrets
+	}
+	return nil
+}
+
 // Request for UpdateConnection.
 type UpdateConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1161,9 +1204,17 @@ type UpdateConnectionRequest struct {
 	// `clickhouse` (the whole branch). A secret in the mask is replaced, or
 	// cleared when empty; a secret not in the mask is kept. Empty: every
 	// field set in `connection`.
-	UpdateMask    *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// With `validate_only` only: names of secret fields (`password`,
+	// `kubeconfig`, ...) that the real call will send. The server treats each
+	// as sent and checks everything but its value. Without `validate_only`
+	// the call fails with INVALID_ARGUMENT.
+	UncheckedSecrets []string `protobuf:"bytes,4,rep,name=unchecked_secrets,json=uncheckedSecrets,proto3" json:"unchecked_secrets,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *UpdateConnectionRequest) Reset() {
@@ -1210,11 +1261,31 @@ func (x *UpdateConnectionRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 	return nil
 }
 
+func (x *UpdateConnectionRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateConnectionRequest) GetUncheckedSecrets() []string {
+	if x != nil {
+		return x.UncheckedSecrets
+	}
+	return nil
+}
+
 // Request for DeleteConnection.
 type DeleteConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the connection.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the object as read. When set and the object changed after
+	// that, the call fails with ABORTED.
+	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Run every check of the request, permissions included, and save
+	// nothing: no change, no audit event.
+	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1256,11 +1327,31 @@ func (x *DeleteConnectionRequest) GetSlug() string {
 	return ""
 }
 
-// Request for TestConnection.
+func (x *DeleteConnectionRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *DeleteConnectionRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+// Request for TestConnection. At least one of `slug` and `connection` is
+// set.
 type TestConnectionRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Slug of the connection.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// Slug of a stored connection.
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// Settings to test. With `slug`: the `config` branch, which must be the
+	// kind of the stored connection, over the stored settings; `name`,
+	// `description` and the output-only fields are ignored. Without `slug`:
+	// the whole `config` branch, secrets included.
+	Connection    *Connection `protobuf:"bytes,2,opt,name=connection,proto3" json:"connection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1302,9 +1393,22 @@ func (x *TestConnectionRequest) GetSlug() string {
 	return ""
 }
 
+func (x *TestConnectionRequest) GetConnection() *Connection {
+	if x != nil {
+		return x.Connection
+	}
+	return nil
+}
+
 // Response of TestConnection: the data source answered.
 type TestConnectionResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Kubernetes: the contexts that the settings reach and the context
+	// filter keeps, by name. Empty for the other kinds.
+	MatchedContexts []string `protobuf:"bytes,1,rep,name=matched_contexts,json=matchedContexts,proto3" json:"matched_contexts,omitempty"`
+	// Kubernetes: how many contexts the settings have before the context
+	// filter. 0 for the other kinds.
+	TotalContexts int32 `protobuf:"varint,2,opt,name=total_contexts,json=totalContexts,proto3" json:"total_contexts,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1339,6 +1443,66 @@ func (*TestConnectionResponse) Descriptor() ([]byte, []int) {
 	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{15}
 }
 
+func (x *TestConnectionResponse) GetMatchedContexts() []string {
+	if x != nil {
+		return x.MatchedContexts
+	}
+	return nil
+}
+
+func (x *TestConnectionResponse) GetTotalContexts() int32 {
+	if x != nil {
+		return x.TotalContexts
+	}
+	return 0
+}
+
+// Request for GetConnectionStatus.
+type GetConnectionStatusRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the connection.
+	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetConnectionStatusRequest) Reset() {
+	*x = GetConnectionStatusRequest{}
+	mi := &file_telescope_v1_connection_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetConnectionStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetConnectionStatusRequest) ProtoMessage() {}
+
+func (x *GetConnectionStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_connection_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetConnectionStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetConnectionStatusRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *GetConnectionStatusRequest) GetSlug() string {
+	if x != nil {
+		return x.Slug
+	}
+	return ""
+}
+
 // A database of a connection.
 type ConnectionDatabase struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1350,7 +1514,7 @@ type ConnectionDatabase struct {
 
 func (x *ConnectionDatabase) Reset() {
 	*x = ConnectionDatabase{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[16]
+	mi := &file_telescope_v1_connection_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1362,7 +1526,7 @@ func (x *ConnectionDatabase) String() string {
 func (*ConnectionDatabase) ProtoMessage() {}
 
 func (x *ConnectionDatabase) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[16]
+	mi := &file_telescope_v1_connection_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1375,7 +1539,7 @@ func (x *ConnectionDatabase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionDatabase.ProtoReflect.Descriptor instead.
 func (*ConnectionDatabase) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{16}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ConnectionDatabase) GetName() string {
@@ -1399,7 +1563,7 @@ type ConnectionTable struct {
 
 func (x *ConnectionTable) Reset() {
 	*x = ConnectionTable{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[17]
+	mi := &file_telescope_v1_connection_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1411,7 +1575,7 @@ func (x *ConnectionTable) String() string {
 func (*ConnectionTable) ProtoMessage() {}
 
 func (x *ConnectionTable) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[17]
+	mi := &file_telescope_v1_connection_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1424,7 +1588,7 @@ func (x *ConnectionTable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConnectionTable.ProtoReflect.Descriptor instead.
 func (*ConnectionTable) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{17}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ConnectionTable) GetName() string {
@@ -1465,7 +1629,7 @@ type ListConnectionDatabasesRequest struct {
 
 func (x *ListConnectionDatabasesRequest) Reset() {
 	*x = ListConnectionDatabasesRequest{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[18]
+	mi := &file_telescope_v1_connection_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1477,7 +1641,7 @@ func (x *ListConnectionDatabasesRequest) String() string {
 func (*ListConnectionDatabasesRequest) ProtoMessage() {}
 
 func (x *ListConnectionDatabasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[18]
+	mi := &file_telescope_v1_connection_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1490,7 +1654,7 @@ func (x *ListConnectionDatabasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionDatabasesRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionDatabasesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{18}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListConnectionDatabasesRequest) GetConnection() string {
@@ -1550,7 +1714,7 @@ type ListConnectionDatabasesResponse struct {
 
 func (x *ListConnectionDatabasesResponse) Reset() {
 	*x = ListConnectionDatabasesResponse{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[19]
+	mi := &file_telescope_v1_connection_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1562,7 +1726,7 @@ func (x *ListConnectionDatabasesResponse) String() string {
 func (*ListConnectionDatabasesResponse) ProtoMessage() {}
 
 func (x *ListConnectionDatabasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[19]
+	mi := &file_telescope_v1_connection_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1575,7 +1739,7 @@ func (x *ListConnectionDatabasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionDatabasesResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionDatabasesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{19}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListConnectionDatabasesResponse) GetConnectionDatabases() []*ConnectionDatabase {
@@ -1624,7 +1788,7 @@ type ListConnectionTablesRequest struct {
 
 func (x *ListConnectionTablesRequest) Reset() {
 	*x = ListConnectionTablesRequest{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[20]
+	mi := &file_telescope_v1_connection_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1636,7 +1800,7 @@ func (x *ListConnectionTablesRequest) String() string {
 func (*ListConnectionTablesRequest) ProtoMessage() {}
 
 func (x *ListConnectionTablesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[20]
+	mi := &file_telescope_v1_connection_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1649,7 +1813,7 @@ func (x *ListConnectionTablesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionTablesRequest.ProtoReflect.Descriptor instead.
 func (*ListConnectionTablesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{20}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListConnectionTablesRequest) GetConnection() string {
@@ -1716,7 +1880,7 @@ type ListConnectionTablesResponse struct {
 
 func (x *ListConnectionTablesResponse) Reset() {
 	*x = ListConnectionTablesResponse{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[21]
+	mi := &file_telescope_v1_connection_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1728,7 +1892,7 @@ func (x *ListConnectionTablesResponse) String() string {
 func (*ListConnectionTablesResponse) ProtoMessage() {}
 
 func (x *ListConnectionTablesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[21]
+	mi := &file_telescope_v1_connection_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1741,7 +1905,7 @@ func (x *ListConnectionTablesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListConnectionTablesResponse.ProtoReflect.Descriptor instead.
 func (*ListConnectionTablesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{21}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListConnectionTablesResponse) GetConnectionTables() []*ConnectionTable {
@@ -1782,7 +1946,7 @@ type GetConnectionTableRequest struct {
 
 func (x *GetConnectionTableRequest) Reset() {
 	*x = GetConnectionTableRequest{}
-	mi := &file_telescope_v1_connection_proto_msgTypes[22]
+	mi := &file_telescope_v1_connection_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1794,7 +1958,7 @@ func (x *GetConnectionTableRequest) String() string {
 func (*GetConnectionTableRequest) ProtoMessage() {}
 
 func (x *GetConnectionTableRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_connection_proto_msgTypes[22]
+	mi := &file_telescope_v1_connection_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1807,7 +1971,7 @@ func (x *GetConnectionTableRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConnectionTableRequest.ProtoReflect.Descriptor instead.
 func (*GetConnectionTableRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{22}
+	return file_telescope_v1_connection_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetConnectionTableRequest) GetConnection() string {
@@ -1842,7 +2006,7 @@ var File_telescope_v1_connection_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_connection_proto_rawDesc = "" +
 	"\n" +
-	"\x1dtelescope/v1/connection.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x19telescope/v1/source.proto\"\xd9\x04\n" +
+	"\x1dtelescope/v1/connection.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x19telescope/v1/source.proto\x1a\x19telescope/v1/status.proto\"\x9b\x05\n" +
 	"\n" +
 	"Connection\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
@@ -1853,7 +2017,8 @@ const file_telescope_v1_connection_proto_rawDesc = "" +
 	"\vcreate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\x12D\n" +
+	"updateTime\x12&\n" +
+	"\vpermissions\x18\b \x03(\tB\x04\xe2A\x01\x03R\vpermissions\x12D\n" +
 	"\n" +
 	"clickhouse\x18\n" +
 	" \x01(\v2\".telescope.v1.ClickHouseConnectionH\x00R\n" +
@@ -1862,7 +2027,8 @@ const file_telescope_v1_connection_proto_rawDesc = "" +
 	"\x06docker\x18\f \x01(\v2\x1e.telescope.v1.DockerConnectionH\x00R\x06docker\x12D\n" +
 	"\n" +
 	"kubernetes\x18\r \x01(\v2\".telescope.v1.KubernetesConnectionH\x00R\n" +
-	"kubernetesB\b\n" +
+	"kubernetes\x12\x18\n" +
+	"\x04etag\x18\x0e \x01(\tB\x04\xe2A\x01\x01R\x04etagB\b\n" +
 	"\x06config\"\x8b\x04\n" +
 	"\x14ClickHouseConnection\x12\x18\n" +
 	"\x04host\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04host\x12\x18\n" +
@@ -1949,22 +2115,35 @@ const file_telescope_v1_connection_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"0\n" +
 	"\x14GetConnectionRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"Y\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xb7\x01\n" +
 	"\x17CreateConnectionRequest\x12>\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x18.telescope.v1.ConnectionB\x04\xe2A\x01\x02R\n" +
-	"connection\"\x9c\x01\n" +
+	"connection\x12)\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x121\n" +
+	"\x11unchecked_secrets\x18\x03 \x03(\tB\x04\xe2A\x01\x01R\x10uncheckedSecrets\"\xfa\x01\n" +
 	"\x17UpdateConnectionRequest\x12>\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2\x18.telescope.v1.ConnectionB\x04\xe2A\x01\x02R\n" +
 	"connection\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"3\n" +
+	"updateMask\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x121\n" +
+	"\x11unchecked_secrets\x18\x04 \x03(\tB\x04\xe2A\x01\x01R\x10uncheckedSecrets\"x\n" +
 	"\x17DeleteConnectionRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"1\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"q\n" +
 	"\x15TestConnectionRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\x18\n" +
-	"\x16TestConnectionResponse\".\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\x04slug\x12>\n" +
+	"\n" +
+	"connection\x18\x02 \x01(\v2\x18.telescope.v1.ConnectionB\x04\xe2A\x01\x01R\n" +
+	"connection\"j\n" +
+	"\x16TestConnectionResponse\x12)\n" +
+	"\x10matched_contexts\x18\x01 \x03(\tR\x0fmatchedContexts\x12%\n" +
+	"\x0etotal_contexts\x18\x02 \x01(\x05R\rtotalContexts\"6\n" +
+	"\x1aGetConnectionStatusRequest\x12\x18\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\".\n" +
 	"\x12ConnectionDatabase\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x03R\x04name\"a\n" +
 	"\x0fConnectionTable\x12\x18\n" +
@@ -2007,7 +2186,7 @@ const file_telescope_v1_connection_proto_rawDesc = "" +
 	"connection\x12\x1e\n" +
 	"\acatalog\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\acatalog\x12 \n" +
 	"\bdatabase\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\bdatabase\x12\x1a\n" +
-	"\x05table\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x05table2\xe1\x06\n" +
+	"\x05table\x18\x04 \x01(\tB\x04\xe2A\x01\x02R\x05table2\xc2\a\n" +
 	"\x11ConnectionService\x12^\n" +
 	"\x0fListConnections\x12$.telescope.v1.ListConnectionsRequest\x1a%.telescope.v1.ListConnectionsResponse\x12M\n" +
 	"\rGetConnection\x12\".telescope.v1.GetConnectionRequest\x1a\x18.telescope.v1.Connection\x12S\n" +
@@ -2017,7 +2196,8 @@ const file_telescope_v1_connection_proto_rawDesc = "" +
 	"\x0eTestConnection\x12#.telescope.v1.TestConnectionRequest\x1a$.telescope.v1.TestConnectionResponse\x12v\n" +
 	"\x17ListConnectionDatabases\x12,.telescope.v1.ListConnectionDatabasesRequest\x1a-.telescope.v1.ListConnectionDatabasesResponse\x12m\n" +
 	"\x14ListConnectionTables\x12).telescope.v1.ListConnectionTablesRequest\x1a*.telescope.v1.ListConnectionTablesResponse\x12\\\n" +
-	"\x12GetConnectionTable\x12'.telescope.v1.GetConnectionTableRequest\x1a\x1d.telescope.v1.ConnectionTableBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\x12GetConnectionTable\x12'.telescope.v1.GetConnectionTableRequest\x1a\x1d.telescope.v1.ConnectionTable\x12_\n" +
+	"\x13GetConnectionStatus\x12(.telescope.v1.GetConnectionStatusRequest\x1a\x1e.telescope.v1.DataSourceStatusBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_connection_proto_rawDescOnce sync.Once
@@ -2031,7 +2211,7 @@ func file_telescope_v1_connection_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_connection_proto_rawDescData
 }
 
-var file_telescope_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
+var file_telescope_v1_connection_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
 var file_telescope_v1_connection_proto_goTypes = []any{
 	(*Connection)(nil),                      // 0: telescope.v1.Connection
 	(*ClickHouseConnection)(nil),            // 1: telescope.v1.ClickHouseConnection
@@ -2049,23 +2229,25 @@ var file_telescope_v1_connection_proto_goTypes = []any{
 	(*DeleteConnectionRequest)(nil),         // 13: telescope.v1.DeleteConnectionRequest
 	(*TestConnectionRequest)(nil),           // 14: telescope.v1.TestConnectionRequest
 	(*TestConnectionResponse)(nil),          // 15: telescope.v1.TestConnectionResponse
-	(*ConnectionDatabase)(nil),              // 16: telescope.v1.ConnectionDatabase
-	(*ConnectionTable)(nil),                 // 17: telescope.v1.ConnectionTable
-	(*ListConnectionDatabasesRequest)(nil),  // 18: telescope.v1.ListConnectionDatabasesRequest
-	(*ListConnectionDatabasesResponse)(nil), // 19: telescope.v1.ListConnectionDatabasesResponse
-	(*ListConnectionTablesRequest)(nil),     // 20: telescope.v1.ListConnectionTablesRequest
-	(*ListConnectionTablesResponse)(nil),    // 21: telescope.v1.ListConnectionTablesResponse
-	(*GetConnectionTableRequest)(nil),       // 22: telescope.v1.GetConnectionTableRequest
-	(ConnectionKind)(0),                     // 23: telescope.v1.ConnectionKind
-	(*timestamppb.Timestamp)(nil),           // 24: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),           // 25: google.protobuf.FieldMask
-	(*Column)(nil),                          // 26: telescope.v1.Column
-	(*emptypb.Empty)(nil),                   // 27: google.protobuf.Empty
+	(*GetConnectionStatusRequest)(nil),      // 16: telescope.v1.GetConnectionStatusRequest
+	(*ConnectionDatabase)(nil),              // 17: telescope.v1.ConnectionDatabase
+	(*ConnectionTable)(nil),                 // 18: telescope.v1.ConnectionTable
+	(*ListConnectionDatabasesRequest)(nil),  // 19: telescope.v1.ListConnectionDatabasesRequest
+	(*ListConnectionDatabasesResponse)(nil), // 20: telescope.v1.ListConnectionDatabasesResponse
+	(*ListConnectionTablesRequest)(nil),     // 21: telescope.v1.ListConnectionTablesRequest
+	(*ListConnectionTablesResponse)(nil),    // 22: telescope.v1.ListConnectionTablesResponse
+	(*GetConnectionTableRequest)(nil),       // 23: telescope.v1.GetConnectionTableRequest
+	(ConnectionKind)(0),                     // 24: telescope.v1.ConnectionKind
+	(*timestamppb.Timestamp)(nil),           // 25: google.protobuf.Timestamp
+	(*fieldmaskpb.FieldMask)(nil),           // 26: google.protobuf.FieldMask
+	(*Column)(nil),                          // 27: telescope.v1.Column
+	(*emptypb.Empty)(nil),                   // 28: google.protobuf.Empty
+	(*DataSourceStatus)(nil),                // 29: telescope.v1.DataSourceStatus
 }
 var file_telescope_v1_connection_proto_depIdxs = []int32{
-	23, // 0: telescope.v1.Connection.kind:type_name -> telescope.v1.ConnectionKind
-	24, // 1: telescope.v1.Connection.create_time:type_name -> google.protobuf.Timestamp
-	24, // 2: telescope.v1.Connection.update_time:type_name -> google.protobuf.Timestamp
+	24, // 0: telescope.v1.Connection.kind:type_name -> telescope.v1.ConnectionKind
+	25, // 1: telescope.v1.Connection.create_time:type_name -> google.protobuf.Timestamp
+	25, // 2: telescope.v1.Connection.update_time:type_name -> google.protobuf.Timestamp
 	1,  // 3: telescope.v1.Connection.clickhouse:type_name -> telescope.v1.ClickHouseConnection
 	2,  // 4: telescope.v1.Connection.starrocks:type_name -> telescope.v1.StarRocksConnection
 	3,  // 5: telescope.v1.Connection.docker:type_name -> telescope.v1.DockerConnection
@@ -2076,33 +2258,36 @@ var file_telescope_v1_connection_proto_depIdxs = []int32{
 	0,  // 10: telescope.v1.ListConnectionsResponse.connections:type_name -> telescope.v1.Connection
 	0,  // 11: telescope.v1.CreateConnectionRequest.connection:type_name -> telescope.v1.Connection
 	0,  // 12: telescope.v1.UpdateConnectionRequest.connection:type_name -> telescope.v1.Connection
-	25, // 13: telescope.v1.UpdateConnectionRequest.update_mask:type_name -> google.protobuf.FieldMask
-	26, // 14: telescope.v1.ConnectionTable.columns:type_name -> telescope.v1.Column
-	16, // 15: telescope.v1.ListConnectionDatabasesResponse.connection_databases:type_name -> telescope.v1.ConnectionDatabase
-	17, // 16: telescope.v1.ListConnectionTablesResponse.connection_tables:type_name -> telescope.v1.ConnectionTable
-	8,  // 17: telescope.v1.ConnectionService.ListConnections:input_type -> telescope.v1.ListConnectionsRequest
-	10, // 18: telescope.v1.ConnectionService.GetConnection:input_type -> telescope.v1.GetConnectionRequest
-	11, // 19: telescope.v1.ConnectionService.CreateConnection:input_type -> telescope.v1.CreateConnectionRequest
-	12, // 20: telescope.v1.ConnectionService.UpdateConnection:input_type -> telescope.v1.UpdateConnectionRequest
-	13, // 21: telescope.v1.ConnectionService.DeleteConnection:input_type -> telescope.v1.DeleteConnectionRequest
-	14, // 22: telescope.v1.ConnectionService.TestConnection:input_type -> telescope.v1.TestConnectionRequest
-	18, // 23: telescope.v1.ConnectionService.ListConnectionDatabases:input_type -> telescope.v1.ListConnectionDatabasesRequest
-	20, // 24: telescope.v1.ConnectionService.ListConnectionTables:input_type -> telescope.v1.ListConnectionTablesRequest
-	22, // 25: telescope.v1.ConnectionService.GetConnectionTable:input_type -> telescope.v1.GetConnectionTableRequest
-	9,  // 26: telescope.v1.ConnectionService.ListConnections:output_type -> telescope.v1.ListConnectionsResponse
-	0,  // 27: telescope.v1.ConnectionService.GetConnection:output_type -> telescope.v1.Connection
-	0,  // 28: telescope.v1.ConnectionService.CreateConnection:output_type -> telescope.v1.Connection
-	0,  // 29: telescope.v1.ConnectionService.UpdateConnection:output_type -> telescope.v1.Connection
-	27, // 30: telescope.v1.ConnectionService.DeleteConnection:output_type -> google.protobuf.Empty
-	15, // 31: telescope.v1.ConnectionService.TestConnection:output_type -> telescope.v1.TestConnectionResponse
-	19, // 32: telescope.v1.ConnectionService.ListConnectionDatabases:output_type -> telescope.v1.ListConnectionDatabasesResponse
-	21, // 33: telescope.v1.ConnectionService.ListConnectionTables:output_type -> telescope.v1.ListConnectionTablesResponse
-	17, // 34: telescope.v1.ConnectionService.GetConnectionTable:output_type -> telescope.v1.ConnectionTable
-	26, // [26:35] is the sub-list for method output_type
-	17, // [17:26] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	26, // 13: telescope.v1.UpdateConnectionRequest.update_mask:type_name -> google.protobuf.FieldMask
+	0,  // 14: telescope.v1.TestConnectionRequest.connection:type_name -> telescope.v1.Connection
+	27, // 15: telescope.v1.ConnectionTable.columns:type_name -> telescope.v1.Column
+	17, // 16: telescope.v1.ListConnectionDatabasesResponse.connection_databases:type_name -> telescope.v1.ConnectionDatabase
+	18, // 17: telescope.v1.ListConnectionTablesResponse.connection_tables:type_name -> telescope.v1.ConnectionTable
+	8,  // 18: telescope.v1.ConnectionService.ListConnections:input_type -> telescope.v1.ListConnectionsRequest
+	10, // 19: telescope.v1.ConnectionService.GetConnection:input_type -> telescope.v1.GetConnectionRequest
+	11, // 20: telescope.v1.ConnectionService.CreateConnection:input_type -> telescope.v1.CreateConnectionRequest
+	12, // 21: telescope.v1.ConnectionService.UpdateConnection:input_type -> telescope.v1.UpdateConnectionRequest
+	13, // 22: telescope.v1.ConnectionService.DeleteConnection:input_type -> telescope.v1.DeleteConnectionRequest
+	14, // 23: telescope.v1.ConnectionService.TestConnection:input_type -> telescope.v1.TestConnectionRequest
+	19, // 24: telescope.v1.ConnectionService.ListConnectionDatabases:input_type -> telescope.v1.ListConnectionDatabasesRequest
+	21, // 25: telescope.v1.ConnectionService.ListConnectionTables:input_type -> telescope.v1.ListConnectionTablesRequest
+	23, // 26: telescope.v1.ConnectionService.GetConnectionTable:input_type -> telescope.v1.GetConnectionTableRequest
+	16, // 27: telescope.v1.ConnectionService.GetConnectionStatus:input_type -> telescope.v1.GetConnectionStatusRequest
+	9,  // 28: telescope.v1.ConnectionService.ListConnections:output_type -> telescope.v1.ListConnectionsResponse
+	0,  // 29: telescope.v1.ConnectionService.GetConnection:output_type -> telescope.v1.Connection
+	0,  // 30: telescope.v1.ConnectionService.CreateConnection:output_type -> telescope.v1.Connection
+	0,  // 31: telescope.v1.ConnectionService.UpdateConnection:output_type -> telescope.v1.Connection
+	28, // 32: telescope.v1.ConnectionService.DeleteConnection:output_type -> google.protobuf.Empty
+	15, // 33: telescope.v1.ConnectionService.TestConnection:output_type -> telescope.v1.TestConnectionResponse
+	20, // 34: telescope.v1.ConnectionService.ListConnectionDatabases:output_type -> telescope.v1.ListConnectionDatabasesResponse
+	22, // 35: telescope.v1.ConnectionService.ListConnectionTables:output_type -> telescope.v1.ListConnectionTablesResponse
+	18, // 36: telescope.v1.ConnectionService.GetConnectionTable:output_type -> telescope.v1.ConnectionTable
+	29, // 37: telescope.v1.ConnectionService.GetConnectionStatus:output_type -> telescope.v1.DataSourceStatus
+	28, // [28:38] is the sub-list for method output_type
+	18, // [18:28] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_connection_proto_init() }
@@ -2112,6 +2297,7 @@ func file_telescope_v1_connection_proto_init() {
 	}
 	file_telescope_v1_common_proto_init()
 	file_telescope_v1_source_proto_init()
+	file_telescope_v1_status_proto_init()
 	file_telescope_v1_connection_proto_msgTypes[0].OneofWrappers = []any{
 		(*Connection_Clickhouse)(nil),
 		(*Connection_Starrocks)(nil),
@@ -2132,7 +2318,7 @@ func file_telescope_v1_connection_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_connection_proto_rawDesc), len(file_telescope_v1_connection_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   23,
+			NumMessages:   24,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

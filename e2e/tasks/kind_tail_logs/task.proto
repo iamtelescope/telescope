@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package kind_tail_logs;
+
+import "kind_k8s_source/task.proto";
+import "kind_log_producer/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_tail_logs;kindtaillogspb";
+
+// kind_tail_logs follows the log producer on the Kubernetes source live with
+// QueryService.TailLogs: its numbered lines come in order from its writer
+// container, with no number missing and no gap reported; a stream opened
+// again with the last resume_token goes on from the next number.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  kind_k8s_source.Output source = 3;
+  kind_log_producer.Output producer = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

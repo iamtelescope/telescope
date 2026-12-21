@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package tail_clickhouse;
+
+import "clickhouse_container/task.proto";
+import "create_telescope_source/task.proto";
+import "prepare_clickhouse_source/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/tail_clickhouse;tailclickhousepb";
+
+// tail_clickhouse follows a ClickHouse source live with QueryService.TailLogs.
+//
+// It works on a table and a source of its own (a copy of the seeded source
+// over an empty copy of its table), so the rows it writes with the current
+// time are never seen by a task that reads the seeded source; both are
+// deleted at the end.
+//
+// A stream that starts a minute in the past gets the rows written before it
+// opened, then the rows written while it is open, oldest first; the FlyQL
+// query keeps out the rows of another service; the columns come in the first
+// rows message and in no other. The stream is cancelled, more rows are
+// written, and a stream opened again with the last resume_token gets exactly
+// those rows: none lost, none twice. With nothing new it sends heartbeats.
+// A raw query and a resume_token of another request are INVALID_ARGUMENT.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  create_telescope_source.Output source = 3;
+  clickhouse_container.Output clickhouse = 4;
+  prepare_clickhouse_source.Output table = 5;
+}
+
+message Output {
+  int32 checks_passed = 1;
+  int32 rows_streamed = 2;
+}

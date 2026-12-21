@@ -97,7 +97,8 @@ export function isFramed(win: { self: unknown; top: unknown }): boolean {
 
 export interface GrantDraft {
     name: string
-    set: GrantSet
+    /** Empty until the reader picks one, where nothing is chosen in advance. */
+    set: GrantSet | ''
     rawQuery: boolean
     /** True when the set is narrowed to `sources`. */
     chosen: boolean
@@ -114,7 +115,7 @@ export function grantFor(draft: GrantDraft, set: ConsentSet, now = Date.now()): 
     const rawQuery = draft.rawQuery && set.permissions.some((p) => p.optional && p.name === 'raw_query')
     return {
         name: draft.name.trim() || undefined,
-        set: draft.set,
+        set: set.name,
         raw_query: rawQuery,
         sources: set.picks_sources && draft.chosen ? draft.sources : [],
         until: untilFor(draft.until, now),
@@ -140,6 +141,9 @@ export function draftFromConnection(connection: McpConnection): GrantDraft {
 
 /** Why the draft cannot be sent yet, or '' when it can. */
 export function draftProblem(draft: GrantDraft, set: ConsentSet): string {
+    if (draft.set === '') {
+        return 'Choose what it may do.'
+    }
     if (set.picks_sources && draft.chosen && draft.sources.length === 0) {
         return 'Choose at least one source, or allow all of them.'
     }
@@ -152,11 +156,13 @@ export function draftProblem(draft: GrantDraft, set: ConsentSet): string {
 const SET_TITLES: Record<GrantSet, string> = {
     explore: 'Explore',
     manage: 'Manage',
+    full: 'Everything you can do',
 }
 
 const SET_SUMMARIES: Record<GrantSet, string> = {
     explore: 'Read sources and search their logs. Nothing can be changed.',
     manage: 'Everything in Explore, and change sources and connections: create, edit, delete, set guardrails.',
+    full: 'All your permissions, as in this browser, and they follow yours when they change.',
 }
 
 export function setTitle(set: GrantSet): string {
@@ -209,6 +215,9 @@ export function describeReach(connection: {
     set: GrantSet
     scopes: { kind: string; object: { name: string } | null }[]
 }): string {
+    if (connection.set === 'full') {
+        return 'Everything you can do'
+    }
     if (connection.set === 'manage') {
         return 'All sources and connections'
     }

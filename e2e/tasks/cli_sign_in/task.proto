@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package cli_sign_in;
+
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/cli_sign_in;clisigninpb";
+
+// cli_sign_in signs telescopectl in the way the program does it: the gRPC
+// metadata, the authorization request with PKCE and a name hint, the consent
+// in the session API, the code exchange, and then the gRPC API with nothing
+// but the OAuth access token. It refreshes the pair, gives a lost answer
+// again, and ends the sign-in through OAuthGrantService.
+message Input {
+  // Session credentials: the admin prepare_telescope created.
+  string username = 1;
+  string password = 2;
+
+  telescope_container.Output telescope = 3;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

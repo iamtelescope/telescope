@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl config path",
+    "flags": [],
+    "short": "Show the path of the config file",
+    "usage": "telescopectl config path"
+  },
+  "next": []
+}

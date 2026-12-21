@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl token",
+    "flags": [],
+    "short": "Your API keys",
+    "usage": "telescopectl token"
+  },
+  "next": []
+}

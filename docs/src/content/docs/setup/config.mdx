@@ -45,7 +45,9 @@ The [Helm chart](/setup/kubernetes/) takes the same keys under `config.*`, with
 the same defaults except `http.shutdown_delay`, which is `10s` in the chart.
 The rest have values of their own: `http.addr`, `grpc.addr` and `ops.addr` are
 `listenPort`, `grpc.port` and `ops.port`; `database.*` is top-level
-`database.*`; `grpc.tls.cert_file` and `key_file` are set by the chart from the
+`database.*`; `grpc.public_url` and `grpc.allow_insecure_public_url` are
+`grpc.publicUrl` and `grpc.allowInsecurePublicUrl`; `grpc.tls.cert_file` and
+`key_file` are set by the chart from the
 Secret named in `grpc.tls.secretName`; and the secrets come from the Secret
 named in `secretName`. There is no `config.grpc` or `config.database`. The
 chart passes only the keys it lists, and its schema refuses any other: an
@@ -84,11 +86,31 @@ encryption:
 
 The [public API](/api), on a port of its own.
 
-| Option               | Description                                                                                                            |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `grpc.addr`          | Address and port to listen on. Default: `:9900`. An empty string turns the gRPC API off. Must differ from `http.addr`. |
-| `grpc.tls.cert_file` | PEM certificate for serving TLS directly. Set together with `key_file`; leave both empty when a proxy terminates TLS.  |
-| `grpc.tls.key_file`  | PEM private key matching `cert_file`.                                                                                  |
+| Option                           | Description                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grpc.addr`                      | Address and port to listen on. Default: `:9900`. An empty string turns the gRPC API off. Must differ from `http.addr`.                                                                            |
+| `grpc.tls.cert_file`             | PEM certificate for serving TLS directly. Set together with `key_file`; leave both empty when a proxy terminates TLS.                                                                             |
+| `grpc.tls.key_file`              | PEM private key matching `cert_file`.                                                                                                                                                             |
+| `grpc.public_url`                | The address at which clients reach the gRPC API, as a URL: `https://telescope.example.com:9900`. A scheme, a host and a port only. Empty (default): `telescopectl` cannot sign in with a browser. |
+| `grpc.allow_insecure_public_url` | Lets `grpc.public_url` be an `http://` address on a host that is not a loopback host. Default: `false`. Only for a test stand: the tokens go over the network in plain text.                      |
+
+`telescopectl login` signs in with a browser, through the
+[OAuth server](#oauth) of Telescope. The OAuth server tells
+the program the gRPC address from `grpc.public_url`, so the program needs only
+the address of Telescope. The sign-in is on when OAuth is on, `grpc.addr` is
+not empty and `grpc.public_url` is set. Without it the server starts and
+writes one line to the log, and `telescopectl` works with an API key only.
+
+`http://` is accepted on a loopback host (`localhost`, `127.0.0.1`, `[::1]`).
+On any other host it is refused at start, unless
+`grpc.allow_insecure_public_url` is `true`; then the server writes a warning
+to the log at each start.
+
+```yaml
+grpc:
+  addr: ':9900'
+  public_url: 'https://telescope.example.com:9900'
+```
 
 ## ops
 
@@ -380,10 +402,10 @@ lower the two maximums for itself, and cannot raise them; see
 
 A value outside its range is a startup error.
 
-### OAuth for MCP clients
+## oauth
 
-Telescope is its own OAuth 2.1 authorization server for MCP clients. There is
-no key that turns it on. It is on when `http.public_base_url` is set and is an
+Telescope is its own OAuth 2.1 authorization server, for MCP clients and for
+`telescopectl`. There is no key that turns it on. It is on when `http.public_base_url` is set and is an
 `https://` address, or an `http://` address on a loopback host (`localhost`,
 `127.0.0.1`, `[::1]`).
 
@@ -399,17 +421,31 @@ http:
   public_base_url: 'http://localhost:9898'
 ```
 
-| Option                        | Description                                                                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `mcp.oauth.access_token_ttl`  | How long an access token lives. 5 minutes to 24 hours. Default: `1h`.                                                                    |
-| `mcp.oauth.refresh_token_ttl` | How long a connection stays alive when the client does not use it. Each refresh starts the time again. At least 1 hour. Default: `720h`. |
-| `mcp.oauth.manage_max_ttl`    | The longest time a user can give a client the manage set of permissions for. 1 hour to 8760 hours. Default: `720h`.                      |
+| Option                       | Description                                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth.access_token_ttl`     | How long an access token lives. 5 minutes to 24 hours. Default: `1h`.                                                                                                                                         |
+| `oauth.refresh_token_ttl`    | How long a connection stays alive when the client does not use it. Each refresh starts the time again. At least 1 hour. Default: `720h`.                                                                      |
+| `oauth.manage_max_ttl`       | The longest time a user can give a client the manage set of permissions for. 1 hour to 8760 hours. Default: `720h`.                                                                                           |
+| `oauth.refresh_reuse_window` | How long after a refresh the old refresh token can be sent again and get a new pair, when the answer was lost on the way. `0` to `5m`. Default: `30s`. `0` turns it off: then any repeat ends the connection. |
+
+A refresh token is used once. When a client sends an old one again, Telescope
+takes it as a stolen token and ends the connection, with one exception: inside
+`refresh_reuse_window`, and only while the client has not used the new pair,
+the old token gets one more new pair and the pair that was lost stops working.
+After the new pair is used, the old token is refused, and the connection
+stays.
 
 `refresh_token_ttl` must be longer than `access_token_ttl`. If Telescope runs
 under a subpath, see
 [OAuth under a subpath](/howto/reverse-proxy#oauth-under-a-subpath).
 
-#### Client metadata documents
+Before this block had its own place, the same keys were under `mcp.oauth`.
+That place still works, and the server writes a warning to the log at each
+start; it stops working in 2.0. Setting both `oauth` and `mcp.oauth` is a
+startup error. `refresh_reuse_window` and `device_flow` exist only under
+`oauth`.
+
+### Client metadata documents
 
 A client can name itself with an `https://` address as its `client_id`. The
 address is that of a JSON document with the name of the client and the
@@ -418,18 +454,42 @@ signed-in user starts a connection. This is how a hosted MCP client connects
 with no registration. A program on the user's computer can use the built-in
 client `telescope-mcp` and needs no document.
 
-| Option                                      | Description                                                                                                       |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `mcp.oauth.client_documents.enabled`        | Fetch client documents. With `false` only the built-in client can connect. Default: `true`.                       |
-| `mcp.oauth.client_documents.timeout`        | The longest time one fetch can take, from the connection to the last byte. 1 to 30 seconds. Default: `5s`.        |
-| `mcp.oauth.client_documents.max_bytes`      | The largest document Telescope accepts. 1024 to 1048576 bytes. Default: `65536`.                                  |
-| `mcp.oauth.client_documents.cache_ttl`      | How long an accepted document is kept in memory before it is fetched again. 1 minute to 24 hours. Default: `15m`. |
-| `mcp.oauth.client_documents.cache_entries`  | How many documents are kept in memory. 1 to 100000. Default: `1000`.                                              |
-| `mcp.oauth.client_documents.max_concurrent` | How many documents are fetched at one time. A request above the limit is refused. 1 to 64. Default: `4`.          |
+| Option                                  | Description                                                                                                       |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `oauth.client_documents.enabled`        | Fetch client documents. With `false` only the built-in client can connect. Default: `true`.                       |
+| `oauth.client_documents.timeout`        | The longest time one fetch can take, from the connection to the last byte. 1 to 30 seconds. Default: `5s`.        |
+| `oauth.client_documents.max_bytes`      | The largest document Telescope accepts. 1024 to 1048576 bytes. Default: `65536`.                                  |
+| `oauth.client_documents.cache_ttl`      | How long an accepted document is kept in memory before it is fetched again. 1 minute to 24 hours. Default: `15m`. |
+| `oauth.client_documents.cache_entries`  | How many documents are kept in memory. 1 to 100000. Default: `1000`.                                              |
+| `oauth.client_documents.max_concurrent` | How many documents are fetched at one time. A request above the limit is refused. 1 to 64. Default: `4`.          |
 
 The server must be able to make outgoing HTTPS connections (port 443) to the
 hosts of the clients. The fetch does not use `HTTPS_PROXY`. For what the fetch
 refuses, see [MCP clients](/concepts/security#mcp).
+
+### Sign-in with a code
+
+`telescopectl login --device` signs in on a machine with no browser: a server
+over SSH, a container. The program shows a short code and the address
+`/oauth/device`; the user opens that address in a browser on another machine,
+signs in, types the code and picks the permissions as on the usual consent
+screen. The program then gets its tokens. This is the device authorization
+grant of OAuth (RFC 8628), for `telescopectl` only and only for the gRPC API.
+
+It is off by default. A code can be typed by anybody who is signed in, so a
+person who sends a colleague a code and the address can get access as that
+colleague, if the colleague types it. The page shows the address the sign-in
+was started from and asks the user to go on only for a sign-in they started
+themselves. Turn the flow on when your users need it.
+
+| Option                      | Description                                                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `oauth.device_flow.enabled` | Allow the sign-in with a code. Needs the gRPC API with `grpc.public_url`. Default: `false`.                                                                                           |
+| `oauth.device_flow.max_ttl` | The longest a sign-in with a code lives, from the approval, whatever end the user picks. A refresh and an edit in the settings do not move it. 1 hour to 2160 hours. Default: `168h`. |
+
+A code lives 10 minutes and is used once. A user can try 20 codes in 15
+minutes, and one address 50. When the program shows a used code again, the
+sign-in it gave ends.
 
 ## audit
 
@@ -449,6 +509,22 @@ Each server running the cleaner tries once an hour; a lease in the database
 keeps two of them from cleaning at the same time. A run that removes something
 leaves an `audit.cleanup` record with the counts; a run that removes nothing
 leaves no record.
+
+## tail
+
+Live log streams: [`TailLogs`](/api#following-logs).
+
+| Option               | Description                                                                                                                                                                                                                                                |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tail.max_duration`  | The longest time one stream stays open. Then the server ends it with `UNAVAILABLE`, and the client opens it again from its resume token. From `1m` to `24h`. Default: `1h`.                                                                                |
+| `tail.poll_interval` | How often a stream on a ClickHouse or StarRocks source reads the new rows. From `500ms` to `1m`. Default: `2s`.                                                                                                                                            |
+| `tail.heartbeat`     | How long a stream with no rows waits before it sends a heartbeat. From `1s` to `5m`. Default: `15s`.                                                                                                                                                       |
+| `tail.recheck`       | How often an open stream checks again the token, the rights of its caller and the source. A revoked right or a changed source ends the stream at the next check, so this is the longest time a stream keeps old rights. From `1s` to `1m`. Default: `30s`. |
+
+A proxy or a load balancer in front of the gRPC port must let a stream stay
+open for `tail.max_duration`, and must not close one that is quiet for
+`tail.heartbeat`. How many streams may be open is a guardrail of the
+connection and the source: see [Guardrails](/concepts/guardrails).
 
 ## privacy
 
@@ -499,6 +575,7 @@ http:
 
 grpc:
   addr: ':9900'
+  public_url: 'https://telescope.example.com:9900'
 
 encryption:
   provider: local
@@ -551,17 +628,22 @@ mcp:
     max_rows: 500
     default_bytes: 32768
     max_bytes: 131072
-  oauth:
-    access_token_ttl: 1h
-    refresh_token_ttl: 720h
-    manage_max_ttl: 720h
-    client_documents:
-      enabled: true
-      timeout: 5s
-      max_bytes: 65536
-      cache_ttl: 15m
-      cache_entries: 1000
-      max_concurrent: 4
+
+oauth:
+  access_token_ttl: 1h
+  refresh_token_ttl: 720h
+  manage_max_ttl: 720h
+  refresh_reuse_window: 30s
+  client_documents:
+    enabled: true
+    timeout: 5s
+    max_bytes: 65536
+    cache_ttl: 15m
+    cache_entries: 1000
+    max_concurrent: 4
+  device_flow:
+    enabled: false
+    max_ttl: 168h
 
 datasources:
   kubernetes:
@@ -590,6 +672,12 @@ audit:
   maintenance_retention_days: 365
   cleaner:
     mode: in-process
+
+tail:
+  max_duration: 1h
+  poll_interval: 2s
+  heartbeat: 15s
+  recheck: 30s
 
 privacy:
   client_ip: full

@@ -17,7 +17,12 @@ func limitsFromStore(row store.Guardrails) Limits {
 		Timeout:              ms(row.TimeoutMS),
 		MCPLogsMaxRows:       row.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      row.MCPLogsMaxBytes,
+		MaxStreams:           row.MaxStreams,
+		MaxStreamsPerUser:    row.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: row.MaxStreamBytesPerMin,
+		MaxStreamTargets:     row.MaxStreamTargets,
 		UpdateTime:           row.UpdatedAt,
+		Etag:                 row.Etag,
 	}
 	if row.RateRequests != nil && row.RatePeriodMS != nil {
 		out.Rate = &Rate{Requests: *row.RateRequests, Period: ms(*row.RatePeriodMS)}
@@ -39,6 +44,10 @@ func limitsToStore(owner store.GuardrailsOwner, l Limits) store.Guardrails {
 		TimeoutMS:            toMS(l.Timeout),
 		MCPLogsMaxRows:       l.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      l.MCPLogsMaxBytes,
+		MaxStreams:           l.MaxStreams,
+		MaxStreamsPerUser:    l.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
+		MaxStreamTargets:     l.MaxStreamTargets,
 	}
 	if owner.ConnectionID != 0 {
 		out.ConnectionID = &owner.ConnectionID
@@ -88,7 +97,13 @@ func quotaFromStore(row store.GuardrailQuotaRow, ref SourceRef, cfg MCPLogConfig
 	src := Resource{Kind: ResourceSource, Name: ref.Slug}
 	cl, sl := limitsFromStore(row.Connection), limitsFromStore(row.Source)
 
-	q := Quota{Timeout: cl.Timeout, TimeoutFrom: conn, MCPLogs: mcpLogLimits(cfg, cl, sl, conn, src)}
+	q := Quota{
+		Timeout:       cl.Timeout,
+		TimeoutFrom:   conn,
+		MCPLogs:       mcpLogLimits(cfg, cl, sl, conn, src),
+		StreamBytes:   strictCount(cl.MaxStreamBytesPerMin, sl.MaxStreamBytesPerMin, conn, src),
+		StreamTargets: strictCount(cl.MaxStreamTargets, sl.MaxStreamTargets, conn, src),
+	}
 	if sl.Timeout < cl.Timeout {
 		q.Timeout, q.TimeoutFrom = sl.Timeout, src
 	}
@@ -127,6 +142,14 @@ func quotaFromStore(row store.GuardrailQuotaRow, ref SourceRef, cfg MCPLogConfig
 		addRate(src, CounterRate, sl.Rate, row.Tats.SourceAll)
 	}
 	addRate(src, CounterRatePerUser, sl.RatePerUser, row.Tats.SourceUser)
+	if !row.Connection.BypassShared {
+		addConc(conn, CounterStreams, cl.MaxStreams, row.Streams.ConnectionAll)
+	}
+	addConc(conn, CounterStreamsPerUser, cl.MaxStreamsPerUser, row.Streams.ConnectionUser)
+	if !row.Source.BypassShared {
+		addConc(src, CounterStreams, sl.MaxStreams, row.Streams.SourceAll)
+	}
+	addConc(src, CounterStreamsPerUser, sl.MaxStreamsPerUser, row.Streams.SourceUser)
 	if row.Connection.HasOverride {
 		q.Personal = append(q.Personal, conn)
 	}

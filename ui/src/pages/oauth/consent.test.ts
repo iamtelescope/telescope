@@ -148,12 +148,25 @@ describe('keepChoice', () => {
     })
 })
 
+describe('draftProblem', () => {
+    it('asks for a set where none is chosen in advance', () => {
+        expect(draftProblem(draft({ set: '' }), explore)).toBe('Choose what it may do.')
+    })
+})
+
+describe('describeReach', () => {
+    it('names every permission of a full sign-in', () => {
+        expect(describeReach({ set: 'full', scopes: [] })).toBe('Everything you can do')
+    })
+})
+
 describe('draftFromConnection', () => {
     const connection = (patch: object = {}) => ({
         slug: 'agent',
         name: 'Agent',
         client_id: 'telescope-mcp',
         builtin: true,
+        cli: false,
         set: 'explore' as const,
         scopes: [{ kind: 'source' as const, object: null, permissions: ['read', 'use'] }],
         created_at: '2026-01-01T00:00:00Z',

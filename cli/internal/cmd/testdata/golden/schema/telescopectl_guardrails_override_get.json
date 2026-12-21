@@ -1,0 +1,108 @@
+{
+  "data": {
+    "command": "telescopectl guardrails override get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.GuardrailOverride",
+      "properties": {
+        "bypass_shared": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "max_concurrent_per_user": {
+          "type": "integer"
+        },
+        "max_stream_bytes_per_minute": {
+          "type": "integer"
+        },
+        "max_stream_targets": {
+          "type": "integer"
+        },
+        "max_streams_per_user": {
+          "type": "integer"
+        },
+        "max_time_range": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "mcp_logs_max_bytes": {
+          "type": "integer"
+        },
+        "mcp_logs_max_rows": {
+          "type": "integer"
+        },
+        "rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "timeout": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/GetGuardrailOverride"
+    ],
+    "short": "Show an override; -o yaml gives a manifest",
+    "usage": "telescopectl guardrails override get <resource> <subject>"
+  },
+  "next": []
+}

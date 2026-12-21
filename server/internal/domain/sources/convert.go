@@ -61,6 +61,7 @@ func sourceFromStore(s store.Source, perms []string) (Source, error) {
 		Scope:                scope,
 		CreatedAt:            s.CreatedAt,
 		UpdatedAt:            s.UpdatedAt,
+		Etag:                 s.Etag,
 		Permissions:          perms,
 	}, nil
 }

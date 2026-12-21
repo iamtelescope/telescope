@@ -75,6 +75,16 @@
               "default": ""
             }
           }
+        },
+        "public_url": {
+          "description": "The address clients reach the gRPC API at, `https://host:port` (TLS) or `http://host:port` (no TLS). `telescopectl` learns it from the metadata of the server. Empty: sign-in through the browser is off for `telescopectl`. `http://` is allowed on a loopback host; on any other host only with `allow_insecure_public_url`.",
+          "type": "string",
+          "default": ""
+        },
+        "allow_insecure_public_url": {
+          "description": "Allow `public_url` to be `http://` on a host that is not loopback. Every token to the gRPC API then goes in the clear: for tests, or behind a proxy that you trust. The server logs a warning at start.",
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -562,7 +572,7 @@
           }
         },
         "oauth": {
-          "description": "The OAuth 2.1 authorization server for MCP clients. It is on when `http.public_base_url` is `https://`, or `http://` on a loopback host.",
+          "description": "Deprecated: use `oauth`. The same keys as `oauth`, without the ones added after the move. Setting both is an error.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -570,22 +580,19 @@
               "description": "How long an access token lives. `5m` to `24h`.",
               "type": "string",
               "format": "duration",
-              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
-              "default": "1h"
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             },
             "refresh_token_ttl": {
               "description": "How long a connection stays alive when the client does not use it. At least `1h`, and longer than `access_token_ttl`.",
               "type": "string",
               "format": "duration",
-              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
-              "default": "720h"
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             },
             "manage_max_ttl": {
               "description": "The longest time a user can give a client the manage set of permissions for. `1h` to `8760h`.",
               "type": "string",
               "format": "duration",
-              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
-              "default": "720h"
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
             },
             "client_documents": {
               "description": "Client metadata documents: a client names itself with the `https://` address of a JSON document, and the server fetches it.",
@@ -594,47 +601,178 @@
               "properties": {
                 "enabled": {
                   "description": "Fetch client documents. With `false` only the built-in client connects.",
-                  "type": "boolean",
-                  "default": true
+                  "type": "boolean"
                 },
                 "timeout": {
                   "description": "The longest time one fetch takes. `1s` to `30s`.",
                   "type": "string",
                   "format": "duration",
-                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
-                  "default": "5s"
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
                 },
                 "max_bytes": {
                   "description": "The largest document the server accepts, in bytes.",
                   "type": "integer",
                   "minimum": 1024,
-                  "maximum": 1048576,
-                  "default": 65536
+                  "maximum": 1048576
                 },
                 "cache_ttl": {
                   "description": "How long an accepted document is kept in memory before it is fetched again. `1m` to `24h`.",
                   "type": "string",
                   "format": "duration",
-                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
-                  "default": "15m"
+                  "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$"
                 },
                 "cache_entries": {
                   "description": "How many documents are kept in memory.",
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 100000,
-                  "default": 1000
+                  "maximum": 100000
                 },
                 "max_concurrent": {
                   "description": "How many documents are fetched at one time. A request above the limit is refused.",
                   "type": "integer",
                   "minimum": 1,
-                  "maximum": 64,
-                  "default": 4
+                  "maximum": 64
                 }
               }
             }
+          },
+          "deprecated": true
+        }
+      }
+    },
+    "oauth": {
+      "description": "The OAuth 2.1 authorization server, for MCP clients and for `telescopectl`. It is on when `http.public_base_url` is `https://`, or `http://` on a loopback host.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "access_token_ttl": {
+          "description": "How long an access token lives. `5m` to `24h`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "1h"
+        },
+        "refresh_token_ttl": {
+          "description": "How long a connection stays alive when the client does not use it. At least `1h`, and longer than `access_token_ttl`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "720h"
+        },
+        "manage_max_ttl": {
+          "description": "The longest time a user can give a client the manage set of permissions for. `1h` to `8760h`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "720h"
+        },
+        "refresh_reuse_window": {
+          "description": "How long after a refresh the same refresh token may be shown again, when the answer to the first refresh was lost. If the new pair was not used yet, the client gets a fresh pair; otherwise it is refused, and the connection stays. After the window, a refresh token shown again ends the connection. `0` to `5m`; `0` turns the window off.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "30s"
+        },
+        "client_documents": {
+          "description": "Client metadata documents: a client names itself with the `https://` address of a JSON document, and the server fetches it.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Fetch client documents. With `false` only the built-in client connects.",
+              "type": "boolean",
+              "default": true
+            },
+            "timeout": {
+              "description": "The longest time one fetch takes. `1s` to `30s`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "5s"
+            },
+            "max_bytes": {
+              "description": "The largest document the server accepts, in bytes.",
+              "type": "integer",
+              "minimum": 1024,
+              "maximum": 1048576,
+              "default": 65536
+            },
+            "cache_ttl": {
+              "description": "How long an accepted document is kept in memory before it is fetched again. `1m` to `24h`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "15m"
+            },
+            "cache_entries": {
+              "description": "How many documents are kept in memory.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1000
+            },
+            "max_concurrent": {
+              "description": "How many documents are fetched at one time. A request above the limit is refused.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64,
+              "default": 4
+            }
           }
+        },
+        "device_flow": {
+          "description": "Sign-in of `telescopectl` with a code typed on another device (RFC 8628), for a machine without a browser. Off by default: a person who is tricked into typing the code of an attacker gives the attacker their access.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "description": "Allow the device flow.",
+              "type": "boolean",
+              "default": false
+            },
+            "max_ttl": {
+              "description": "How long a sign-in by code lives at most. A refresh does not move this end. `1h` to `2160h`.",
+              "type": "string",
+              "format": "duration",
+              "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+              "default": "168h"
+            }
+          }
+        }
+      }
+    },
+    "tail": {
+      "description": "Live log streams (TailLogs).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_duration": {
+          "description": "The longest time one stream stays open. Then the server ends it with UNAVAILABLE and the client opens it again from its resume token. From `1m` to `24h`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "1h"
+        },
+        "poll_interval": {
+          "description": "How often a stream on ClickHouse or StarRocks reads the new rows. From `500ms` to `1m`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "2s"
+        },
+        "heartbeat": {
+          "description": "How long a stream with no rows waits before it sends a heartbeat. From `1s` to `5m`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "15s"
+        },
+        "recheck": {
+          "description": "How often an open stream checks again the token, the rights of its caller and the source; the longest time a stream keeps old rights. From `1s` to `1m`.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "30s"
         }
       }
     },

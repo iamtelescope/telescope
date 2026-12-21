@@ -1,0 +1,95 @@
+{
+  "data": {
+    "command": "telescopectl audit list",
+    "flags": [
+      {
+        "default": "false",
+        "name": "all",
+        "type": "bool",
+        "usage": "Read every page"
+      },
+      {
+        "name": "filter",
+        "type": "string",
+        "usage": "FlyQL filter on the fields of the list"
+      },
+      {
+        "name": "from",
+        "type": "time",
+        "usage": "Events from this time: RFC 3339 time, now-1h, or a duration from now such as 720h"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Items per page (default: the server's page size)"
+      },
+      {
+        "name": "mine",
+        "type": "bool",
+        "usage": "Your own history"
+      },
+      {
+        "name": "order-by",
+        "type": "string",
+        "usage": "Sort order, such as \"name desc\""
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      },
+      {
+        "name": "resource",
+        "type": "resource",
+        "usage": "The history of this object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global"
+      },
+      {
+        "name": "settled",
+        "type": "bool",
+        "usage": "Only events older than the write delay, so that pages do not move"
+      },
+      {
+        "default": "0s",
+        "name": "since",
+        "type": "duration",
+        "usage": "Events of this last period, such as 24h"
+      },
+      {
+        "name": "subject",
+        "type": "subject",
+        "usage": "The history of this subject: kind/name: user/NAME, group/NAME or service-account/NAME"
+      },
+      {
+        "name": "to",
+        "type": "time",
+        "usage": "Events before this time: RFC 3339 time, now-1h, or a duration from now such as 720h"
+      }
+    ],
+    "long": "Without --from or --since it shows the last 24 hours; without --to, up to now. --filter takes FlyQL over the fields that audit schema lists. --resource, --subject and --mine show the history of one object or person.",
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.AuditService/ListAuditEvents"
+    ],
+    "short": "List audit events, newest first",
+    "usage": "telescopectl audit list [flags]"
+  },
+  "next": []
+}

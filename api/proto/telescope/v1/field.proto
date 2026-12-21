@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package telescope.v1;
+
+import "google/protobuf/descriptor.proto";
+
+option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
+
+extend google.protobuf.FieldOptions {
+  // The field carries a secret in a response: a new API token or a one-time
+  // invite code. The server shows it once. A client prints or stores it only
+  // when the person asks for it, and never puts it in a log.
+  bool output_secret = 50001;
+}
+
+extend google.protobuf.MethodOptions {
+  // The method issues a secret that the server shows once, in a field marked
+  // `output_secret` of its response. Other methods that return the same type
+  // never fill that field. A client asks the person, before the call, where
+  // the secret goes.
+  bool issues_secret = 50002;
+}

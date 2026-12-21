@@ -356,7 +356,7 @@ func (h *Handler) deleteOne(c *gin.Context) {
 		return
 	}
 	slug := c.Param("slug")
-	sourceCount, err := h.svc.Delete(c.Request.Context(), u, slug)
+	sourceCount, err := h.svc.Delete(c.Request.Context(), u, slug, "")
 	if err != nil {
 		switch {
 		case errors.Is(err, connsdomain.ErrInsufficientPermissions):

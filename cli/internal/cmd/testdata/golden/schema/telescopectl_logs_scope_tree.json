@@ -1,0 +1,58 @@
+{
+  "data": {
+    "command": "telescopectl logs scope tree",
+    "flags": [
+      {
+        "default": "false",
+        "name": "all",
+        "type": "bool",
+        "usage": "Read every page"
+      },
+      {
+        "name": "filter",
+        "type": "string",
+        "usage": "FlyQL filter on the fields of the list"
+      },
+      {
+        "name": "level",
+        "type": "enum",
+        "usage": "What one entry is (default workload): one of context, namespace, workload"
+      },
+      {
+        "default": "0",
+        "name": "limit",
+        "type": "int",
+        "usage": "Items per page (default: the server's page size)"
+      },
+      {
+        "name": "page-token",
+        "type": "string",
+        "usage": "Continue from this page token"
+      }
+    ],
+    "output": {
+      "properties": {
+        "items": {
+          "items": {},
+          "type": "array"
+        },
+        "next_page_token": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryKubernetesScope"
+    ],
+    "short": "The clusters, namespaces or workloads of a Kubernetes source, each with its path for --scope scope=PATH",
+    "usage": "telescopectl logs scope tree <source> [flags]"
+  },
+  "next": []
+}

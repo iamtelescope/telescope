@@ -11,6 +11,7 @@ type Role struct {
 	Permissions []string  `db:"permissions"`
 	CreatedAt   time.Time `db:"created_at"`
 	UpdatedAt   time.Time `db:"updated_at"`
+	Etag        string    `db:"etag"`
 }
 
 type CreateRoleParams struct {

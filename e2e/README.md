@@ -101,6 +101,22 @@ API and runs `api-to-ui-revoked.spec.ts`: the user no longer sees the source.
 Everything is deleted at the end, pass or fail, except the user, which is
 deactivated.
 
+`tail_clickhouse` and `tail_docker` follow sources live with
+`QueryService.TailLogs`. The ClickHouse one works on a table and a source of
+its own: rows written before and while the stream is open arrive oldest first,
+the FlyQL query keeps out another service, the columns come once, a quiet
+stream sends heartbeats (the suite's config sets `tail.poll_interval` and
+`tail.heartbeat` to their floors), and a stream opened again with the last
+`resume_token` gets exactly the rows written in between; a raw query and a
+token of another request are `INVALID_ARGUMENT`. The Docker one reaches the
+daemon only through `docker_socket_proxy` (tecnativa/docker-socket-proxy, GET
+on containers and nothing else; Telescope gets `tcp://…:2375`, never the
+socket) and follows the numbered lines of `docker_log_writer`: in order, none
+missing, and on from the next one after a resume. `starrocks.yaml` has the
+same in short (`tail_starrocks`); `kind.yaml` follows the producer pod
+(`kind_tail_logs`) and keeps a `TailAll` stream open across the rollout of
+`kind_rollout`.
+
 `login_limits` goes the other way and checks what the server *refuses*. It
 hammers `POST /login` for a throwaway account until the throttle answers `429`,
 and asserts the three properties that make it a throttle and not a lockout: the
@@ -122,7 +138,7 @@ cleanup (it's the dev slice — ClickHouse stays up on :18123 for iteration;
 
 ## Requirements
 
-- Go 1.26+
+- Go 1.27+
 - A working `docker` on PATH
 - The Go server image: `make docker-build-server` at the repo root
   (tags `telescope-server:dev`)

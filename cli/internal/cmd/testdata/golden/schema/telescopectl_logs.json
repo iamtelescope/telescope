@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl logs",
+    "flags": [],
+    "short": "Read the logs of a source: query, count, follow and export",
+    "usage": "telescopectl logs"
+  },
+  "next": []
+}

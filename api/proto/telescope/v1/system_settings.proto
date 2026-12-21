@@ -27,6 +27,10 @@ message SystemSettings {
   McpAccess mcp_access = 1 [(google.api.field_behavior) = REQUIRED];
   // When the settings were last changed.
   google.protobuf.Timestamp update_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored object, from any interface. Send
+  // it back in Update to make the write fail with ABORTED when the object
+  // changed after it was read.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for GetSystemSettings.
@@ -38,6 +42,9 @@ message UpdateSystemSettingsRequest {
   SystemSettings system_settings = 1 [(google.api.field_behavior) = REQUIRED];
   // Settings to change: `mcp_access`. Empty: replace every setting.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Run every check of the request, permissions included, and save
+  // nothing: no change, no audit event.
+  bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Who may use MCP.

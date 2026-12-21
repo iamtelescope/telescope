@@ -16,6 +16,7 @@ type Connection struct {
 	Secrets     []byte          `db:"secrets"`
 	CreatedAt   time.Time       `db:"created_at"`
 	UpdatedAt   time.Time       `db:"updated_at"`
+	Etag        string          `db:"etag"`
 }
 
 type ConnectionSort string

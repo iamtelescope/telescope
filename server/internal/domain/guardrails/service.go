@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -25,11 +27,12 @@ type Service interface {
 	ListLimits(ctx context.Context, u model.Principal, q LimitsQuery) (listing.Result[Configured], error)
 	Quota(ctx context.Context, u model.Principal, source string) (Quota, error)
 	Acquire(ctx context.Context, u model.Principal, src SourceRef, op Operation, window time.Duration) (Grant, error)
+	AcquireStream(ctx context.Context, u model.Principal, src SourceRef, window time.Duration) (StreamGrant, error)
 	ListOverrides(ctx context.Context, u model.Principal, q OverridesQuery) (listing.Result[Override], error)
 	GetOverride(ctx context.Context, u model.Principal, r Resource, subject Subject) (Override, error)
 	CreateOverride(ctx context.Context, u model.Principal, r Resource, subject Subject, in OverrideLimits) (Override, FieldErrors, error)
 	UpdateOverride(ctx context.Context, u model.Principal, r Resource, subject Subject, in OverrideLimits, mask []string) (Override, FieldErrors, error)
-	DeleteOverride(ctx context.Context, u model.Principal, r Resource, subject Subject) error
+	DeleteOverride(ctx context.Context, u model.Principal, r Resource, subject Subject, etag string) error
 	MCPLogLimits(ctx context.Context, u model.Principal, src SourceRef) (MCPLogLimits, error)
 
 	GetSystem(ctx context.Context, u model.Principal) (SystemLimits, error)
@@ -38,7 +41,7 @@ type Service interface {
 	GetSystemOverride(ctx context.Context, u model.Principal, subject Subject) (SystemOverride, error)
 	CreateSystemOverride(ctx context.Context, u model.Principal, subject Subject, in SystemOverrideLimits) (SystemOverride, FieldErrors, error)
 	UpdateSystemOverride(ctx context.Context, u model.Principal, subject Subject, in SystemOverrideLimits, mask []string) (SystemOverride, FieldErrors, error)
-	DeleteSystemOverride(ctx context.Context, u model.Principal, subject Subject) error
+	DeleteSystemOverride(ctx context.Context, u model.Principal, subject Subject, etag string) error
 	SystemQuota(ctx context.Context, u model.Principal) (SystemQuota, error)
 	AcquireSystem(ctx context.Context, u model.Principal, op SystemOperation) error
 }
@@ -55,6 +58,8 @@ type Store interface {
 	UpdateGuardrails(ctx context.Context, in store.Guardrails) (store.Guardrails, error)
 	AcquireQuery(ctx context.Context, in store.AcquireQueryParams) (store.QueryLease, *store.GuardrailRejection, error)
 	ReleaseQuery(ctx context.Context, leaseID int64) error
+	AcquireStream(ctx context.Context, in store.AcquireStreamParams) (store.StreamLease, *store.GuardrailRejection, error)
+	RenewStreamLease(ctx context.Context, leaseID int64, ttl time.Duration) (bool, error)
 	GuardrailQuota(ctx context.Context, connectionID, sourceID, subjectID int64) (store.GuardrailQuotaRow, error)
 	ListGuardrailUsagePage(ctx context.Context, in store.GuardrailUsageListParams) ([]store.GuardrailUsageRow, int, error)
 	ListGuardrailsPage(ctx context.Context, in store.GuardrailsListParams) ([]store.GuardrailsRow, int, error)
@@ -208,6 +213,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, r Resource, i
 		if err != nil {
 			return err
 		}
+		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
+			return err
+		}
 		current := limitsFromStore(cur)
 		next, fe := applyMask(current, in, mask)
 		if fe == nil {
@@ -215,6 +223,10 @@ func (svc *service) Update(ctx context.Context, u model.Principal, r Resource, i
 		}
 		if fe != nil {
 			fieldErrs = fe
+			return nil
+		}
+		if reflect.DeepEqual(next, current) {
+			row = cur
 			return nil
 		}
 		if row, err = tx.UpdateGuardrails(ctx, limitsToStore(owner, next)); err != nil {
@@ -304,10 +316,17 @@ func (svc *service) ListLimits(ctx context.Context, u model.Principal, q LimitsQ
 	if err := svc.requireViewUsage(ctx, u); err != nil {
 		return listing.Result[Configured]{}, err
 	}
+	fq, err := LimitsFilter.Compile(q.Filter, q.OrderBy)
+	if err != nil {
+		return listing.Result[Configured]{}, err
+	}
 	rows, total, err := svc.store.ListGuardrailsPage(ctx, store.GuardrailsListParams{
-		Level:  store.GuardrailLevel(q.Kind),
-		Search: search,
-		Window: store.Window{Limit: page.Limit, Offset: page.Offset},
+		Level:       store.GuardrailLevel(q.Kind),
+		Search:      search,
+		Where:       fq.Where,
+		OrderColumn: fq.OrderColumn,
+		Desc:        fq.Desc,
+		Window:      store.Window{Limit: page.Limit, Offset: page.Offset},
 	})
 	if err != nil {
 		return listing.Result[Configured]{}, err
@@ -387,39 +406,98 @@ func (svc *service) Acquire(ctx context.Context, u model.Principal, src SourceRe
 		return Grant{}, &WindowError{Resource: src.resource(rej.Level), Max: rej.Period}
 	}
 	if rej != nil {
-		qe := &QuotaError{
-			Resource:   src.resource(rej.Level),
-			Counter:    Counter(rej.Counter),
-			Limit:      rej.Limit,
-			Period:     rej.Period,
-			RetryAfter: rej.RetryAfter,
-		}
-		countRefusal(qe.Resource, string(qe.Counter))
-		slog.Default().LogAttrs(ctx, slog.LevelInfo, "guardrail refused a query",
-			slog.String("subject", u.Username),
-			slog.String("token", u.TokenSlug),
-			slog.String("source", src.Slug),
-			slog.String("operation", string(op)),
-			slog.String("resource_kind", string(qe.Resource.Kind)),
-			slog.String("resource", qe.Resource.Name),
-			slog.String("counter", string(qe.Counter)),
-			slog.Int("limit", qe.Limit),
-			slog.Duration("period", qe.Period),
-			slog.Duration("retry_after", qe.RetryAfter))
-		return Grant{}, qe
+		return Grant{}, svc.refusal(ctx, u, src, op, rej)
 	}
+	return Grant{Timeout: lease.Timeout, TimeoutFrom: src.resource(lease.TimeoutLevel), Release: svc.releaser(ctx, lease.ID)}, nil
+}
 
+func (svc *service) refusal(ctx context.Context, u model.Principal, src SourceRef, op Operation, rej *store.GuardrailRejection) *QuotaError {
+	qe := &QuotaError{
+		Resource:   src.resource(rej.Level),
+		Counter:    Counter(rej.Counter),
+		Limit:      rej.Limit,
+		Period:     rej.Period,
+		RetryAfter: rej.RetryAfter,
+	}
+	countRefusal(qe.Resource, string(qe.Counter))
+	msg := "guardrail refused a query"
+	if op == OperationTail {
+		msg = "guardrail refused a stream"
+	}
+	slog.Default().LogAttrs(ctx, slog.LevelInfo, msg,
+		slog.String("subject", u.Username),
+		slog.String("token", u.TokenSlug),
+		slog.String("source", src.Slug),
+		slog.String("operation", string(op)),
+		slog.String("resource_kind", string(qe.Resource.Kind)),
+		slog.String("resource", qe.Resource.Name),
+		slog.String("counter", string(qe.Counter)),
+		slog.Int("limit", qe.Limit),
+		slog.Duration("period", qe.Period),
+		slog.Duration("retry_after", qe.RetryAfter))
+	return qe
+}
+
+func (svc *service) releaser(ctx context.Context, leaseID int64) func() {
 	var once sync.Once
-	release := func() {
+	return func() {
 		once.Do(func() {
 			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 			defer cancel()
-			if err := svc.store.ReleaseQuery(rctx, lease.ID); err != nil {
+			if err := svc.store.ReleaseQuery(rctx, leaseID); err != nil {
 				slog.Default().LogAttrs(ctx, slog.LevelWarn, "query lease release failed",
-					slog.Int64("lease_id", lease.ID),
+					slog.Int64("lease_id", leaseID),
 					slog.String("error", err.Error()))
 			}
 		})
 	}
-	return Grant{Timeout: lease.Timeout, TimeoutFrom: src.resource(lease.TimeoutLevel), Release: release}, nil
+}
+
+func (svc *service) AcquireStream(ctx context.Context, u model.Principal, src SourceRef, window time.Duration) (StreamGrant, error) {
+	if window < 0 {
+		return StreamGrant{}, ErrReversedWindow
+	}
+	in := store.AcquireStreamParams{
+		ConnectionID: src.ConnectionID,
+		SourceID:     src.ID,
+		SubjectID:    u.ID,
+		Window:       window,
+		TTL:          StreamLeaseTTL,
+	}
+	if u.TokenSlug != "" {
+		slug := u.TokenSlug
+		in.TokenSlug = &slug
+	}
+	lease, rej, err := svc.store.AcquireStream(ctx, in)
+	if err != nil {
+		return StreamGrant{}, err
+	}
+	if rej != nil && rej.Counter == store.GuardrailCounterMaxTimeRange {
+		countRefusal(src.resource(rej.Level), string(rej.Counter))
+		return StreamGrant{}, &WindowError{Resource: src.resource(rej.Level), Max: rej.Period}
+	}
+	if rej != nil {
+		return StreamGrant{}, svc.refusal(ctx, u, src, OperationTail, rej)
+	}
+	conn, source := src.resource(store.GuardrailLevelConnection), src.resource(store.GuardrailLevelSource)
+	grant := StreamGrant{
+		Release: svc.releaser(ctx, lease.ID),
+		Renew: func(ctx context.Context) error {
+			ok, err := svc.store.RenewStreamLease(ctx, lease.ID, StreamLeaseTTL)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrStreamLeaseLost
+			}
+			return nil
+		},
+	}
+	if e := strictCount(lease.Connection.MaxStreamBytesPerMin, lease.Source.MaxStreamBytesPerMin, conn, source); e != nil {
+		grant.BytesPerMinute, grant.BytesFrom = e.Value, e.From
+	}
+	if e := strictCount(lease.Connection.MaxStreamTargets, lease.Source.MaxStreamTargets, conn, source); e != nil {
+		grant.MaxTargets, grant.TargetsFrom = e.Value, e.From
+	}
+	return grant, nil
 }

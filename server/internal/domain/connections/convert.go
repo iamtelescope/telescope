@@ -23,5 +23,6 @@ func connectionFromStore(r store.Connection, perms []string) (Connection, error)
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
 		Permissions: perms,
+		Etag:        r.Etag,
 	}, nil
 }

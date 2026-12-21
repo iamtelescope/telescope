@@ -29,6 +29,14 @@ func applyMask(current, in Limits, mask []string) (Limits, FieldErrors) {
 			out.MCPLogsMaxRows = in.MCPLogsMaxRows
 		case FieldMCPLogsMaxBytes:
 			out.MCPLogsMaxBytes = in.MCPLogsMaxBytes
+		case FieldMaxStreams:
+			out.MaxStreams = in.MaxStreams
+		case FieldMaxStreamsPerUser:
+			out.MaxStreamsPerUser = in.MaxStreamsPerUser
+		case FieldMaxStreamBytesPerMin:
+			out.MaxStreamBytesPerMin = in.MaxStreamBytesPerMin
+		case FieldMaxStreamTargets:
+			out.MaxStreamTargets = in.MaxStreamTargets
 		default:
 			return Limits{}, FieldErrors{"update_mask": fmt.Sprintf("Unknown field %q; expected one of %v.", f, Fields)}
 		}
@@ -86,6 +94,20 @@ func validate(l Limits, mask []string, cfg MCPLogConfig) FieldErrors {
 		if v := *l.MCPLogsMaxBytes; v < MinMCPLogsBytes || v > cfg.MaxBytes {
 			errs[FieldMCPLogsMaxBytes] = fmt.Sprintf("Ensure this value is between %d and %d.", MinMCPLogsBytes, cfg.MaxBytes)
 		}
+	}
+	if checked(FieldMaxStreams) {
+		checkCount(FieldMaxStreams, l.MaxStreams)
+	}
+	if checked(FieldMaxStreamsPerUser) {
+		checkCount(FieldMaxStreamsPerUser, l.MaxStreamsPerUser)
+	}
+	if checked(FieldMaxStreamBytesPerMin) && l.MaxStreamBytesPerMin != nil {
+		if v := *l.MaxStreamBytesPerMin; v < MinStreamBytesPerMin || v > MaxStreamBytesPerMin {
+			errs[FieldMaxStreamBytesPerMin] = fmt.Sprintf("Ensure this value is between %d and %d.", MinStreamBytesPerMin, MaxStreamBytesPerMin)
+		}
+	}
+	if checked(FieldMaxStreamTargets) {
+		checkCount(FieldMaxStreamTargets, l.MaxStreamTargets)
 	}
 	if len(errs) == 0 {
 		return nil

@@ -423,3 +423,72 @@ test('no spelling of the consent address can be drawn inside another site', asyn
         await expect(frame.locator('#app'), `${name}: the application is not in the frame at all`).toHaveCount(0)
     }
 })
+
+// telescopectl --device: the program asks for a code, the person types it on
+// /oauth/device in a browser, and the program polls the token endpoint.
+async function deviceStart() {
+    const response = await fetch(`${DIRECT}/oauth/device_authorization`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: 'telescopectl', scope: 'mcp', resource: `${ISSUER}/grpc` }),
+    })
+    expect(response.status).toBe(200)
+    return (await response.json()) as { device_code: string; user_code: string; verification_uri: string }
+}
+
+const devicePoll = (deviceCode: string) =>
+    token({
+        grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+        client_id: 'telescopectl',
+        device_code: deviceCode,
+    })
+
+test('a sign-in with a code is typed on /oauth/device and allowed or denied there', async ({ page }) => {
+    const errors = watchForErrors(page)
+    const allowed = await deviceStart()
+    expect(allowed.verification_uri).toBe(`${ISSUER}/oauth/device`)
+
+    await test.step('without a session the browser signs in first, then comes back to the page', async () => {
+        await page.goto(allowed.verification_uri)
+        await expect(page).toHaveURL(/\/login\?next=/)
+        await signIn(page)
+        await expect(page).toHaveURL(/\/oauth\/device$/)
+    })
+
+    await test.step('a wrong code is refused on the field', async () => {
+        await page.getByTestId('device-code').locator('input').fill('BBBB-BBBB')
+        await page.getByTestId('device-continue').click()
+        await expect(page.getByTestId('device-code')).toContainText('unknown, already used or expired')
+    })
+
+    await test.step('the right code shows where the sign-in was started', async () => {
+        await page.getByTestId('device-code').locator('input').fill(allowed.user_code.toLowerCase())
+        await page.getByTestId('device-continue').click()
+        await expect(page.getByTestId('device-client')).toContainText('telescopectl')
+        await expect(page.getByTestId('device-addr')).not.toBeEmpty()
+        await expect(page.getByTestId('device-approve'), 'no set is chosen for the reader').toBeDisabled()
+    })
+
+    await test.step('allowing gives telescopectl a pair of tokens', async () => {
+        await page.getByTestId('device-set').getByText('Everything you can do', { exact: true }).click()
+        await page.getByTestId('device-approve').click()
+        await expect(page.getByTestId('device-approved')).toBeVisible()
+        const answer = await devicePoll(allowed.device_code)
+        expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+        expect(String(answer.body.access_token)).toMatch(/^tlsc_at_/)
+    })
+
+    await test.step('denying gives telescopectl a refusal', async () => {
+        const denied = await deviceStart()
+        await page.goto(denied.verification_uri)
+        await page.getByTestId('device-code').locator('input').fill(denied.user_code)
+        await page.getByTestId('device-continue').click()
+        await page.getByTestId('device-deny').click()
+        await expect(page.getByTestId('device-denied')).toBeVisible()
+        const answer = await devicePoll(denied.device_code)
+        expect(answer.status).toBe(400)
+        expect(answer.body.error).toBe('access_denied')
+    })
+
+    assertNoErrors(errors)
+})

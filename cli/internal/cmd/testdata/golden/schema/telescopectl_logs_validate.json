@@ -1,0 +1,51 @@
+{
+  "data": {
+    "command": "telescopectl logs validate",
+    "flags": [
+      {
+        "name": "columns",
+        "type": "string",
+        "usage": "FlyQL columns expression"
+      },
+      {
+        "name": "group",
+        "type": "string",
+        "usage": "Group column of a histogram"
+      },
+      {
+        "name": "query",
+        "shorthand": "q",
+        "type": "string",
+        "usage": "FlyQL filter; @FILE reads it from a file, - from stdin"
+      },
+      {
+        "name": "raw",
+        "type": "string",
+        "usage": "Raw filter: only whether you may send one is checked; @FILE reads it from a file, - from stdin"
+      }
+    ],
+    "long": "Reads nothing and uses no guardrail. Exits with 1 when an expression has an error.",
+    "output": {
+      "properties": {
+        "diagnostics": {
+          "items": {},
+          "type": "array"
+        },
+        "valid": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "valid",
+        "diagnostics"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/ValidateQuery"
+    ],
+    "short": "Check a query, a columns expression and a group column against the columns of a source",
+    "usage": "telescopectl logs validate <source> [flags]"
+  },
+  "next": []
+}

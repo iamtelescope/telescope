@@ -1,0 +1,84 @@
+{
+  "data": {
+    "command": "telescopectl auth status",
+    "flags": [],
+    "output": {
+      "properties": {
+        "access_expires": {
+          "properties": {},
+          "type": "object"
+        },
+        "context": {
+          "type": "string"
+        },
+        "grant": {
+          "type": "string"
+        },
+        "grpc": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "server": {
+          "type": "string"
+        },
+        "set": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        },
+        "user": {
+          "description": "telescope.v1.WhoAmiResponse",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "oauth_grant": {
+              "type": "string"
+            },
+            "oauth_grant_set": {
+              "enum": [
+                "OAUTH_GRANT_SET_UNSPECIFIED",
+                "OAUTH_GRANT_SET_EXPLORE",
+                "OAUTH_GRANT_SET_MANAGE",
+                "OAUTH_GRANT_SET_FULL"
+              ],
+              "type": "string"
+            },
+            "permissions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "context",
+        "grpc",
+        "kind",
+        "storage"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.IdentityService/WhoAmi"
+    ],
+    "short": "Show the sign-in of a context and check it on the server",
+    "usage": "telescopectl auth status"
+  },
+  "next": []
+}

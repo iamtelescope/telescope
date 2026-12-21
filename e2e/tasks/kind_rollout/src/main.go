@@ -150,6 +150,22 @@ func (kindRollout) Execute(ctx context.Context, in *kindrolloutpb.Input) (*kindr
 		return nil, fmt.Errorf("calls failed before the rollout began: %v", l.failures)
 	}
 
+	tailClient, err := tele.Dial(tc.GetHost(), tc.GetGrpcPort(), in.GetAuth().GetApiToken())
+	if err != nil {
+		stopLoad()
+		wg.Wait()
+		return nil, err
+	}
+	defer tailClient.Close()
+	prod := in.GetProducer()
+	tail := watchTail(ctx, tailClient, in.GetSource().GetSource(), prod.GetPod(), prod.GetMarker())
+	defer tail.cancel()
+	if err := tail.waitPast(-1, time.Minute); err != nil {
+		stopLoad()
+		wg.Wait()
+		return nil, fmt.Errorf("the live stream before the rollout: %w", err)
+	}
+
 	log.Info("rolling out", "release", release, "oldPod", oldPod)
 	if _, err := cluster.Helm(ctx, "upgrade", release, inst.GetChart(), "--namespace", ns, "--reuse-values",
 		"--set", "config.frontend.show_github_url=true", "--wait", "--timeout", "5m"); err != nil {
@@ -223,8 +239,22 @@ func (kindRollout) Execute(ctx context.Context, in *kindrolloutpb.Input) (*kindr
 		return nil, err
 	}
 
+	// The old pod is gone, so a line above this one came through the new pod.
+	high, _ := tail.highest()
+	err = tail.waitPast(high, time.Minute)
+	if err := r.check("the live stream goes on through the new pod", err == nil, "%v", err); err != nil {
+		tail.cancel()
+		return nil, err
+	}
+	err = tail.stop()
+	if err := r.check("the live stream sent no line twice, and skipped lines only where it reported a gap", err == nil,
+		"%v; gaps %v", err, tail.gaps()); err != nil {
+		return nil, err
+	}
+	log.Info("live stream across the rollout", "lines", tail.lines, "gaps", tail.gaps())
+
 	log.Info("rollout checked", "checks", r.passed, "calls", n)
-	return &kindrolloutpb.Output{ChecksPassed: int32(r.passed), Requests: int32(n), OldPod: oldPod, NewPod: after[0]}, nil
+	return &kindrolloutpb.Output{ChecksPassed: int32(r.passed), Requests: int32(n), OldPod: oldPod, NewPod: after[0], TailLines: int32(tail.lines)}, nil
 }
 
 func main() {

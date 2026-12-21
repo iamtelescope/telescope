@@ -14,6 +14,7 @@ func accountFromStore(r store.ServiceAccountListRow, perms []string) ServiceAcco
 		Slug:            r.Username,
 		Description:     r.Description,
 		IsActive:        r.IsActive,
+		Etag:            r.Etag,
 		CreatedAt:       r.CreatedAt,
 		CreatedBy:       deref(r.CreatedByUsername),
 		TokenCount:      r.TokenCount,

@@ -1,0 +1,3 @@
+name: tail_docker
+description: Follow a Docker container through the socket proxy with TailLogs - lines in order, resume without loss or repeats.
+revertable: false

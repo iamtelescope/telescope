@@ -1,0 +1,32 @@
+{
+  "data": {
+    "command": "telescopectl api",
+    "flags": [
+      {
+        "name": "data",
+        "shorthand": "d",
+        "type": "string",
+        "usage": "Request body: JSON, @FILE, or - for stdin"
+      },
+      {
+        "name": "secret-file",
+        "type": "string",
+        "usage": "Write a secret of the answer to this new file, readable only by you"
+      },
+      {
+        "default": "false",
+        "name": "show-secret",
+        "type": "bool",
+        "usage": "Print a secret of the answer to stdout (the rest goes to stderr)"
+      }
+    ],
+    "long": "Without arguments, list every method. With a method, such as SourceService/ListSources, send the body given by -d (JSON with the field names of the proto, from the argument, from a file with -d @FILE, or from stdin with -d -) and print the answer.\n\nA secret field (a password, a token, a kubeconfig) is never taken from the argument: put the body in a file or pipe it. An answer with a new key or invite code needs --secret-file or --show-secret.",
+    "output": {
+      "additionalProperties": {},
+      "type": "object"
+    },
+    "short": "Call any RPC of the Telescope API with a JSON body",
+    "usage": "telescopectl api [Service/Method] [flags]"
+  },
+  "next": []
+}

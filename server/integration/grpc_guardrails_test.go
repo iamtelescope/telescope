@@ -173,7 +173,12 @@ func TestGRPCLimits_UsageAndQuota(t *testing.T) {
 	assert.Equal(t, time.Minute, quota.GetTimeout().AsDuration())
 	assert.True(t, proto.Equal(&telescopev1.Resource{Kind: telescopev1.ResourceKind_RESOURCE_KIND_CONNECTION, Name: g.connSlug}, quota.GetTimeoutResource()),
 		"equal timeouts: the connection's is reported")
-	require.Len(t, quota.GetCounters(), 2)
+	require.Len(t, quota.GetCounters(), 3)
+	assert.Equal(t, telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_STREAMS_PER_USER, quota.GetCounters()[2].GetCounter())
+	assert.Equal(t, int32(3), quota.GetCounters()[2].GetLimit())
+	assert.Equal(t, int32(50), quota.GetMaxStreamTargets())
+	assert.Equal(t, g.sourceSlug, quota.GetMaxStreamTargetsResource().GetName())
+	assert.Nil(t, quota.MaxStreamBytesPerMinute)
 	assert.Equal(t, telescopev1.GuardrailCounter_GUARDRAIL_COUNTER_CONCURRENT_PER_USER, quota.GetCounters()[0].GetCounter())
 	assert.Equal(t, int32(1), quota.GetCounters()[0].GetUsed())
 	assert.Equal(t, int32(3), quota.GetCounters()[0].GetLimit())
@@ -370,4 +375,56 @@ func TestGRPCLimits_AnOverrideSubjectKeepsItsKind(t *testing.T) {
 	kept, err := g.c.Guardrails.GetOverride(g.adminCtx, &telescopev1.GetGuardrailOverrideRequest{Resource: g.source(), Subject: asRobot})
 	require.NoError(t, err)
 	assert.True(t, kept.GetBypassShared(), "nothing done under the wrong kind reached the account's override")
+}
+
+func TestGRPCLimits_StreamFields(t *testing.T) {
+	g := newGRPCLimits(t)
+	ctx := g.adminCtx
+
+	got, err := g.c.Guardrails.Get(ctx, &telescopev1.GetGuardrailsRequest{Resource: g.source()})
+	require.NoError(t, err)
+	assert.Equal(t, int32(3), got.GetMaxStreamsPerUser())
+	assert.Equal(t, int32(50), got.GetMaxStreamTargets())
+	assert.Nil(t, got.MaxStreams)
+	assert.Nil(t, got.MaxStreamBytesPerMinute)
+
+	got, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{
+		Guardrails: &telescopev1.Guardrails{Resource: g.source(), MaxStreams: proto.Int32(20), MaxStreamBytesPerMinute: proto.Int32(1 << 20)},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"max_streams", "max_stream_bytes_per_minute", "max_stream_targets"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(20), got.GetMaxStreams())
+	assert.Equal(t, int32(1<<20), got.GetMaxStreamBytesPerMinute())
+	assert.Nil(t, got.MaxStreamTargets, "in the mask and not set: removed")
+	assert.Equal(t, int32(3), got.GetMaxStreamsPerUser(), "outside the mask: kept")
+
+	_, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{
+		Guardrails: &telescopev1.Guardrails{Resource: g.source(), MaxStreamBytesPerMinute: proto.Int32(10), MaxStreamsPerUser: proto.Int32(0)},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"max_stream_bytes_per_minute", "max_streams_per_user"}},
+	})
+	fields := fieldsOf(err)
+	assert.Contains(t, fields, "limits.max_stream_bytes_per_minute")
+	assert.Contains(t, fields, "limits.max_streams_per_user")
+
+	subjectUser, _ := g.userCtx(t, rbac.RoleSourceUser)
+	created, err := g.c.Guardrails.CreateOverride(ctx, &telescopev1.CreateGuardrailOverrideRequest{
+		GuardrailOverride: &telescopev1.GuardrailOverride{
+			Resource:                g.source(),
+			Subject:                 &telescopev1.Subject{Kind: telescopev1.SubjectKind_SUBJECT_KIND_USER, Name: subjectUser.Username},
+			MaxStreamsPerUser:       proto.Int32(0),
+			MaxStreamBytesPerMinute: proto.Int32(2048),
+			MaxStreamTargets:        proto.Int32(7),
+		},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(0), created.GetMaxStreamsPerUser())
+	assert.NotNil(t, created.MaxStreamsPerUser)
+	assert.Equal(t, int32(2048), created.GetMaxStreamBytesPerMinute())
+	assert.Equal(t, int32(7), created.GetMaxStreamTargets())
+
+	list, err := g.c.Guardrails.List(ctx, &telescopev1.ListGuardrailsRequest{
+		Filter: `resource.name = "` + g.sourceSlug + `" and max_streams = 20`,
+	})
+	require.NoError(t, err)
+	require.Len(t, list.GetGuardrails(), 1)
 }

@@ -18,4 +18,4 @@ var Filter = filtering.NewSet(
 	filtering.Field{Name: "update_time", Column: "v.updated_at", Type: "timestamptz"},
 )
 
-var NotFilterable = []string{"start", "end", "time_zone", "limit", "graph_group_column", "show_graph", "context_columns"}
+var NotFilterable = []string{"etag", "start", "end", "time_zone", "limit", "graph_group_column", "show_graph", "context_columns", "permissions"}

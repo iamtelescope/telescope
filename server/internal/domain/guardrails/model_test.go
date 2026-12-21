@@ -21,6 +21,10 @@ func TestErrorTexts(t *testing.T) {
 		(&QuotaError{Resource: conn, Counter: CounterConcurrent, Limit: 20}).Error())
 	assert.Equal(t, "Limit reached on source nginx: 60 queries per 1m per user. Retry in 23s.",
 		(&QuotaError{Resource: src, Counter: CounterRatePerUser, Limit: 60, Period: time.Minute, RetryAfter: 22600 * time.Millisecond}).Error())
+	assert.Equal(t, "Limit reached on source nginx: 3 open streams per user. Try again later.",
+		(&QuotaError{Resource: src, Counter: CounterStreamsPerUser, Limit: 3}).Error())
+	assert.Equal(t, "Limit reached on connection prod-ch: 40 open streams. Try again later.",
+		(&QuotaError{Resource: conn, Counter: CounterStreams, Limit: 40}).Error())
 	assert.Equal(t, "rate = 100 per 1h", (&QuotaError{Counter: CounterRate, Limit: 100, Period: time.Hour}).Description())
 
 	assert.Equal(t, "The time range is longer than the 24h allowed on source nginx.",

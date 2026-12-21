@@ -38,6 +38,10 @@ type fakeStore struct {
 	setInviteErr       error
 }
 
+func (f *fakeStore) GetAPITokenAuthByID(context.Context, int64) (store.APITokenAuth, error) {
+	return store.APITokenAuth{}, store.ErrNotFound
+}
+
 func (f *fakeStore) GetUserByID(_ context.Context, id int64) (store.User, error) {
 	if f.err != nil {
 		return store.User{}, f.err

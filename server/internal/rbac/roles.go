@@ -82,6 +82,7 @@ type Role struct {
 	Description string
 	Permissions []string
 	Unknown     []string
+	Etag        string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 }

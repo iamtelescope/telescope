@@ -167,8 +167,11 @@ func (k *kubernetesDS) TestConnection(ctx context.Context, body json.RawMessage)
 
 	matched := helper.getAllowedContexts()
 	res := datasources.TestConnectionResult{
-		MatchedContexts: matched,
+		MatchedContexts: make([]datasources.MatchedContext, len(matched)),
 		TotalContexts:   total,
+	}
+	for i, c := range matched {
+		res.MatchedContexts[i] = datasources.MatchedContext(c)
 	}
 	if len(matched) == 0 {
 		res.Error = "No contexts matched the filter expression"
@@ -211,10 +214,10 @@ func (k *kubernetesDS) buildHelper(sourceID int64, connRaw, srcRaw json.RawMessa
 	})
 }
 
-func (k *kubernetesDS) GetMetadataStatus(ctx context.Context, src datasources.SourceContext, connData json.RawMessage) (any, error) {
+func (k *kubernetesDS) GetMetadataStatus(ctx context.Context, src datasources.SourceContext, connData json.RawMessage) (datasources.MetadataStatus, error) {
 	helper, err := k.buildHelper(src.ID, connData, src.Data, nil)
 	if err != nil {
-		return nil, err
+		return datasources.MetadataStatus{}, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
@@ -294,22 +297,12 @@ func (k *kubernetesDS) GetContextColumnData(ctx context.Context, src datasources
 	}
 }
 
-type streamRow struct {
-	Context     string            `json:"context"`
-	Namespace   string            `json:"namespace"`
-	Workload    string            `json:"workload"`
-	Pod         string            `json:"pod"`
-	Container   string            `json:"container"`
-	Labels      map[string]string `json:"labels"`
-	Annotations map[string]string `json:"annotations"`
-}
-
 type streamsPage struct {
-	Items  []streamRow `json:"items"`
-	Total  int         `json:"total"`
-	Pods   int         `json:"pods"`
-	Offset int         `json:"offset"`
-	Limit  int         `json:"limit"`
+	Items  []datasources.Stream `json:"items"`
+	Total  int                  `json:"total"`
+	Pods   int                  `json:"pods"`
+	Offset int                  `json:"offset"`
+	Limit  int                  `json:"limit"`
 }
 
 const (
@@ -337,14 +330,14 @@ func (k *kubernetesDS) streamPage(ctx context.Context, helper *kubeHelper, offse
 	}
 
 	out := streamsPage{
-		Items:  make([]streamRow, 0, len(rows)),
+		Items:  make([]datasources.Stream, 0, len(rows)),
 		Total:  summary.Containers,
 		Pods:   summary.Pods,
 		Offset: offset,
 		Limit:  limit,
 	}
 	for _, r := range rows {
-		out.Items = append(out.Items, streamRow{
+		out.Items = append(out.Items, datasources.Stream{
 			Context:     r.Context,
 			Namespace:   r.Namespace,
 			Workload:    derefOrEmpty(r.WorkloadName),
@@ -355,6 +348,23 @@ func (k *kubernetesDS) streamPage(ctx context.Context, helper *kubeHelper, offse
 		})
 	}
 	return out, nil
+}
+
+func (k *kubernetesDS) ListStreams(ctx context.Context, src datasources.SourceContext, connData json.RawMessage, q datasources.StreamListQuery) (datasources.StreamList, error) {
+	helper, err := k.buildHelper(src.ID, connData, src.Data, q.ContextColumns)
+	if err != nil {
+		return datasources.StreamList{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	defer cancel()
+	if err := helper.metadataReadyErr(ctx); err != nil {
+		return datasources.StreamList{}, err
+	}
+	page, err := k.streamPage(ctx, helper, q.Offset, q.Limit)
+	if err != nil {
+		return datasources.StreamList{}, err
+	}
+	return datasources.StreamList{Streams: page.Items, Total: page.Total, Pods: page.Pods}, nil
 }
 
 func (k *kubernetesDS) DiscoverJSONKeys(ctx context.Context, src datasources.SourceContext, connData, body json.RawMessage) (datasources.JSONKeysResult, datasources.FieldErrors, error) {

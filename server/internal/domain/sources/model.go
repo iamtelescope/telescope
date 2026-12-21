@@ -34,6 +34,7 @@ type Source struct {
 
 	Permissions []string
 	Warnings    []string
+	Etag        string
 }
 
 type ConnectionRef struct {
@@ -61,6 +62,7 @@ type ListQuery struct {
 }
 
 type Input struct {
+	Etag                 string
 	Kind                 string
 	Type                 string
 	Slug                 string

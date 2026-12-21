@@ -12,6 +12,8 @@ import (
 
 const serviceAccountColumns = `id, uid, username, is_active, description, created_by, created_at`
 
+var serviceAccountSelect = serviceAccountColumns + ", " + etagColumn("users", "last_login_at")
+
 func (s *Store) CreateServiceAccount(ctx context.Context, in store.CreateServiceAccountParams) (store.ServiceAccount, error) {
 	var out store.ServiceAccount
 	err := pgxscan.Get(ctx, s.q, &out, `
@@ -34,7 +36,7 @@ func (s *Store) CreateServiceAccount(ctx context.Context, in store.CreateService
 func (s *Store) GetServiceAccountByUsername(ctx context.Context, username string) (store.ServiceAccount, error) {
 	var out store.ServiceAccount
 	err := pgxscan.Get(ctx, s.q, &out, `
-		SELECT `+serviceAccountColumns+`
+		SELECT `+serviceAccountSelect+`
 		FROM users
 		WHERE username = $1 AND kind = 'service_account'`, username)
 	if err != nil {
@@ -60,7 +62,7 @@ func (s *Store) UpdateServiceAccount(ctx context.Context, in store.UpdateService
 	return nil
 }
 
-var serviceAccountListColumns = `u.id, u.uid, u.username, u.is_active, u.description, u.created_by, u.created_at,
+var serviceAccountListColumns = `u.id, u.uid, u.username, u.is_active, u.description, u.created_by, u.created_at, ` + etagColumn("u", "last_login_at") + `,
 	cb.username AS created_by_username,
 	(SELECT count(*) FROM api_tokens t WHERE t.user_id = u.id) AS token_count,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = u.id) AS token_last_used_at,

@@ -117,6 +117,14 @@ Callers see `Store` either way; transaction scope stays a parameter, not a conte
 
 `audit.InTx` wraps `WithTx` with a deadline (`audit.MaxTxDuration`, 30 s) for transactions that write audit records: the audit log's settled listing relies on no such transaction outliving that bound.
 
+`Store.KeepIf(ctx, fn)` runs `fn` inside a savepoint of the current transaction and keeps its writes only when `fn` returns `true`; on `false` or an error they are rolled back, `AfterCommit` hooks added inside included. An update uses it when it can tell a change from no change only after the write: it writes, reads the row back, and keeps the write only if the `etag` moved.
+
+With `conditional.WithValidateOnly` in the context, `audit.InTx` runs `fn` and then always rolls back: every check runs and nothing is saved, so `AfterCommit` hooks never fire. Anything a service does after `InTx` that is not in the database - a cache, a notification - must be an `AfterCommit` hook or must check `conditional.ValidateOnly`.
+
+## Etags
+
+Each row a client can change has an `etag`: the SHA-256 of the row as JSON, without `updated_at` and the columns that change on their own (`etagColumn` in `store/postgres`). The store computes it in SQL with every read of the row, so every write, from any interface, changes it, and no migration or counter is needed. A service checks the `etag` the caller sent with `conditional.Check` against the row it read with a lock (`FOR UPDATE`) in the same transaction; a mismatch is `conditional.ErrEtagMismatch`, which the gRPC layer turns into `ABORTED` with reason `ETAG_MISMATCH`.
+
 `CreateFirstUser` is implemented on top of `WithTx`. A service never opens a `pgx` transaction itself: it calls an intent-named primitive on `Store` (like `CreateFirstUser`), or it runs its steps in `WithTx` - through `audit.InTx` when the change is audited.
 
 ## Migrations

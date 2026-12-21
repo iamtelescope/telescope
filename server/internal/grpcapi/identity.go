@@ -38,7 +38,11 @@ func (s *identityService) WhoAmi(ctx context.Context, _ *telescopev1.WhoAmiReque
 	if id.ServiceAccount {
 		kind = telescopev1.SubjectKind_SUBJECT_KIND_SERVICE_ACCOUNT
 	}
-	return &telescopev1.WhoAmiResponse{Kind: kind, Name: id.Username, Permissions: id.Permissions}, nil
+	out := &telescopev1.WhoAmiResponse{Kind: kind, Name: id.Username, Permissions: id.Permissions, OauthGrant: id.Grant}
+	if id.GrantSet != "" {
+		out.OauthGrantSet = grantSetToProto(id.GrantSet)
+	}
+	return out, nil
 }
 
 func (s *identityService) GetVersion(ctx context.Context, _ *telescopev1.GetVersionRequest) (*telescopev1.GetVersionResponse, error) {

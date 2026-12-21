@@ -72,6 +72,10 @@ const (
 	// Sent with FAILED_PRECONDITION: UpdateRole or DeleteRole on a built-in
 	// role, which only a new Telescope version changes.
 	ErrorReason_BUILTIN_ROLE ErrorReason = 10
+	// Sent with ABORTED: the `etag` of the request is not the object's
+	// current one; somebody changed the object after it was read. Read it
+	// again and repeat the change.
+	ErrorReason_ETAG_MISMATCH ErrorReason = 11
 )
 
 // Enum value maps for ErrorReason.
@@ -88,6 +92,7 @@ var (
 		8:  "DATA_SOURCE_ERROR",
 		9:  "EXCEEDS_CALLER_ACCESS",
 		10: "BUILTIN_ROLE",
+		11: "ETAG_MISMATCH",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED": 0,
@@ -101,6 +106,7 @@ var (
 		"DATA_SOURCE_ERROR":        8,
 		"EXCEEDS_CALLER_ACCESS":    9,
 		"BUILTIN_ROLE":             10,
+		"ETAG_MISMATCH":            11,
 	}
 )
 
@@ -135,7 +141,7 @@ var File_telescope_v1_errors_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/errors.proto\x12\ftelescope.v1*\x8d\x02\n" +
+	"\x19telescope/v1/errors.proto\x12\ftelescope.v1*\xa0\x02\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11CONNECTION_IN_USE\x10\x01\x12\x17\n" +
@@ -149,7 +155,8 @@ const file_telescope_v1_errors_proto_rawDesc = "" +
 	"\x11DATA_SOURCE_ERROR\x10\b\x12\x19\n" +
 	"\x15EXCEEDS_CALLER_ACCESS\x10\t\x12\x10\n" +
 	"\fBUILTIN_ROLE\x10\n" +
-	"BGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\x12\x11\n" +
+	"\rETAG_MISMATCH\x10\vBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_errors_proto_rawDescOnce sync.Once

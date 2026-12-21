@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -157,34 +158,16 @@ var errNoMetadataCache = errors.New("Kubernetes metadata cache is not available 
 
 const metadataStatusListCap = 20
 
-type contextIssue struct {
-	Context string `json:"context"`
-	Error   string `json:"error"`
-}
-
 const (
-	collectorRunning = "running"
-	collectorStale   = "stale"
-	collectorAbsent  = "absent"
+	collectorRunning = datasources.CollectorRunning
+	collectorStale   = datasources.CollectorStale
+	collectorAbsent  = datasources.CollectorAbsent
 
 	// The lease could not be read, so nothing is known about the collector.
 	// Reporting it as running was the reassuring answer during exactly the
 	// incident this status exists to describe.
-	collectorUnknown = "unknown"
+	collectorUnknown = datasources.CollectorUnknown
 )
-
-type metadataStatus struct {
-	Ready           bool           `json:"ready"`
-	Collected       bool           `json:"collected"`
-	TotalContexts   int            `json:"total_contexts"`
-	ReadyContexts   int            `json:"ready_contexts"`
-	Pending         []string       `json:"pending"`
-	PendingTotal    int            `json:"pending_total"`
-	Failed          []contextIssue `json:"failed"`
-	FailedTotal     int            `json:"failed_total"`
-	Collector       string         `json:"collector"`
-	CollectorSeenAt *time.Time     `json:"collector_seen_at,omitempty"`
-}
 
 func (h *kubeHelper) collectorState(ctx context.Context, st store.Store) (string, *time.Time) {
 	lease, err := st.GetBackgroundLease(ctx, pollerWorkerName, leaseScope(h.params.sourceID))
@@ -202,13 +185,13 @@ func (h *kubeHelper) collectorState(ctx context.Context, st store.Store) (string
 	return collectorRunning, &seen
 }
 
-func (h *kubeHelper) metadataStatus(ctx context.Context) metadataStatus {
+func (h *kubeHelper) metadataStatus(ctx context.Context) datasources.MetadataStatus {
 	ctxSet := h.scopedContexts()
-	out := metadataStatus{
+	out := datasources.MetadataStatus{
 		Collected:     h.cacheUsable(),
 		TotalContexts: len(ctxSet),
 		Pending:       []string{},
-		Failed:        []contextIssue{},
+		Failed:        []datasources.ContextIssue{},
 	}
 	if !out.Collected {
 		// Two different situations used to share this answer. A query not tied
@@ -250,7 +233,7 @@ func (h *kubeHelper) metadataStatus(ctx context.Context) metadataStatus {
 		case seen && s.State == store.K8sContextStateError:
 			out.FailedTotal++
 			if len(out.Failed) < metadataStatusListCap {
-				out.Failed = append(out.Failed, contextIssue{Context: name, Error: s.Error})
+				out.Failed = append(out.Failed, datasources.ContextIssue{Context: name, Error: s.Error})
 			}
 		default:
 			pending = append(pending, name)

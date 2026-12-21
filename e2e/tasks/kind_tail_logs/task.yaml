@@ -1,0 +1,3 @@
+name: kind_tail_logs
+description: Follow the log producer's pod with TailLogs - lines in order, resume without loss or repeats.
+revertable: false

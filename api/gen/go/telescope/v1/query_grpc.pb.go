@@ -19,13 +19,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	QueryService_QueryLogs_FullMethodName            = "/telescope.v1.QueryService/QueryLogs"
-	QueryService_QueryHistogram_FullMethodName       = "/telescope.v1.QueryService/QueryHistogram"
-	QueryService_QueryFacets_FullMethodName          = "/telescope.v1.QueryService/QueryFacets"
-	QueryService_QueryColumnKeys_FullMethodName      = "/telescope.v1.QueryService/QueryColumnKeys"
-	QueryService_QueryScopeValues_FullMethodName     = "/telescope.v1.QueryService/QueryScopeValues"
-	QueryService_QueryKubernetesScope_FullMethodName = "/telescope.v1.QueryService/QueryKubernetesScope"
-	QueryService_ValidateQuery_FullMethodName        = "/telescope.v1.QueryService/ValidateQuery"
+	QueryService_QueryLogs_FullMethodName              = "/telescope.v1.QueryService/QueryLogs"
+	QueryService_TailLogs_FullMethodName               = "/telescope.v1.QueryService/TailLogs"
+	QueryService_QueryHistogram_FullMethodName         = "/telescope.v1.QueryService/QueryHistogram"
+	QueryService_QueryFacets_FullMethodName            = "/telescope.v1.QueryService/QueryFacets"
+	QueryService_QueryColumnKeys_FullMethodName        = "/telescope.v1.QueryService/QueryColumnKeys"
+	QueryService_QueryScopeValues_FullMethodName       = "/telescope.v1.QueryService/QueryScopeValues"
+	QueryService_QueryKubernetesScope_FullMethodName   = "/telescope.v1.QueryService/QueryKubernetesScope"
+	QueryService_QueryKubernetesStreams_FullMethodName = "/telescope.v1.QueryService/QueryKubernetesStreams"
+	QueryService_QueryDockerContainers_FullMethodName  = "/telescope.v1.QueryService/QueryDockerContainers"
+	QueryService_QueryColumnValues_FullMethodName      = "/telescope.v1.QueryService/QueryColumnValues"
+	QueryService_ValidateQuery_FullMethodName          = "/telescope.v1.QueryService/ValidateQuery"
 )
 
 // QueryServiceClient is the client API for QueryService service.
@@ -58,6 +62,23 @@ type QueryServiceClient interface {
 	// RESOURCE_EXHAUSTED, with no quota details, when a page would still be
 	// larger than 4 MiB: ask for a smaller `page_size` or fewer columns.
 	QueryLogs(ctx context.Context, in *QueryLogsRequest, opts ...grpc.CallOption) (*QueryLogsResponse, error)
+	// Rows of a source as they arrive, oldest first, until the call is
+	// cancelled. Docker and Kubernetes sources follow their containers, and a
+	// container that starts to match the scope later is followed from then on.
+	// ClickHouse and StarRocks sources are read by the server every
+	// `tail.poll_interval`; rows that share a timestamp are told apart by
+	// their count only, and a row written late with an older time is not
+	// sent. So the rows are not promised to be complete: use QueryLogs for a
+	// whole window. A known loss comes as a `gap`. Every message carries a
+	// `resume_token`: after any break, send the same request with it to go on
+	// from there. The first `rows` message holds the columns. A raw query is
+	// not accepted. The stream counts against the stream guardrails of the
+	// connection and the source; the sign-in, its owner and the permissions on
+	// the source are checked again every 30 seconds, and the stream ends with
+	// UNAUTHENTICATED or PERMISSION_DENIED when one of them is gone. The
+	// server ends a stream with UNAVAILABLE after `tail.max_duration` and when
+	// it shuts down: open it again with the last `resume_token`.
+	TailLogs(ctx context.Context, in *TailLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TailLogsResponse], error)
 	// How many rows of a source fall in each interval of a window, in one or
 	// more series. Every interval of the window is in the response, empty
 	// ones with a count of 0. Intervals start at whole multiples of `step`
@@ -94,6 +115,22 @@ type QueryServiceClient interface {
 	// cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
 	// source of another kind.
 	QueryKubernetesScope(ctx context.Context, in *QueryKubernetesScopeRequest, opts ...grpc.CallOption) (*QueryKubernetesScopeResponse, error)
+	// The log streams a read of a Kubernetes source would take with the
+	// scope in `context_columns`: one for each container of each pod, a page
+	// at a time. It comes from the pods the server knows, so no cluster is
+	// asked. FAILED_PRECONDITION for a source of another kind.
+	QueryKubernetesStreams(ctx context.Context, in *QueryKubernetesStreamsRequest, opts ...grpc.CallOption) (*QueryKubernetesStreamsResponse, error)
+	// The containers of the Docker daemon of a Docker source, running ones
+	// first, a page at a time: what `container` in `context_columns` can
+	// name. The daemon is asked now. FAILED_PRECONDITION for a source of
+	// another kind.
+	QueryDockerContainers(ctx context.Context, in *QueryDockerContainersRequest, opts ...grpc.CallOption) (*QueryDockerContainersResponse, error)
+	// Values of one column of a ClickHouse or StarRocks source in a window,
+	// the ones that contain a text: what the explorer offers while a query is
+	// typed. At most 500 values, by value. A Docker or Kubernetes source has
+	// no such read and answers with no values. The read counts against the
+	// guardrails of the source as autocomplete.
+	QueryColumnValues(ctx context.Context, in *QueryColumnValuesRequest, opts ...grpc.CallOption) (*QueryColumnValuesResponse, error)
 	// Checks a FlyQL query, a columns expression and a group column against
 	// the columns of a source, without reading the source and without
 	// counting against a guardrail. A raw query is not checked: it goes to the
@@ -119,6 +156,25 @@ func (c *queryServiceClient) QueryLogs(ctx context.Context, in *QueryLogsRequest
 	}
 	return out, nil
 }
+
+func (c *queryServiceClient) TailLogs(ctx context.Context, in *TailLogsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[TailLogsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &QueryService_ServiceDesc.Streams[0], QueryService_TailLogs_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[TailLogsRequest, TailLogsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type QueryService_TailLogsClient = grpc.ServerStreamingClient[TailLogsResponse]
 
 func (c *queryServiceClient) QueryHistogram(ctx context.Context, in *QueryHistogramRequest, opts ...grpc.CallOption) (*QueryHistogramResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
@@ -170,6 +226,36 @@ func (c *queryServiceClient) QueryKubernetesScope(ctx context.Context, in *Query
 	return out, nil
 }
 
+func (c *queryServiceClient) QueryKubernetesStreams(ctx context.Context, in *QueryKubernetesStreamsRequest, opts ...grpc.CallOption) (*QueryKubernetesStreamsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryKubernetesStreamsResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryKubernetesStreams_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryServiceClient) QueryDockerContainers(ctx context.Context, in *QueryDockerContainersRequest, opts ...grpc.CallOption) (*QueryDockerContainersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryDockerContainersResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryDockerContainers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *queryServiceClient) QueryColumnValues(ctx context.Context, in *QueryColumnValuesRequest, opts ...grpc.CallOption) (*QueryColumnValuesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryColumnValuesResponse)
+	err := c.cc.Invoke(ctx, QueryService_QueryColumnValues_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *queryServiceClient) ValidateQuery(ctx context.Context, in *ValidateQueryRequest, opts ...grpc.CallOption) (*ValidateQueryResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ValidateQueryResponse)
@@ -210,6 +296,23 @@ type QueryServiceServer interface {
 	// RESOURCE_EXHAUSTED, with no quota details, when a page would still be
 	// larger than 4 MiB: ask for a smaller `page_size` or fewer columns.
 	QueryLogs(context.Context, *QueryLogsRequest) (*QueryLogsResponse, error)
+	// Rows of a source as they arrive, oldest first, until the call is
+	// cancelled. Docker and Kubernetes sources follow their containers, and a
+	// container that starts to match the scope later is followed from then on.
+	// ClickHouse and StarRocks sources are read by the server every
+	// `tail.poll_interval`; rows that share a timestamp are told apart by
+	// their count only, and a row written late with an older time is not
+	// sent. So the rows are not promised to be complete: use QueryLogs for a
+	// whole window. A known loss comes as a `gap`. Every message carries a
+	// `resume_token`: after any break, send the same request with it to go on
+	// from there. The first `rows` message holds the columns. A raw query is
+	// not accepted. The stream counts against the stream guardrails of the
+	// connection and the source; the sign-in, its owner and the permissions on
+	// the source are checked again every 30 seconds, and the stream ends with
+	// UNAUTHENTICATED or PERMISSION_DENIED when one of them is gone. The
+	// server ends a stream with UNAVAILABLE after `tail.max_duration` and when
+	// it shuts down: open it again with the last `resume_token`.
+	TailLogs(*TailLogsRequest, grpc.ServerStreamingServer[TailLogsResponse]) error
 	// How many rows of a source fall in each interval of a window, in one or
 	// more series. Every interval of the window is in the response, empty
 	// ones with a count of 0. Intervals start at whole multiples of `step`
@@ -246,6 +349,22 @@ type QueryServiceServer interface {
 	// cluster is asked and no guardrail is used. FAILED_PRECONDITION for a
 	// source of another kind.
 	QueryKubernetesScope(context.Context, *QueryKubernetesScopeRequest) (*QueryKubernetesScopeResponse, error)
+	// The log streams a read of a Kubernetes source would take with the
+	// scope in `context_columns`: one for each container of each pod, a page
+	// at a time. It comes from the pods the server knows, so no cluster is
+	// asked. FAILED_PRECONDITION for a source of another kind.
+	QueryKubernetesStreams(context.Context, *QueryKubernetesStreamsRequest) (*QueryKubernetesStreamsResponse, error)
+	// The containers of the Docker daemon of a Docker source, running ones
+	// first, a page at a time: what `container` in `context_columns` can
+	// name. The daemon is asked now. FAILED_PRECONDITION for a source of
+	// another kind.
+	QueryDockerContainers(context.Context, *QueryDockerContainersRequest) (*QueryDockerContainersResponse, error)
+	// Values of one column of a ClickHouse or StarRocks source in a window,
+	// the ones that contain a text: what the explorer offers while a query is
+	// typed. At most 500 values, by value. A Docker or Kubernetes source has
+	// no such read and answers with no values. The read counts against the
+	// guardrails of the source as autocomplete.
+	QueryColumnValues(context.Context, *QueryColumnValuesRequest) (*QueryColumnValuesResponse, error)
 	// Checks a FlyQL query, a columns expression and a group column against
 	// the columns of a source, without reading the source and without
 	// counting against a guardrail. A raw query is not checked: it goes to the
@@ -265,6 +384,9 @@ type UnimplementedQueryServiceServer struct{}
 func (UnimplementedQueryServiceServer) QueryLogs(context.Context, *QueryLogsRequest) (*QueryLogsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryLogs not implemented")
 }
+func (UnimplementedQueryServiceServer) TailLogs(*TailLogsRequest, grpc.ServerStreamingServer[TailLogsResponse]) error {
+	return status.Error(codes.Unimplemented, "method TailLogs not implemented")
+}
 func (UnimplementedQueryServiceServer) QueryHistogram(context.Context, *QueryHistogramRequest) (*QueryHistogramResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryHistogram not implemented")
 }
@@ -279,6 +401,15 @@ func (UnimplementedQueryServiceServer) QueryScopeValues(context.Context, *QueryS
 }
 func (UnimplementedQueryServiceServer) QueryKubernetesScope(context.Context, *QueryKubernetesScopeRequest) (*QueryKubernetesScopeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryKubernetesScope not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryKubernetesStreams(context.Context, *QueryKubernetesStreamsRequest) (*QueryKubernetesStreamsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryKubernetesStreams not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryDockerContainers(context.Context, *QueryDockerContainersRequest) (*QueryDockerContainersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryDockerContainers not implemented")
+}
+func (UnimplementedQueryServiceServer) QueryColumnValues(context.Context, *QueryColumnValuesRequest) (*QueryColumnValuesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryColumnValues not implemented")
 }
 func (UnimplementedQueryServiceServer) ValidateQuery(context.Context, *ValidateQueryRequest) (*ValidateQueryResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ValidateQuery not implemented")
@@ -321,6 +452,17 @@ func _QueryService_QueryLogs_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	return interceptor(ctx, in, info, handler)
 }
+
+func _QueryService_TailLogs_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(TailLogsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(QueryServiceServer).TailLogs(m, &grpc.GenericServerStream[TailLogsRequest, TailLogsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type QueryService_TailLogsServer = grpc.ServerStreamingServer[TailLogsResponse]
 
 func _QueryService_QueryHistogram_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryHistogramRequest)
@@ -412,6 +554,60 @@ func _QueryService_QueryKubernetesScope_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _QueryService_QueryKubernetesStreams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryKubernetesStreamsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryKubernetesStreams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryKubernetesStreams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryKubernetesStreams(ctx, req.(*QueryKubernetesStreamsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _QueryService_QueryDockerContainers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDockerContainersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryDockerContainers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryDockerContainers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryDockerContainers(ctx, req.(*QueryDockerContainersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _QueryService_QueryColumnValues_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryColumnValuesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(QueryServiceServer).QueryColumnValues(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: QueryService_QueryColumnValues_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(QueryServiceServer).QueryColumnValues(ctx, req.(*QueryColumnValuesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _QueryService_ValidateQuery_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ValidateQueryRequest)
 	if err := dec(in); err != nil {
@@ -462,10 +658,28 @@ var QueryService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _QueryService_QueryKubernetesScope_Handler,
 		},
 		{
+			MethodName: "QueryKubernetesStreams",
+			Handler:    _QueryService_QueryKubernetesStreams_Handler,
+		},
+		{
+			MethodName: "QueryDockerContainers",
+			Handler:    _QueryService_QueryDockerContainers_Handler,
+		},
+		{
+			MethodName: "QueryColumnValues",
+			Handler:    _QueryService_QueryColumnValues_Handler,
+		},
+		{
 			MethodName: "ValidateQuery",
 			Handler:    _QueryService_ValidateQuery_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "TailLogs",
+			Handler:       _QueryService_TailLogs_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "telescope/v1/query.proto",
 }

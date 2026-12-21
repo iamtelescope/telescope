@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/iamtelescope/telescope/internal/crypto"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -52,6 +54,25 @@ func SecretKeys(kind string) ([]string, bool) {
 }
 
 type secretBag map[string]string
+
+func withUnchecked(ctx context.Context, in SecretInput, names []string) (SecretInput, FieldErrors) {
+	if len(names) == 0 {
+		return in, nil
+	}
+	if !conditional.ValidateOnly(ctx) {
+		return nil, FieldErrors{"unchecked_secrets": "unchecked_secrets goes only with validate_only"}
+	}
+	out := make(SecretInput, len(in)+len(names))
+	maps.Copy(out, in)
+	for _, name := range names {
+		if v := out[name]; v != nil && !v.IsEmpty() {
+			continue
+		}
+		placeholder := crypto.NewSecretString("unchecked")
+		out[name] = &placeholder
+	}
+	return out, nil
+}
 
 func mergeSecrets(kind string, d Data, stored secretBag, in SecretInput) secretBag {
 	keys := secretKeysFor(kind, d)
@@ -291,4 +312,34 @@ func secretsFailure(err error) error {
 		return fmt.Errorf("%w: %s", ErrSecretsUnavailable, decryptErr.Detail())
 	}
 	return fmt.Errorf("%w: %w", ErrSecretsUnavailable, err)
+}
+
+func DraftData(kind string, data Data, secrets SecretInput) (json.RawMessage, FieldErrors, error) {
+	if dataIsNil(data) {
+		return nil, FieldErrors{"config": "This field is required."}, nil
+	}
+	if errs := validateData(kind, data); len(errs) > 0 {
+		return nil, errs, nil
+	}
+	if errs, err := ValidateSecretInput(kind, secrets); err != nil {
+		return nil, nil, err
+	} else if len(errs) > 0 {
+		return nil, errs, nil
+	}
+	if errs := foreignSecrets(kind, data, secrets); len(errs) > 0 {
+		return nil, errs, nil
+	}
+	bag := mergeSecrets(kind, data, nil, secrets)
+	if errs := validateSecretBag(kind, data, bag); len(errs) > 0 {
+		return nil, errs, nil
+	}
+	encoded, err := encodeData(data)
+	if err != nil {
+		return nil, nil, err
+	}
+	merged, err := mergeIntoData(encoded, bag)
+	if err != nil {
+		return nil, nil, err
+	}
+	return merged, nil, nil
 }

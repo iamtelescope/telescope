@@ -1,0 +1,786 @@
+{
+  "data": {
+    "commands": [
+      {
+        "command": "telescopectl alias",
+        "short": "Name a command you run often"
+      },
+      {
+        "command": "telescopectl alias delete",
+        "short": "Remove an alias"
+      },
+      {
+        "command": "telescopectl alias list",
+        "short": "List the aliases"
+      },
+      {
+        "command": "telescopectl alias set",
+        "short": "Store an alias"
+      },
+      {
+        "command": "telescopectl api",
+        "short": "Call any RPC of the Telescope API with a JSON body"
+      },
+      {
+        "command": "telescopectl apply",
+        "short": "Make objects match manifests: create the missing ones, update the others"
+      },
+      {
+        "command": "telescopectl audit",
+        "short": "The audit log"
+      },
+      {
+        "command": "telescopectl audit list",
+        "short": "List audit events, newest first"
+      },
+      {
+        "command": "telescopectl audit schema",
+        "short": "List the fields --filter of audit list can use"
+      },
+      {
+        "command": "telescopectl auth",
+        "short": "Check the sign-in, or print its token"
+      },
+      {
+        "command": "telescopectl auth status",
+        "short": "Show the sign-in of a context and check it on the server"
+      },
+      {
+        "command": "telescopectl auth token",
+        "short": "Print the token of the sign-in, for another program"
+      },
+      {
+        "command": "telescopectl binding",
+        "short": "Role bindings: who holds which role on which object"
+      },
+      {
+        "command": "telescopectl binding create",
+        "short": "Grant a role on an object"
+      },
+      {
+        "command": "telescopectl binding delete",
+        "short": "Revoke a role on an object"
+      },
+      {
+        "command": "telescopectl binding list",
+        "short": "List role bindings"
+      },
+      {
+        "command": "telescopectl binding roles",
+        "short": "List the roles you may grant on an object"
+      },
+      {
+        "command": "telescopectl binding subjects",
+        "short": "Find users, groups or service accounts to grant a role to"
+      },
+      {
+        "command": "telescopectl completion",
+        "short": "Generate the autocompletion script for the specified shell"
+      },
+      {
+        "command": "telescopectl completion bash",
+        "short": "Generate the autocompletion script for bash"
+      },
+      {
+        "command": "telescopectl completion fish",
+        "short": "Generate the autocompletion script for fish"
+      },
+      {
+        "command": "telescopectl completion powershell",
+        "short": "Generate the autocompletion script for powershell"
+      },
+      {
+        "command": "telescopectl completion zsh",
+        "short": "Generate the autocompletion script for zsh"
+      },
+      {
+        "command": "telescopectl config",
+        "short": "Read and change the settings of telescopectl"
+      },
+      {
+        "command": "telescopectl config get",
+        "short": "Show a setting"
+      },
+      {
+        "command": "telescopectl config path",
+        "short": "Show the path of the config file"
+      },
+      {
+        "command": "telescopectl config set",
+        "short": "Change a setting; an empty value removes it"
+      },
+      {
+        "command": "telescopectl config view",
+        "short": "Show the whole config file"
+      },
+      {
+        "command": "telescopectl connection",
+        "short": "Connections to data sources: ClickHouse, StarRocks, Docker, Kubernetes"
+      },
+      {
+        "command": "telescopectl connection create",
+        "short": "Create a connection"
+      },
+      {
+        "command": "telescopectl connection databases",
+        "short": "List the databases a connection sees"
+      },
+      {
+        "command": "telescopectl connection delete",
+        "short": "Delete a connection"
+      },
+      {
+        "command": "telescopectl connection get",
+        "short": "Show a connection; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl connection list",
+        "short": "List connections"
+      },
+      {
+        "command": "telescopectl connection status",
+        "short": "Show the pool, the running queries and the data source's own status"
+      },
+      {
+        "command": "telescopectl connection table",
+        "short": "Show the columns of a table"
+      },
+      {
+        "command": "telescopectl connection tables",
+        "short": "List the tables of a database"
+      },
+      {
+        "command": "telescopectl connection test",
+        "short": "Test a saved connection, a saved one with changes, or a draft"
+      },
+      {
+        "command": "telescopectl connection update",
+        "short": "Change the fields of a connection named by flags or by a manifest"
+      },
+      {
+        "command": "telescopectl context",
+        "short": "List, choose, rename and delete contexts (one per Telescope server and sign-in)"
+      },
+      {
+        "command": "telescopectl context delete",
+        "short": "End the sign-in of a context and remove the context"
+      },
+      {
+        "command": "telescopectl context get",
+        "short": "Show a context (default: the current one)"
+      },
+      {
+        "command": "telescopectl context list",
+        "short": "List the contexts"
+      },
+      {
+        "command": "telescopectl context rename",
+        "short": "Rename a context; its sign-in moves with it"
+      },
+      {
+        "command": "telescopectl context use",
+        "short": "Make a context the current one"
+      },
+      {
+        "command": "telescopectl diff",
+        "short": "Show what apply would change; exit 3 when something differs"
+      },
+      {
+        "command": "telescopectl edit",
+        "short": "Change an object in your editor; the write fails if someone changed it meanwhile"
+      },
+      {
+        "command": "telescopectl grant",
+        "short": "Your sign-ins of telescopectl and MCP clients (OAuth grants)"
+      },
+      {
+        "command": "telescopectl grant delete",
+        "short": "Revoke a grant; its tokens stop working at once"
+      },
+      {
+        "command": "telescopectl grant get",
+        "short": "Show a grant"
+      },
+      {
+        "command": "telescopectl grant list",
+        "short": "List your grants"
+      },
+      {
+        "command": "telescopectl grant update",
+        "short": "Rename a grant, or change its rights or end"
+      },
+      {
+        "command": "telescopectl group",
+        "short": "Groups of users and service accounts"
+      },
+      {
+        "command": "telescopectl group create",
+        "short": "Create a group"
+      },
+      {
+        "command": "telescopectl group delete",
+        "short": "Delete a group"
+      },
+      {
+        "command": "telescopectl group get",
+        "short": "Show a group; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl group list",
+        "short": "List groups"
+      },
+      {
+        "command": "telescopectl group member",
+        "short": "The members of a group"
+      },
+      {
+        "command": "telescopectl group member add",
+        "short": "Add members (user/NAME, service-account/NAME)"
+      },
+      {
+        "command": "telescopectl group member list",
+        "short": "List the members of a group"
+      },
+      {
+        "command": "telescopectl group member remove",
+        "short": "Remove members"
+      },
+      {
+        "command": "telescopectl group update",
+        "short": "Rename a group"
+      },
+      {
+        "command": "telescopectl guardrails",
+        "short": "Guardrails: query limits of connections and sources, and their overrides"
+      },
+      {
+        "command": "telescopectl guardrails get",
+        "short": "Show the guardrails of connection/SLUG or source/SLUG; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl guardrails list",
+        "short": "List the guardrails of every connection and source you may see"
+      },
+      {
+        "command": "telescopectl guardrails override",
+        "short": "Guardrails of one subject on a connection or a source"
+      },
+      {
+        "command": "telescopectl guardrails override create",
+        "short": "Create an override"
+      },
+      {
+        "command": "telescopectl guardrails override delete",
+        "short": "Delete an override"
+      },
+      {
+        "command": "telescopectl guardrails override get",
+        "short": "Show an override; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl guardrails override list",
+        "short": "List overrides"
+      },
+      {
+        "command": "telescopectl guardrails override update",
+        "short": "Change an override"
+      },
+      {
+        "command": "telescopectl guardrails system",
+        "short": "Limits of gRPC and MCP calls per user"
+      },
+      {
+        "command": "telescopectl guardrails system get",
+        "short": "Show the system guardrails; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl guardrails system override",
+        "short": "System guardrails of one subject"
+      },
+      {
+        "command": "telescopectl guardrails system override create",
+        "short": "Create a system override"
+      },
+      {
+        "command": "telescopectl guardrails system override delete",
+        "short": "Delete a system override"
+      },
+      {
+        "command": "telescopectl guardrails system override get",
+        "short": "Show a system override; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl guardrails system override list",
+        "short": "List system overrides"
+      },
+      {
+        "command": "telescopectl guardrails system override update",
+        "short": "Change a system override"
+      },
+      {
+        "command": "telescopectl guardrails system update",
+        "short": "Change the system guardrails"
+      },
+      {
+        "command": "telescopectl guardrails update",
+        "short": "Change the guardrails of connection/SLUG or source/SLUG"
+      },
+      {
+        "command": "telescopectl guardrails usage",
+        "short": "Show what the guardrails count now"
+      },
+      {
+        "command": "telescopectl login",
+        "short": "Sign in to a Telescope server"
+      },
+      {
+        "command": "telescopectl logout",
+        "short": "End the sign-in of a context"
+      },
+      {
+        "command": "telescopectl logs",
+        "short": "Read the logs of a source: query, count, follow and export"
+      },
+      {
+        "command": "telescopectl logs export",
+        "short": "Write every row of a window, all pages, as NDJSON or CSV"
+      },
+      {
+        "command": "telescopectl logs facets",
+        "short": "The most frequent values of the facet columns of a source in a window"
+      },
+      {
+        "command": "telescopectl logs fields",
+        "short": "The keys inside a JSON or Map column, found in the newest rows of a window"
+      },
+      {
+        "command": "telescopectl logs histogram",
+        "short": "Count the rows of a source in each interval of a window"
+      },
+      {
+        "command": "telescopectl logs query",
+        "short": "Read rows of a source, newest first, a page at a time"
+      },
+      {
+        "command": "telescopectl logs scope",
+        "short": "What --scope can choose: values of scope fields, Kubernetes workloads and streams, Docker containers"
+      },
+      {
+        "command": "telescopectl logs scope containers",
+        "short": "The containers of the Docker daemon of a Docker source, running ones first"
+      },
+      {
+        "command": "telescopectl logs scope streams",
+        "short": "The containers a read of a Kubernetes source takes with --scope"
+      },
+      {
+        "command": "telescopectl logs scope tree",
+        "short": "The clusters, namespaces or workloads of a Kubernetes source, each with its path for --scope scope=PATH"
+      },
+      {
+        "command": "telescopectl logs scope values",
+        "short": "Values of a scope field of a source, the first 100; --search finds the others"
+      },
+      {
+        "command": "telescopectl logs tail",
+        "short": "Follow the rows of a source as they arrive, until Ctrl-C"
+      },
+      {
+        "command": "telescopectl logs validate",
+        "short": "Check a query, a columns expression and a group column against the columns of a source"
+      },
+      {
+        "command": "telescopectl logs values",
+        "short": "Values of a column of a ClickHouse or StarRocks source in a window, at most 500"
+      },
+      {
+        "command": "telescopectl mcp",
+        "short": "Connect an AI client to the MCP server of Telescope"
+      },
+      {
+        "command": "telescopectl mcp install",
+        "short": "Add the MCP server of the current context to a client; the client signs in itself, no key is written"
+      },
+      {
+        "command": "telescopectl quota",
+        "short": "Your limits and what is left of them"
+      },
+      {
+        "command": "telescopectl quota get",
+        "short": "Show your limits on a source and what is used"
+      },
+      {
+        "command": "telescopectl quota system",
+        "short": "Show your limits of gRPC and MCP calls"
+      },
+      {
+        "command": "telescopectl role",
+        "short": "Roles: named sets of permissions on one kind of object"
+      },
+      {
+        "command": "telescopectl role create",
+        "short": "Create a custom role"
+      },
+      {
+        "command": "telescopectl role delete",
+        "short": "Delete a custom role"
+      },
+      {
+        "command": "telescopectl role get",
+        "short": "Show a role; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl role list",
+        "short": "List roles"
+      },
+      {
+        "command": "telescopectl role permissions",
+        "short": "List the permissions a role or a token can hold"
+      },
+      {
+        "command": "telescopectl role update",
+        "short": "Change a custom role"
+      },
+      {
+        "command": "telescopectl schema",
+        "short": "Describe the commands, flags, output and error codes, without a server"
+      },
+      {
+        "command": "telescopectl serviceaccount",
+        "short": "Service accounts: robots with roles and API keys"
+      },
+      {
+        "command": "telescopectl serviceaccount create",
+        "short": "Create a service account"
+      },
+      {
+        "command": "telescopectl serviceaccount delete",
+        "short": "Delete a service account and its keys"
+      },
+      {
+        "command": "telescopectl serviceaccount get",
+        "short": "Show a service account; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl serviceaccount list",
+        "short": "List service accounts"
+      },
+      {
+        "command": "telescopectl serviceaccount orphans",
+        "short": "Show which service accounts would lose their last owner after a change"
+      },
+      {
+        "command": "telescopectl serviceaccount token",
+        "short": "The API keys of a service account"
+      },
+      {
+        "command": "telescopectl serviceaccount token create",
+        "short": "Issue a key for a service account; the secret is in the answer only"
+      },
+      {
+        "command": "telescopectl serviceaccount token delete",
+        "short": "Delete a key of a service account"
+      },
+      {
+        "command": "telescopectl serviceaccount token list",
+        "short": "List the keys of a service account"
+      },
+      {
+        "command": "telescopectl serviceaccount update",
+        "short": "Change a service account"
+      },
+      {
+        "command": "telescopectl settings",
+        "short": "System settings of the server"
+      },
+      {
+        "command": "telescopectl settings get",
+        "short": "Show the system settings; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl settings update",
+        "short": "Change the system settings"
+      },
+      {
+        "command": "telescopectl skills",
+        "short": "Install the skills that teach an AI agent to use telescopectl"
+      },
+      {
+        "command": "telescopectl skills install",
+        "short": "Write the skills; a file you changed is kept unless --force"
+      },
+      {
+        "command": "telescopectl skills status",
+        "short": "Show which skills are installed, outdated or changed by you"
+      },
+      {
+        "command": "telescopectl skills uninstall",
+        "short": "Remove the skills telescopectl wrote; a file you changed is kept unless --force"
+      },
+      {
+        "command": "telescopectl source",
+        "short": "Sources: the logs of a table, a set of containers or pods"
+      },
+      {
+        "command": "telescopectl source create",
+        "short": "Create a source"
+      },
+      {
+        "command": "telescopectl source delete",
+        "short": "Delete a source"
+      },
+      {
+        "command": "telescopectl source get",
+        "short": "Show a source; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl source kubernetes-status",
+        "short": "Show the Kubernetes metadata collector of a source"
+      },
+      {
+        "command": "telescopectl source list",
+        "short": "List sources"
+      },
+      {
+        "command": "telescopectl source status",
+        "short": "Show the status of a source and its connection"
+      },
+      {
+        "command": "telescopectl source update",
+        "short": "Change the fields of a source named by flags or by a manifest"
+      },
+      {
+        "command": "telescopectl token",
+        "short": "Your API keys"
+      },
+      {
+        "command": "telescopectl token create",
+        "short": "Issue an API key; the secret is in the answer only"
+      },
+      {
+        "command": "telescopectl token delete",
+        "short": "Delete an API key; it stops working at once"
+      },
+      {
+        "command": "telescopectl token list",
+        "short": "List your API keys"
+      },
+      {
+        "command": "telescopectl token permissions",
+        "short": "List the permissions a scoped key can hold"
+      },
+      {
+        "command": "telescopectl user",
+        "short": "Users: people who sign in"
+      },
+      {
+        "command": "telescopectl user create",
+        "short": "Invite a local user; the answer holds the one-time invite code"
+      },
+      {
+        "command": "telescopectl user disable",
+        "short": "Stop a user from signing in; their sign-ins and keys stop working"
+      },
+      {
+        "command": "telescopectl user enable",
+        "short": "Let a user sign in again"
+      },
+      {
+        "command": "telescopectl user get",
+        "short": "Show a user"
+      },
+      {
+        "command": "telescopectl user invite",
+        "short": "Issue a new invite code for a local user who has not set a password"
+      },
+      {
+        "command": "telescopectl user list",
+        "short": "List users"
+      },
+      {
+        "command": "telescopectl version",
+        "short": "Show the versions of telescopectl and of the server"
+      },
+      {
+        "command": "telescopectl view",
+        "short": "Saved views: a stored query of a source"
+      },
+      {
+        "command": "telescopectl view create",
+        "short": "Save a view of a source"
+      },
+      {
+        "command": "telescopectl view delete",
+        "short": "Delete a saved view"
+      },
+      {
+        "command": "telescopectl view get",
+        "short": "Show a saved view; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl view list",
+        "short": "List the saved views of a source"
+      },
+      {
+        "command": "telescopectl view update",
+        "short": "Change the fields of a saved view"
+      },
+      {
+        "command": "telescopectl whoami",
+        "short": "Show who the server takes you for, and your global permissions"
+      }
+    ],
+    "envelope": {
+      "properties": {
+        "data": {
+          "description": "The result; see each command's output."
+        },
+        "error": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "diagnostics": {},
+            "fields": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "quota": {},
+            "retry_after": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "type": "object"
+        },
+        "next": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "next"
+      ],
+      "type": "object"
+    },
+    "error_codes": [
+      "aborted",
+      "account_disabled",
+      "already_exists",
+      "builtin_role",
+      "canceled",
+      "cannot_act_on_self",
+      "config",
+      "confirmation_required",
+      "connection_in_use",
+      "connection_test_failed",
+      "data_loss",
+      "data_source_error",
+      "deadline_exceeded",
+      "etag_mismatch",
+      "exceeds_caller_access",
+      "failed_precondition",
+      "internal",
+      "invalid_argument",
+      "keychain_unavailable",
+      "login_required",
+      "not_found",
+      "not_local_user",
+      "out_of_range",
+      "permission_denied",
+      "resource_exhausted",
+      "role_cycle",
+      "secrets_unavailable",
+      "server_too_old",
+      "sign_in_failed",
+      "unauthenticated",
+      "unavailable",
+      "unimplemented",
+      "unknown",
+      "usage"
+    ],
+    "exit_codes": {
+      "confirmation_required": 5,
+      "different": 3,
+      "error": 1,
+      "login_required": 4,
+      "ok": 0,
+      "usage": 2
+    },
+    "global_flags": [
+      {
+        "default": "false",
+        "global": true,
+        "name": "agent",
+        "type": "bool",
+        "usage": "Format the output for an AI agent (JSON, no prompts)"
+      },
+      {
+        "global": true,
+        "name": "context",
+        "type": "string",
+        "usage": "Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)"
+      },
+      {
+        "global": true,
+        "name": "fields",
+        "type": "string",
+        "usage": "Keep only these fields of each object, separated by commas (dots for nested fields)"
+      },
+      {
+        "global": true,
+        "name": "jq",
+        "type": "string",
+        "usage": "Filter the JSON envelope with a jq expression"
+      },
+      {
+        "default": "false",
+        "global": true,
+        "name": "no-agent",
+        "type": "bool",
+        "usage": "Format the output for a person even when an agent is detected"
+      },
+      {
+        "global": true,
+        "name": "output",
+        "shorthand": "o",
+        "type": "string",
+        "usage": "Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)"
+      },
+      {
+        "global": true,
+        "name": "server",
+        "type": "string",
+        "usage": "Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)"
+      },
+      {
+        "default": "false",
+        "global": true,
+        "name": "yes",
+        "type": "bool",
+        "usage": "Confirm a destructive action without a question"
+      }
+    ]
+  },
+  "next": []
+}

@@ -174,7 +174,8 @@ func TestUIv1Limits_QuotaUsageAndRefusal(t *testing.T) {
 		} `json:"counters"`
 	}](t, u.get(t, u.admin, "/ui/v1/sources/"+u.sourceSlug+"/quota"))
 	assert.Equal(t, int64(60000), quota.TimeoutMS)
-	require.Len(t, quota.Counters, 2)
+	require.Len(t, quota.Counters, 3)
+	assert.Equal(t, "streams_per_user", quota.Counters[2].Counter)
 	assert.Equal(t, "rate_per_user", quota.Counters[1].Counter)
 	assert.Equal(t, 1, quota.Counters[1].Used)
 

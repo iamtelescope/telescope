@@ -1,0 +1,42 @@
+# -f reads only below the working directory, and no path component may be a link.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+[windows] skip 'symlinks need privileges on Windows'
+cd repo
+symlink linked -> ../outside
+
+exitcode 2 telescopectl diff -f linked
+stderr 'does not follow links'
+exitcode 2 telescopectl diff -f linked/
+stderr 'does not follow links'
+! stderr CANARY
+exitcode 2 telescopectl apply --dry-run -f linked/. --agent
+stdout 'does not follow links'
+! stdout CANARY
+! stderr CANARY
+exitcode 2 telescopectl apply --dry-run -f linked/check.yaml --agent
+stdout 'does not follow links'
+! stdout CANARY
+! stderr CANARY
+exitcode 2 telescopectl diff -f ../outside/check.yaml
+stderr 'outside the working directory'
+! stderr CANARY
+! exists $WORK/calls.log
+
+# A plain path below the working directory is read.
+exitcode 2 telescopectl apply --dry-run -f plain/unknown.yaml
+stderr 'the kind is not one telescopectl can apply'
+! stderr Gadget
+
+-- outside/check.yaml --
+apiVersion: telescope/v1
+kind: Source
+metadata:
+  slug: app
+spec:
+  name: CANARY-NAME
+-- repo/plain/unknown.yaml --
+apiVersion: telescope/v1
+kind: Gadget
+metadata:
+  slug: g
+spec: {}

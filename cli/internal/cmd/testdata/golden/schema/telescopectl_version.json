@@ -1,0 +1,101 @@
+{
+  "data": {
+    "command": "telescopectl version",
+    "flags": [
+      {
+        "default": "false",
+        "name": "client",
+        "type": "bool",
+        "usage": "Show only the version of telescopectl, without a call to the server"
+      }
+    ],
+    "long": "Show the version of telescopectl and, when a context is chosen and signed in, of its server. A server that cannot be reached does not fail the command: the reason is in server_error.",
+    "output": {
+      "properties": {
+        "client": {
+          "properties": {
+            "arch": {
+              "type": "string"
+            },
+            "go": {
+              "type": "string"
+            },
+            "os": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "go",
+            "os",
+            "arch"
+          ],
+          "type": "object"
+        },
+        "context": {
+          "type": "string"
+        },
+        "server": {
+          "properties": {
+            "commit": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "version"
+          ],
+          "type": "object"
+        },
+        "server_error": {
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "diagnostics": {},
+            "fields": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "quota": {},
+            "retry_after": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "client"
+      ],
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.IdentityService/GetVersion"
+    ],
+    "short": "Show the versions of telescopectl and of the server",
+    "usage": "telescopectl version [flags]"
+  },
+  "next": []
+}

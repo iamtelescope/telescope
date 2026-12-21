@@ -1,0 +1,40 @@
+{
+  "data": {
+    "command": "telescopectl logs scope values",
+    "flags": [
+      {
+        "name": "scope",
+        "type": "map",
+        "usage": "What is chosen in the other scope fields: KEY=VALUE; repeat the flag for more"
+      },
+      {
+        "name": "search",
+        "type": "string",
+        "usage": "Only values that contain this text, in any case"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.QueryScopeValuesResponse",
+      "properties": {
+        "total": {
+          "description": "a 64-bit integer, as a string",
+          "pattern": "^-?[0-9]+$",
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.QueryService/QueryScopeValues"
+    ],
+    "short": "Values of a scope field of a source, the first 100; --search finds the others",
+    "usage": "telescopectl logs scope values <source> <column> [flags]"
+  },
+  "next": []
+}

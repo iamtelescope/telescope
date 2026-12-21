@@ -1,0 +1,9 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system",
+    "flags": [],
+    "short": "Limits of gRPC and MCP calls per user",
+    "usage": "telescopectl guardrails system"
+  },
+  "next": []
+}

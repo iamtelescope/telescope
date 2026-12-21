@@ -20,6 +20,17 @@ type SimpleUserQuery struct {
 	Kind string
 }
 
+type SubjectQuery struct {
+	ListQuery
+	Kind string
+}
+
+type SubjectSummary struct {
+	Kind        string
+	Name        string
+	DisplayName string
+}
+
 type GroupListQuery struct {
 	ListQuery
 	Member *rolebinding.Subject
@@ -67,6 +78,7 @@ type Group struct {
 	Name      string
 	UserCount int
 	Roles     []string
+	Etag      string
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -106,6 +118,7 @@ type Role struct {
 	Builtin      bool
 	Permissions  []string
 	BindingCount int
+	Etag         string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Users        int

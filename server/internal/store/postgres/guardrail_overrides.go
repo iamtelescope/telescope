@@ -8,14 +8,15 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const guardrailOverridesSQL = `
+var guardrailOverridesSQL = `
 	SELECT o.connection_id, o.source_id, o.subject_id,
 	       o.max_concurrent_per_user, o.rate_per_user_requests, o.rate_per_user_period_ms,
 	       o.timeout_ms, o.max_time_range_ms, o.mcp_logs_max_rows, o.mcp_logs_max_bytes,
+	       o.max_streams_per_user, o.max_stream_bytes_per_minute, o.max_stream_targets,
 	       o.bypass_shared, o.created_at, o.updated_at,
 	       CASE WHEN o.connection_id IS NOT NULL THEN 'connection' ELSE 'source' END AS level,
 	       coalesce(c.slug, s.slug) AS slug, coalesce(c.name, s.name) AS name,
-	       u.username AS subject, u.kind AS subject_kind
+	       u.username AS subject, u.kind AS subject_kind, ` + etagColumn("o") + `
 	  FROM guardrail_overrides o
 	  JOIN users u ON u.id = o.subject_id
 	  LEFT JOIN connections c ON c.id = o.connection_id
@@ -118,11 +119,13 @@ func (s *Store) CreateGuardrailOverride(ctx context.Context, in store.GuardrailO
 	if _, err := s.q.Exec(ctx, `
 		INSERT INTO guardrail_overrides (connection_id, source_id, subject_id,
 			max_concurrent_per_user, rate_per_user_requests, rate_per_user_period_ms,
-			timeout_ms, max_time_range_ms, bypass_shared, mcp_logs_max_rows, mcp_logs_max_bytes)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+			timeout_ms, max_time_range_ms, bypass_shared, mcp_logs_max_rows, mcp_logs_max_bytes,
+			max_streams_per_user, max_stream_bytes_per_minute, max_stream_targets)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
 		in.ConnectionID, in.SourceID, in.SubjectID,
 		in.MaxConcurrentPerUser, in.RatePerUserRequests, in.RatePerUserPeriodMS,
-		in.TimeoutMS, in.MaxTimeRangeMS, in.BypassShared, in.MCPLogsMaxRows, in.MCPLogsMaxBytes); err != nil {
+		in.TimeoutMS, in.MaxTimeRangeMS, in.BypassShared, in.MCPLogsMaxRows, in.MCPLogsMaxBytes,
+		in.MaxStreamsPerUser, in.MaxStreamBytesPerMin, in.MaxStreamTargets); err != nil {
 		return store.GuardrailOverrideRow{}, mapErr(err)
 	}
 	if err := s.resetSubjectRate(ctx, owner, in.SubjectID); err != nil {
@@ -141,11 +144,14 @@ func (s *Store) UpdateGuardrailOverride(ctx context.Context, in store.GuardrailO
 		UPDATE guardrail_overrides SET
 			max_concurrent_per_user = $3, rate_per_user_requests = $4, rate_per_user_period_ms = $5,
 			timeout_ms = $6, max_time_range_ms = $7, bypass_shared = $8,
-			mcp_logs_max_rows = $9, mcp_logs_max_bytes = $10, updated_at = now()
+			mcp_logs_max_rows = $9, mcp_logs_max_bytes = $10,
+			max_streams_per_user = $11, max_stream_bytes_per_minute = $12, max_stream_targets = $13,
+			updated_at = now()
 		WHERE `+col+` = $1 AND subject_id = $2`,
 		id, in.SubjectID,
 		in.MaxConcurrentPerUser, in.RatePerUserRequests, in.RatePerUserPeriodMS,
-		in.TimeoutMS, in.MaxTimeRangeMS, in.BypassShared, in.MCPLogsMaxRows, in.MCPLogsMaxBytes)
+		in.TimeoutMS, in.MaxTimeRangeMS, in.BypassShared, in.MCPLogsMaxRows, in.MCPLogsMaxBytes,
+		in.MaxStreamsPerUser, in.MaxStreamBytesPerMin, in.MaxStreamTargets)
 	if err != nil {
 		return store.GuardrailOverrideRow{}, mapErr(err)
 	}

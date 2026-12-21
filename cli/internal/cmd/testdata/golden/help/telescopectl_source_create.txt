@@ -1,0 +1,44 @@
+Simple fields come from flags; columns, scope and severity rules only from a manifest (-f).
+
+Usage:
+  telescopectl source create [slug] [flags]
+
+Flags:
+      --allow-env strings                 Also allow secret references to these environment variables (glob patterns), besides allow-env of the context
+      --allow-file strings                Also allow secret references to files in these directories, besides allow-file of the context
+      --catalog string                    StarRocks catalog [starrocks]
+      --connection string                 Slug of the connection
+      --database string                   Database [clickhouse, starrocks]
+      --date-column string                Date column [clickhouse, starrocks]
+      --default-columns strings           Columns shown by default [clickhouse, starrocks, docker, kubernetes]: separated by commas, or repeat the flag
+      --description string                Free-form description
+      --dry-run                           Run every check on the server and change nothing
+      --execute-query-on-open             Run the query when the source is opened
+  -f, --filename string                   Read the source from a manifest file (YAML or JSON; - for stdin); flags change its fields
+      --graph-parallel-queries int        Graph queries run at once [clickhouse, starrocks]
+      --graph-window duration             Window of one graph query [clickhouse, starrocks]: a duration such as 30s, 5m or 1h30m
+  -h, --help                              help for create
+      --kind string                       The kind of the connection (one of clickhouse, starrocks, docker, kubernetes)
+      --max-streams int                   Containers read at once [kubernetes]
+      --name string                       Name for people
+      --namespace string                  Namespace [kubernetes]
+      --namespace-field-selector string   Namespace field selector [kubernetes]
+      --namespace-label-selector string   Namespace label selector [kubernetes]
+      --pod-field-selector string         Pod field selector [kubernetes]
+      --pod-label-selector string         Pod label selector [kubernetes]
+      --settings string                   Query settings [clickhouse, starrocks]
+      --severity-column string            Severity column [clickhouse, starrocks]
+      --sort string                       ORDER BY of the log query [clickhouse, starrocks]
+      --table string                      Table [clickhouse, starrocks]
+      --time-column string                Time column [clickhouse, starrocks]
+      --type enum                         What the source holds: one of logs, generic
+
+Global Flags:
+      --agent            Format the output for an AI agent (JSON, no prompts)
+      --context string   Use this context for one command (default: TELESCOPE_CONTEXT, then current-context)
+      --fields string    Keep only these fields of each object, separated by commas (dots for nested fields)
+      --jq string        Filter the JSON envelope with a jq expression
+      --no-agent         Format the output for a person even when an agent is detected
+  -o, --output string    Output format: table, wide, name, json, yaml, ndjson (default table, or json for an agent)
+      --server string    Use the context signed in to this Telescope address (default: TELESCOPE_SERVER)
+      --yes              Confirm a destructive action without a question

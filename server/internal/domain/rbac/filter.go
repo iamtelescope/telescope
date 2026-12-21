@@ -57,3 +57,26 @@ var TokenPermissionFilter = filtering.NewSet(
 	filtering.Field{Name: "name", Type: "text"},
 	filtering.Field{Name: "description", Type: "text"},
 )
+
+var GrantableRoleFilter = filtering.NewSet(
+	filtering.Field{Name: "role", Type: "text"},
+	filtering.Field{Name: "name", Type: "text"},
+	filtering.Field{Name: "missing_permissions", Type: "text[]"},
+	filtering.Field{Name: "grantable", Type: "boolean"},
+)
+
+var SubjectUserFilter = filtering.NewSet(
+	filtering.Field{Name: "subject.name", Column: "u.username", Type: "text"},
+	filtering.Field{Name: "display_name", Column: "trim(u.first_name || ' ' || u.last_name)", Type: "text"},
+)
+
+var SubjectGroupFilter = filtering.NewSet(
+	filtering.Field{Name: "subject.name", Column: "g.slug", Type: "text"},
+	filtering.Field{Name: "display_name", Column: "g.name", Type: "text"},
+)
+
+var SubjectNotFilterable = []string{"subject.kind"}
+
+var GroupNotFilterable = []string{"etag"}
+
+var RoleNotFilterable = []string{"etag"}

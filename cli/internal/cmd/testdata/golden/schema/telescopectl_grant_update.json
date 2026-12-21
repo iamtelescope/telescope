@@ -1,0 +1,96 @@
+{
+  "data": {
+    "command": "telescopectl grant update",
+    "flags": [
+      {
+        "name": "expire",
+        "type": "time",
+        "usage": "When the grant ends: RFC 3339 time, now-1h, or a duration from now such as 720h"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "usage": "Name for people"
+      },
+      {
+        "name": "raw-query",
+        "type": "bool",
+        "usage": "Allow raw SQL queries"
+      },
+      {
+        "name": "set",
+        "type": "enum",
+        "usage": "The rights of the grant: one of explore, manage, full"
+      },
+      {
+        "name": "sources",
+        "type": "strings",
+        "usage": "Sources the grant may read: separated by commas, or repeat the flag"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.OAuthGrant",
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "client_kind": {
+          "enum": [
+            "OAUTH_CLIENT_KIND_UNSPECIFIED",
+            "OAUTH_CLIENT_KIND_CLI",
+            "OAUTH_CLIENT_KIND_LOCAL_MCP",
+            "OAUTH_CLIENT_KIND_MCP"
+          ],
+          "type": "string"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "expire_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_use_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "raw_query": {
+          "type": "boolean"
+        },
+        "refresh_expire_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "set": {
+          "enum": [
+            "OAUTH_GRANT_SET_UNSPECIFIED",
+            "OAUTH_GRANT_SET_EXPLORE",
+            "OAUTH_GRANT_SET_MANAGE",
+            "OAUTH_GRANT_SET_FULL"
+          ],
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.OAuthGrantService/UpdateOAuthGrant"
+    ],
+    "short": "Rename a grant, or change its rights or end",
+    "usage": "telescopectl grant update <slug> [flags]"
+  },
+  "next": []
+}

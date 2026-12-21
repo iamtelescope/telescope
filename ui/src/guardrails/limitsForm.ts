@@ -33,11 +33,17 @@ export interface LimitsDraft {
     mcpLogsMaxRows: number | null
     /** In KiB, as the form shows it; empty is the server's maximum. */
     mcpLogsMaxKiB: number | null
+    maxStreams: CountDraft
+    maxStreamsPerUser: CountDraft
+    /** In KiB per minute, as the form shows it. */
+    maxStreamKiBPerMinute: CountDraft
+    maxStreamTargets: CountDraft
 }
 
 const DEFAULT_COUNT = 10
 const DEFAULT_RATE = { requests: 60, periodMs: 60_000 }
 const DEFAULT_TIME_RANGE_MS = 24 * 3_600_000
+const DEFAULT_STREAM_KIB_PER_MINUTE = 1024
 
 function count(value: number | null): CountDraft {
     return value === null ? { on: false, value: DEFAULT_COUNT } : { on: true, value }
@@ -60,6 +66,13 @@ export function draftFromLimits(l: Limits): LimitsDraft {
                 : { on: true, ms: l.max_time_range_ms },
         mcpLogsMaxRows: l.mcp_logs_max_rows,
         mcpLogsMaxKiB: l.mcp_logs_max_bytes === null ? null : kibFromBytes(l.mcp_logs_max_bytes),
+        maxStreams: count(l.max_streams),
+        maxStreamsPerUser: count(l.max_streams_per_user),
+        maxStreamKiBPerMinute:
+            l.max_stream_bytes_per_minute === null
+                ? { on: false, value: DEFAULT_STREAM_KIB_PER_MINUTE }
+                : { on: true, value: kibFromBytes(l.max_stream_bytes_per_minute) },
+        maxStreamTargets: count(l.max_stream_targets),
     }
 }
 
@@ -81,5 +94,11 @@ export function limitsFromDraft(d: LimitsDraft): Limits {
         max_time_range_ms: d.maxTimeRange.on ? d.maxTimeRange.ms : null,
         mcp_logs_max_rows: d.mcpLogsMaxRows,
         mcp_logs_max_bytes: d.mcpLogsMaxKiB === null ? null : bytesFromKiB(d.mcpLogsMaxKiB),
+        max_streams: countOf(d.maxStreams),
+        max_streams_per_user: countOf(d.maxStreamsPerUser),
+        max_stream_bytes_per_minute: d.maxStreamKiBPerMinute.on
+            ? bytesFromKiB(d.maxStreamKiBPerMinute.value ?? 0)
+            : null,
+        max_stream_targets: countOf(d.maxStreamTargets),
     }
 }

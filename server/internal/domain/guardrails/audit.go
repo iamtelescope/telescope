@@ -23,6 +23,10 @@ type limitsAudit struct {
 	MaxTimeRangeMS       *int64     `json:"max_time_range_ms"`
 	MCPLogsMaxRows       *int       `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int       `json:"mcp_logs_max_bytes"`
+	MaxStreams           *int       `json:"max_streams"`
+	MaxStreamsPerUser    *int       `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int       `json:"max_stream_targets"`
 }
 
 type overrideAudit struct {
@@ -32,6 +36,9 @@ type overrideAudit struct {
 	MaxTimeRangeMS       *int64     `json:"max_time_range_ms"`
 	MCPLogsMaxRows       *int       `json:"mcp_logs_max_rows"`
 	MCPLogsMaxBytes      *int       `json:"mcp_logs_max_bytes"`
+	MaxStreamsPerUser    *int       `json:"max_streams_per_user"`
+	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
+	MaxStreamTargets     *int       `json:"max_stream_targets"`
 	BypassShared         bool       `json:"bypass_shared"`
 }
 
@@ -60,6 +67,10 @@ func projectLimits(l Limits) limitsAudit {
 		MaxTimeRangeMS:       msOf(l.MaxTimeRange),
 		MCPLogsMaxRows:       l.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      l.MCPLogsMaxBytes,
+		MaxStreams:           l.MaxStreams,
+		MaxStreamsPerUser:    l.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
+		MaxStreamTargets:     l.MaxStreamTargets,
 	}
 }
 
@@ -71,6 +82,9 @@ func projectOverride(o OverrideLimits) overrideAudit {
 		MaxTimeRangeMS:       msOf(o.MaxTimeRange),
 		MCPLogsMaxRows:       o.MCPLogsMaxRows,
 		MCPLogsMaxBytes:      o.MCPLogsMaxBytes,
+		MaxStreamsPerUser:    o.MaxStreamsPerUser,
+		MaxStreamBytesPerMin: o.MaxStreamBytesPerMin,
+		MaxStreamTargets:     o.MaxStreamTargets,
 		BypassShared:         o.BypassShared,
 	}
 }

@@ -30,6 +30,31 @@ service AuditService {
   // and in the caller's own history. A deleted object's history is in the
   // whole log, by `target_kind` and `target_id`.
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
+  // The fields `filter` of ListAuditEvents takes, with their types and,
+  // where the set is closed, their values: what a client offers while a
+  // filter is typed. `ip` and `user_agent` are listed only for a caller
+  // with the global `view_audit_log` permission. Any caller may ask.
+  rpc GetAuditFilterSchema(GetAuditFilterSchemaRequest) returns (AuditFilterSchema);
+}
+
+// Request of GetAuditFilterSchema.
+message GetAuditFilterSchemaRequest {}
+
+// The fields of the audit filter.
+message AuditFilterSchema {
+  // The fields, in the order of AuditEvent.
+  repeated AuditFilterField fields = 1;
+}
+
+// A field of the audit filter.
+message AuditFilterField {
+  // The name, as in AuditEvent.
+  string name = 1;
+  // The FlyQL type: `string`, `int`, `date` or `json` (a path into it).
+  string type = 2;
+  // The values the field can have, when the set is closed: actions,
+  // categories, kinds. Empty for a field that takes any value.
+  repeated string values = 3;
 }
 
 // Request of ListAuditEvents.

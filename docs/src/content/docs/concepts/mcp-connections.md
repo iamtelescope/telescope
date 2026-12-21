@@ -12,7 +12,7 @@ an **MCP connection** that you can end at any time.
 :::note[When this is on]
 The OAuth server is on when `http.public_base_url` is `https://`, or `http://`
 on a loopback host. See
-[OAuth for MCP clients](/setup/config#oauth-for-mcp-clients).
+[OAuth](/setup/config#oauth).
 :::
 
 ## The consent screen
@@ -62,7 +62,7 @@ list.
 | **Manage**  | everything in Explore, and create, change and delete sources and connections, with their guardrails and saved views | all sources and connections | a time you pick, always set |
 
 - **Manage always ends.** The form starts on 24 hours, and you can pick a
-  longer time. The longest time is `mcp.oauth.manage_max_ttl` (default `720h`,
+  longer time. The longest time is `oauth.manage_max_ttl` (default `720h`,
   30 days; an administrator can set up to one year).
 - **Dangerous permissions are marked.** `edit` on a source is in Manage with a
   mark: a person who can edit a source can change what it reads.
@@ -86,8 +86,8 @@ it too.
 
 ## Changing a connection
 
-**Settings → MCP connections** lists your connections: the name and the
-client, the set, what it reaches, when it was made, when it was last used, and
+**Settings → MCP connections** lists your connections, and the sign-ins of
+`telescopectl` too: the name and the client, the set, what it reaches, when it was made, when it was last used, and
 when it ends.
 
 **Edit** opens the form of the consent screen with the values of the
@@ -97,7 +97,7 @@ or move a connection from Explore to Manage for one hour.
 
 - **The rules are those of the consent screen.** You cannot give what you do
   not hold, and Manage always has an end, not later than
-  `mcp.oauth.manage_max_ttl` from now.
+  `oauth.manage_max_ttl` from now.
 - **The client goes on working.** It keeps its tokens and does not connect
   again. It has the new permissions with its next request. When you take a
   permission away, it is gone with the next request too.
@@ -105,8 +105,9 @@ or move a connection from Explore to Manage for one hour.
   from now.
 - **The address does not change.** A new name does not change the slug of the
   connection.
-- **Only a person changes a connection.** There is no MCP tool and no API call
-  for it: a client cannot give itself more.
+- **Only a person changes a connection.** There is no MCP tool for it. The
+  gRPC API has `OAuthGrantService`, but it needs `manage_own_tokens`, which no
+  set of an MCP client holds: a client cannot give itself more.
 
 ## Revoking a connection
 
@@ -115,7 +116,7 @@ or move a connection from Explore to Manage for one hour.
 A connection also ends when:
 
 - the time under **Access until** comes;
-- the client does not use it for `mcp.oauth.refresh_token_ttl` (default
+- the client does not use it for `oauth.refresh_token_ttl` (default
   `720h`);
 - the client revokes it itself;
 - an administrator resets your password with token revocation, or makes a new

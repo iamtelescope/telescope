@@ -1,0 +1,34 @@
+{
+  "data": {
+    "command": "telescopectl settings get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.SystemSettings",
+      "properties": {
+        "etag": {
+          "type": "string"
+        },
+        "mcp_access": {
+          "enum": [
+            "MCP_ACCESS_UNSPECIFIED",
+            "MCP_ACCESS_OFF",
+            "MCP_ACCESS_PERMISSION",
+            "MCP_ACCESS_EVERYONE"
+          ],
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SystemSettingsService/GetSystemSettings"
+    ],
+    "short": "Show the system settings; -o yaml gives a manifest",
+    "usage": "telescopectl settings get"
+  },
+  "next": []
+}

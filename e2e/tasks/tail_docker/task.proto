@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package tail_docker;
+
+import "docker_log_writer/task.proto";
+import "docker_socket_proxy/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/tail_docker;taildockerpb";
+
+// tail_docker follows a Docker container live with QueryService.TailLogs.
+//
+// Through the gRPC API it makes a Docker connection on the address of the
+// socket proxy and a source on it, both deleted at the end. A stream scoped
+// to the writer container gets its numbered lines in order, with no number
+// missing and no gap reported. It is cancelled, and a stream opened again
+// with the last resume_token goes on from the next number: none lost, none
+// twice.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  docker_socket_proxy.Output proxy = 3;
+  docker_log_writer.Output writer = 4;
+}
+
+message Output {
+  int32 checks_passed = 1;
+  int32 lines_streamed = 2;
+}

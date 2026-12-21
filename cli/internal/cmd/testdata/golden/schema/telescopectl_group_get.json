@@ -1,0 +1,41 @@
+{
+  "data": {
+    "command": "telescopectl group get",
+    "flags": [],
+    "output": {
+      "description": "telescope.v1.Group",
+      "properties": {
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "member_count": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GroupService/GetGroup"
+    ],
+    "short": "Show a group; -o yaml gives a manifest",
+    "usage": "telescopectl group get <slug>"
+  },
+  "next": []
+}

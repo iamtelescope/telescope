@@ -5,6 +5,7 @@ package telescope.v1;
 import "google/api/field_behavior.proto";
 import "google/api/field_info.proto";
 import "google/protobuf/timestamp.proto";
+import "telescope/v1/field.proto";
 
 option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1";
 
@@ -20,7 +21,9 @@ service UserService {
   // Creates a local user with a one-time invite code, returned in
   // `invite.code`. The person sets a password with the code. Needs
   // `global_create_user`.
-  rpc CreateUser(CreateUserRequest) returns (User);
+  rpc CreateUser(CreateUserRequest) returns (User) {
+    option (telescope.v1.issues_secret) = true;
+  }
   // Activates or deactivates a user. A deactivated user cannot sign in and
   // their tokens stop working. FAILED_PRECONDITION with reason
   // CANNOT_ACT_ON_SELF for the caller's own account. Needs
@@ -30,7 +33,9 @@ service UserService {
   // `invite.code`. Whoever holds the code signs in as that user.
   // FAILED_PRECONDITION with reason NOT_LOCAL_USER for a user of GitHub or
   // of an OIDC provider. Needs `global_reset_user`.
-  rpc RegenerateInvite(RegenerateInviteRequest) returns (User);
+  rpc RegenerateInvite(RegenerateInviteRequest) returns (User) {
+    option (telescope.v1.issues_secret) = true;
+  }
 }
 
 // A person who signs in to Telescope.
@@ -70,7 +75,10 @@ message UserInvite {
   // The one-time code. Only the responses of CreateUser and RegenerateInvite
   // carry it; it is empty everywhere else, and the server cannot show it
   // again.
-  string code = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
+  string code = 1 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (telescope.v1.output_secret) = true
+  ];
   // When the code stops working.
   google.protobuf.Timestamp expire_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
   // Whether the code no longer works. Issue a new one with RegenerateInvite.

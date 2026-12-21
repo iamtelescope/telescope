@@ -1,0 +1,76 @@
+{
+  "data": {
+    "command": "telescopectl user invite",
+    "flags": [
+      {
+        "name": "secret-file",
+        "type": "string",
+        "usage": "Write the secret to this new file, readable only by you"
+      },
+      {
+        "default": "false",
+        "name": "show-secret",
+        "type": "bool",
+        "usage": "Print the secret to stdout (the rest goes to stderr)"
+      }
+    ],
+    "output": {
+      "description": "telescope.v1.User",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "first_name": {
+          "type": "string"
+        },
+        "invite": {
+          "description": "telescope.v1.UserInvite",
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "expire_time": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "expired": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "last_login_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "username": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.UserService/RegenerateInvite"
+    ],
+    "short": "Issue a new invite code for a local user who has not set a password",
+    "usage": "telescopectl user invite <username> [flags]"
+  },
+  "next": []
+}

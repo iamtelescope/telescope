@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 )
 
@@ -22,6 +23,8 @@ var sourceErrors = errorTable{
 	{match: is(sourcesdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
 	{match: is(sourcesdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a source with this slug already exists"},
 	{match: is(sourcesdomain.ErrUsedByScope), code: codes.FailedPrecondition, message: sourcesdomain.UsedByScopeMessage},
+	{match: as[*sourcesdomain.UnsupportedKindError](), code: codes.FailedPrecondition, errText: true},
+	{match: as[*sourcesdomain.DataSourceError](), code: codes.Unavailable, errText: true, reason: telescopev1.ErrorReason_DATA_SOURCE_ERROR},
 }
 
 var sourceAccess = map[telescopev1.SourceAccess]sourcesdomain.ListAccess{
@@ -91,6 +94,7 @@ func (s *sourceService) CreateSource(ctx context.Context, req *telescopev1.Creat
 		return nil, err
 	}
 	in := fromProtoSource(req.GetSource(), nil)
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	src, fieldErrs, err := s.sources.Create(ctx, caller, in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -115,6 +119,8 @@ func (s *sourceService) UpdateSource(ctx context.Context, req *telescopev1.Updat
 		return nil, err
 	}
 	in := fromProtoSource(withMaskedBranches(sent, m), nil)
+	in.Etag = sent.GetEtag()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	src, fieldErrs, err := s.sources.Update(ctx, caller, sent.GetSlug(), in, sourcePatchMask(m))
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -130,7 +136,8 @@ func (s *sourceService) DeleteSource(ctx context.Context, req *telescopev1.Delet
 	if err != nil {
 		return nil, err
 	}
-	if err := s.sources.Delete(ctx, caller, req.GetSlug()); err != nil {
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	if err := s.sources.Delete(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

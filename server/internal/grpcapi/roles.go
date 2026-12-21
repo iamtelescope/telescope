@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	rolesdomain "github.com/iamtelescope/telescope/internal/domain/roles"
@@ -62,7 +63,7 @@ func timeOrNil(t time.Time) *timestamppb.Timestamp {
 func toProtoRole(r rbacdomain.Role) *telescopev1.Role {
 	return &telescopev1.Role{
 		Kind: roleKindToProto(r.Kind), Slug: r.Slug, Name: r.Name, Description: r.Description,
-		Builtin: r.Builtin, Permissions: r.Permissions, BindingCount: int32(r.BindingCount),
+		Builtin: r.Builtin, Permissions: r.Permissions, BindingCount: int32(r.BindingCount), Etag: r.Etag,
 		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt),
 	}
 }
@@ -70,7 +71,7 @@ func toProtoRole(r rbacdomain.Role) *telescopev1.Role {
 func customToProto(r rolesdomain.Role) *telescopev1.Role {
 	return &telescopev1.Role{
 		Kind: roleKindToProto(r.Kind), Slug: r.Slug, Name: r.Name, Description: r.Description,
-		Permissions: r.Permissions, BindingCount: int32(r.BindingCount),
+		Permissions: r.Permissions, BindingCount: int32(r.BindingCount), Etag: r.Etag,
 		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt),
 	}
 }
@@ -81,6 +82,7 @@ func (s *roleService) CreateRole(ctx context.Context, req *telescopev1.CreateRol
 		return nil, err
 	}
 	in := req.GetRole()
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	created, fieldErrs, err := s.roles.Create(ctx, caller, rolesdomain.CreateInput{
 		Kind: roleKindNames[in.GetKind()], Slug: in.GetSlug(), Name: in.GetName(), Description: in.GetDescription(), Permissions: in.GetPermissions(),
 	})
@@ -103,7 +105,7 @@ func (s *roleService) UpdateRole(ctx context.Context, req *telescopev1.UpdateRol
 	if err != nil {
 		return nil, err
 	}
-	in := rolesdomain.UpdateInput{}
+	in := rolesdomain.UpdateInput{Etag: sent.GetEtag()}
 	if m.covers("name") {
 		name := sent.GetName()
 		in.Name = &name
@@ -116,6 +118,7 @@ func (s *roleService) UpdateRole(ctx context.Context, req *telescopev1.UpdateRol
 		perms := sent.GetPermissions()
 		in.Permissions = &perms
 	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	updated, fieldErrs, err := s.roles.Update(ctx, caller, roleKindNames[sent.GetKind()], sent.GetSlug(), in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -131,7 +134,8 @@ func (s *roleService) DeleteRole(ctx context.Context, req *telescopev1.DeleteRol
 	if err != nil {
 		return nil, err
 	}
-	if err := s.roles.Delete(ctx, caller, roleKindNames[req.GetKind()], req.GetSlug()); err != nil {
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	if err := s.roles.Delete(ctx, caller, roleKindNames[req.GetKind()], req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

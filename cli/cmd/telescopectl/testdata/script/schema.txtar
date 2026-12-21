@@ -1,0 +1,20 @@
+# schema works without a server or a context.
+env XDG_CONFIG_HOME=$WORK/none
+exitcode 0 telescopectl schema --jq '.data.commands[].command'
+stdout '^telescopectl version$'
+stdout '^telescopectl schema$'
+exitcode 0 telescopectl schema --jq '.data.exit_codes.confirmation_required'
+stdout '^5$'
+exitcode 0 telescopectl schema --jq '.data.error_codes | index("etag_mismatch") != null'
+stdout '^true$'
+exitcode 0 telescopectl schema version --jq '.data.rpc[0]'
+stdout '^telescope.v1.IdentityService/GetVersion$'
+exitcode 0 telescopectl schema version --jq '.data.output.properties.server.properties.version.type'
+stdout '^string$'
+! exists calls.log
+
+# Shell completion.
+exitcode 0 telescopectl completion bash
+stdout 'telescopectl'
+exitcode 0 telescopectl completion zsh
+stdout 'compdef'

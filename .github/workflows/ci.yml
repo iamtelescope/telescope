@@ -89,6 +89,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
@@ -109,6 +111,15 @@ jobs:
       - name: AIP rules (api-linter)
         run: make lint-proto
 
+      # An old client must work with a new server: the contract only grows.
+      # Compared with the last stable release; a pre-release does not count.
+      - name: no breaking change since the last release
+        working-directory: api
+        run: |
+          last=$(git tag --list 'api/v*' --sort=-v:refname | grep -v -- '-' | head -n 1)
+          test -n "$last"
+          buf breaking --against "../.git#tag=${last},subdir=api"
+
       - name: generated code is current
         working-directory: api
         run: |
@@ -118,6 +129,28 @@ jobs:
 
       - name: vet, build and test
         working-directory: api
+        run: |
+          go vet ./...
+          go build ./...
+          go test -race ./...
+
+  # telescopectl: its own module, depending only on api.
+  cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - name: formatted
+        working-directory: cli
+        run: test -z "$(gofmt -l .)"
+
+      - name: vet, build and test
+        working-directory: cli
         run: |
           go vet ./...
           go build ./...
@@ -178,7 +211,7 @@ jobs:
       # The text of a release is made from the changelog; this keeps the
       # script that makes it in step with the form of the changelog.
       - name: release notes
-        run: node --test .github/scripts/release-notes.test.mjs
+        run: node --test .github/scripts/release-notes.test.mjs .github/scripts/homebrew-formula.test.mjs
 
       # Starlight resolves every sidebar entry and internal link at build
       # time, so this is what catches a page renamed without its references.
