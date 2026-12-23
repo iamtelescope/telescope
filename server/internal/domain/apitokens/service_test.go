@@ -338,7 +338,7 @@ func TestService_OwnTokensNeedManageOwnTokens(t *testing.T) {
 		assert.ErrorIs(t, err, tokensdomain.ErrForbidden, name)
 		_, err = svc.ListForUser(ctx, caller, tokensdomain.ListQuery{})
 		assert.ErrorIs(t, err, tokensdomain.ErrForbidden, name)
-		assert.ErrorIs(t, svc.DeleteOneForUser(ctx, caller, "ci"), tokensdomain.ErrForbidden, name)
+		assert.ErrorIs(t, svc.DeleteOneForUser(ctx, caller, "ci", ""), tokensdomain.ErrForbidden, name)
 		assert.ErrorIs(t, svc.DeleteForUser(ctx, caller, []string{"ci"}), tokensdomain.ErrForbidden, name)
 	}
 	given := model.Principal{ID: 7, TokenScope: &common.TokenScope{Global: []string{rbac.PermManageOwnTokens}}}

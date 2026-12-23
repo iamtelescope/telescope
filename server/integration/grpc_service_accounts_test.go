@@ -474,3 +474,31 @@ func TestGRPCServiceAccounts_AnUpdateTouchesOnlyItsMask(t *testing.T) {
 	assert.Equal(t, "renamed", got.GetDescription())
 	assert.False(t, got.GetActive(), "a description change never brings a disabled account back")
 }
+
+func TestGRPCServiceAccounts_AnInactiveCreateIsRefused(t *testing.T) {
+	s := requireStore(t)
+	c := newAccountClients(t, newRBACClients(t, s))
+	_, admin := grpcAdmin(t, s)
+	slug := testutil.UniqueSlug(t, "bot")
+	t.Cleanup(func() {
+		_, _ = c.accounts.DeleteServiceAccount(admin, &telescopev1.DeleteServiceAccountRequest{Slug: slug})
+	})
+
+	_, err := c.accounts.CreateServiceAccount(admin, &telescopev1.CreateServiceAccountRequest{})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err), err)
+	assert.Contains(t, violations(t, err), "service_account")
+
+	_, err = c.accounts.CreateServiceAccount(admin, &telescopev1.CreateServiceAccountRequest{
+		ServiceAccount: &telescopev1.ServiceAccount{Slug: slug, Active: proto.Bool(false)},
+	})
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+	assert.Contains(t, violations(t, err), "service_account.active")
+	_, err = c.accounts.GetServiceAccount(admin, &telescopev1.GetServiceAccountRequest{Slug: slug})
+	assert.Equal(t, codes.NotFound, status.Code(err), "nothing is made")
+
+	made, err := c.accounts.CreateServiceAccount(admin, &telescopev1.CreateServiceAccountRequest{
+		ServiceAccount: &telescopev1.ServiceAccount{Slug: slug, Active: proto.Bool(true)},
+	})
+	require.NoError(t, err)
+	assert.True(t, made.GetActive())
+}

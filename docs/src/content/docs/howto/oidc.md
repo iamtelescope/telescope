@@ -104,8 +104,8 @@ The rules:
   line from the mapping, or point it at another group, the users lose the old
   group at their next sign-in, even if the claim still holds the name. The
   same happens when you remove `group_mapping` completely. A membership that
-  an administrator gave by hand is never taken away, also when the group was
-  in the mapping.
+  an administrator gave by hand before the group was in the mapping is never
+  taken away.
 - Telescope creates each group of the mapping when the server starts, if it
   does not exist: named after the slug, with no roles. Give it roles then.
   The names come from the config only; no group is created from a value of
@@ -121,6 +121,9 @@ The rules:
   provider.
 - A token with no groups claim means no groups: the user leaves all the mapped
   groups.
+- A user of the provider cannot be added to a mapped group, or removed from
+  it, by hand: change the group at the provider. Service accounts, local users
+  and users of other providers can. The page of the group says so.
 - Membership changes at sign-in only. A change at the provider has an effect
   at the next sign-in of the user.
 - Each change is in the audit log, with the system as the actor.

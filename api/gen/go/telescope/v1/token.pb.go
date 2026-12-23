@@ -528,7 +528,11 @@ func (x *CreateTokenRequest) GetToken() *Token {
 type DeleteTokenRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the token.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `uid` of the token as read. When set, only that token is deleted: a
+	// token made again with the same slug is not, and the call fails with
+	// NOT_FOUND. A token never changes, so it has no `etag`.
+	Uid           string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -566,6 +570,13 @@ func (*DeleteTokenRequest) Descriptor() ([]byte, []int) {
 func (x *DeleteTokenRequest) GetSlug() string {
 	if x != nil {
 		return x.Slug
+	}
+	return ""
+}
+
+func (x *DeleteTokenRequest) GetUid() string {
+	if x != nil {
+		return x.Uid
 	}
 	return ""
 }
@@ -751,9 +762,10 @@ const file_telescope_v1_token_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"E\n" +
 	"\x12CreateTokenRequest\x12/\n" +
-	"\x05token\x18\x01 \x01(\v2\x13.telescope.v1.TokenB\x04\xe2A\x01\x02R\x05token\".\n" +
+	"\x05token\x18\x01 \x01(\v2\x13.telescope.v1.TokenB\x04\xe2A\x01\x02R\x05token\"N\n" +
 	"\x12DeleteTokenRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"\xb0\x01\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x1e\n" +
+	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\"\xb0\x01\n" +
 	"\x1bListTokenPermissionsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +

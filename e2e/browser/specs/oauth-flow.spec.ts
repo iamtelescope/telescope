@@ -309,7 +309,12 @@ test('a local client connects, refreshes, is changed and is revoked in the setti
         const table = page.getByTestId('mcp-connections-table')
         const row = table.getByRole('row').filter({ hasText: 'E2E agent, managing' })
         await row.getByTestId('mcp-connection-revoke').click()
+        const revoked = page.waitForResponse(
+            (r) => r.request().method() === 'DELETE' && new URL(r.url()).pathname.includes('/connections/'),
+        )
         await page.getByTestId('confirm-dialog-confirm').click()
+        expect((await revoked).ok()).toBe(true)
+        await expect(page.getByTestId('confirm-dialog-confirm')).toHaveCount(0)
         await expect(table.getByRole('row').filter({ hasText: 'E2E agent' })).toHaveCount(0)
     })
 

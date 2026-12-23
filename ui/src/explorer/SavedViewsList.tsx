@@ -5,6 +5,7 @@ import { Database, Magnifier, Persons, Person, ListUl, Xmark } from '@gravity-ui
 import { listSavedViews, type SavedView, type SavedViewKind } from '@/api/savedViews'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import type { Source } from '@/api/sources'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from './SavedViewsList.module.css'
 
 const KIND_HEADINGS: Record<SavedViewKind, { title: string; icon: typeof Person }> = {
@@ -172,6 +173,8 @@ export function SavedViewsList({ source, currentView, onSelect, onClose }: Saved
                                                         </Text>
                                                     )}
                                                 </Flex>
+
+                                                <ManagedLabel manager={view.manager} />
 
                                                 {view.description && (
                                                     <Text variant="body-1" color="secondary">

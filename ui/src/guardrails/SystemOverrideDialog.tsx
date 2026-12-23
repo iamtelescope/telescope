@@ -12,6 +12,7 @@ import { listSimpleUsers } from '@/api/rbac'
 import { useResponseToast } from '@/app/useResponseToast'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { FormField } from '@/components/form/FormField'
 import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { optionText } from '@/components/form/optionText'
@@ -145,6 +146,7 @@ export function SystemOverrideDialog({ base, editing, subject, onClose, onSaved 
             <Dialog.Header caption={known ? `System override for ${known.name}` : 'Add a system override'} />
             <Dialog.Body>
                 <Flex direction="column" gap="spacing-4" className={styles.body}>
+                    <ManagedAlert manager={editing?.manager} what="override" />
                     {known ? (
                         <SubjectLabel name={known.name} />
                     ) : (

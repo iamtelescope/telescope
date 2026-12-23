@@ -27,6 +27,10 @@ type User struct {
 
 	InviteCodeHash  *string    `db:"invite_code_hash"`
 	InviteExpiresAt *time.Time `db:"invite_expires_at"`
+
+	ManagedBy string `db:"managed_by"`
+
+	Etag string `db:"etag"`
 }
 
 func (u User) ProviderName() string {
@@ -48,6 +52,8 @@ type CreateUserParams struct {
 
 	InviteCodeHash  *string
 	InviteExpiresAt *time.Time
+
+	ManagedBy string
 }
 
 type UserSort string
@@ -62,8 +68,9 @@ const (
 )
 
 type UserRef struct {
-	ID   int64
-	Kind string
+	ID       int64
+	Kind     string
+	Provider string
 }
 
 type UserListParams struct {

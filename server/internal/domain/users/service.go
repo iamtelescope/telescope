@@ -11,6 +11,8 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -42,9 +44,10 @@ type Service interface {
 
 	CreateInvited(ctx context.Context, caller model.Principal, in CreateInvitedInput) (CreateInvitedResult, FieldErrors, error)
 
-	SetActive(ctx context.Context, caller model.Principal, username string, isActive bool) (rbacdomain.UserAccess, error)
+	SetActive(ctx context.Context, caller model.Principal, username string, isActive bool, etag string) (rbacdomain.UserAccess, error)
 
-	RegenerateInvite(ctx context.Context, caller model.Principal, username string) (RegenerateInviteResult, error)
+	RegenerateInvite(ctx context.Context, caller model.Principal, username string, etag string) (RegenerateInviteResult, error)
+	SetManager(ctx context.Context, caller model.Principal, username, manager, etag string) (rbacdomain.UserAccess, FieldErrors, error)
 }
 
 type Store interface {
@@ -54,6 +57,7 @@ type Store interface {
 	GetUserByUsername(ctx context.Context, username string) (store.User, error)
 	CreateUser(ctx context.Context, in store.CreateUserParams) (store.User, error)
 	SetUserActive(ctx context.Context, id int64, isActive bool) error
+	SetUserManagedBy(ctx context.Context, id int64, managedBy string) error
 	SetUserInvite(ctx context.Context, id int64, hash string, expiresAt time.Time) error
 	GetUserWithGroupsByID(ctx context.Context, id int64) (store.UserWithGroups, error)
 	WithTx(ctx context.Context, fn func(tx store.Store) error) error
@@ -111,6 +115,8 @@ type CreateInvitedInput struct {
 	Username  string
 	FirstName string
 	LastName  string
+	ManagedBy *string
+	Inactive  bool
 }
 
 type CreateInvitedResult struct {
@@ -149,6 +155,7 @@ var actionPermissions = map[audit.Action]string{
 	audit.UserActivate:         rbac.PermGlobalEditUser,
 	audit.UserDeactivate:       rbac.PermGlobalEditUser,
 	audit.UserInviteRegenerate: rbac.PermGlobalResetUser,
+	audit.UserUpdate:           rbac.PermGlobalEditUser,
 }
 
 func (svc *service) mayChange(ctx context.Context, caller model.Principal, action audit.Action, username string) error {
@@ -180,6 +187,9 @@ func (svc *service) CreateInvited(ctx context.Context, caller model.Principal, i
 	} else if len(username) > usernameMaxLen {
 		fieldErrs["username"] = fmt.Sprintf("username must be at most %d characters", usernameMaxLen)
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		fieldErrs[managed.Field] = err.Error()
+	}
 	if len(fieldErrs) > 0 {
 		return CreateInvitedResult{}, fieldErrs, nil
 	}
@@ -198,9 +208,10 @@ func (svc *service) CreateInvited(ctx context.Context, caller model.Principal, i
 			FirstName:       strings.TrimSpace(in.FirstName),
 			LastName:        strings.TrimSpace(in.LastName),
 			Provider:        store.ProviderLocal,
-			IsActive:        true,
+			IsActive:        !in.Inactive,
 			InviteCodeHash:  &hash,
 			InviteExpiresAt: &expiresAt,
+			ManagedBy:       managed.Initial(in.ManagedBy),
 		})
 		if err != nil {
 			return err
@@ -223,7 +234,7 @@ func (svc *service) CreateInvited(ctx context.Context, caller model.Principal, i
 	return CreateInvitedResult{User: access, Code: code}, nil, nil
 }
 
-func (svc *service) SetActive(ctx context.Context, caller model.Principal, username string, isActive bool) (rbacdomain.UserAccess, error) {
+func (svc *service) SetActive(ctx context.Context, caller model.Principal, username string, isActive bool, etag string) (rbacdomain.UserAccess, error) {
 	action := audit.UserDeactivate
 	if isActive {
 		action = audit.UserActivate
@@ -247,6 +258,12 @@ func (svc *service) SetActive(ctx context.Context, caller model.Principal, usern
 		}
 		current, err := tx.GetUserByID(ctx, target.ID)
 		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		if current.IsActive == isActive {
@@ -278,7 +295,7 @@ type RegenerateInviteResult struct {
 	ExpiresAt time.Time
 }
 
-func (svc *service) RegenerateInvite(ctx context.Context, caller model.Principal, username string) (RegenerateInviteResult, error) {
+func (svc *service) RegenerateInvite(ctx context.Context, caller model.Principal, username string, etag string) (RegenerateInviteResult, error) {
 	if err := svc.mayChange(ctx, caller, audit.UserInviteRegenerate, username); err != nil {
 		return RegenerateInviteResult{}, err
 	}
@@ -304,6 +321,16 @@ func (svc *service) RegenerateInvite(ctx context.Context, caller model.Principal
 			return err
 		}
 		if err := requireCoversUser(ctx, tx, caller, target.ID); err != nil {
+			return err
+		}
+		current, err := tx.GetUserByID(ctx, target.ID)
+		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		actor, owner := audit.ActorFrom(caller), model.Principal{ID: target.ID, Username: target.Username, Kind: target.Kind}
@@ -365,15 +392,67 @@ func (svc *service) refuseUncovered(ctx context.Context, caller model.Principal,
 }
 
 type userSnapshot struct {
-	Username  string `json:"username"`
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Provider  string `json:"provider"`
-	IsActive  bool   `json:"is_active"`
+	Username  string  `json:"username"`
+	FirstName string  `json:"first_name"`
+	LastName  string  `json:"last_name"`
+	Provider  string  `json:"provider"`
+	IsActive  bool    `json:"is_active"`
+	Manager   *string `json:"manager,omitempty"`
 }
 
 func projectUser(u store.User) userSnapshot {
-	return userSnapshot{Username: u.Username, FirstName: u.FirstName, LastName: u.LastName, Provider: u.ProviderName(), IsActive: u.IsActive}
+	return userSnapshot{Username: u.Username, FirstName: u.FirstName, LastName: u.LastName, Provider: u.ProviderName(), IsActive: u.IsActive, Manager: managed.Audit(u.ManagedBy)}
+}
+
+func (svc *service) SetManager(ctx context.Context, caller model.Principal, username, manager, etag string) (rbacdomain.UserAccess, FieldErrors, error) {
+	if err := svc.mayChange(ctx, caller, audit.UserUpdate, username); err != nil {
+		return rbacdomain.UserAccess{}, nil, err
+	}
+	if err := managed.Clean(&manager); err != nil {
+		return rbacdomain.UserAccess{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
+	target, err := svc.target(ctx, username)
+	if err != nil {
+		return rbacdomain.UserAccess{}, nil, err
+	}
+	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		if err := tx.LockUser(ctx, target.ID); err != nil {
+			return err
+		}
+		if err := requireCoversUser(ctx, tx, caller, target.ID); err != nil {
+			return err
+		}
+		current, err := tx.GetUserByID(ctx, target.ID)
+		if err != nil {
+			return err
+		}
+		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		label, err := managed.Next(ctx, current.ManagedBy, &manager)
+		if err != nil {
+			return err
+		}
+		if label == current.ManagedBy {
+			return nil
+		}
+		if err := tx.SetUserManagedBy(ctx, target.ID, label); err != nil {
+			return err
+		}
+		after := current
+		after.ManagedBy = label
+		return svc.audit.Change(ctx, tx, audit.Event{Action: audit.UserUpdate, Actor: audit.ActorFrom(caller), Target: userTarget(current)},
+			projectUser(current), projectUser(after))
+	})
+	svc.refuseUncovered(ctx, caller, err, audit.UserUpdate, target)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return rbacdomain.UserAccess{}, nil, ErrNotFound
+		}
+		return rbacdomain.UserAccess{}, nil, err
+	}
+	access, err := svc.userAccess(ctx, caller, target.ID)
+	return access, nil, err
 }
 
 func userTarget(u store.User) audit.Target {

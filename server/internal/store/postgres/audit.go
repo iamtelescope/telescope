@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/georgysavva/scany/v2/pgxscan"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/iamtelescope/telescope/internal/store"
 )
@@ -24,27 +25,56 @@ func jsonOrEmpty(raw json.RawMessage) []byte {
 	return raw
 }
 
-func (s *Store) InsertAuditEvent(ctx context.Context, e store.AuditEvent) (store.AuditEvent, error) {
-	var out store.AuditEvent
-	err := pgxscan.Get(ctx, s.q, &out, `
-		INSERT INTO audit_events (
-			action, category, outcome, reason,
-			actor_kind, actor_id, actor_name, token_id, token_slug, token_prefix,
-			via, ip, user_agent, request_id,
-			target_kind, target_id, target_slug, subject_kind, subject_id, subject_name,
-			changes, details)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::inet, $13, $14,
-			$15, $16, $17, $18, $19, $20, $21, $22)
-		RETURNING `+auditColumns,
+const insertAuditEventSQL = `
+	INSERT INTO audit_events (
+		action, category, outcome, reason,
+		actor_kind, actor_id, actor_name, token_id, token_slug, token_prefix,
+		via, ip, user_agent, request_id,
+		target_kind, target_id, target_slug, subject_kind, subject_id, subject_name,
+		changes, details)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::inet, $13, $14,
+		$15, $16, $17, $18, $19, $20, $21, $22)
+	RETURNING ` + auditColumns
+
+func auditEventArgs(e store.AuditEvent) []any {
+	return []any{
 		e.Action, e.Category, e.Outcome, e.Reason,
 		e.ActorKind, e.ActorID, e.ActorName, e.TokenID, e.TokenSlug, e.TokenPrefix,
 		e.Via, e.IP, e.UserAgent, e.RequestID,
 		e.TargetKind, e.TargetID, e.TargetSlug, e.SubjectKind, e.SubjectID, e.SubjectName,
-		jsonOrEmpty(e.Changes), jsonOrEmpty(e.Details))
-	if err != nil {
+		jsonOrEmpty(e.Changes), jsonOrEmpty(e.Details),
+	}
+}
+
+func (s *Store) InsertAuditEvent(ctx context.Context, e store.AuditEvent) (store.AuditEvent, error) {
+	var out store.AuditEvent
+	if err := pgxscan.Get(ctx, s.q, &out, insertAuditEventSQL, auditEventArgs(e)...); err != nil {
 		return store.AuditEvent{}, mapErr(err)
 	}
 	return out, nil
+}
+
+func (s *Store) InsertAuditEvents(ctx context.Context, events []store.AuditEvent) ([]store.AuditEvent, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	b := &pgx.Batch{}
+	for _, e := range events {
+		b.Queue(insertAuditEventSQL, auditEventArgs(e)...)
+	}
+	br := s.q.SendBatch(ctx, b)
+	out := make([]store.AuditEvent, len(events))
+	for i := range events {
+		rows, err := br.Query()
+		if err == nil {
+			err = pgxscan.ScanOne(&out[i], rows)
+		}
+		if err != nil {
+			_ = br.Close()
+			return nil, mapErr(err)
+		}
+	}
+	return out, mapErr(br.Close())
 }
 
 func (s *Store) InsertAuditDeletion(ctx context.Context, target store.AuditTarget) error {

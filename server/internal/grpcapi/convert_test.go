@@ -17,6 +17,8 @@ import (
 
 func ptr[T any](v T) *T { return &v }
 
+var changed = time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+
 func connectionsByKind() map[string]connsdomain.Connection {
 	created := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	base := func(kind string, data connsdomain.Data, secrets connsdomain.PresenceMap) connsdomain.Connection {
@@ -35,10 +37,10 @@ func connectionsByKind() map[string]connsdomain.Connection {
 		"starrocks":  base("starrocks", &starrocks, connsdomain.PresenceMap{"password": {}, "client_cert_key": {Set: true}}),
 		"docker":     base("docker", &connsdomain.DockerData{Address: "unix:///var/run/docker.sock"}, connsdomain.PresenceMap{}),
 		"kubernetes": base("kubernetes", &connsdomain.KubernetesData{
-			AuthMode:       connsdomain.KubernetesAuthKubeconfig,
-			KubeconfigHash: "abc", ContextFilter: ptr("name ~ 'prod'"),
+			AuthMode:              connsdomain.KubernetesAuthKubeconfig,
+			ContextFilter:         ptr("name ~ 'prod'"),
 			MaxConcurrentRequests: ptr(7),
-		}, connsdomain.PresenceMap{"kubeconfig": {Set: true}, "token": {}, "client_key_data": {}}),
+		}, connsdomain.PresenceMap{"kubeconfig": {Set: true, Revision: "r1", ChangedAt: &changed}, "token": {}, "client_key_data": {}}),
 		"kubernetes-path": base("kubernetes", &connsdomain.KubernetesData{
 			AuthMode: connsdomain.KubernetesAuthKubeconfig, KubeconfigPath: "~/.kube/config",
 		}, connsdomain.PresenceMap{"kubeconfig": {}, "token": {}, "client_key_data": {}}),
@@ -50,6 +52,20 @@ func connectionsByKind() map[string]connsdomain.Connection {
 			AuthMode: connsdomain.KubernetesAuthInCluster, MaxConcurrentRequests: ptr(5),
 		}, connsdomain.PresenceMap{"kubeconfig": {}, "token": {}, "client_key_data": {}}),
 	}
+}
+
+func TestConnectionConvert_SecretStatesNameOnlyTheSetSecrets(t *testing.T) {
+	p := toProtoConnection(connectionsByKind()["kubernetes"])
+	require.Len(t, p.GetSecretStates(), 1)
+	state := p.GetSecretStates()["kubeconfig"]
+	assert.Equal(t, "r1", state.GetRevision())
+	assert.True(t, changed.Equal(state.GetChangeTime().AsTime()))
+
+	legacy := toProtoConnection(connectionsByKind()["clickhouse"]).GetSecretStates()
+	require.Len(t, legacy, 1)
+	assert.Contains(t, legacy, "password")
+	assert.Nil(t, legacy["password"].GetChangeTime(), "no time without a revision")
+	assert.Empty(t, toProtoConnection(connectionsByKind()["docker"]).GetSecretStates())
 }
 
 func TestConnectionConvert_RoundTripsEveryKind(t *testing.T) {
@@ -67,13 +83,8 @@ func TestConnectionConvert_RoundTripsEveryKind(t *testing.T) {
 			assert.Equal(t, c.Slug, in.Slug)
 			assert.Equal(t, c.Name, in.Name)
 			assert.Equal(t, c.Description, in.Description)
-			want := c.Data
-			if k, ok := want.(*connsdomain.KubernetesData); ok {
-				copied := *k
-				copied.KubeconfigHash = ""
-				want = &copied
-			}
-			assert.Equal(t, want, in.Data, "kubeconfig_hash is output only and does not come back")
+			assert.Equal(t, c.Data, in.Data)
+			assert.Empty(t, p.GetKubernetes().GetKubeconfig().GetKubeconfigHash(), "no hash of a secret goes out")
 			assert.Empty(t, in.Secrets, "a response carries no secret, so nothing is sent back")
 		})
 	}

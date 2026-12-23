@@ -13,6 +13,7 @@ Flags:
   -f, --filename string             Read the savedview from a manifest file (YAML or JSON; - for stdin); flags change its fields
       --graph-group-column string   Column the graph is grouped by
   -h, --help                        help for update
+      --ignore-manager              Change the object even when another tool, such as Terraform, manages it
       --limit int                   Rows to show
       --name string                 Name for people
       --query string                FlyQL query

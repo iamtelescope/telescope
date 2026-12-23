@@ -23,6 +23,7 @@ const (
 	UserService_GetUser_FullMethodName          = "/telescope.v1.UserService/GetUser"
 	UserService_CreateUser_FullMethodName       = "/telescope.v1.UserService/CreateUser"
 	UserService_SetUserActive_FullMethodName    = "/telescope.v1.UserService/SetUserActive"
+	UserService_SetUserManager_FullMethodName   = "/telescope.v1.UserService/SetUserManager"
 	UserService_RegenerateInvite_FullMethodName = "/telescope.v1.UserService/RegenerateInvite"
 )
 
@@ -48,6 +49,10 @@ type UserServiceClient interface {
 	// CANNOT_ACT_ON_SELF for the caller's own account. Needs
 	// `global_edit_user`.
 	SetUserActive(ctx context.Context, in *SetUserActiveRequest, opts ...grpc.CallOption) (*User, error)
+	// Sets or clears `manager` of a user and changes nothing else: the user
+	// is not activated, deactivated or sent a new invite. Needs
+	// `global_edit_user`, and every permission the user has.
+	SetUserManager(ctx context.Context, in *SetUserManagerRequest, opts ...grpc.CallOption) (*User, error)
 	// Replaces the invite code of a local user with a new one, returned in
 	// `invite.code`. Whoever holds the code signs in as that user.
 	// FAILED_PRECONDITION with reason NOT_LOCAL_USER for a user of GitHub or
@@ -103,6 +108,16 @@ func (c *userServiceClient) SetUserActive(ctx context.Context, in *SetUserActive
 	return out, nil
 }
 
+func (c *userServiceClient) SetUserManager(ctx context.Context, in *SetUserManagerRequest, opts ...grpc.CallOption) (*User, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(User)
+	err := c.cc.Invoke(ctx, UserService_SetUserManager_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *userServiceClient) RegenerateInvite(ctx context.Context, in *RegenerateInviteRequest, opts ...grpc.CallOption) (*User, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(User)
@@ -135,6 +150,10 @@ type UserServiceServer interface {
 	// CANNOT_ACT_ON_SELF for the caller's own account. Needs
 	// `global_edit_user`.
 	SetUserActive(context.Context, *SetUserActiveRequest) (*User, error)
+	// Sets or clears `manager` of a user and changes nothing else: the user
+	// is not activated, deactivated or sent a new invite. Needs
+	// `global_edit_user`, and every permission the user has.
+	SetUserManager(context.Context, *SetUserManagerRequest) (*User, error)
 	// Replaces the invite code of a local user with a new one, returned in
 	// `invite.code`. Whoever holds the code signs in as that user.
 	// FAILED_PRECONDITION with reason NOT_LOCAL_USER for a user of GitHub or
@@ -161,6 +180,9 @@ func (UnimplementedUserServiceServer) CreateUser(context.Context, *CreateUserReq
 }
 func (UnimplementedUserServiceServer) SetUserActive(context.Context, *SetUserActiveRequest) (*User, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetUserActive not implemented")
+}
+func (UnimplementedUserServiceServer) SetUserManager(context.Context, *SetUserManagerRequest) (*User, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetUserManager not implemented")
 }
 func (UnimplementedUserServiceServer) RegenerateInvite(context.Context, *RegenerateInviteRequest) (*User, error) {
 	return nil, status.Error(codes.Unimplemented, "method RegenerateInvite not implemented")
@@ -258,6 +280,24 @@ func _UserService_SetUserActive_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserService_SetUserManager_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetUserManagerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserServiceServer).SetUserManager(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserService_SetUserManager_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserServiceServer).SetUserManager(ctx, req.(*SetUserManagerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserService_RegenerateInvite_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RegenerateInviteRequest)
 	if err := dec(in); err != nil {
@@ -298,6 +338,10 @@ var UserService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "SetUserActive",
 			Handler:    _UserService_SetUserActive_Handler,
+		},
+		{
+			MethodName: "SetUserManager",
+			Handler:    _UserService_SetUserManager_Handler,
 		},
 		{
 			MethodName: "RegenerateInvite",

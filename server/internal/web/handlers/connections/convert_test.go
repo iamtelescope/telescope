@@ -3,6 +3,7 @@ package connections
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -64,7 +65,7 @@ func TestDecodeData_DropsCertKeyAliasesAndUnknownFields(t *testing.T) {
 		`{"kubeconfig_hash":"abc","kubeconfig_is_local":false,"KubeConfig":"apiVersion: v1"}`)
 	assert.NotContains(t, m, "KubeConfig")
 	assert.NotContains(t, m, "kubeconfig_is_local", "the flag is gone: a path is kubeconfig_path")
-	assert.Equal(t, "abc", m["kubeconfig_hash"])
+	assert.NotContains(t, m, "kubeconfig_hash", "no hash of a secret goes out, even from an old row")
 
 	m = encodedData(t, "docker", `{"address":"unix:///var/run/docker.sock","extra":"x"}`)
 	assert.Equal(t, map[string]any{"address": "unix:///var/run/docker.sock"}, m)
@@ -117,4 +118,22 @@ func TestParseSecretInput_Shapes(t *testing.T) {
 	assert.Nil(t, in["password"], "explicit null must survive as a nil pointer (clear)")
 	require.NotNil(t, in["client_cert_key"])
 	assert.Equal(t, "k", in["client_cert_key"].RevealString())
+}
+
+func TestConnectionResponse_SecretsCarryRevisionAndChangeTimeNeverTheValue(t *testing.T) {
+	changed := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	out, err := json.Marshal(toConnectionResponse(connsdomain.Connection{
+		Kind: "clickhouse",
+		Secrets: connsdomain.PresenceMap{
+			"password":        {Set: true, Revision: "r1", ChangedAt: &changed},
+			"client_cert_key": {Set: false},
+		},
+	}))
+	require.NoError(t, err)
+	var m struct {
+		Secrets map[string]map[string]any `json:"secrets"`
+	}
+	require.NoError(t, json.Unmarshal(out, &m))
+	assert.Equal(t, map[string]any{"set": true, "revision": "r1", "changed_at": "2026-12-21T10:00:00Z"}, m.Secrets["password"])
+	assert.Equal(t, map[string]any{"set": false}, m.Secrets["client_cert_key"])
 }

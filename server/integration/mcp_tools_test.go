@@ -471,7 +471,7 @@ func TestMCPTools_ALateRevokeDoesNotTouchTheKeyThatTookItsSlug(t *testing.T) {
 		return err == nil && touched
 	}, 2*time.Second, 10*time.Millisecond, "the request is authenticated before its body arrives")
 
-	require.NoError(t, f.deps.Tokens.DeleteOneForUser(ctx, f.admin, old.Token.Slug))
+	require.NoError(t, f.deps.Tokens.DeleteOneForUser(ctx, f.admin, old.Token.Slug, ""))
 	replacement, fields, err := f.deps.Tokens.Create(ctx, f.admin, tokensdomain.CreateInput{
 		Slug: old.Token.Slug, Name: "The replacement", Mode: tokensdomain.ModeFull,
 	})

@@ -34,6 +34,7 @@ type Source struct {
 
 	Permissions []string
 	Warnings    []string
+	ManagedBy   string
 	Etag        string
 }
 
@@ -63,6 +64,7 @@ type ListQuery struct {
 
 type Input struct {
 	Etag                 string
+	ManagedBy            *string
 	Kind                 string
 	Type                 string
 	Slug                 string
@@ -88,6 +90,8 @@ type RoleBinding struct {
 	Role      string
 	Subject   Subject
 	CreatedAt time.Time
+	UID       string
+	ManagedBy string
 }
 
 type RoleBindingUser struct {
@@ -109,4 +113,5 @@ type Subject = rolebinding.Subject
 type RoleMutationInput struct {
 	Subject Subject
 	Role    string
+	rolebinding.Options
 }

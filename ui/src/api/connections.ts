@@ -59,6 +59,8 @@ export interface SecretPresence {
     set: boolean
     /** Stored secrets exist but cannot be decrypted. NOT the same as unset. */
     unreadable?: boolean
+    revision?: string
+    changed_at?: string
 }
 
 export type PresenceMap = Record<string, SecretPresence>
@@ -75,6 +77,8 @@ export interface Connection {
     created_at: string
     updated_at: string
     permissions: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /**
@@ -143,6 +147,8 @@ export interface ConnectionListEntry {
     created_at: string
     updated_at: string
     permissions: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 // Per-connection permissions are bare verbs: 'edit', 'delete', 'grant', 'manage_guardrails'.
@@ -198,6 +204,8 @@ export interface RoleBinding {
     group: RoleBindingGroup | null
     connection: string
     role: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /**

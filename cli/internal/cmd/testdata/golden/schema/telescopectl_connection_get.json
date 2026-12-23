@@ -141,6 +141,9 @@
           },
           "type": "object"
         },
+        "manager": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -149,6 +152,22 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "secret_states": {
+          "additionalProperties": {
+            "description": "telescope.v1.SecretState",
+            "properties": {
+              "change_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
         },
         "slug": {
           "type": "string"

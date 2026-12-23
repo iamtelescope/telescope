@@ -19,6 +19,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
+	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -109,6 +110,16 @@ func (f *fakeSvc) ListRoleBindings(_ context.Context, _ model.Principal, _ strin
 }
 func (f *fakeSvc) GrantRole(context.Context, model.Principal, string, sourcesdomain.RoleMutationInput) (sourcesdomain.RoleBinding, bool, sourcesdomain.FieldErrors, error) {
 	return sourcesdomain.RoleBinding{}, f.grantChg, f.grantFE, f.grantErr
+}
+func (f *fakeSvc) SetRoleBindingManager(context.Context, model.Principal, string, string, string) (rolebinding.Binding, error) {
+	return rolebinding.Binding{}, nil
+}
+
+func (f *fakeSvc) SetRoleBindings(context.Context, model.Principal, string, rolebinding.SetInput) (rolebinding.SetResult, sourcesdomain.FieldErrors, error) {
+	return rolebinding.SetResult{}, nil, nil
+}
+func (f *fakeSvc) RoleBindingRevision(context.Context, model.Principal, string) (string, error) {
+	return "", nil
 }
 func (f *fakeSvc) RevokeRole(context.Context, model.Principal, string, sourcesdomain.RoleMutationInput) (bool, sourcesdomain.FieldErrors, error) {
 	return f.revokeChg, f.revokeFE, f.revokeErr

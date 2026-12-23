@@ -37,6 +37,9 @@
           ],
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

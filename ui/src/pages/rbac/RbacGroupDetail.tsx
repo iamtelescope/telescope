@@ -42,7 +42,8 @@ import { RoleNameLabel, RoleOptionLabel } from '@/components/rbac/AccessControl'
 import { formatDateTime } from '@/app/datetime'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
-import { useResponseToast } from '@/app/useResponseToast'
+import { useBatchReport, useResponseToast } from '@/app/useResponseToast'
+import { oneByOne } from '@/api/batch'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { TablePagination } from '@/components/common/TablePagination'
@@ -53,6 +54,8 @@ import { OrphanWarning } from '@/components/rbac/OrphanWarning'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
 import { optionText } from '@/components/form/optionText'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from './RbacGroupDetail.module.css'
 
 /** The member columns marked `sort: true` -- what the members endpoint orders by. */
@@ -65,9 +68,19 @@ interface RoleRow {
     slug: string
     name: string
     permissions: string[]
+    manager?: string
 }
 const roleColumns: DataTableColumn<RoleRow>[] = [
-    { id: 'name', name: 'Role', template: (role) => <RoleNameLabel name={role.name} slug={role.slug} /> },
+    {
+        id: 'name',
+        name: 'Role',
+        template: (role) => (
+            <Flex gap="spacing-2" alignItems="center" wrap>
+                <RoleNameLabel name={role.name} slug={role.slug} />
+                <ManagedLabel manager={role.manager} />
+            </Flex>
+        ),
+    },
     {
         id: 'permissions',
         name: 'Permissions',
@@ -160,6 +173,7 @@ function displayUser(user: Pick<RbacUser, 'username' | 'first_name' | 'last_name
 export function RbacGroupDetail() {
     const navigate = useNavigate()
     const toast = useResponseToast()
+    const report = useBatchReport()
     const caller = useCurrentUser()
     const mayEdit = canEditGroup(caller)
     const mayDelete = canDeleteGroup(caller)
@@ -263,6 +277,20 @@ export function RbacGroupDetail() {
         return response.result
     }
 
+    // The API revokes one role at a time; what was revoked before a stop stays
+    // revoked, so the group is read again after any of them.
+    const revokeRoles = async () => {
+        setBusy(true)
+        const batch = await oneByOne(rolesToRevoke, (role) => revokeGroupRole(slug, role))
+        setBusy(false)
+        report(batch, 'Revoked', 'roles')
+        if (batch.done > 0) {
+            setSelectedRoles([])
+            setConfirmRevokeRoles(false)
+            await loadGroup()
+        }
+    }
+
     // Pickers exclude what is already applied so neither can fire a no-op.
     const addableUsers = useMemo(() => {
         const rows = userSearch.items
@@ -283,7 +311,12 @@ export function RbacGroupDetail() {
         () =>
             (group?.roles ?? []).map((slug) => {
                 const role = allRoles.find((r) => r.slug === slug)
-                return { slug, name: role?.name ?? slug, permissions: role?.permissions ?? [] }
+                return {
+                    slug,
+                    name: role?.name ?? slug,
+                    permissions: role?.permissions ?? [],
+                    manager: group?.role_managers?.[slug],
+                }
             }),
         [group, allRoles],
     )
@@ -399,6 +432,7 @@ export function RbacGroupDetail() {
                 </Flex>
             }
         >
+            <ManagedAlert manager={group.manager} what="group" />
             <div className={tab === 'overview' ? styles.grid : styles.hidden}>
                 <Flex direction="column" gap="spacing-2">
                     <Section title="Common">
@@ -411,6 +445,7 @@ export function RbacGroupDetail() {
 
                     {mayGrant && (
                         <Section
+                            qa="group-global-roles"
                             title="Granted global roles"
                             controls={
                                 <Flex gap="spacing-2" alignItems="center" justifyContent="space-between" wrap>
@@ -482,6 +517,12 @@ export function RbacGroupDetail() {
                 <Flex direction="column" gap="spacing-2">
                     <Section
                         title="Members"
+                        qa="group-members-section"
+                        note={
+                            group.oidc_managed
+                                ? 'An OIDC provider sets who of its users is in this group, at every sign-in: change them at the provider. Other users are added and removed here.'
+                                : undefined
+                        }
                         controls={
                             mayManageMembers ? (
                                 <Flex gap="spacing-2" alignItems="center" justifyContent="space-between" wrap>
@@ -627,26 +668,7 @@ export function RbacGroupDetail() {
                 caption={rolesToRevoke.length === 1 ? 'Revoke 1 role?' : `Revoke ${rolesToRevoke.length} roles?`}
                 confirmText="Revoke"
                 loading={busy}
-                onConfirm={() =>
-                    void run(
-                        // The API revokes one role at a time; stop at the first
-                        // failure so its message is the one that surfaces.
-                        async () => {
-                            let last = await revokeGroupRole(slug, rolesToRevoke[0])
-                            for (const role of rolesToRevoke.slice(1)) {
-                                if (!last.result) {
-                                    break
-                                }
-                                last = await revokeGroupRole(slug, role)
-                            }
-                            return last
-                        },
-                        () => {
-                            setSelectedRoles([])
-                            setConfirmRevokeRoles(false)
-                        },
-                    )
-                }
+                onConfirm={() => void revokeRoles()}
                 onClose={() => setConfirmRevokeRoles(false)}
             >
                 <Flex direction="column" gap="spacing-3">

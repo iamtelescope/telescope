@@ -17,6 +17,7 @@ import (
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	servicesdomain "github.com/iamtelescope/telescope/internal/domain/services"
 )
@@ -53,7 +54,7 @@ var connectionErrors = errorTable{
 	{match: is(servicesdomain.ErrConnectionNotFound), code: codes.NotFound, message: connsdomain.NotFoundMessage},
 	{match: is(connsdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
 	{match: is(servicesdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
-	{match: is(connsdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a connection with this slug already exists"},
+	{match: is(connsdomain.ErrSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "a connection with this slug already exists"},
 	{match: is(connsdomain.ErrInUse), code: codes.FailedPrecondition, errText: true,
 		reason: telescopev1.ErrorReason_CONNECTION_IN_USE},
 	{match: is(connsdomain.ErrSecretsUnavailable), code: codes.FailedPrecondition,
@@ -141,6 +142,7 @@ func (s *connectionService) UpdateConnection(ctx context.Context, req *telescope
 	in := fromProtoConnection(withMaskedBranches(sent, m), m.covers)
 	in.Etag, in.Unchecked = sent.GetEtag(), req.GetUncheckedSecrets()
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	c, fieldErrs, err := s.conns.Update(ctx, caller, sent.GetSlug(), in, connectionPatchMask(m), connsdomain.RetargetIfPermitted)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -157,6 +159,7 @@ func (s *connectionService) DeleteConnection(ctx context.Context, req *telescope
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	n, err := s.conns.Delete(ctx, caller, req.GetSlug(), req.GetEtag())
 	if n > 0 {
 		err = &connectionInUse{count: n}

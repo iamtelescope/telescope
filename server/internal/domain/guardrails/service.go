@@ -203,6 +203,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, r Resource, i
 	if err != nil {
 		return Limits{}, nil, err
 	}
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return Limits{}, fe, nil
+	}
 	var row store.Guardrails
 	var fieldErrs FieldErrors
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
@@ -216,8 +219,13 @@ func (svc *service) Update(ctx context.Context, u model.Principal, r Resource, i
 		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
 			return err
 		}
+		manager, err := relabel(ctx, cur.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
 		current := limitsFromStore(cur)
 		next, fe := applyMask(current, in, mask)
+		next.ManagedBy = manager
 		if fe == nil {
 			fe = validate(next, mask, svc.mcpLogs)
 		}

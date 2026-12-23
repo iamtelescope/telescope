@@ -16,6 +16,10 @@ func WithValidateOnly(ctx context.Context, on bool) context.Context {
 	return context.WithValue(ctx, validateOnlyKey{}, true)
 }
 
+func Persist(ctx context.Context) context.Context {
+	return context.WithValue(ctx, validateOnlyKey{}, false)
+}
+
 func ValidateOnly(ctx context.Context) bool {
 	on, _ := ctx.Value(validateOnlyKey{}).(bool)
 	return on

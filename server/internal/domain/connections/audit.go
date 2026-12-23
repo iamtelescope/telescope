@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -14,10 +15,10 @@ type connectionAudit struct {
 	Description string                  `json:"description"`
 	Data        Data                    `json:"data"`
 	Secrets     map[string]audit.Secret `json:"secrets"`
+	Manager     *string                 `json:"manager,omitempty"`
 }
 
-func projectConnection(kind, name, description string, data Data, bag secretBag) connectionAudit {
-	data = withKubeconfigHash(data, nil)
+func projectConnection(kind, name, description, manager string, data Data, bag secretBag) connectionAudit {
 	secrets := map[string]audit.Secret{}
 	for k, v := range bag {
 		if v == "" {
@@ -26,7 +27,7 @@ func projectConnection(kind, name, description string, data Data, bag secretBag)
 		sum := sha256.Sum256([]byte(k + "\x00" + v))
 		secrets[k] = audit.SecretOf(hex.EncodeToString(sum[:]))
 	}
-	return connectionAudit{Kind: kind, Name: name, Description: description, Data: data, Secrets: secrets}
+	return connectionAudit{Kind: kind, Name: name, Description: description, Data: data, Secrets: secrets, Manager: managed.Audit(manager)}
 }
 
 func unreadableSecrets(keys secretBag) secretBag {

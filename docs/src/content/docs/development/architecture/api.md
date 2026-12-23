@@ -91,8 +91,9 @@ too.
   role bindings on four kinds of resource, each owned by its own domain
   (`domain/rbac` for the global resource, `sources`, `connections`,
   `serviceaccounts`). `target` switches once on `resource.kind` and returns a
-  `bindingTarget` - list, grant, revoke and the error table - so the three
-  handlers are one code path.
+  `bindingTarget` - list, revision, grant, revoke, set, manager and the error
+  table - so `ListRoleBindings`, `GrantRole`, `RevokeRole`, `SetRoleBindings`
+  and `SetRoleBindingManager` are one code path.
   The domains share the binding shape through `domain/rolebinding`: the
   `Subject`, the list query and its store parameters, the subject lookup and
   the row conversion. There is no common domain service.
@@ -117,7 +118,12 @@ too.
 3. **Converters** `<x>_convert.go`: proto ↔ domain, the `order_by` map, the
    field-path table.
 4. **Handlers** `<x>.go`: caller from the context, convert, call the domain,
-   convert back or through the service's `errorTable`. No checks.
+   convert back or through the service's `errorTable`. No checks. An object
+   that can change takes `etag`, `validate_only` and `ignore_manager` and shows
+   `manager`: the handler puts them into the context for the domain
+   (`domain/conditional`, `managed.WithIgnore`), and an interceptor marks an
+   update without an `update_mask` with `managed.WithImplied`. The rule of
+   the label is in [Data access](/development/architecture/server/data-access).
 5. **Wire** the domain service into `grpcapi.Options`, `app/deps_grpc.go` and
    `testutil.NewGRPC`.
 6. **Tests**: converter round trips, a row per method in `withoutRights`, and

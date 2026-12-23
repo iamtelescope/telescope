@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 )
 
 func applyMask(current, in Limits, mask []string) (Limits, FieldErrors) {
@@ -37,6 +39,7 @@ func applyMask(current, in Limits, mask []string) (Limits, FieldErrors) {
 			out.MaxStreamBytesPerMin = in.MaxStreamBytesPerMin
 		case FieldMaxStreamTargets:
 			out.MaxStreamTargets = in.MaxStreamTargets
+		case managed.Field:
 		default:
 			return Limits{}, FieldErrors{"update_mask": fmt.Sprintf("Unknown field %q; expected one of %v.", f, Fields)}
 		}

@@ -32,6 +32,12 @@
         "usage": "Read the role from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "kind",
         "type": "enum",
         "usage": "The kind of object the role is for: one of global, source, connection, service-account"
@@ -74,6 +80,9 @@
             "RESOURCE_KIND_CONNECTION",
             "RESOURCE_KIND_SERVICE_ACCOUNT"
           ],
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "name": {

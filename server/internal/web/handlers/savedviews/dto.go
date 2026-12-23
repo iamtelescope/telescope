@@ -16,6 +16,7 @@ type savedViewResponse struct {
 	Version     int      `json:"version"`
 	Permissions []string `json:"permissions"`
 	Kind        string   `json:"kind"`
+	Manager     string   `json:"manager,omitempty"`
 }
 
 type userRef struct {

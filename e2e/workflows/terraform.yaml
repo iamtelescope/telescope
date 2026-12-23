@@ -1,0 +1,54 @@
+# The Terraform provider against a fresh build of the server: apply, an empty
+# plan, import, destroy, checked on the gRPC API. The provider comes from the
+# registry; TELESCOPE_E2E_PROVIDER_DIR=<checkout of terraform-provider-telescope>
+# builds it from source instead. Not a part of full.yaml until the provider has
+# a release in the registry.
+#
+# Own ports, so it can run next to full.yaml.
+name: terraform
+nodes:
+  - name: network
+    task: ../tasks/create_network
+    description: telescope-e2e
+    raw_input:
+      network_name: telescope-e2e
+
+  # Not read by anything here: cleanup takes every container of the suite as
+  # its input, and the wiring needs a node to provide this one.
+  - name: clickhouse
+    task: ../tasks/clickhouse_container
+    description: telescope-e2e-clickhouse
+    raw_input:
+      container_name: telescope-e2e-clickhouse
+      http_port: 18123
+      native_port: 19000
+
+  - name: postgres
+    task: ../tasks/postgres_container
+    description: telescope-e2e-postgres
+    raw_input:
+      container_name: telescope-e2e-postgres
+      port: 15432
+
+  - name: telescope
+    task: ../tasks/telescope_container
+    description: http://localhost:29898
+    raw_input:
+      image: telescope-server:dev
+      container_name: telescope-e2e-telescope
+      port: 29898
+      grpc_port: 29900
+      ops_port: 29901
+
+  - name: prepare_telescope
+    task: ../tasks/prepare_telescope
+    description: migrate + signup admin + token
+
+  - name: terraform
+    task: ../tasks/terraform
+    description: apply, empty plan, import, destroy
+
+  - name: cleanup
+    task: ../tasks/cleanup
+    after: [terraform]
+    description: remove containers + network

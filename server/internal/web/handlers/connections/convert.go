@@ -63,7 +63,7 @@ func parseSecretInput(raw json.RawMessage) (connsdomain.SecretInput, connsdomain
 func toConnectionResponse(c connsdomain.Connection) connectionResponse {
 	secrets := make(map[string]secretPresence, len(c.Secrets))
 	for key, p := range c.Secrets {
-		secrets[key] = secretPresence{Set: p.Set, Unreadable: p.Unreadable}
+		secrets[key] = secretPresence{Set: p.Set, Unreadable: p.Unreadable, Revision: p.Revision, ChangedAt: p.ChangedAt}
 	}
 	return connectionResponse{
 		Kind:        c.Kind,
@@ -75,6 +75,7 @@ func toConnectionResponse(c connsdomain.Connection) connectionResponse {
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 		Permissions: c.Permissions,
+		Manager:     c.ManagedBy,
 	}
 }
 
@@ -87,11 +88,12 @@ func toPageEntryResponse(c connsdomain.Connection) listEntryResponse {
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 		Permissions: c.Permissions,
+		Manager:     c.ManagedBy,
 	}
 }
 
 func toRoleBindingResponse(b connsdomain.RoleBinding) roleBindingResponse {
-	row := roleBindingResponse{Connection: b.Connection, Role: b.Role}
+	row := roleBindingResponse{Connection: b.Connection, Role: b.Role, Manager: b.ManagedBy}
 	if b.User != nil {
 		row.User = &roleBindingUser{
 			Username:  b.User.Username,

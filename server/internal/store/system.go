@@ -19,6 +19,7 @@ type SystemGuardrails struct {
 	MCPRateRequests *int      `db:"mcp_rate_requests"`
 	MCPRatePeriodMS *int64    `db:"mcp_rate_period_ms"`
 	UpdatedAt       time.Time `db:"updated_at"`
+	ManagedBy       string    `db:"managed_by"`
 	Etag            string    `db:"etag"`
 }
 
@@ -30,6 +31,7 @@ type SystemGuardrailOverride struct {
 	MCPRatePeriodMS *int64    `db:"mcp_rate_period_ms"`
 	CreatedAt       time.Time `db:"created_at"`
 	UpdatedAt       time.Time `db:"updated_at"`
+	ManagedBy       string    `db:"managed_by"`
 	Etag            string    `db:"etag"`
 }
 
@@ -68,5 +70,6 @@ type SystemQuotaRow struct {
 type SystemSettings struct {
 	MCPAccess string    `db:"mcp_access"`
 	UpdatedAt time.Time `db:"updated_at"`
+	ManagedBy string    `db:"managed_by"`
 	Etag      string    `db:"etag"`
 }

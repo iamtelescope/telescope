@@ -32,6 +32,12 @@
         "usage": "Read the guardrailoverride from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "max-concurrent-per-user",
         "type": "int",
         "usage": "Queries at once"
@@ -88,6 +94,9 @@
           "type": "string"
         },
         "etag": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "max_concurrent_per_user": {

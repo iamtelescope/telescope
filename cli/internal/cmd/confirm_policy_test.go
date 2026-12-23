@@ -14,9 +14,11 @@ import (
 var reads = []string{"List", "Get", "Validate", "Test", "Tail", "Query", "WhoAmi", "Describe", "Count", "Search", "Explain"}
 
 var reviewedWithoutConfirmation = map[string]bool{
-	"telescope.v1.AccessService/GrantRole":      true,
-	"telescope.v1.GroupService/AddGroupMembers": true,
-	"telescope.v1.UserService/RegenerateInvite": true,
+	"telescope.v1.AccessService/GrantRole":             true,
+	"telescope.v1.AccessService/SetRoleBindingManager": true,
+	"telescope.v1.GroupService/AddGroupMembers":        true,
+	"telescope.v1.UserService/RegenerateInvite":        true,
+	"telescope.v1.UserService/SetUserManager":          true,
 }
 
 func TestEveryMethodHasAReviewedConfirmation(t *testing.T) {
@@ -56,5 +58,22 @@ func TestDisablingAUserAsksFirst(t *testing.T) {
 	m = (&telescopev1.SetUserActiveRequest{Username: "bob", Active: true}).ProtoReflect()
 	if q := confirmation(md, m); q != "" {
 		t.Errorf("enable: %q", q)
+	}
+}
+
+func TestReplacingAWholeListAsksFirst(t *testing.T) {
+	md, err := rpc.Method("GroupService/SetGroupMembers")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := confirmation(md, (&telescopev1.SetGroupMembersRequest{Group: "sre"}).ProtoReflect()); q != "Replace every member of group sre?" {
+		t.Errorf("members: %q", q)
+	}
+	md, err = rpc.Method("AccessService/SetRoleBindings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := confirmation(md, (&telescopev1.SetRoleBindingsRequest{}).ProtoReflect()); q == "" {
+		t.Error("role bindings: no question")
 	}
 }

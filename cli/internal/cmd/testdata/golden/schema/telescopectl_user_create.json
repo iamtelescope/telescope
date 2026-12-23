@@ -35,6 +35,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "etag": {
+          "type": "string"
+        },
         "first_name": {
           "type": "string"
         },
@@ -59,6 +62,9 @@
           "type": "string"
         },
         "last_name": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "provider": {

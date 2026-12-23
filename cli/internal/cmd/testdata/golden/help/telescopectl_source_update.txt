@@ -17,6 +17,7 @@ Flags:
       --graph-parallel-queries int        Graph queries run at once [clickhouse, starrocks]
       --graph-window duration             Window of one graph query [clickhouse, starrocks]: a duration such as 30s, 5m or 1h30m
   -h, --help                              help for update
+      --ignore-manager                    Change the object even when another tool, such as Terraform, manages it
       --max-streams int                   Containers read at once [kubernetes]
       --name string                       Name for people
       --namespace string                  Namespace [kubernetes]

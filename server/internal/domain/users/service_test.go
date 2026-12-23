@@ -251,7 +251,7 @@ func TestSetActive_NonAdminCallerForbidden(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: 99}
-	_, err := svc.SetActive(context.Background(), caller, "target", false)
+	_, err := svc.SetActive(context.Background(), caller, "target", false, "")
 
 	assert.ErrorIs(t, err, users.ErrForbidden)
 	assert.False(t, fake.setActiveCalled, "the store must not be touched when the caller is not an admin")
@@ -262,7 +262,7 @@ func TestSetActive_CannotActOnSelf(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.SetActive(context.Background(), caller, "manager", false)
+	_, err := svc.SetActive(context.Background(), caller, "manager", false, "")
 
 	assert.ErrorIs(t, err, users.ErrCannotActOnSelf)
 	assert.False(t, fake.setActiveCalled, "an admin must not be able to lock themselves out through this path")
@@ -273,7 +273,7 @@ func TestSetActive_HappyPath(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.SetActive(context.Background(), caller, "target", false)
+	_, err := svc.SetActive(context.Background(), caller, "target", false, "")
 
 	require.NoError(t, err)
 	assert.True(t, fake.setActiveCalled)
@@ -287,7 +287,7 @@ func TestSetActive_PropagatesStoreError(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.SetActive(context.Background(), caller, "target", false)
+	_, err := svc.SetActive(context.Background(), caller, "target", false, "")
 
 	assert.ErrorIs(t, err, boom)
 }
@@ -297,7 +297,7 @@ func TestRegenerateInvite_NonAdminCallerForbidden(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: 99}
-	_, err := svc.RegenerateInvite(context.Background(), caller, "target")
+	_, err := svc.RegenerateInvite(context.Background(), caller, "target", "")
 
 	assert.ErrorIs(t, err, users.ErrForbidden)
 	assert.False(t, fake.setInviteCalled)
@@ -308,7 +308,7 @@ func TestRegenerateInvite_CannotActOnSelf(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.RegenerateInvite(context.Background(), caller, "manager")
+	_, err := svc.RegenerateInvite(context.Background(), caller, "manager", "")
 
 	assert.ErrorIs(t, err, users.ErrCannotActOnSelf)
 	assert.False(t, fake.setInviteCalled, "an admin must not be able to clear their own password through this path")
@@ -321,7 +321,7 @@ func TestRegenerateInvite_NonLocalUserRejected(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.RegenerateInvite(context.Background(), caller, "bob")
+	_, err := svc.RegenerateInvite(context.Background(), caller, "bob", "")
 
 	assert.ErrorIs(t, err, users.ErrNotLocalUser)
 	assert.False(t, fake.setInviteCalled)
@@ -332,7 +332,7 @@ func TestRegenerateInvite_TargetNotFound(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.RegenerateInvite(context.Background(), caller, "nobody")
+	_, err := svc.RegenerateInvite(context.Background(), caller, "nobody", "")
 
 	assert.ErrorIs(t, err, users.ErrNotFound)
 }
@@ -344,7 +344,7 @@ func TestRegenerateInvite_HappyPath(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	result, err := svc.RegenerateInvite(context.Background(), caller, "carol")
+	result, err := svc.RegenerateInvite(context.Background(), caller, "carol", "")
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, result.Code, "a raw invite code must be returned to show the admin once")
@@ -366,7 +366,7 @@ func TestRegenerateInvite_PropagatesStoreError(t *testing.T) {
 	svc := users.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
 
 	caller := model.Principal{ID: managerID}
-	_, err := svc.RegenerateInvite(context.Background(), caller, "carol")
+	_, err := svc.RegenerateInvite(context.Background(), caller, "carol", "")
 
 	assert.ErrorIs(t, err, boom)
 }
@@ -430,3 +430,7 @@ func (t fakeTx) GetAPITokensForUpdate(context.Context, int64, []string) ([]store
 }
 
 func (t fakeTx) CountUserSessions(context.Context, int64) (int, error) { return 0, nil }
+
+func (f *fakeStore) SetUserManagedBy(context.Context, int64, string) error {
+	return nil
+}

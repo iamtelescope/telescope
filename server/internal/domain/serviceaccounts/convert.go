@@ -22,6 +22,7 @@ func accountFromStore(r store.ServiceAccountListRow, perms []string) ServiceAcco
 		OwnerUsers:      r.OwnerUsers,
 		OwnerGroups:     r.OwnerGroups,
 		OwnerAccounts:   r.OwnerAccounts,
+		ManagedBy:       r.ManagedBy,
 		Permissions:     perms,
 	}
 }
@@ -39,6 +40,8 @@ func roleBindingFromStore(r store.RoleBindingRow) RoleBinding {
 		GroupName: deref(r.GroupName),
 		Subject:   Subject{Kind: r.SubjectKind, Name: r.SubjectName},
 		CreatedAt: r.CreatedAt,
+		UID:       r.UID,
+		ManagedBy: r.ManagedBy,
 	}
 }
 

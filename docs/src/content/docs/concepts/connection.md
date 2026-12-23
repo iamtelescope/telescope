@@ -172,17 +172,13 @@ client to the external system is built.
 | ---------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------- |
 | ClickHouse, StarRocks  | `password`, `client_cert_key` | `host`, `port`, `user`, `ssl`, `verify`, `ca_cert`, `client_cert`, `server_host_name`              |
 | Kubernetes, cluster    | `token`, `client_key_data`    | `auth_mode`, `server`, `ca_data`, `tls_server_name`, `client_cert_data`, `max_concurrent_requests` |
-| Kubernetes, kubeconfig | `kubeconfig`                  | `auth_mode`, `kubeconfig_hash`, `kubeconfig_path`, `context_filter`, `max_concurrent_requests`     |
+| Kubernetes, kubeconfig | `kubeconfig`                  | `auth_mode`, `kubeconfig_path`, `context_filter`, `max_concurrent_requests`                        |
 | Kubernetes, in-cluster | —                             | `auth_mode`, `max_concurrent_requests`                                                             |
 | Docker                 | —                             | `address`                                                                                          |
 
 `ca_cert` and `client_cert` are deliberately **not** secret: they are public
 certificates, and hiding them would make a TLS problem undiagnosable from the
 UI. Only the private key is.
-
-`kubeconfig_hash` is read-only: the server sets it to the SHA-256 of the stored
-`kubeconfig` every time that secret is written, and ignores any value a client
-sends. A kubeconfig read from `kubeconfig_path` has no hash.
 
 The split is a separate column rather than a redaction list, and that is the
 point. A redaction list rots — add a datasource field, forget to add it to the
@@ -192,8 +188,10 @@ not hide.
 
 ### Reading: presence, never values
 
-No API returns a secret's value. `/ui/v1` returns a `secrets` object alongside
-`data`, carrying one boolean per secret key:
+No API returns a secret's value, and no hash of it either: a hash would let
+anyone who can read the connection test guesses of a weak password offline.
+`/ui/v1` returns a `secrets` object alongside `data`, with one entry per secret
+key:
 
 ```json
 {
@@ -204,7 +202,11 @@ No API returns a secret's value. `/ui/v1` returns a `secrets` object alongside
     "ssl": true
   },
   "secrets": {
-    "password": { "set": true },
+    "password": {
+      "set": true,
+      "revision": "9f86d081884c7d659a2feaa0c55ad015",
+      "changed_at": "2026-12-21T10:00:00Z"
+    },
     "client_cert_key": { "set": false }
   }
 }
@@ -216,6 +218,13 @@ corrupt row — the entry reports `unreadable` instead:
 ```json
 { "password": { "set": false, "unreadable": true } }
 ```
+
+A set secret carries a `revision` and the time it last changed. The revision is
+an opaque random string, not derived from the value. It changes when a new
+value is written and stays when the same value is sent again, so a tool such as
+Terraform can tell that somebody changed a secret outside of it without ever
+seeing the secret. A secret written before revisions existed has the revision
+`0` and no time until it is next written.
 
 Presence is derived without decrypting anything, which is why a connection
 holding an unreadable secret stays inspectable and repairable through the UI

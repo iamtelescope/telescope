@@ -13,6 +13,7 @@ import (
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	rolesdomain "github.com/iamtelescope/telescope/internal/domain/roles"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -31,7 +32,7 @@ var rbacErrors = errorTable{
 	{match: is(rbacdomain.ErrRoleNotFound), code: codes.NotFound, message: "role not found"},
 	{match: is(rbacdomain.ErrGroupNotFound), code: codes.NotFound, message: "group not found"},
 	{match: is(rbacdomain.ErrUserNotFound), code: codes.NotFound, message: "user not found"},
-	{match: is(rbacdomain.ErrGroupSlugTaken), code: codes.AlreadyExists, message: "a group with this slug already exists"},
+	{match: is(rbacdomain.ErrGroupSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "a group with this slug already exists"},
 	{match: as[*rbacdomain.CycleError](), code: codes.FailedPrecondition, reason: telescopev1.ErrorReason_ROLE_CYCLE, errText: true},
 }
 
@@ -64,7 +65,7 @@ func toProtoRole(r rbacdomain.Role) *telescopev1.Role {
 	return &telescopev1.Role{
 		Kind: roleKindToProto(r.Kind), Slug: r.Slug, Name: r.Name, Description: r.Description,
 		Builtin: r.Builtin, Permissions: r.Permissions, BindingCount: int32(r.BindingCount), Etag: r.Etag,
-		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt),
+		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt), Manager: managerOut(r.ManagedBy),
 	}
 }
 
@@ -72,7 +73,7 @@ func customToProto(r rolesdomain.Role) *telescopev1.Role {
 	return &telescopev1.Role{
 		Kind: roleKindToProto(r.Kind), Slug: r.Slug, Name: r.Name, Description: r.Description,
 		Permissions: r.Permissions, BindingCount: int32(r.BindingCount), Etag: r.Etag,
-		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt),
+		CreateTime: timeOrNil(r.CreatedAt), UpdateTime: timeOrNil(r.UpdatedAt), Manager: managerOut(r.ManagedBy),
 	}
 }
 
@@ -85,12 +86,13 @@ func (s *roleService) CreateRole(ctx context.Context, req *telescopev1.CreateRol
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	created, fieldErrs, err := s.roles.Create(ctx, caller, rolesdomain.CreateInput{
 		Kind: roleKindNames[in.GetKind()], Slug: in.GetSlug(), Name: in.GetName(), Description: in.GetDescription(), Permissions: in.GetPermissions(),
+		ManagedBy: managerSent(in, nil),
 	})
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	if len(fieldErrs) > 0 {
-		return nil, fieldViolations(fieldErrs, roleFieldPath)
+		return nil, takenViolations(fieldErrs, roleFieldPath, "slug", rolesdomain.SlugTaken)
 	}
 	return customToProto(created), nil
 }
@@ -118,7 +120,9 @@ func (s *roleService) UpdateRole(ctx context.Context, req *telescopev1.UpdateRol
 		perms := sent.GetPermissions()
 		in.Permissions = &perms
 	}
+	in.ManagedBy = managerSent(sent, m.covers)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	updated, fieldErrs, err := s.roles.Update(ctx, caller, roleKindNames[sent.GetKind()], sent.GetSlug(), in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -135,6 +139,7 @@ func (s *roleService) DeleteRole(ctx context.Context, req *telescopev1.DeleteRol
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.roles.Delete(ctx, caller, roleKindNames[req.GetKind()], req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}

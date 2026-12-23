@@ -53,7 +53,8 @@ import { formatDateTime } from '@/app/datetime'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
-import { useResponseToast } from '@/app/useResponseToast'
+import { useBatchReport, useResponseToast } from '@/app/useResponseToast'
+import { oneByOne } from '@/api/batch'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -62,6 +63,8 @@ import { OrphanWarning } from '@/components/rbac/OrphanWarning'
 import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
 import { optionText } from '@/components/form/optionText'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { InviteLabel, inviteExpiryText } from './inviteStatus'
 import styles from './RbacUserDetail.module.css'
 
@@ -71,9 +74,19 @@ interface RoleRow {
     slug: string
     name: string
     permissions: string[]
+    manager?: string
 }
 const roleColumns: DataTableColumn<RoleRow>[] = [
-    { id: 'name', name: 'Role', template: (role) => <RoleNameLabel name={role.name} slug={role.slug} /> },
+    {
+        id: 'name',
+        name: 'Role',
+        template: (role) => (
+            <Flex gap="spacing-2" alignItems="center" wrap>
+                <RoleNameLabel name={role.name} slug={role.slug} />
+                <ManagedLabel manager={role.manager} />
+            </Flex>
+        ),
+    },
     {
         id: 'permissions',
         name: 'Permissions',
@@ -196,6 +209,7 @@ function providerLabel(provider: string): string {
 export function RbacUserDetail() {
     const navigate = useNavigate()
     const toast = useResponseToast()
+    const report = useBatchReport()
     const caller = useCurrentUser()
     const mayReset = canResetUser(caller)
     const mayEdit = canEditUser(caller)
@@ -286,7 +300,12 @@ export function RbacUserDetail() {
         () =>
             (user?.roles ?? []).map((slug) => {
                 const role = allRoles.find((r) => r.slug === slug)
-                return { slug, name: role?.name ?? slug, permissions: role?.permissions ?? [] }
+                return {
+                    slug,
+                    name: role?.name ?? slug,
+                    permissions: role?.permissions ?? [],
+                    manager: user?.role_managers?.[slug],
+                }
             }),
         [user, allRoles],
     )
@@ -323,6 +342,49 @@ export function RbacUserDetail() {
             await loadUser()
         }
     }
+
+    // The API changes one at a time; what was changed before a stop stays
+    // changed, so the user is read again after any of them.
+    const runBatch = async <T,>(
+        items: readonly T[],
+        call: (item: T) => ReturnType<typeof grantUserRole>,
+        verb: string,
+        noun: string,
+        after: () => void,
+    ) => {
+        setBusy(true)
+        const batch = await oneByOne(items, call)
+        setBusy(false)
+        report(batch, verb, noun)
+        if (batch.done > 0) {
+            after()
+            await loadUser()
+        }
+    }
+
+    const leaveGroups = () =>
+        runBatch(
+            groupsToLeave,
+            (group) => removeGroupUsers(group.slug, [username]),
+            'Removed from',
+            'groups',
+            () => {
+                setSelectedGroups([])
+                setConfirmRemoveGroups(false)
+            },
+        )
+
+    const revokeRoles = () =>
+        runBatch(
+            rolesToRevoke,
+            (role) => revokeUserRole(username, role),
+            'Revoked',
+            'roles',
+            () => {
+                setSelectedRoles([])
+                setConfirmRevokeRoles(false)
+            },
+        )
 
     const handleToggleActive = async () => {
         if (!user) {
@@ -457,6 +519,7 @@ export function RbacUserDetail() {
                 </Flex>
             }
         >
+            <ManagedAlert manager={user.manager} what="user" />
             <div className={tab === 'overview' ? styles.grid : styles.hidden}>
                 <Flex direction="column" gap="spacing-2">
                     {newInviteCode && (
@@ -509,6 +572,7 @@ export function RbacUserDetail() {
 
                     {mayGrant && (
                         <Section
+                            qa="user-global-roles"
                             title="Granted global roles"
                             note="Bound to this user directly. Roles they get through groups are shown under Groups."
                             controls={
@@ -592,6 +656,7 @@ export function RbacUserDetail() {
 
                 <Flex direction="column" gap="spacing-2">
                     <Section
+                        qa="user-groups"
                         title="Groups"
                         controls={
                             mayManageMembers ? (
@@ -683,24 +748,7 @@ export function RbacUserDetail() {
                 }
                 confirmText="Remove"
                 loading={busy}
-                onConfirm={() =>
-                    void run(
-                        async () => {
-                            let last = await removeGroupUsers(groupsToLeave[0].slug, [username])
-                            for (const group of groupsToLeave.slice(1)) {
-                                if (!last.result) {
-                                    break
-                                }
-                                last = await removeGroupUsers(group.slug, [username])
-                            }
-                            return last
-                        },
-                        () => {
-                            setSelectedGroups([])
-                            setConfirmRemoveGroups(false)
-                        },
-                    )
-                }
+                onConfirm={() => void leaveGroups()}
                 onClose={() => setConfirmRemoveGroups(false)}
             >
                 <Flex direction="column" gap="spacing-3">
@@ -723,24 +771,7 @@ export function RbacUserDetail() {
                 caption={rolesToRevoke.length === 1 ? 'Revoke 1 role?' : `Revoke ${rolesToRevoke.length} roles?`}
                 confirmText="Revoke"
                 loading={busy}
-                onConfirm={() =>
-                    void run(
-                        async () => {
-                            let last = await revokeUserRole(username, rolesToRevoke[0])
-                            for (const role of rolesToRevoke.slice(1)) {
-                                if (!last.result) {
-                                    break
-                                }
-                                last = await revokeUserRole(username, role)
-                            }
-                            return last
-                        },
-                        () => {
-                            setSelectedRoles([])
-                            setConfirmRevokeRoles(false)
-                        },
-                    )
-                }
+                onConfirm={() => void revokeRoles()}
                 onClose={() => setConfirmRevokeRoles(false)}
             >
                 <Flex direction="column" gap="spacing-3">

@@ -13,6 +13,7 @@ import { unshownRefusals } from '@/api/refusal'
 import type { Source } from '@/api/sources'
 import { useErrorToast, useNotify } from '@/app/useResponseToast'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { SavedViewForm } from './SavedViewForm'
 import { SavedViewsList } from './SavedViewsList'
 import styles from './SavedViews.module.css'
@@ -120,7 +121,11 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
             }
             return
         }
-        toastError([...response.errors, ...unshownRefusals(response.validation)].join('; ') || 'Failed to save view')
+        if (!response.aborted) {
+            toastError(
+                [...response.errors, ...unshownRefusals(response.validation)].join('; ') || 'Failed to save view',
+            )
+        }
     }
 
     const remove = async () => {
@@ -136,7 +141,9 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
             onChange(null, { applied: true })
             return
         }
-        toastError(response.errors.join('; ') || 'Failed to delete view')
+        if (!response.aborted) {
+            toastError(response.errors.join('; ') || 'Failed to delete view')
+        }
     }
 
     const runAndClose = (action: () => void) => {
@@ -149,6 +156,7 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
             <div className={styles.name} title={currentView?.name}>
                 <Text variant="subheader-1">{shorten(currentView?.name ?? 'Default view')}</Text>
             </div>
+            <ManagedLabel manager={currentView?.manager} />
 
             {/* Menu owns its popup and the trigger: the button opens it, a
                 click elsewhere or Escape closes it. */}

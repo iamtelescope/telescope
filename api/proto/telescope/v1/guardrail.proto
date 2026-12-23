@@ -31,6 +31,13 @@ option go_package = "github.com/iamtelescope/telescope/api/gen/go/telescope/v1;t
 service GuardrailService {
   // The guardrails of a connection or a source. Needs `read` on it.
   rpc GetGuardrails(GetGuardrailsRequest) returns (Guardrails);
+  // The guardrails a new connection or a new source of this server starts
+  // with. `resource.name`, `etag` and `update_time` are empty. Any caller
+  // may ask.
+  // (-- api-linter: core::0131::response-message-name=disabled
+  //     aip.dev/not-precedent: the defaults are the same message as the
+  //     guardrails they become. --)
+  rpc GetDefaultGuardrails(GetDefaultGuardrailsRequest) returns (Guardrails);
   // The guardrails of every connection and source, a page at a time:
   // where which limits are set. Needs the global `view_guardrail_usage`
   // permission.
@@ -151,6 +158,13 @@ message Guardrails {
   // Most Docker containers or Kubernetes pod containers one live log stream
   // may follow. 1 to 10000. A new source starts with 50.
   optional int32 max_stream_targets = 15 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 16 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // So many queries per period. The whole allowance can be spent at once;
@@ -166,6 +180,12 @@ message RateLimit {
 message GetGuardrailsRequest {
   // The connection or the source.
   Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for GetDefaultGuardrails.
+message GetDefaultGuardrailsRequest {
+  // RESOURCE_KIND_CONNECTION or RESOURCE_KIND_SOURCE.
+  ResourceKind kind = 1 [(google.api.field_behavior) = REQUIRED];
 }
 
 // Request for ListGuardrails.
@@ -205,9 +225,12 @@ message UpdateGuardrailsRequest {
   // `max_stream_bytes_per_minute`, `max_stream_targets`. A limit in the mask
   // but not set in `guardrails` is removed. Empty: replace every limit.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGuardrailUsage.
@@ -384,6 +407,13 @@ message GuardrailOverride {
   // Most containers one live log stream of this subject may follow. 0 (no
   // limit) or 1 to 10000.
   optional int32 max_stream_targets = 15 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 16 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGuardrailOverrides. Exactly one of `resource` and `subject`.
@@ -429,8 +459,9 @@ message GetGuardrailOverrideRequest {
 message CreateGuardrailOverrideRequest {
   // The override, addressed by `resource` and `subject`.
   GuardrailOverride guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -445,9 +476,12 @@ message UpdateGuardrailOverrideRequest {
   // but not set goes back to the resource's value. Empty: replace every
   // field.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteGuardrailOverride.
@@ -459,9 +493,12 @@ message DeleteGuardrailOverrideRequest {
   // `etag` of the object as read. When set and the object changed after
   // that, the call fails with ABORTED.
   string etag = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The system guardrails: limits on calls to Telescope itself. A limit that
@@ -478,6 +515,13 @@ message SystemGuardrails {
   // it back in Update to make the write fail with ABORTED when the object
   // changed after it was read.
   string etag = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for GetSystemGuardrails.
@@ -491,9 +535,12 @@ message UpdateSystemGuardrailsRequest {
   // the mask but not set in `system_guardrails` is removed. Empty: replace
   // every limit.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // One person's or service account's own system limits. Each value, when
@@ -515,6 +562,13 @@ message SystemGuardrailOverride {
   // it back in Update to make the write fail with ABORTED when the object
   // changed after it was read.
   string etag = 6 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 7 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListSystemGuardrailOverrides.
@@ -554,8 +608,9 @@ message GetSystemGuardrailOverrideRequest {
 message CreateSystemGuardrailOverrideRequest {
   // The override, addressed by `subject`.
   SystemGuardrailOverride system_guardrail_override = 1 [(google.api.field_behavior) = REQUIRED];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -567,9 +622,12 @@ message UpdateSystemGuardrailOverrideRequest {
   // the mask but not set goes back to the limit for everyone. Empty: replace
   // every field.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteSystemGuardrailOverride.
@@ -579,9 +637,12 @@ message DeleteSystemGuardrailOverrideRequest {
   // `etag` of the object as read. When set and the object changed after
   // that, the call fails with ABORTED.
   string etag = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for GetSystemQuota.

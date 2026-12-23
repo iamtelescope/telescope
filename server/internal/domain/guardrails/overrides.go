@@ -10,6 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -43,6 +44,7 @@ type OverrideLimits struct {
 	MaxStreamsPerUser    *int
 	MaxStreamBytesPerMin *int
 	MaxStreamTargets     *int
+	ManagedBy            *string
 	Etag                 string
 }
 
@@ -215,6 +217,9 @@ func (svc *service) CreateOverride(ctx context.Context, u model.Principal, r Res
 	if fe := validateOverride(in, nil, svc.mcpLogs); fe != nil {
 		return Override{}, fe, nil
 	}
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return Override{}, fe, nil
+	}
 	var row store.GuardrailOverrideRow
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		var err error
@@ -229,7 +234,7 @@ func (svc *service) CreateOverride(ctx context.Context, u model.Principal, r Res
 		}, nil, projectOverride(overrideFromStore(row).Limits))
 	})
 	if errors.Is(err, store.ErrGuardrailOverrideExists) {
-		return Override{}, FieldErrors{FieldSubject: "This user or service account already has an override here."}, nil
+		return Override{}, FieldErrors{FieldSubject: OverrideExists}, nil
 	}
 	if err != nil {
 		return Override{}, nil, err
@@ -246,6 +251,9 @@ func (svc *service) UpdateOverride(ctx context.Context, u model.Principal, r Res
 	if err != nil {
 		return Override{}, nil, err
 	}
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return Override{}, fe, nil
+	}
 	var row store.GuardrailOverrideRow
 	var fieldErrs FieldErrors
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
@@ -259,8 +267,13 @@ func (svc *service) UpdateOverride(ctx context.Context, u model.Principal, r Res
 		if err := conditional.Check(in.Etag, current.Etag); err != nil {
 			return err
 		}
+		manager, err := relabel(ctx, current.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
 		before := overrideFromStore(current).Limits
 		next, fe := applyOverrideMask(before, in, mask)
+		next.ManagedBy = manager
 		if fe == nil {
 			fe = validateOverride(next, mask, svc.mcpLogs)
 		}
@@ -314,6 +327,9 @@ func (svc *service) DeleteOverride(ctx context.Context, u model.Principal, r Res
 		if err := conditional.Check(etag, current.Etag); err != nil {
 			return err
 		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
+			return err
+		}
 		if err := tx.DeleteGuardrailOverride(ctx, owner, id); err != nil {
 			return err
 		}
@@ -357,6 +373,7 @@ func applyOverrideMask(current, in OverrideLimits, mask []string) (OverrideLimit
 			out.MaxStreamBytesPerMin = in.MaxStreamBytesPerMin
 		case FieldMaxStreamTargets:
 			out.MaxStreamTargets = in.MaxStreamTargets
+		case managed.Field:
 		default:
 			return OverrideLimits{}, FieldErrors{"update_mask": fmt.Sprintf("Unknown field %q; expected one of %v.", f, OverrideFields)}
 		}
@@ -408,6 +425,7 @@ func overrideToStore(owner store.GuardrailsOwner, subjectID int64, o OverrideLim
 		MaxStreamsPerUser:    o.MaxStreamsPerUser,
 		MaxStreamBytesPerMin: o.MaxStreamBytesPerMin,
 		MaxStreamTargets:     o.MaxStreamTargets,
+		ManagedBy:            managed.Initial(o.ManagedBy),
 	}
 	if owner.ConnectionID != 0 {
 		out.ConnectionID = &owner.ConnectionID
@@ -448,6 +466,7 @@ func overrideFromStore(row store.GuardrailOverrideRow) Override {
 			MaxStreamsPerUser:    row.MaxStreamsPerUser,
 			MaxStreamBytesPerMin: row.MaxStreamBytesPerMin,
 			MaxStreamTargets:     row.MaxStreamTargets,
+			ManagedBy:            label(row.ManagedBy),
 			Etag:                 row.Etag,
 		},
 	}

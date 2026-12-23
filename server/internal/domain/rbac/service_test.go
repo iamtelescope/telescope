@@ -184,6 +184,18 @@ func (f *fakeStore) ListGroupsPage(_ context.Context, in store.GroupListParams) 
 	return f.listGroups, len(f.listGroups), nil
 }
 
+func (f *fakeStore) GroupMembersRevision(context.Context, int64) (string, error) {
+	return "", nil
+}
+
+func (f *fakeStore) ListAllGroupMembers(context.Context, int64) ([]store.GroupMember, error) {
+	return nil, nil
+}
+
+func (f *fakeStore) RoleBindingRevision(context.Context, store.RoleBindingObject, int64) (string, error) {
+	return "", nil
+}
+
 func (f *fakeStore) ListGroupMembersPage(_ context.Context, in store.GroupMemberListParams) ([]store.GroupMember, int, error) {
 	f.memberParams = in
 	if f.err != nil {
@@ -707,7 +719,7 @@ func TestService_WithoutManageRBAC_EverythingIsForbidden(t *testing.T) {
 			return err
 		},
 		"GrantGlobalRole": func(s rbacdomain.Service) error {
-			_, _, _, err := s.GrantGlobalRole(ctx, outsider, rolebinding.Subject{Kind: "user", Name: "bob"}, "tlsc-admin")
+			_, _, _, err := s.GrantGlobalRole(ctx, outsider, rolebinding.Subject{Kind: "user", Name: "bob"}, "tlsc-admin", rolebinding.Options{})
 			return err
 		},
 		"DeleteGroup":          func(s rbacdomain.Service) error { return s.DeleteGroup(ctx, outsider, "dev", "") },
@@ -841,13 +853,34 @@ func (t fakeTx) InsertAuditEvent(_ context.Context, e store.AuditEvent) (store.A
 	return e, nil
 }
 
+func (t fakeTx) InsertAuditEvents(_ context.Context, events []store.AuditEvent) ([]store.AuditEvent, error) {
+	for _, e := range events {
+		t.f.audited = append(t.f.audited, e.Action)
+	}
+	return events, nil
+}
+
+func (t fakeTx) LockServiceAccountGraph(context.Context) error { return nil }
+
 func (t fakeTx) InsertAuditDeletion(context.Context, store.AuditTarget) error { return nil }
 
 func (t fakeTx) AfterCommit(fn func()) { fn() }
 
+func (t fakeTx) ListAllGroupMembers(context.Context, int64) ([]store.GroupMember, error) {
+	return nil, nil
+}
+
 func (t fakeTx) GrantRoleBinding(ctx context.Context, o store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error) {
 	return t.f.GrantRoleBinding(ctx, o, key)
 }
+
+func (t fakeTx) GetRoleBinding(_ context.Context, _ store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, error) {
+	return store.RoleBindingRow{Role: key.Role}, nil
+}
+
+func (t fakeTx) LockRoleBindings(context.Context, store.RoleBindingObject, int64) error { return nil }
+
+func (t fakeTx) SetGroupManagedBy(context.Context, int64, string) error { return nil }
 
 func (t fakeTx) RevokeRoleBinding(ctx context.Context, _ store.RoleBindingObject, key store.RoleBindingKey) (int, error) {
 	var err error
@@ -894,4 +927,8 @@ func (t fakeTx) ListGroupMemberRefs(context.Context, int64) ([]store.MemberRef, 
 
 func (t fakeTx) ListBindingsHeldBy(context.Context, *int64, *int64) ([]store.HeldBinding, error) {
 	return nil, nil
+}
+
+func (f *fakeStore) SetGroupManagedBy(context.Context, int64, string) error {
+	return nil
 }

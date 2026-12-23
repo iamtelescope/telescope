@@ -77,6 +77,8 @@ import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { TokensPanel } from '@/components/tokens/TokensPanel'
 import { SubjectOverrides, SubjectOverridesSkeleton } from '@/guardrails/SubjectOverrides'
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { AccountStatus, describeOwners } from './ServiceAccounts'
 import styles from './ServiceAccountDetail.module.css'
 
@@ -349,6 +351,7 @@ export function ServiceAccountDetail() {
                 </Flex>
             }
         >
+            <ManagedAlert manager={account.manager} what="service account" />
             <div className={current === 'overview' ? styles.overview : styles.hidden}>
                 {account.has_active_owner === false && (
                     <Alert
@@ -618,7 +621,17 @@ function GrantedRoles({
                 )
             },
         },
-        { id: 'role', name: 'Role', meta: { sort: true }, template: (g) => g.role || 'member' },
+        {
+            id: 'role',
+            name: 'Role',
+            meta: { sort: true },
+            template: (g) => (
+                <Flex gap="spacing-2" alignItems="center" wrap>
+                    <span>{g.role || 'member'}</span>
+                    <ManagedLabel manager={g.manager} />
+                </Flex>
+            ),
+        },
         ...(mayGrantGlobal
             ? [
                   {

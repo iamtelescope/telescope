@@ -27,6 +27,8 @@ export interface Role {
     /** Null for a built-in role. */
     created_at: string | null
     updated_at: string | null
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /** `sort` takes `type`, `name`, `slug` or `binding_count`; `q` matches the name and the slug. */

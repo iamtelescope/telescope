@@ -13,6 +13,7 @@ type ServiceAccount struct {
 	Description string    `db:"description"`
 	CreatedBy   *int64    `db:"created_by"`
 	CreatedAt   time.Time `db:"created_at"`
+	ManagedBy   string    `db:"managed_by"`
 	Etag        string    `db:"etag"`
 }
 
@@ -49,12 +50,14 @@ type CreateServiceAccountParams struct {
 	Description string
 	CreatedBy   int64
 	OwnerRole   string
+	ManagedBy   string
 }
 
 type UpdateServiceAccountParams struct {
 	ID          int64
 	Description *string
 	IsActive    *bool
+	ManagedBy   *string
 }
 
 type ServiceAccountRoleBinding struct {
@@ -87,6 +90,7 @@ type ServiceAccountGrant struct {
 	ObjectSlug string `db:"object_slug"`
 	ObjectName string `db:"object_name"`
 	Role       string `db:"role"`
+	ManagedBy  string `db:"managed_by"`
 }
 
 type OwnerLoss struct {

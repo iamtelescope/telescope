@@ -32,12 +32,28 @@ service GroupService {
   // Members of a group, a page at a time. Needs `global_read_group`.
   rpc ListGroupMembers(ListGroupMembersRequest) returns (ListGroupMembersResponse);
   // Adds members. All or nothing: when one member is not valid, none is
-  // added. A member already in the group stays as it was. Needs
-  // `global_manage_members_group`.
+  // added. A member already in the group stays as it was, or, with
+  // `require_new`, the call fails with ALREADY_EXISTS. Needs
+  // `global_manage_members_group`. The members of a group with a `manager`
+  // change only with `ignore_manager`, as the group itself does. In a group
+  // with `oidc_managed` a user of that OIDC provider is refused with
+  // FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP; service accounts and
+  // other users are added as usual.
   rpc AddGroupMembers(AddGroupMembersRequest) returns (AddGroupMembersResponse);
   // Removes members. All or nothing. A subject that is not a member is
-  // ignored. Needs `global_manage_members_group`.
+  // ignored. Needs `global_manage_members_group`, and `ignore_manager` for a
+  // group with a `manager`. Users of an OIDC provider that sets the members
+  // are refused as in AddGroupMembers.
   rpc RemoveGroupMembers(RemoveGroupMembersRequest) returns (RemoveGroupMembersResponse);
+  // Makes the members of a group exactly the ones in the request: adds the
+  // missing ones and removes the others, all in one transaction or none.
+  // Needs `global_read_group` and `global_manage_members_group`, also with
+  // `validate_only`, since the response names the members. Fails with
+  // FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP, for a group whose members
+  // come from OIDC, and reason LOSES_ACCESS when the caller would no longer
+  // be allowed to change the members, and reason MANAGED_ELSEWHERE for a
+  // group with a `manager` unless the request sets `ignore_manager`.
+  rpc SetGroupMembers(SetGroupMembersRequest) returns (SetGroupMembersResponse);
 }
 
 // A group of people and service accounts.
@@ -63,6 +79,16 @@ message Group {
   // it back in Update to make the write fail with ABORTED when the object
   // changed after it was read.
   string etag = 7 [(google.api.field_behavior) = OPTIONAL];
+  // The `group_mapping` of an OIDC provider names the group, so the
+  // provider sets at every sign-in which of its users are members.
+  bool oidc_managed = 8 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 9 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A member of a group.
@@ -71,6 +97,12 @@ message GroupMember {
   Subject subject = 1 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the member was added.
   google.protobuf.Timestamp create_time = 2 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // System identifier of this membership (UUID). A member removed and
+  // added again gets a new one.
+  string uid = 3 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
 }
 
 // Request for ListGroups.
@@ -113,8 +145,9 @@ message GetGroupRequest {
 message CreateGroupRequest {
   // The group. Output-only fields are ignored.
   Group group = 1 [(google.api.field_behavior) = REQUIRED];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -124,9 +157,12 @@ message UpdateGroupRequest {
   Group group = 1 [(google.api.field_behavior) = REQUIRED];
   // Fields to change: only `name`. Empty: every field set in `group`.
   google.protobuf.FieldMask update_mask = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteGroup.
@@ -136,9 +172,12 @@ message DeleteGroupRequest {
   // `etag` of the object as read. When set and the object changed after
   // that, the call fails with ABORTED.
   string etag = 2 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListGroupMembers.
@@ -169,6 +208,9 @@ message ListGroupMembersResponse {
   string next_page_token = 2;
   // Number of members across all pages.
   int32 total_size = 3;
+  // Revision of all the members, whatever the filter and the page: it
+  // changes when a member is added or removed. Send it to SetGroupMembers.
+  string revision = 4;
 }
 
 // Request for AddGroupMembers.
@@ -177,10 +219,18 @@ message AddGroupMembersRequest {
   string group = 1 [(google.api.field_behavior) = REQUIRED];
   // Users and service accounts to add.
   repeated Subject members = 2 [(google.api.field_behavior) = REQUIRED];
+  // Fail with ALREADY_EXISTS, reason ALREADY_EXISTS, and add nobody when
+  // one of `members` is already in the group.
+  bool require_new = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the group has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response of AddGroupMembers.
-message AddGroupMembersResponse {}
+message AddGroupMembersResponse {
+  // The `members` of the request as they are in the group now.
+  repeated GroupMember group_members = 1;
+}
 
 // Request for RemoveGroupMembers.
 message RemoveGroupMembersRequest {
@@ -188,7 +238,44 @@ message RemoveGroupMembersRequest {
   string group = 1 [(google.api.field_behavior) = REQUIRED];
   // Users and service accounts to remove.
   repeated Subject members = 2 [(google.api.field_behavior) = REQUIRED];
+  // Remove a member only when the `uid` of its membership is one of these.
+  // A member added again since has another `uid` and stays.
+  repeated string uids = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the group has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Response of RemoveGroupMembers.
 message RemoveGroupMembersResponse {}
+
+// Request for SetGroupMembers.
+message SetGroupMembersRequest {
+  // Slug of the group.
+  string group = 1 [(google.api.field_behavior) = REQUIRED];
+  // All the users and service accounts the group is to have, at most 10000.
+  // Empty removes every member. A member given twice is an error.
+  repeated Subject members = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `revision` of ListGroupMembers or of an earlier SetGroupMembers. When
+  // it is not the current one, the call fails with ABORTED, reason
+  // REVISION_MISMATCH, and changes nothing.
+  string revision = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Check the request and return what would change, but change nothing:
+  // no member added or removed, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the group has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of SetGroupMembers.
+message SetGroupMembersResponse {
+  // All the members after the call. With `validate_only`, the members the
+  // group would have; the ones to add have no `uid` and no `create_time`.
+  repeated GroupMember group_members = 1;
+  // The members added, or with `validate_only` to be added.
+  repeated GroupMember added = 2;
+  // The members removed, or with `validate_only` to be removed.
+  repeated GroupMember removed = 3;
+  // Revision of the members after the call. With `validate_only`, the
+  // current one.
+  string revision = 4;
+}

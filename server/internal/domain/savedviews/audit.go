@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -17,10 +18,11 @@ type viewAudit struct {
 	Scope       string          `json:"scope"`
 	Shared      bool            `json:"shared"`
 	Data        json.RawMessage `json:"data"`
+	Manager     *string         `json:"manager,omitempty"`
 }
 
 func projectView(v store.SavedView) viewAudit {
-	return viewAudit{Name: v.Name, Description: v.Description, Scope: v.Scope, Shared: v.Shared, Data: v.Data}
+	return viewAudit{Name: v.Name, Description: v.Description, Scope: v.Scope, Shared: v.Shared, Data: v.Data, Manager: managed.Audit(v.ManagedBy)}
 }
 
 type userGetter interface {

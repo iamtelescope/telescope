@@ -21,6 +21,9 @@ func (s *Store) RevokeRoleBinding(ctx context.Context, object store.RoleBindingO
 	if !ok {
 		return 0, fmt.Errorf("postgres: unknown role binding object %q", object)
 	}
+	if err := s.LockRoleBindings(ctx, object, key.ObjectID); err != nil {
+		return 0, err
+	}
 	var args sqlArgs
 	where := "role = " + args.add(key.Role)
 	switch {
@@ -33,6 +36,9 @@ func (s *Store) RevokeRoleBinding(ctx context.Context, object store.RoleBindingO
 	}
 	if t[1] != "" {
 		where += " AND " + t[1] + " = " + args.add(key.ObjectID)
+	}
+	if key.UID != "" {
+		where += " AND uid = " + args.add(key.UID) + "::uuid"
 	}
 	tag, err := s.q.Exec(ctx, `DELETE FROM `+t[0]+` WHERE `+where, args...)
 	if err != nil {
@@ -82,7 +88,7 @@ func (s *Store) ListGuardrailOverridesBySubject(ctx context.Context, subjectID i
 func (s *Store) ListGroupMemberRefs(ctx context.Context, groupID int64) ([]store.MemberRef, error) {
 	var out []store.MemberRef
 	if err := pgxscan.Select(ctx, s.q, &out, `
-		SELECT u.id, u.kind, u.username
+		SELECT u.id, u.kind, u.username, ug.uid::text AS uid
 		FROM user_groups ug JOIN users u ON u.id = ug.user_id
 		WHERE ug.group_id = $1
 		ORDER BY u.username

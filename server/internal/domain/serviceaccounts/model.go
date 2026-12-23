@@ -21,6 +21,7 @@ type ServiceAccount struct {
 	OwnerGroups     int
 	OwnerAccounts   int
 	HasActiveOwner  *bool
+	ManagedBy       string
 	Permissions     []string
 	Etag            string
 }
@@ -37,12 +38,14 @@ type ListQuery struct {
 type CreateInput struct {
 	Slug        string
 	Description string
+	ManagedBy   *string
 }
 
 type UpdateInput struct {
 	Etag        string
 	Description *string
 	IsActive    *bool
+	ManagedBy   *string
 }
 
 type RoleBindingQuery = rolebinding.Query
@@ -59,6 +62,8 @@ type RoleBinding struct {
 	GroupName string
 	Subject   Subject
 	CreatedAt time.Time
+	UID       string
+	ManagedBy string
 }
 
 type Subject = rolebinding.Subject
@@ -66,6 +71,7 @@ type Subject = rolebinding.Subject
 type RoleMutationInput struct {
 	Subject Subject
 	Role    string
+	rolebinding.Options
 }
 
 type GrantQuery struct {
@@ -75,10 +81,11 @@ type GrantQuery struct {
 }
 
 type Grant struct {
-	Kind string
-	Slug string
-	Name string
-	Role string
+	Kind      string
+	Slug      string
+	Name      string
+	Role      string
+	ManagedBy string
 }
 
 type OrphanQuery struct {

@@ -43,6 +43,7 @@ import { AccessControlSkeleton } from '@/components/rbac/AccessControl'
 import type { MetadataStatus } from '@/api/explorer'
 import { MetadataCollection } from './MetadataCollection'
 import { StatusPanel, StatusPanelSkeleton } from '@/status/StatusPanel'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { SourceAccessControl } from './SourceAccessControl'
 import { SourceSummary } from './SourceSummary'
 import summaryStyles from './SourceSummary.module.css'
@@ -430,6 +431,7 @@ export function SourceDetail() {
                 </Flex>
             }
         >
+            <ManagedAlert manager={source.manager} what="source" />
             <div className={styles.bodyWide}>
                 {/* Both panels stay mounted once opened, so a tab switch does not
                     refetch the bindings -- see ConnectionDetail. */}

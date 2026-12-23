@@ -11,6 +11,7 @@ import {
 import { unshownRefusals } from '@/api/refusal'
 import { canManageSavedViews, type Source } from '@/api/sources'
 import { useNotify } from '@/app/useResponseToast'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 
 interface SavedViewFormProps {
     open: boolean
@@ -62,6 +63,9 @@ export function SavedViewForm({ open, onClose, source, view, data, onSaved }: Sa
             : await createSavedView(source.slug, payload)
         setSaving(false)
 
+        if (response.aborted) {
+            return
+        }
         if (!response.result) {
             setNonFieldError(response.errors.join('; ') || 'Failed to save view')
             return
@@ -83,6 +87,7 @@ export function SavedViewForm({ open, onClose, source, view, data, onSaved }: Sa
             <Dialog.Header caption={view ? 'Update view' : 'Create new view'} />
             <Dialog.Body>
                 <Flex direction="column" gap="spacing-4">
+                    <ManagedAlert manager={view?.manager} what="view" />
                     <Flex direction="column" gap="spacing-1">
                         <Text variant="subheader-1">Scope</Text>
                         <Select

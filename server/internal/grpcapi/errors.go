@@ -17,6 +17,9 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
+	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
+	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
 )
 
@@ -78,6 +81,29 @@ func (t errorTable) status(ctx context.Context, logger *slog.Logger, err error) 
 	if errors.As(err, &invalid) {
 		return invalidArgument(map[string]string{pathOr(listingFieldPaths, invalid.Field): invalid.Message})
 	}
+	if errors.Is(err, rolebinding.ErrNotFound) {
+		return status.Error(codes.NotFound, "role binding not found")
+	}
+	if errors.Is(err, rolebinding.ErrAlreadyHeld) {
+		return withReason(codes.AlreadyExists, telescopev1.ErrorReason_ALREADY_EXISTS, "the subject already holds the role", nil)
+	}
+	if errors.Is(err, rbacdomain.ErrAlreadyMember) {
+		return withReason(codes.AlreadyExists, telescopev1.ErrorReason_ALREADY_EXISTS, "a member is already in the group", nil)
+	}
+	if errors.Is(err, rolebinding.ErrRevisionMismatch) {
+		return withReason(codes.Aborted, telescopev1.ErrorReason_REVISION_MISMATCH, "the list changed after it was read; read it again and repeat the change", nil)
+	}
+	var losesAccess *rolebinding.LosesAccessError
+	if errors.As(err, &losesAccess) {
+		return withReason(codes.FailedPrecondition, telescopev1.ErrorReason_LOSES_ACCESS, losesAccess.Error(), nil)
+	}
+	if errors.Is(err, rbacdomain.ErrOIDCManagedGroup) {
+		return withReason(codes.FailedPrecondition, telescopev1.ErrorReason_OIDC_MANAGED_GROUP, "the group_mapping of an OIDC provider sets who of its users is in this group", nil)
+	}
+	var elsewhere *managed.ElsewhereError
+	if errors.As(err, &elsewhere) {
+		return withReason(codes.FailedPrecondition, telescopev1.ErrorReason_MANAGED_ELSEWHERE, elsewhere.Error(), map[string]string{"manager": elsewhere.By})
+	}
 	if errors.Is(err, conditional.ErrEtagMismatch) {
 		return withReason(codes.Aborted, telescopev1.ErrorReason_ETAG_MISMATCH, "the object changed after it was read; read it again and repeat the change", nil)
 	}
@@ -135,16 +161,27 @@ func pathOr(paths map[string]string, key string) string {
 	return key
 }
 
-func fieldViolations(fieldErrs map[string]string, path func(string) string) error {
+func fieldViolations(fieldErrs map[string]string, path func(string) string, more ...protoadapt.MessageV1) error {
 	out := make(map[string]string, len(fieldErrs))
 	for key, msg := range fieldErrs {
 		p := path(key)
 		out[p] = joinMessage(out[p], msg)
 	}
-	return invalidArgument(out)
+	return invalidArgumentWith(out, more...)
+}
+
+func takenViolations(fieldErrs map[string]string, path func(string) string, key, taken string) error {
+	if fieldErrs[key] != taken {
+		return fieldViolations(fieldErrs, path)
+	}
+	return fieldViolations(fieldErrs, path, &errdetails.ErrorInfo{Reason: telescopev1.ErrorReason_ALREADY_EXISTS.String(), Domain: errorDomain})
 }
 
 func invalidArgument(fieldErrs map[string]string) error {
+	return invalidArgumentWith(fieldErrs)
+}
+
+func invalidArgumentWith(fieldErrs map[string]string, more ...protoadapt.MessageV1) error {
 	fields := make([]string, 0, len(fieldErrs))
 	for f := range fieldErrs {
 		fields = append(fields, f)
@@ -154,7 +191,7 @@ func invalidArgument(fieldErrs map[string]string) error {
 	for _, f := range fields {
 		violations = append(violations, &errdetails.BadRequest_FieldViolation{Field: f, Description: fieldErrs[f]})
 	}
-	st, err := status.New(codes.InvalidArgument, "invalid request").WithDetails(&errdetails.BadRequest{FieldViolations: violations})
+	st, err := status.New(codes.InvalidArgument, "invalid request").WithDetails(append([]protoadapt.MessageV1{&errdetails.BadRequest{FieldViolations: violations}}, more...)...)
 	if err != nil {
 		return status.Error(codes.InvalidArgument, "invalid request")
 	}

@@ -3,14 +3,18 @@ package grpcapi
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"strconv"
 
+	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -42,9 +46,12 @@ type bindingTarget struct {
 	key       string
 	errors    errorTable
 	list      func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
-	grant     func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error)
-	revoke    func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error)
+	grant     func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error)
+	revoke    func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (map[string]string, error)
 	grantable func(ctx context.Context, caller model.Principal) ([]rbac.GrantableRole, error)
+	set       func(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, map[string]string, error)
+	revision  func(ctx context.Context, caller model.Principal) (string, error)
+	manager   func(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error)
 }
 
 func bindings[T any](res listing.Result[T], err error, of func(T) rolebinding.Binding) (listing.Result[rolebinding.Binding], error) {
@@ -59,15 +66,15 @@ func bindings[T any](res listing.Result[T], err error, of func(T) rolebinding.Bi
 }
 
 func sourceBinding(b sourcesdomain.RoleBinding) rolebinding.Binding {
-	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, UID: b.UID, ManagedBy: b.ManagedBy}
 }
 
 func connectionBinding(b connsdomain.RoleBinding) rolebinding.Binding {
-	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, UID: b.UID, ManagedBy: b.ManagedBy}
 }
 
 func serviceAccountBinding(b sadomain.RoleBinding) rolebinding.Binding {
-	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+	return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, UID: b.UID, ManagedBy: b.ManagedBy}
 }
 
 func checkResource(r *telescopev1.Resource) map[string]string {
@@ -102,13 +109,18 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 			errors:    rbacErrors,
 			list:      s.rbac.ListGlobalRoleBindings,
 			grantable: s.rbac.GrantableGlobalRoles,
-			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := s.rbac.GrantGlobalRole(ctx, caller, sub, role)
+			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := s.rbac.GrantGlobalRole(ctx, caller, sub, role, opts)
 				return b, errs, err
 			},
-			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (map[string]string, error) {
-				return s.rbac.RevokeGlobalRole(ctx, caller, sub, role)
+			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (map[string]string, error) {
+				return s.rbac.RevokeGlobalRole(ctx, caller, sub, role, opts)
 			},
+			set: func(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, map[string]string, error) {
+				return s.rbac.SetGlobalRoleBindings(ctx, caller, in)
+			},
+			revision: s.rbac.GlobalRoleBindingRevision,
+			manager:  s.rbac.SetGlobalRoleBindingManager,
 		}, nil
 	case telescopev1.ResourceKind_RESOURCE_KIND_SOURCE:
 		return bindingTarget{
@@ -121,13 +133,22 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 				res, err := s.sources.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, sourceBinding)
 			},
-			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := s.sources.GrantRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: sub, Role: role})
+			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := s.sources.GrantRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return sourceBinding(b), errs, err
 			},
-			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (map[string]string, error) {
-				_, errs, err := s.sources.RevokeRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: sub, Role: role})
+			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (map[string]string, error) {
+				_, errs, err := s.sources.RevokeRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return errs, err
+			},
+			set: func(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, map[string]string, error) {
+				return s.sources.SetRoleBindings(ctx, caller, slug, in)
+			},
+			revision: func(ctx context.Context, caller model.Principal) (string, error) {
+				return s.sources.RoleBindingRevision(ctx, caller, slug)
+			},
+			manager: func(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error) {
+				return s.sources.SetRoleBindingManager(ctx, caller, slug, uid, manager)
 			},
 		}, nil
 	case telescopev1.ResourceKind_RESOURCE_KIND_CONNECTION:
@@ -141,13 +162,22 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 				res, err := s.connections.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, connectionBinding)
 			},
-			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := s.connections.GrantRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: sub, Role: role})
+			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := s.connections.GrantRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return connectionBinding(b), errs, err
 			},
-			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (map[string]string, error) {
-				_, errs, err := s.connections.RevokeRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: sub, Role: role})
+			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (map[string]string, error) {
+				_, errs, err := s.connections.RevokeRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return errs, err
+			},
+			set: func(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, map[string]string, error) {
+				return s.connections.SetRoleBindings(ctx, caller, slug, in)
+			},
+			revision: func(ctx context.Context, caller model.Principal) (string, error) {
+				return s.connections.RoleBindingRevision(ctx, caller, slug)
+			},
+			manager: func(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error) {
+				return s.connections.SetRoleBindingManager(ctx, caller, slug, uid, manager)
 			},
 		}, nil
 	default:
@@ -161,13 +191,22 @@ func (s *accessService) target(req resourceRequest) (bindingTarget, error) {
 				res, err := s.serviceAccounts.ListRoleBindings(ctx, caller, slug, q)
 				return bindings(res, err, serviceAccountBinding)
 			},
-			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := s.serviceAccounts.GrantRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: sub, Role: role})
+			grant: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := s.serviceAccounts.GrantRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return serviceAccountBinding(b), errs, err
 			},
-			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string) (map[string]string, error) {
-				_, errs, err := s.serviceAccounts.RevokeRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: sub, Role: role})
+			revoke: func(ctx context.Context, caller model.Principal, sub rolebinding.Subject, role string, opts rolebinding.Options) (map[string]string, error) {
+				_, errs, err := s.serviceAccounts.RevokeRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: sub, Role: role, Options: opts})
 				return errs, err
+			},
+			set: func(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, map[string]string, error) {
+				return s.serviceAccounts.SetRoleBindings(ctx, caller, slug, in)
+			},
+			revision: func(ctx context.Context, caller model.Principal) (string, error) {
+				return s.serviceAccounts.RoleBindingRevision(ctx, caller, slug)
+			},
+			manager: func(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error) {
+				return s.serviceAccounts.SetRoleBindingManager(ctx, caller, slug, uid, manager)
 			},
 		}, nil
 	}
@@ -208,11 +247,15 @@ func (s *accessService) ListRoleBindings(ctx context.Context, req *telescopev1.L
 		return nil, err
 	}
 	q.Page = plan.Page
+	revision, err := t.revision(ctx, caller)
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
+	}
 	res, err := t.list(ctx, caller, q)
 	if err != nil {
 		return nil, t.errors.status(ctx, s.logger, err)
 	}
-	out := &telescopev1.ListRoleBindingsResponse{RoleBindings: make([]*telescopev1.RoleBinding, 0, len(res.Items))}
+	out := &telescopev1.ListRoleBindingsResponse{RoleBindings: make([]*telescopev1.RoleBinding, 0, len(res.Items)), Revision: revision}
 	for _, b := range res.Items {
 		pb := bindingToProto(b)
 		pb.Resource = resourceOf(req.GetResource())
@@ -303,12 +346,49 @@ func (s *accessService) GrantRole(ctx context.Context, req *telescopev1.GrantRol
 	if err != nil {
 		return nil, err
 	}
-	b, fieldErrs, err := t.grant(ctx, caller, subjectOf(req), req.GetRole())
+	manager := req.GetManager()
+	if err := managed.Clean(&manager); err != nil {
+		return nil, invalidArgument(map[string]string{managed.Field: err.Error()})
+	}
+	b, fieldErrs, err := t.grant(ctx, caller, subjectOf(req), req.GetRole(), rolebinding.Options{RequireNew: req.GetRequireNew(), ManagedBy: manager})
 	if err != nil {
 		return nil, t.errors.status(ctx, s.logger, err)
 	}
 	if len(fieldErrs) > 0 {
 		return nil, fieldViolations(fieldErrs, mutationFieldPath(req))
+	}
+	pb := bindingToProto(b)
+	pb.Resource = resourceOf(req.GetResource())
+	return pb, nil
+}
+
+func (s *accessService) SetRoleBindingManager(ctx context.Context, req *telescopev1.SetRoleBindingManagerRequest) (*telescopev1.RoleBinding, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.target(req)
+	if err != nil {
+		return nil, err
+	}
+	wrong := map[string]string{}
+	uid, err := uuid.Parse(req.GetUid())
+	if err != nil {
+		wrong["uid"] = "must be the uid of a role binding"
+	}
+	manager := req.GetManager()
+	if err := managed.Clean(&manager); err != nil {
+		wrong[managed.Field] = err.Error()
+	}
+	if len(wrong) > 0 {
+		if _, err := t.revision(ctx, caller); err != nil {
+			return nil, t.errors.status(ctx, s.logger, err)
+		}
+		return nil, invalidArgument(wrong)
+	}
+	b, err := t.manager(managed.WithIgnore(ctx, req.GetIgnoreManager()), caller, uid.String(), manager)
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
 	}
 	pb := bindingToProto(b)
 	pb.Resource = resourceOf(req.GetResource())
@@ -324,7 +404,16 @@ func (s *accessService) RevokeRole(ctx context.Context, req *telescopev1.RevokeR
 	if err != nil {
 		return nil, err
 	}
-	fieldErrs, err := t.revoke(ctx, caller, subjectOf(req), req.GetRole())
+	uid := ""
+	if req.GetUid() != "" {
+		parsed, err := uuid.Parse(req.GetUid())
+		if err != nil {
+			return nil, invalidArgument(map[string]string{"uid": "must be the uid of a role binding"})
+		}
+		uid = parsed.String()
+	}
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	fieldErrs, err := t.revoke(ctx, caller, subjectOf(req), req.GetRole(), rolebinding.Options{UID: uid})
 	if err != nil {
 		return nil, t.errors.status(ctx, s.logger, err)
 	}
@@ -332,6 +421,52 @@ func (s *accessService) RevokeRole(ctx context.Context, req *telescopev1.RevokeR
 		return nil, fieldViolations(fieldErrs, mutationFieldPath(req))
 	}
 	return &emptypb.Empty{}, nil
+}
+
+func (s *accessService) SetRoleBindings(ctx context.Context, req *telescopev1.SetRoleBindingsRequest) (*telescopev1.SetRoleBindingsResponse, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.target(req)
+	if err != nil {
+		return nil, err
+	}
+	in := rolebinding.SetInput{Revision: req.GetRevision(), Entries: make([]rolebinding.Entry, 0, len(req.GetRoleBindings()))}
+	errs := map[string]string{}
+	for i, e := range req.GetRoleBindings() {
+		if bad := checkSubject(e.GetSubject(), rolebinding.EntryField(i, "subject")); len(bad) > 0 {
+			maps.Copy(errs, bad)
+			continue
+		}
+		in.Entries = append(in.Entries, rolebinding.Entry{Subject: subjectFromProto(e.GetSubject()), Role: e.GetRole()})
+	}
+	if len(errs) > 0 {
+		return nil, invalidArgument(errs)
+	}
+	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	res, fieldErrs, err := t.set(ctx, caller, in)
+	if err != nil {
+		return nil, t.errors.status(ctx, s.logger, err)
+	}
+	if len(fieldErrs) > 0 {
+		return nil, invalidArgument(fieldErrs)
+	}
+	resource := resourceOf(req.GetResource())
+	out := &telescopev1.SetRoleBindingsResponse{Revision: res.Revision}
+	for _, list := range []struct {
+		from []rolebinding.Binding
+		to   *[]*telescopev1.RoleBinding
+	}{{res.Bindings, &out.RoleBindings}, {res.Granted, &out.Granted}, {res.Revoked, &out.Revoked}} {
+		*list.to = make([]*telescopev1.RoleBinding, 0, len(list.from))
+		for _, b := range list.from {
+			pb := bindingToProto(b)
+			pb.Resource = resource
+			*list.to = append(*list.to, pb)
+		}
+	}
+	return out, nil
 }
 
 func (s *accessService) listSubjectRoleBindings(ctx context.Context, caller model.Principal, req *telescopev1.ListRoleBindingsRequest) (*telescopev1.ListRoleBindingsResponse, error) {

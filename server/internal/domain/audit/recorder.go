@@ -13,6 +13,7 @@ import (
 
 type Writer interface {
 	InsertAuditEvent(ctx context.Context, e store.AuditEvent) (store.AuditEvent, error)
+	InsertAuditEvents(ctx context.Context, events []store.AuditEvent) ([]store.AuditEvent, error)
 	InsertAuditDeletion(ctx context.Context, target store.AuditTarget) error
 	AfterCommit(fn func())
 }
@@ -43,7 +44,7 @@ func strPtr(s string) *string {
 	return &s
 }
 
-func (r *Recorder) Record(ctx context.Context, w Writer, ev Event) (store.AuditEvent, error) {
+func (r *Recorder) row(ctx context.Context, ev Event) (store.AuditEvent, error) {
 	if !Known(ev.Action) {
 		return store.AuditEvent{}, fmt.Errorf("%w: %q", ErrUnknownAction, ev.Action)
 	}
@@ -86,14 +87,48 @@ func (r *Recorder) Record(ctx context.Context, w Writer, ev Event) (store.AuditE
 		}
 		row.Details = raw
 	}
+	return row, nil
+}
+
+func (r *Recorder) exportSaved(w Writer, saved store.AuditEvent) {
+	if r.export {
+		w.AfterCommit(func() { r.logger.LogAttrs(context.Background(), slog.LevelInfo, "audit", exportAttrs(saved)...) })
+	}
+}
+
+func (r *Recorder) Record(ctx context.Context, w Writer, ev Event) (store.AuditEvent, error) {
+	row, err := r.row(ctx, ev)
+	if err != nil {
+		return store.AuditEvent{}, err
+	}
 	saved, err := w.InsertAuditEvent(ctx, row)
 	if err != nil {
 		return store.AuditEvent{}, err
 	}
-	if r.export {
-		w.AfterCommit(func() { r.logger.LogAttrs(context.Background(), slog.LevelInfo, "audit", exportAttrs(saved)...) })
-	}
+	r.exportSaved(w, saved)
 	return saved, nil
+}
+
+func (r *Recorder) RecordAll(ctx context.Context, w Writer, events []Event) error {
+	if len(events) == 0 {
+		return nil
+	}
+	rows := make([]store.AuditEvent, len(events))
+	for i, ev := range events {
+		row, err := r.row(ctx, ev)
+		if err != nil {
+			return err
+		}
+		rows[i] = row
+	}
+	saved, err := w.InsertAuditEvents(ctx, rows)
+	if err != nil {
+		return err
+	}
+	for _, e := range saved {
+		r.exportSaved(w, e)
+	}
+	return nil
 }
 
 func (r *Recorder) Change(ctx context.Context, w Writer, ev Event, old, new any) error {

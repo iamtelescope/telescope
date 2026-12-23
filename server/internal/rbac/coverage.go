@@ -158,6 +158,7 @@ func HeldByUser(ctx context.Context, s CoverageStore, userID int64) ([]store.Hel
 }
 
 func RequireCoversBindings(ctx context.Context, s CoverageStore, caller model.Principal, held []store.HeldBinding) error {
+	ctx = WithRoleBook(ctx)
 	ids := map[store.RoleBindingObject][]int64{}
 	for _, h := range held {
 		if h.ObjectID != nil && !slices.Contains(ids[h.Object], *h.ObjectID) {
@@ -280,6 +281,7 @@ func (e *RoleChangeNotCoveredError) DenialDetails() map[string]any {
 }
 
 func RequireCoversRoleChange(ctx context.Context, s GlobalRBACStore, caller model.Principal, kind, slug string, touched []string) error {
+	ctx = WithRoleBook(ctx)
 	global, err := GlobalPermissionsFor(ctx, s, caller)
 	if err != nil {
 		return err

@@ -16,6 +16,7 @@ type Connection struct {
 	Secrets     []byte          `db:"secrets"`
 	CreatedAt   time.Time       `db:"created_at"`
 	UpdatedAt   time.Time       `db:"updated_at"`
+	ManagedBy   string          `db:"managed_by"`
 	Etag        string          `db:"etag"`
 }
 
@@ -47,6 +48,7 @@ type CreateConnectionParams struct {
 	Name        string
 	Description string
 	Data        json.RawMessage
+	ManagedBy   string
 }
 
 type UpdateConnectionParams struct {
@@ -56,6 +58,7 @@ type UpdateConnectionParams struct {
 	Description string
 	Data        json.RawMessage
 	Secrets     []byte
+	ManagedBy   string
 }
 
 type ConnectionRoleBinding struct {

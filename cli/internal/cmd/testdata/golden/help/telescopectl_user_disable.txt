@@ -4,7 +4,8 @@ Usage:
   telescopectl user disable <username> [flags]
 
 Flags:
-  -h, --help   help for disable
+  -h, --help             help for disable
+      --ignore-manager   Change the object even when another tool, such as Terraform, manages it
 
 Global Flags:
       --agent            Format the output for an AI agent (JSON, no prompts)

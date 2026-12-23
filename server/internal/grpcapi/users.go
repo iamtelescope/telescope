@@ -8,6 +8,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	usersdomain "github.com/iamtelescope/telescope/internal/domain/users"
 )
@@ -23,7 +24,7 @@ var userErrors = append(errorTable{
 	{match: as[*rbacdomain.ForbiddenError](), code: codes.PermissionDenied, errText: true},
 	{match: is(usersdomain.ErrForbidden), code: codes.PermissionDenied, message: "permission denied"},
 	{match: is(usersdomain.ErrNotFound), code: codes.NotFound, message: "user not found"},
-	{match: is(usersdomain.ErrUsernameTaken), code: codes.AlreadyExists, message: "a user or service account with this username already exists"},
+	{match: is(usersdomain.ErrUsernameTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "a user or service account with this username already exists"},
 	{match: is(usersdomain.ErrCannotActOnSelf), code: codes.FailedPrecondition, reason: telescopev1.ErrorReason_CANNOT_ACT_ON_SELF, message: "cannot perform this action on your own account"},
 	{match: is(usersdomain.ErrNotLocalUser), code: codes.FailedPrecondition, reason: telescopev1.ErrorReason_NOT_LOCAL_USER, message: "only local users can be issued an invite code"},
 }, rbacErrors...)
@@ -46,6 +47,8 @@ func toProtoUser(u rbacdomain.UserAccess, code string) *telescopev1.User {
 		Provider:   u.Provider,
 		CreateTime: timestamppb.New(u.CreatedAt),
 		UpdateTime: timestamppb.New(u.UpdatedAt),
+		Etag:       u.Etag,
+		Manager:    managerOut(u.ManagedBy),
 	}
 	if u.LastLogin != nil {
 		out.LastLoginTime = timestamppb.New(*u.LastLogin)
@@ -110,6 +113,8 @@ func (s *userService) CreateUser(ctx context.Context, req *telescopev1.CreateUse
 		Username:  in.GetUsername(),
 		FirstName: in.GetFirstName(),
 		LastName:  in.GetLastName(),
+		ManagedBy: managerSent(in, nil),
+		Inactive:  req.Active != nil && !req.GetActive(),
 	})
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -125,7 +130,8 @@ func (s *userService) SetUserActive(ctx context.Context, req *telescopev1.SetUse
 	if err != nil {
 		return nil, err
 	}
-	u, err := s.users.SetActive(ctx, caller, req.GetUsername(), req.GetActive())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	u, err := s.users.SetActive(ctx, caller, req.GetUsername(), req.GetActive(), req.GetEtag())
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
@@ -137,9 +143,26 @@ func (s *userService) RegenerateInvite(ctx context.Context, req *telescopev1.Reg
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.users.RegenerateInvite(ctx, caller, req.GetUsername())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	res, err := s.users.RegenerateInvite(ctx, caller, req.GetUsername(), req.GetEtag())
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return toProtoUser(res.User, res.Code), nil
+}
+
+func (s *userService) SetUserManager(ctx context.Context, req *telescopev1.SetUserManagerRequest) (*telescopev1.User, error) {
+	caller, err := callerFrom(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	u, fieldErrs, err := s.users.SetManager(ctx, caller, req.GetUsername(), req.GetManager(), req.GetEtag())
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	if len(fieldErrs) > 0 {
+		return nil, fieldViolations(fieldErrs, func(key string) string { return key })
+	}
+	return toProtoUser(u, ""), nil
 }

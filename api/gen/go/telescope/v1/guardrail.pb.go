@@ -200,8 +200,15 @@ type Guardrails struct {
 	// Most Docker containers or Kubernetes pod containers one live log stream
 	// may follow. 1 to 10000. A new source starts with 50.
 	MaxStreamTargets *int32 `protobuf:"varint,15,opt,name=max_stream_targets,json=maxStreamTargets,proto3,oneof" json:"max_stream_targets,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,16,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Guardrails) Reset() {
@@ -339,6 +346,13 @@ func (x *Guardrails) GetMaxStreamTargets() int32 {
 	return 0
 }
 
+func (x *Guardrails) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // So many queries per period. The whole allowance can be spent at once;
 // after that it comes back one query at a time, evenly over the period.
 type RateLimit struct {
@@ -441,6 +455,52 @@ func (x *GetGuardrailsRequest) GetResource() *Resource {
 	return nil
 }
 
+// Request for GetDefaultGuardrails.
+type GetDefaultGuardrailsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// RESOURCE_KIND_CONNECTION or RESOURCE_KIND_SOURCE.
+	Kind          ResourceKind `protobuf:"varint,1,opt,name=kind,proto3,enum=telescope.v1.ResourceKind" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetDefaultGuardrailsRequest) Reset() {
+	*x = GetDefaultGuardrailsRequest{}
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetDefaultGuardrailsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetDefaultGuardrailsRequest) ProtoMessage() {}
+
+func (x *GetDefaultGuardrailsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetDefaultGuardrailsRequest.ProtoReflect.Descriptor instead.
+func (*GetDefaultGuardrailsRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetDefaultGuardrailsRequest) GetKind() ResourceKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ResourceKind_RESOURCE_KIND_UNSPECIFIED
+}
+
 // Request for ListGuardrails.
 type ListGuardrailsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -463,7 +523,7 @@ type ListGuardrailsRequest struct {
 
 func (x *ListGuardrailsRequest) Reset() {
 	*x = ListGuardrailsRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[3]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -475,7 +535,7 @@ func (x *ListGuardrailsRequest) String() string {
 func (*ListGuardrailsRequest) ProtoMessage() {}
 
 func (x *ListGuardrailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[3]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +548,7 @@ func (x *ListGuardrailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailsRequest.ProtoReflect.Descriptor instead.
 func (*ListGuardrailsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{3}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ListGuardrailsRequest) GetPageSize() int32 {
@@ -534,7 +594,7 @@ type ListGuardrailsResponse struct {
 
 func (x *ListGuardrailsResponse) Reset() {
 	*x = ListGuardrailsResponse{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[4]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -546,7 +606,7 @@ func (x *ListGuardrailsResponse) String() string {
 func (*ListGuardrailsResponse) ProtoMessage() {}
 
 func (x *ListGuardrailsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[4]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -559,7 +619,7 @@ func (x *ListGuardrailsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailsResponse.ProtoReflect.Descriptor instead.
 func (*ListGuardrailsResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{4}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ListGuardrailsResponse) GetGuardrails() []*Guardrails {
@@ -594,16 +654,19 @@ type UpdateGuardrailsRequest struct {
 	// `max_stream_bytes_per_minute`, `max_stream_targets`. A limit in the mask
 	// but not set in `guardrails` is removed. Empty: replace every limit.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateGuardrailsRequest) Reset() {
 	*x = UpdateGuardrailsRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[5]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -615,7 +678,7 @@ func (x *UpdateGuardrailsRequest) String() string {
 func (*UpdateGuardrailsRequest) ProtoMessage() {}
 
 func (x *UpdateGuardrailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[5]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -628,7 +691,7 @@ func (x *UpdateGuardrailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGuardrailsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGuardrailsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{5}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *UpdateGuardrailsRequest) GetGuardrails() *Guardrails {
@@ -648,6 +711,13 @@ func (x *UpdateGuardrailsRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 func (x *UpdateGuardrailsRequest) GetValidateOnly() bool {
 	if x != nil {
 		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *UpdateGuardrailsRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
 	}
 	return false
 }
@@ -674,7 +744,7 @@ type ListGuardrailUsageRequest struct {
 
 func (x *ListGuardrailUsageRequest) Reset() {
 	*x = ListGuardrailUsageRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[6]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -686,7 +756,7 @@ func (x *ListGuardrailUsageRequest) String() string {
 func (*ListGuardrailUsageRequest) ProtoMessage() {}
 
 func (x *ListGuardrailUsageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[6]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -699,7 +769,7 @@ func (x *ListGuardrailUsageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailUsageRequest.ProtoReflect.Descriptor instead.
 func (*ListGuardrailUsageRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{6}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListGuardrailUsageRequest) GetPageSize() int32 {
@@ -745,7 +815,7 @@ type ListGuardrailUsageResponse struct {
 
 func (x *ListGuardrailUsageResponse) Reset() {
 	*x = ListGuardrailUsageResponse{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[7]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -757,7 +827,7 @@ func (x *ListGuardrailUsageResponse) String() string {
 func (*ListGuardrailUsageResponse) ProtoMessage() {}
 
 func (x *ListGuardrailUsageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[7]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -770,7 +840,7 @@ func (x *ListGuardrailUsageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailUsageResponse.ProtoReflect.Descriptor instead.
 func (*ListGuardrailUsageResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{7}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListGuardrailUsageResponse) GetCounters() []*GuardrailUsage {
@@ -826,7 +896,7 @@ type GuardrailUsage struct {
 
 func (x *GuardrailUsage) Reset() {
 	*x = GuardrailUsage{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[8]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -838,7 +908,7 @@ func (x *GuardrailUsage) String() string {
 func (*GuardrailUsage) ProtoMessage() {}
 
 func (x *GuardrailUsage) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[8]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -851,7 +921,7 @@ func (x *GuardrailUsage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuardrailUsage.ProtoReflect.Descriptor instead.
 func (*GuardrailUsage) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{8}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *GuardrailUsage) GetResource() *Resource {
@@ -935,7 +1005,7 @@ type GetQuotaRequest struct {
 
 func (x *GetQuotaRequest) Reset() {
 	*x = GetQuotaRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[9]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -947,7 +1017,7 @@ func (x *GetQuotaRequest) String() string {
 func (*GetQuotaRequest) ProtoMessage() {}
 
 func (x *GetQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[9]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -960,7 +1030,7 @@ func (x *GetQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetQuotaRequest.ProtoReflect.Descriptor instead.
 func (*GetQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{9}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetQuotaRequest) GetSource() string {
@@ -1020,7 +1090,7 @@ type Quota struct {
 
 func (x *Quota) Reset() {
 	*x = Quota{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[10]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1032,7 +1102,7 @@ func (x *Quota) String() string {
 func (*Quota) ProtoMessage() {}
 
 func (x *Quota) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[10]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1045,7 +1115,7 @@ func (x *Quota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Quota.ProtoReflect.Descriptor instead.
 func (*Quota) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{10}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *Quota) GetTimeout() *durationpb.Duration {
@@ -1168,7 +1238,7 @@ type QuotaCounter struct {
 
 func (x *QuotaCounter) Reset() {
 	*x = QuotaCounter{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[11]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1180,7 +1250,7 @@ func (x *QuotaCounter) String() string {
 func (*QuotaCounter) ProtoMessage() {}
 
 func (x *QuotaCounter) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[11]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1193,7 +1263,7 @@ func (x *QuotaCounter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QuotaCounter.ProtoReflect.Descriptor instead.
 func (*QuotaCounter) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{11}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *QuotaCounter) GetResource() *Resource {
@@ -1289,13 +1359,20 @@ type GuardrailOverride struct {
 	// Most containers one live log stream of this subject may follow. 0 (no
 	// limit) or 1 to 10000.
 	MaxStreamTargets *int32 `protobuf:"varint,15,opt,name=max_stream_targets,json=maxStreamTargets,proto3,oneof" json:"max_stream_targets,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,16,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GuardrailOverride) Reset() {
 	*x = GuardrailOverride{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[12]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1307,7 +1384,7 @@ func (x *GuardrailOverride) String() string {
 func (*GuardrailOverride) ProtoMessage() {}
 
 func (x *GuardrailOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[12]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1320,7 +1397,7 @@ func (x *GuardrailOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GuardrailOverride.ProtoReflect.Descriptor instead.
 func (*GuardrailOverride) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{12}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GuardrailOverride) GetResource() *Resource {
@@ -1428,6 +1505,13 @@ func (x *GuardrailOverride) GetMaxStreamTargets() int32 {
 	return 0
 }
 
+func (x *GuardrailOverride) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // Request for ListGuardrailOverrides. Exactly one of `resource` and `subject`.
 type ListGuardrailOverridesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1454,7 +1538,7 @@ type ListGuardrailOverridesRequest struct {
 
 func (x *ListGuardrailOverridesRequest) Reset() {
 	*x = ListGuardrailOverridesRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[13]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1466,7 +1550,7 @@ func (x *ListGuardrailOverridesRequest) String() string {
 func (*ListGuardrailOverridesRequest) ProtoMessage() {}
 
 func (x *ListGuardrailOverridesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[13]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1479,7 +1563,7 @@ func (x *ListGuardrailOverridesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailOverridesRequest.ProtoReflect.Descriptor instead.
 func (*ListGuardrailOverridesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{13}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ListGuardrailOverridesRequest) GetPageSize() int32 {
@@ -1539,7 +1623,7 @@ type ListGuardrailOverridesResponse struct {
 
 func (x *ListGuardrailOverridesResponse) Reset() {
 	*x = ListGuardrailOverridesResponse{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[14]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1551,7 +1635,7 @@ func (x *ListGuardrailOverridesResponse) String() string {
 func (*ListGuardrailOverridesResponse) ProtoMessage() {}
 
 func (x *ListGuardrailOverridesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[14]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1564,7 +1648,7 @@ func (x *ListGuardrailOverridesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGuardrailOverridesResponse.ProtoReflect.Descriptor instead.
 func (*ListGuardrailOverridesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{14}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListGuardrailOverridesResponse) GetGuardrailOverrides() []*GuardrailOverride {
@@ -1601,7 +1685,7 @@ type GetGuardrailOverrideRequest struct {
 
 func (x *GetGuardrailOverrideRequest) Reset() {
 	*x = GetGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[15]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1613,7 +1697,7 @@ func (x *GetGuardrailOverrideRequest) String() string {
 func (*GetGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *GetGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[15]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1626,7 +1710,7 @@ func (x *GetGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*GetGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{15}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetGuardrailOverrideRequest) GetResource() *Resource {
@@ -1648,8 +1732,9 @@ type CreateGuardrailOverrideRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The override, addressed by `resource` and `subject`.
 	GuardrailOverride *GuardrailOverride `protobuf:"bytes,1,opt,name=guardrail_override,json=guardrailOverride,proto3" json:"guardrail_override,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
 	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1657,7 +1742,7 @@ type CreateGuardrailOverrideRequest struct {
 
 func (x *CreateGuardrailOverrideRequest) Reset() {
 	*x = CreateGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[16]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1669,7 +1754,7 @@ func (x *CreateGuardrailOverrideRequest) String() string {
 func (*CreateGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *CreateGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[16]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1682,7 +1767,7 @@ func (x *CreateGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*CreateGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{16}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *CreateGuardrailOverrideRequest) GetGuardrailOverride() *GuardrailOverride {
@@ -1711,16 +1796,19 @@ type UpdateGuardrailOverrideRequest struct {
 	// but not set goes back to the resource's value. Empty: replace every
 	// field.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateGuardrailOverrideRequest) Reset() {
 	*x = UpdateGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[17]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1732,7 +1820,7 @@ func (x *UpdateGuardrailOverrideRequest) String() string {
 func (*UpdateGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *UpdateGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[17]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1745,7 +1833,7 @@ func (x *UpdateGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{17}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *UpdateGuardrailOverrideRequest) GetGuardrailOverride() *GuardrailOverride {
@@ -1769,6 +1857,13 @@ func (x *UpdateGuardrailOverrideRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateGuardrailOverrideRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for DeleteGuardrailOverride.
 type DeleteGuardrailOverrideRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1779,16 +1874,19 @@ type DeleteGuardrailOverrideRequest struct {
 	// `etag` of the object as read. When set and the object changed after
 	// that, the call fails with ABORTED.
 	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,5,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteGuardrailOverrideRequest) Reset() {
 	*x = DeleteGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[18]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1800,7 +1898,7 @@ func (x *DeleteGuardrailOverrideRequest) String() string {
 func (*DeleteGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *DeleteGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[18]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1813,7 +1911,7 @@ func (x *DeleteGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*DeleteGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{18}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *DeleteGuardrailOverrideRequest) GetResource() *Resource {
@@ -1844,6 +1942,13 @@ func (x *DeleteGuardrailOverrideRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *DeleteGuardrailOverrideRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // The system guardrails: limits on calls to Telescope itself. A limit that
 // is not set does not apply; neither is set on a new installation.
 type SystemGuardrails struct {
@@ -1858,14 +1963,21 @@ type SystemGuardrails struct {
 	// Changes on every write of the stored object, from any interface. Send
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
-	Etag          string `protobuf:"bytes,4,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,4,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,5,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SystemGuardrails) Reset() {
 	*x = SystemGuardrails{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[19]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1877,7 +1989,7 @@ func (x *SystemGuardrails) String() string {
 func (*SystemGuardrails) ProtoMessage() {}
 
 func (x *SystemGuardrails) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[19]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1890,7 +2002,7 @@ func (x *SystemGuardrails) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemGuardrails.ProtoReflect.Descriptor instead.
 func (*SystemGuardrails) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{19}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *SystemGuardrails) GetApiRatePerUser() *RateLimit {
@@ -1921,6 +2033,13 @@ func (x *SystemGuardrails) GetEtag() string {
 	return ""
 }
 
+func (x *SystemGuardrails) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // Request for GetSystemGuardrails.
 type GetSystemGuardrailsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1930,7 +2049,7 @@ type GetSystemGuardrailsRequest struct {
 
 func (x *GetSystemGuardrailsRequest) Reset() {
 	*x = GetSystemGuardrailsRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[20]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1942,7 +2061,7 @@ func (x *GetSystemGuardrailsRequest) String() string {
 func (*GetSystemGuardrailsRequest) ProtoMessage() {}
 
 func (x *GetSystemGuardrailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[20]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1955,7 +2074,7 @@ func (x *GetSystemGuardrailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSystemGuardrailsRequest.ProtoReflect.Descriptor instead.
 func (*GetSystemGuardrailsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{20}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{21}
 }
 
 // Request for UpdateSystemGuardrails.
@@ -1967,16 +2086,19 @@ type UpdateSystemGuardrailsRequest struct {
 	// the mask but not set in `system_guardrails` is removed. Empty: replace
 	// every limit.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSystemGuardrailsRequest) Reset() {
 	*x = UpdateSystemGuardrailsRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[21]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1988,7 +2110,7 @@ func (x *UpdateSystemGuardrailsRequest) String() string {
 func (*UpdateSystemGuardrailsRequest) ProtoMessage() {}
 
 func (x *UpdateSystemGuardrailsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[21]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2001,7 +2123,7 @@ func (x *UpdateSystemGuardrailsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateSystemGuardrailsRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSystemGuardrailsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{21}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateSystemGuardrailsRequest) GetSystemGuardrails() *SystemGuardrails {
@@ -2025,6 +2147,13 @@ func (x *UpdateSystemGuardrailsRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateSystemGuardrailsRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // One person's or service account's own system limits. Each value, when
 // set, replaces the limit for everyone; `requests` = 0 with no `period`
 // means no limit. Not set: as for everyone.
@@ -2044,14 +2173,21 @@ type SystemGuardrailOverride struct {
 	// Changes on every write of the stored object, from any interface. Send
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
-	Etag          string `protobuf:"bytes,6,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,6,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,7,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SystemGuardrailOverride) Reset() {
 	*x = SystemGuardrailOverride{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[22]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2063,7 +2199,7 @@ func (x *SystemGuardrailOverride) String() string {
 func (*SystemGuardrailOverride) ProtoMessage() {}
 
 func (x *SystemGuardrailOverride) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[22]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2076,7 +2212,7 @@ func (x *SystemGuardrailOverride) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemGuardrailOverride.ProtoReflect.Descriptor instead.
 func (*SystemGuardrailOverride) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{22}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *SystemGuardrailOverride) GetSubject() *Subject {
@@ -2121,6 +2257,13 @@ func (x *SystemGuardrailOverride) GetEtag() string {
 	return ""
 }
 
+func (x *SystemGuardrailOverride) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // Request for ListSystemGuardrailOverrides.
 type ListSystemGuardrailOverridesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2143,7 +2286,7 @@ type ListSystemGuardrailOverridesRequest struct {
 
 func (x *ListSystemGuardrailOverridesRequest) Reset() {
 	*x = ListSystemGuardrailOverridesRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[23]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2155,7 +2298,7 @@ func (x *ListSystemGuardrailOverridesRequest) String() string {
 func (*ListSystemGuardrailOverridesRequest) ProtoMessage() {}
 
 func (x *ListSystemGuardrailOverridesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[23]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2168,7 +2311,7 @@ func (x *ListSystemGuardrailOverridesRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListSystemGuardrailOverridesRequest.ProtoReflect.Descriptor instead.
 func (*ListSystemGuardrailOverridesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{23}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ListSystemGuardrailOverridesRequest) GetPageSize() int32 {
@@ -2214,7 +2357,7 @@ type ListSystemGuardrailOverridesResponse struct {
 
 func (x *ListSystemGuardrailOverridesResponse) Reset() {
 	*x = ListSystemGuardrailOverridesResponse{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[24]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2226,7 +2369,7 @@ func (x *ListSystemGuardrailOverridesResponse) String() string {
 func (*ListSystemGuardrailOverridesResponse) ProtoMessage() {}
 
 func (x *ListSystemGuardrailOverridesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[24]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2239,7 +2382,7 @@ func (x *ListSystemGuardrailOverridesResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListSystemGuardrailOverridesResponse.ProtoReflect.Descriptor instead.
 func (*ListSystemGuardrailOverridesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{24}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ListSystemGuardrailOverridesResponse) GetSystemGuardrailOverrides() []*SystemGuardrailOverride {
@@ -2274,7 +2417,7 @@ type GetSystemGuardrailOverrideRequest struct {
 
 func (x *GetSystemGuardrailOverrideRequest) Reset() {
 	*x = GetSystemGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[25]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2286,7 +2429,7 @@ func (x *GetSystemGuardrailOverrideRequest) String() string {
 func (*GetSystemGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *GetSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[25]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2299,7 +2442,7 @@ func (x *GetSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetSystemGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*GetSystemGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{25}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetSystemGuardrailOverrideRequest) GetSubject() *Subject {
@@ -2314,8 +2457,9 @@ type CreateSystemGuardrailOverrideRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The override, addressed by `subject`.
 	SystemGuardrailOverride *SystemGuardrailOverride `protobuf:"bytes,1,opt,name=system_guardrail_override,json=systemGuardrailOverride,proto3" json:"system_guardrail_override,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
 	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2323,7 +2467,7 @@ type CreateSystemGuardrailOverrideRequest struct {
 
 func (x *CreateSystemGuardrailOverrideRequest) Reset() {
 	*x = CreateSystemGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[26]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2335,7 +2479,7 @@ func (x *CreateSystemGuardrailOverrideRequest) String() string {
 func (*CreateSystemGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *CreateSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[26]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2348,7 +2492,7 @@ func (x *CreateSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use CreateSystemGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*CreateSystemGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{26}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateSystemGuardrailOverrideRequest) GetSystemGuardrailOverride() *SystemGuardrailOverride {
@@ -2374,16 +2518,19 @@ type UpdateSystemGuardrailOverrideRequest struct {
 	// the mask but not set goes back to the limit for everyone. Empty: replace
 	// every field.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateSystemGuardrailOverrideRequest) Reset() {
 	*x = UpdateSystemGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[27]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2395,7 +2542,7 @@ func (x *UpdateSystemGuardrailOverrideRequest) String() string {
 func (*UpdateSystemGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *UpdateSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[27]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2408,7 +2555,7 @@ func (x *UpdateSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use UpdateSystemGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*UpdateSystemGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{27}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *UpdateSystemGuardrailOverrideRequest) GetSystemGuardrailOverride() *SystemGuardrailOverride {
@@ -2432,6 +2579,13 @@ func (x *UpdateSystemGuardrailOverrideRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateSystemGuardrailOverrideRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for DeleteSystemGuardrailOverride.
 type DeleteSystemGuardrailOverrideRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2440,16 +2594,19 @@ type DeleteSystemGuardrailOverrideRequest struct {
 	// `etag` of the object as read. When set and the object changed after
 	// that, the call fails with ABORTED.
 	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteSystemGuardrailOverrideRequest) Reset() {
 	*x = DeleteSystemGuardrailOverrideRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[28]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2461,7 +2618,7 @@ func (x *DeleteSystemGuardrailOverrideRequest) String() string {
 func (*DeleteSystemGuardrailOverrideRequest) ProtoMessage() {}
 
 func (x *DeleteSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[28]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2474,7 +2631,7 @@ func (x *DeleteSystemGuardrailOverrideRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use DeleteSystemGuardrailOverrideRequest.ProtoReflect.Descriptor instead.
 func (*DeleteSystemGuardrailOverrideRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{28}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *DeleteSystemGuardrailOverrideRequest) GetSubject() *Subject {
@@ -2498,6 +2655,13 @@ func (x *DeleteSystemGuardrailOverrideRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *DeleteSystemGuardrailOverrideRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for GetSystemQuota.
 type GetSystemQuotaRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -2507,7 +2671,7 @@ type GetSystemQuotaRequest struct {
 
 func (x *GetSystemQuotaRequest) Reset() {
 	*x = GetSystemQuotaRequest{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[29]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2519,7 +2683,7 @@ func (x *GetSystemQuotaRequest) String() string {
 func (*GetSystemQuotaRequest) ProtoMessage() {}
 
 func (x *GetSystemQuotaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[29]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2532,7 +2696,7 @@ func (x *GetSystemQuotaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSystemQuotaRequest.ProtoReflect.Descriptor instead.
 func (*GetSystemQuotaRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{29}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{30}
 }
 
 // The system limits that apply to the caller.
@@ -2547,7 +2711,7 @@ type SystemQuota struct {
 
 func (x *SystemQuota) Reset() {
 	*x = SystemQuota{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[30]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2559,7 +2723,7 @@ func (x *SystemQuota) String() string {
 func (*SystemQuota) ProtoMessage() {}
 
 func (x *SystemQuota) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[30]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2572,7 +2736,7 @@ func (x *SystemQuota) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemQuota.ProtoReflect.Descriptor instead.
 func (*SystemQuota) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{30}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SystemQuota) GetCounters() []*SystemQuotaCounter {
@@ -2604,7 +2768,7 @@ type SystemQuotaCounter struct {
 
 func (x *SystemQuotaCounter) Reset() {
 	*x = SystemQuotaCounter{}
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[31]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2616,7 +2780,7 @@ func (x *SystemQuotaCounter) String() string {
 func (*SystemQuotaCounter) ProtoMessage() {}
 
 func (x *SystemQuotaCounter) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_guardrail_proto_msgTypes[31]
+	mi := &file_telescope_v1_guardrail_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2629,7 +2793,7 @@ func (x *SystemQuotaCounter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SystemQuotaCounter.ProtoReflect.Descriptor instead.
 func (*SystemQuotaCounter) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{31}
+	return file_telescope_v1_guardrail_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *SystemQuotaCounter) GetOperation() SystemOperation {
@@ -2678,7 +2842,7 @@ var File_telescope_v1_guardrail_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\n" +
-	"\x1ctelescope/v1/guardrail.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xa3\b\n" +
+	"\x1ctelescope/v1/guardrail.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xd4\b\n" +
 	"\n" +
 	"Guardrails\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x120\n" +
@@ -2698,7 +2862,8 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"maxStreams\x88\x01\x01\x12:\n" +
 	"\x14max_streams_per_user\x18\r \x01(\x05B\x04\xe2A\x01\x01H\x05R\x11maxStreamsPerUser\x88\x01\x01\x12G\n" +
 	"\x1bmax_stream_bytes_per_minute\x18\x0e \x01(\x05B\x04\xe2A\x01\x01H\x06R\x17maxStreamBytesPerMinute\x88\x01\x01\x127\n" +
-	"\x12max_stream_targets\x18\x0f \x01(\x05B\x04\xe2A\x01\x01H\aR\x10maxStreamTargets\x88\x01\x01B\x11\n" +
+	"\x12max_stream_targets\x18\x0f \x01(\x05B\x04\xe2A\x01\x01H\aR\x10maxStreamTargets\x88\x01\x01\x12#\n" +
+	"\amanager\x18\x10 \x01(\tB\x04\xe2A\x01\x01H\bR\amanager\x88\x01\x01B\x11\n" +
 	"\x0f_max_concurrentB\x1a\n" +
 	"\x18_max_concurrent_per_userB\x14\n" +
 	"\x12_mcp_logs_max_rowsB\x15\n" +
@@ -2706,12 +2871,16 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\f_max_streamsB\x17\n" +
 	"\x15_max_streams_per_userB\x1e\n" +
 	"\x1c_max_stream_bytes_per_minuteB\x15\n" +
-	"\x13_max_stream_targets\"f\n" +
+	"\x13_max_stream_targetsB\n" +
+	"\n" +
+	"\b_manager\"f\n" +
 	"\tRateLimit\x12 \n" +
 	"\brequests\x18\x01 \x01(\x05B\x04\xe2A\x01\x02R\brequests\x127\n" +
 	"\x06period\x18\x02 \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x02R\x06period\"P\n" +
 	"\x14GetGuardrailsRequest\x128\n" +
-	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\"\x9e\x01\n" +
+	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\"S\n" +
+	"\x1bGetDefaultGuardrailsRequest\x124\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x02R\x04kind\"\x9e\x01\n" +
 	"\x15ListGuardrailsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -2724,14 +2893,15 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"guardrails\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xc7\x01\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\xf4\x01\n" +
 	"\x17UpdateGuardrailsRequest\x12>\n" +
 	"\n" +
 	"guardrails\x18\x01 \x01(\v2\x18.telescope.v1.GuardrailsB\x04\xe2A\x01\x02R\n" +
 	"guardrails\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xc1\x01\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xc1\x01\n" +
 	"\x19ListGuardrailUsageRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -2784,7 +2954,7 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\x05limit\x18\x04 \x01(\x05R\x05limit\x121\n" +
 	"\x06period\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x06period\x12:\n" +
 	"\vreset_delay\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\n" +
-	"resetDelay\"\x9b\b\n" +
+	"resetDelay\"\xcc\b\n" +
 	"\x11GuardrailOverride\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12@\n" +
@@ -2803,13 +2973,16 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\x04etag\x18\f \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12:\n" +
 	"\x14max_streams_per_user\x18\r \x01(\x05B\x04\xe2A\x01\x01H\x03R\x11maxStreamsPerUser\x88\x01\x01\x12G\n" +
 	"\x1bmax_stream_bytes_per_minute\x18\x0e \x01(\x05B\x04\xe2A\x01\x01H\x04R\x17maxStreamBytesPerMinute\x88\x01\x01\x127\n" +
-	"\x12max_stream_targets\x18\x0f \x01(\x05B\x04\xe2A\x01\x01H\x05R\x10maxStreamTargets\x88\x01\x01B\x1a\n" +
+	"\x12max_stream_targets\x18\x0f \x01(\x05B\x04\xe2A\x01\x01H\x05R\x10maxStreamTargets\x88\x01\x01\x12#\n" +
+	"\amanager\x18\x10 \x01(\tB\x04\xe2A\x01\x01H\x06R\amanager\x88\x01\x01B\x1a\n" +
 	"\x18_max_concurrent_per_userB\x14\n" +
 	"\x12_mcp_logs_max_rowsB\x15\n" +
 	"\x13_mcp_logs_max_bytesB\x17\n" +
 	"\x15_max_streams_per_userB\x1e\n" +
 	"\x1c_max_stream_bytes_per_minuteB\x15\n" +
-	"\x13_max_stream_targets\"\x97\x02\n" +
+	"\x13_max_stream_targetsB\n" +
+	"\n" +
+	"\b_manager\"\x97\x02\n" +
 	"\x1dListGuardrailOverridesRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -2828,29 +3001,35 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\"\xa1\x01\n" +
 	"\x1eCreateGuardrailOverrideRequest\x12T\n" +
 	"\x12guardrail_override\x18\x01 \x01(\v2\x1f.telescope.v1.GuardrailOverrideB\x04\xe2A\x01\x02R\x11guardrailOverride\x12)\n" +
-	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xe4\x01\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x91\x02\n" +
 	"\x1eUpdateGuardrailOverrideRequest\x12T\n" +
 	"\x12guardrail_override\x18\x01 \x01(\v2\x1f.telescope.v1.GuardrailOverrideB\x04\xe2A\x01\x02R\x11guardrailOverride\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xd6\x01\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\x83\x02\n" +
 	"\x1eDeleteGuardrailOverrideRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
 	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
-	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x83\x02\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x05 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xb4\x02\n" +
 	"\x10SystemGuardrails\x12H\n" +
 	"\x11api_rate_per_user\x18\x01 \x01(\v2\x17.telescope.v1.RateLimitB\x04\xe2A\x01\x01R\x0eapiRatePerUser\x12H\n" +
 	"\x11mcp_rate_per_user\x18\x02 \x01(\v2\x17.telescope.v1.RateLimitB\x04\xe2A\x01\x01R\x0emcpRatePerUser\x12A\n" +
 	"\vupdate_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12\x18\n" +
-	"\x04etag\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x1c\n" +
-	"\x1aGetSystemGuardrailsRequest\"\xe0\x01\n" +
+	"\x04etag\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12#\n" +
+	"\amanager\x18\x05 \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\x1c\n" +
+	"\x1aGetSystemGuardrailsRequest\"\x8d\x02\n" +
 	"\x1dUpdateSystemGuardrailsRequest\x12Q\n" +
 	"\x11system_guardrails\x18\x01 \x01(\v2\x1e.telescope.v1.SystemGuardrailsB\x04\xe2A\x01\x02R\x10systemGuardrails\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x84\x03\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xb5\x03\n" +
 	"\x17SystemGuardrailOverride\x125\n" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12H\n" +
 	"\x11api_rate_per_user\x18\x02 \x01(\v2\x17.telescope.v1.RateLimitB\x04\xe2A\x01\x01R\x0eapiRatePerUser\x12H\n" +
@@ -2859,7 +3038,10 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12\x18\n" +
-	"\x04etag\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\xac\x01\n" +
+	"\x04etag\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12#\n" +
+	"\amanager\x18\a \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\xac\x01\n" +
 	"#ListSystemGuardrailOverridesRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -2875,16 +3057,18 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\"\xba\x01\n" +
 	"$CreateSystemGuardrailOverrideRequest\x12g\n" +
 	"\x19system_guardrail_override\x18\x01 \x01(\v2%.telescope.v1.SystemGuardrailOverrideB\x04\xe2A\x01\x02R\x17systemGuardrailOverride\x12)\n" +
-	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xfd\x01\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xaa\x02\n" +
 	"$UpdateSystemGuardrailOverrideRequest\x12g\n" +
 	"\x19system_guardrail_override\x18\x01 \x01(\v2%.telescope.v1.SystemGuardrailOverrideB\x04\xe2A\x01\x02R\x17systemGuardrailOverride\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xa2\x01\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xcf\x01\n" +
 	"$DeleteSystemGuardrailOverrideRequest\x125\n" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
 	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x17\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\x17\n" +
 	"\x15GetSystemQuotaRequest\"K\n" +
 	"\vSystemQuota\x12<\n" +
 	"\bcounters\x18\x01 \x03(\v2 .telescope.v1.SystemQuotaCounterR\bcounters\"\x86\x02\n" +
@@ -2907,9 +3091,10 @@ const file_telescope_v1_guardrail_proto_rawDesc = "" +
 	"\x16GUARDRAIL_COUNTER_RATE\x10\x03\x12#\n" +
 	"\x1fGUARDRAIL_COUNTER_RATE_PER_USER\x10\x04\x12\x1d\n" +
 	"\x19GUARDRAIL_COUNTER_STREAMS\x10\x05\x12&\n" +
-	"\"GUARDRAIL_COUNTER_STREAMS_PER_USER\x10\x062\xc7\x0e\n" +
+	"\"GUARDRAIL_COUNTER_STREAMS_PER_USER\x10\x062\xa4\x0f\n" +
 	"\x10GuardrailService\x12M\n" +
 	"\rGetGuardrails\x12\".telescope.v1.GetGuardrailsRequest\x1a\x18.telescope.v1.Guardrails\x12[\n" +
+	"\x14GetDefaultGuardrails\x12).telescope.v1.GetDefaultGuardrailsRequest\x1a\x18.telescope.v1.Guardrails\x12[\n" +
 	"\x0eListGuardrails\x12#.telescope.v1.ListGuardrailsRequest\x1a$.telescope.v1.ListGuardrailsResponse\x12S\n" +
 	"\x10UpdateGuardrails\x12%.telescope.v1.UpdateGuardrailsRequest\x1a\x18.telescope.v1.Guardrails\x12g\n" +
 	"\x12ListGuardrailUsage\x12'.telescope.v1.ListGuardrailUsageRequest\x1a(.telescope.v1.ListGuardrailUsageResponse\x12>\n" +
@@ -2941,160 +3126,165 @@ func file_telescope_v1_guardrail_proto_rawDescGZIP() []byte {
 }
 
 var file_telescope_v1_guardrail_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_telescope_v1_guardrail_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_telescope_v1_guardrail_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_telescope_v1_guardrail_proto_goTypes = []any{
 	(SystemOperation)(0),                         // 0: telescope.v1.SystemOperation
 	(GuardrailCounter)(0),                        // 1: telescope.v1.GuardrailCounter
 	(*Guardrails)(nil),                           // 2: telescope.v1.Guardrails
 	(*RateLimit)(nil),                            // 3: telescope.v1.RateLimit
 	(*GetGuardrailsRequest)(nil),                 // 4: telescope.v1.GetGuardrailsRequest
-	(*ListGuardrailsRequest)(nil),                // 5: telescope.v1.ListGuardrailsRequest
-	(*ListGuardrailsResponse)(nil),               // 6: telescope.v1.ListGuardrailsResponse
-	(*UpdateGuardrailsRequest)(nil),              // 7: telescope.v1.UpdateGuardrailsRequest
-	(*ListGuardrailUsageRequest)(nil),            // 8: telescope.v1.ListGuardrailUsageRequest
-	(*ListGuardrailUsageResponse)(nil),           // 9: telescope.v1.ListGuardrailUsageResponse
-	(*GuardrailUsage)(nil),                       // 10: telescope.v1.GuardrailUsage
-	(*GetQuotaRequest)(nil),                      // 11: telescope.v1.GetQuotaRequest
-	(*Quota)(nil),                                // 12: telescope.v1.Quota
-	(*QuotaCounter)(nil),                         // 13: telescope.v1.QuotaCounter
-	(*GuardrailOverride)(nil),                    // 14: telescope.v1.GuardrailOverride
-	(*ListGuardrailOverridesRequest)(nil),        // 15: telescope.v1.ListGuardrailOverridesRequest
-	(*ListGuardrailOverridesResponse)(nil),       // 16: telescope.v1.ListGuardrailOverridesResponse
-	(*GetGuardrailOverrideRequest)(nil),          // 17: telescope.v1.GetGuardrailOverrideRequest
-	(*CreateGuardrailOverrideRequest)(nil),       // 18: telescope.v1.CreateGuardrailOverrideRequest
-	(*UpdateGuardrailOverrideRequest)(nil),       // 19: telescope.v1.UpdateGuardrailOverrideRequest
-	(*DeleteGuardrailOverrideRequest)(nil),       // 20: telescope.v1.DeleteGuardrailOverrideRequest
-	(*SystemGuardrails)(nil),                     // 21: telescope.v1.SystemGuardrails
-	(*GetSystemGuardrailsRequest)(nil),           // 22: telescope.v1.GetSystemGuardrailsRequest
-	(*UpdateSystemGuardrailsRequest)(nil),        // 23: telescope.v1.UpdateSystemGuardrailsRequest
-	(*SystemGuardrailOverride)(nil),              // 24: telescope.v1.SystemGuardrailOverride
-	(*ListSystemGuardrailOverridesRequest)(nil),  // 25: telescope.v1.ListSystemGuardrailOverridesRequest
-	(*ListSystemGuardrailOverridesResponse)(nil), // 26: telescope.v1.ListSystemGuardrailOverridesResponse
-	(*GetSystemGuardrailOverrideRequest)(nil),    // 27: telescope.v1.GetSystemGuardrailOverrideRequest
-	(*CreateSystemGuardrailOverrideRequest)(nil), // 28: telescope.v1.CreateSystemGuardrailOverrideRequest
-	(*UpdateSystemGuardrailOverrideRequest)(nil), // 29: telescope.v1.UpdateSystemGuardrailOverrideRequest
-	(*DeleteSystemGuardrailOverrideRequest)(nil), // 30: telescope.v1.DeleteSystemGuardrailOverrideRequest
-	(*GetSystemQuotaRequest)(nil),                // 31: telescope.v1.GetSystemQuotaRequest
-	(*SystemQuota)(nil),                          // 32: telescope.v1.SystemQuota
-	(*SystemQuotaCounter)(nil),                   // 33: telescope.v1.SystemQuotaCounter
-	(*Resource)(nil),                             // 34: telescope.v1.Resource
-	(*durationpb.Duration)(nil),                  // 35: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),                // 36: google.protobuf.Timestamp
-	(*fieldmaskpb.FieldMask)(nil),                // 37: google.protobuf.FieldMask
-	(*Subject)(nil),                              // 38: telescope.v1.Subject
-	(*emptypb.Empty)(nil),                        // 39: google.protobuf.Empty
+	(*GetDefaultGuardrailsRequest)(nil),          // 5: telescope.v1.GetDefaultGuardrailsRequest
+	(*ListGuardrailsRequest)(nil),                // 6: telescope.v1.ListGuardrailsRequest
+	(*ListGuardrailsResponse)(nil),               // 7: telescope.v1.ListGuardrailsResponse
+	(*UpdateGuardrailsRequest)(nil),              // 8: telescope.v1.UpdateGuardrailsRequest
+	(*ListGuardrailUsageRequest)(nil),            // 9: telescope.v1.ListGuardrailUsageRequest
+	(*ListGuardrailUsageResponse)(nil),           // 10: telescope.v1.ListGuardrailUsageResponse
+	(*GuardrailUsage)(nil),                       // 11: telescope.v1.GuardrailUsage
+	(*GetQuotaRequest)(nil),                      // 12: telescope.v1.GetQuotaRequest
+	(*Quota)(nil),                                // 13: telescope.v1.Quota
+	(*QuotaCounter)(nil),                         // 14: telescope.v1.QuotaCounter
+	(*GuardrailOverride)(nil),                    // 15: telescope.v1.GuardrailOverride
+	(*ListGuardrailOverridesRequest)(nil),        // 16: telescope.v1.ListGuardrailOverridesRequest
+	(*ListGuardrailOverridesResponse)(nil),       // 17: telescope.v1.ListGuardrailOverridesResponse
+	(*GetGuardrailOverrideRequest)(nil),          // 18: telescope.v1.GetGuardrailOverrideRequest
+	(*CreateGuardrailOverrideRequest)(nil),       // 19: telescope.v1.CreateGuardrailOverrideRequest
+	(*UpdateGuardrailOverrideRequest)(nil),       // 20: telescope.v1.UpdateGuardrailOverrideRequest
+	(*DeleteGuardrailOverrideRequest)(nil),       // 21: telescope.v1.DeleteGuardrailOverrideRequest
+	(*SystemGuardrails)(nil),                     // 22: telescope.v1.SystemGuardrails
+	(*GetSystemGuardrailsRequest)(nil),           // 23: telescope.v1.GetSystemGuardrailsRequest
+	(*UpdateSystemGuardrailsRequest)(nil),        // 24: telescope.v1.UpdateSystemGuardrailsRequest
+	(*SystemGuardrailOverride)(nil),              // 25: telescope.v1.SystemGuardrailOverride
+	(*ListSystemGuardrailOverridesRequest)(nil),  // 26: telescope.v1.ListSystemGuardrailOverridesRequest
+	(*ListSystemGuardrailOverridesResponse)(nil), // 27: telescope.v1.ListSystemGuardrailOverridesResponse
+	(*GetSystemGuardrailOverrideRequest)(nil),    // 28: telescope.v1.GetSystemGuardrailOverrideRequest
+	(*CreateSystemGuardrailOverrideRequest)(nil), // 29: telescope.v1.CreateSystemGuardrailOverrideRequest
+	(*UpdateSystemGuardrailOverrideRequest)(nil), // 30: telescope.v1.UpdateSystemGuardrailOverrideRequest
+	(*DeleteSystemGuardrailOverrideRequest)(nil), // 31: telescope.v1.DeleteSystemGuardrailOverrideRequest
+	(*GetSystemQuotaRequest)(nil),                // 32: telescope.v1.GetSystemQuotaRequest
+	(*SystemQuota)(nil),                          // 33: telescope.v1.SystemQuota
+	(*SystemQuotaCounter)(nil),                   // 34: telescope.v1.SystemQuotaCounter
+	(*Resource)(nil),                             // 35: telescope.v1.Resource
+	(*durationpb.Duration)(nil),                  // 36: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),                // 37: google.protobuf.Timestamp
+	(ResourceKind)(0),                            // 38: telescope.v1.ResourceKind
+	(*fieldmaskpb.FieldMask)(nil),                // 39: google.protobuf.FieldMask
+	(*Subject)(nil),                              // 40: telescope.v1.Subject
+	(*emptypb.Empty)(nil),                        // 41: google.protobuf.Empty
 }
 var file_telescope_v1_guardrail_proto_depIdxs = []int32{
-	34, // 0: telescope.v1.Guardrails.resource:type_name -> telescope.v1.Resource
+	35, // 0: telescope.v1.Guardrails.resource:type_name -> telescope.v1.Resource
 	3,  // 1: telescope.v1.Guardrails.rate:type_name -> telescope.v1.RateLimit
 	3,  // 2: telescope.v1.Guardrails.rate_per_user:type_name -> telescope.v1.RateLimit
-	35, // 3: telescope.v1.Guardrails.timeout:type_name -> google.protobuf.Duration
-	35, // 4: telescope.v1.Guardrails.max_time_range:type_name -> google.protobuf.Duration
-	36, // 5: telescope.v1.Guardrails.update_time:type_name -> google.protobuf.Timestamp
-	35, // 6: telescope.v1.RateLimit.period:type_name -> google.protobuf.Duration
-	34, // 7: telescope.v1.GetGuardrailsRequest.resource:type_name -> telescope.v1.Resource
-	2,  // 8: telescope.v1.ListGuardrailsResponse.guardrails:type_name -> telescope.v1.Guardrails
-	2,  // 9: telescope.v1.UpdateGuardrailsRequest.guardrails:type_name -> telescope.v1.Guardrails
-	37, // 10: telescope.v1.UpdateGuardrailsRequest.update_mask:type_name -> google.protobuf.FieldMask
-	10, // 11: telescope.v1.ListGuardrailUsageResponse.counters:type_name -> telescope.v1.GuardrailUsage
-	34, // 12: telescope.v1.GuardrailUsage.resource:type_name -> telescope.v1.Resource
-	1,  // 13: telescope.v1.GuardrailUsage.counter:type_name -> telescope.v1.GuardrailCounter
-	38, // 14: telescope.v1.GuardrailUsage.subject:type_name -> telescope.v1.Subject
-	35, // 15: telescope.v1.GuardrailUsage.period:type_name -> google.protobuf.Duration
-	36, // 16: telescope.v1.GuardrailUsage.oldest_start_time:type_name -> google.protobuf.Timestamp
-	36, // 17: telescope.v1.GuardrailUsage.reset_time:type_name -> google.protobuf.Timestamp
-	35, // 18: telescope.v1.Quota.timeout:type_name -> google.protobuf.Duration
-	34, // 19: telescope.v1.Quota.timeout_resource:type_name -> telescope.v1.Resource
-	35, // 20: telescope.v1.Quota.max_time_range:type_name -> google.protobuf.Duration
-	34, // 21: telescope.v1.Quota.max_time_range_resource:type_name -> telescope.v1.Resource
-	13, // 22: telescope.v1.Quota.counters:type_name -> telescope.v1.QuotaCounter
-	34, // 23: telescope.v1.Quota.personal_resources:type_name -> telescope.v1.Resource
-	34, // 24: telescope.v1.Quota.mcp_logs_max_rows_resource:type_name -> telescope.v1.Resource
-	34, // 25: telescope.v1.Quota.mcp_logs_max_bytes_resource:type_name -> telescope.v1.Resource
-	34, // 26: telescope.v1.Quota.max_stream_bytes_per_minute_resource:type_name -> telescope.v1.Resource
-	34, // 27: telescope.v1.Quota.max_stream_targets_resource:type_name -> telescope.v1.Resource
-	34, // 28: telescope.v1.QuotaCounter.resource:type_name -> telescope.v1.Resource
-	1,  // 29: telescope.v1.QuotaCounter.counter:type_name -> telescope.v1.GuardrailCounter
-	35, // 30: telescope.v1.QuotaCounter.period:type_name -> google.protobuf.Duration
-	35, // 31: telescope.v1.QuotaCounter.reset_delay:type_name -> google.protobuf.Duration
-	34, // 32: telescope.v1.GuardrailOverride.resource:type_name -> telescope.v1.Resource
-	38, // 33: telescope.v1.GuardrailOverride.subject:type_name -> telescope.v1.Subject
-	3,  // 34: telescope.v1.GuardrailOverride.rate_per_user:type_name -> telescope.v1.RateLimit
-	35, // 35: telescope.v1.GuardrailOverride.timeout:type_name -> google.protobuf.Duration
-	35, // 36: telescope.v1.GuardrailOverride.max_time_range:type_name -> google.protobuf.Duration
-	36, // 37: telescope.v1.GuardrailOverride.create_time:type_name -> google.protobuf.Timestamp
-	36, // 38: telescope.v1.GuardrailOverride.update_time:type_name -> google.protobuf.Timestamp
-	34, // 39: telescope.v1.ListGuardrailOverridesRequest.resource:type_name -> telescope.v1.Resource
-	38, // 40: telescope.v1.ListGuardrailOverridesRequest.subject:type_name -> telescope.v1.Subject
-	14, // 41: telescope.v1.ListGuardrailOverridesResponse.guardrail_overrides:type_name -> telescope.v1.GuardrailOverride
-	34, // 42: telescope.v1.GetGuardrailOverrideRequest.resource:type_name -> telescope.v1.Resource
-	38, // 43: telescope.v1.GetGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
-	14, // 44: telescope.v1.CreateGuardrailOverrideRequest.guardrail_override:type_name -> telescope.v1.GuardrailOverride
-	14, // 45: telescope.v1.UpdateGuardrailOverrideRequest.guardrail_override:type_name -> telescope.v1.GuardrailOverride
-	37, // 46: telescope.v1.UpdateGuardrailOverrideRequest.update_mask:type_name -> google.protobuf.FieldMask
-	34, // 47: telescope.v1.DeleteGuardrailOverrideRequest.resource:type_name -> telescope.v1.Resource
-	38, // 48: telescope.v1.DeleteGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
-	3,  // 49: telescope.v1.SystemGuardrails.api_rate_per_user:type_name -> telescope.v1.RateLimit
-	3,  // 50: telescope.v1.SystemGuardrails.mcp_rate_per_user:type_name -> telescope.v1.RateLimit
-	36, // 51: telescope.v1.SystemGuardrails.update_time:type_name -> google.protobuf.Timestamp
-	21, // 52: telescope.v1.UpdateSystemGuardrailsRequest.system_guardrails:type_name -> telescope.v1.SystemGuardrails
-	37, // 53: telescope.v1.UpdateSystemGuardrailsRequest.update_mask:type_name -> google.protobuf.FieldMask
-	38, // 54: telescope.v1.SystemGuardrailOverride.subject:type_name -> telescope.v1.Subject
-	3,  // 55: telescope.v1.SystemGuardrailOverride.api_rate_per_user:type_name -> telescope.v1.RateLimit
-	3,  // 56: telescope.v1.SystemGuardrailOverride.mcp_rate_per_user:type_name -> telescope.v1.RateLimit
-	36, // 57: telescope.v1.SystemGuardrailOverride.create_time:type_name -> google.protobuf.Timestamp
-	36, // 58: telescope.v1.SystemGuardrailOverride.update_time:type_name -> google.protobuf.Timestamp
-	24, // 59: telescope.v1.ListSystemGuardrailOverridesResponse.system_guardrail_overrides:type_name -> telescope.v1.SystemGuardrailOverride
-	38, // 60: telescope.v1.GetSystemGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
-	24, // 61: telescope.v1.CreateSystemGuardrailOverrideRequest.system_guardrail_override:type_name -> telescope.v1.SystemGuardrailOverride
-	24, // 62: telescope.v1.UpdateSystemGuardrailOverrideRequest.system_guardrail_override:type_name -> telescope.v1.SystemGuardrailOverride
-	37, // 63: telescope.v1.UpdateSystemGuardrailOverrideRequest.update_mask:type_name -> google.protobuf.FieldMask
-	38, // 64: telescope.v1.DeleteSystemGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
-	33, // 65: telescope.v1.SystemQuota.counters:type_name -> telescope.v1.SystemQuotaCounter
-	0,  // 66: telescope.v1.SystemQuotaCounter.operation:type_name -> telescope.v1.SystemOperation
-	35, // 67: telescope.v1.SystemQuotaCounter.period:type_name -> google.protobuf.Duration
-	35, // 68: telescope.v1.SystemQuotaCounter.reset_delay:type_name -> google.protobuf.Duration
-	4,  // 69: telescope.v1.GuardrailService.GetGuardrails:input_type -> telescope.v1.GetGuardrailsRequest
-	5,  // 70: telescope.v1.GuardrailService.ListGuardrails:input_type -> telescope.v1.ListGuardrailsRequest
-	7,  // 71: telescope.v1.GuardrailService.UpdateGuardrails:input_type -> telescope.v1.UpdateGuardrailsRequest
-	8,  // 72: telescope.v1.GuardrailService.ListGuardrailUsage:input_type -> telescope.v1.ListGuardrailUsageRequest
-	11, // 73: telescope.v1.GuardrailService.GetQuota:input_type -> telescope.v1.GetQuotaRequest
-	15, // 74: telescope.v1.GuardrailService.ListGuardrailOverrides:input_type -> telescope.v1.ListGuardrailOverridesRequest
-	17, // 75: telescope.v1.GuardrailService.GetGuardrailOverride:input_type -> telescope.v1.GetGuardrailOverrideRequest
-	18, // 76: telescope.v1.GuardrailService.CreateGuardrailOverride:input_type -> telescope.v1.CreateGuardrailOverrideRequest
-	19, // 77: telescope.v1.GuardrailService.UpdateGuardrailOverride:input_type -> telescope.v1.UpdateGuardrailOverrideRequest
-	20, // 78: telescope.v1.GuardrailService.DeleteGuardrailOverride:input_type -> telescope.v1.DeleteGuardrailOverrideRequest
-	22, // 79: telescope.v1.GuardrailService.GetSystemGuardrails:input_type -> telescope.v1.GetSystemGuardrailsRequest
-	23, // 80: telescope.v1.GuardrailService.UpdateSystemGuardrails:input_type -> telescope.v1.UpdateSystemGuardrailsRequest
-	25, // 81: telescope.v1.GuardrailService.ListSystemGuardrailOverrides:input_type -> telescope.v1.ListSystemGuardrailOverridesRequest
-	27, // 82: telescope.v1.GuardrailService.GetSystemGuardrailOverride:input_type -> telescope.v1.GetSystemGuardrailOverrideRequest
-	28, // 83: telescope.v1.GuardrailService.CreateSystemGuardrailOverride:input_type -> telescope.v1.CreateSystemGuardrailOverrideRequest
-	29, // 84: telescope.v1.GuardrailService.UpdateSystemGuardrailOverride:input_type -> telescope.v1.UpdateSystemGuardrailOverrideRequest
-	30, // 85: telescope.v1.GuardrailService.DeleteSystemGuardrailOverride:input_type -> telescope.v1.DeleteSystemGuardrailOverrideRequest
-	31, // 86: telescope.v1.GuardrailService.GetSystemQuota:input_type -> telescope.v1.GetSystemQuotaRequest
-	2,  // 87: telescope.v1.GuardrailService.GetGuardrails:output_type -> telescope.v1.Guardrails
-	6,  // 88: telescope.v1.GuardrailService.ListGuardrails:output_type -> telescope.v1.ListGuardrailsResponse
-	2,  // 89: telescope.v1.GuardrailService.UpdateGuardrails:output_type -> telescope.v1.Guardrails
-	9,  // 90: telescope.v1.GuardrailService.ListGuardrailUsage:output_type -> telescope.v1.ListGuardrailUsageResponse
-	12, // 91: telescope.v1.GuardrailService.GetQuota:output_type -> telescope.v1.Quota
-	16, // 92: telescope.v1.GuardrailService.ListGuardrailOverrides:output_type -> telescope.v1.ListGuardrailOverridesResponse
-	14, // 93: telescope.v1.GuardrailService.GetGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
-	14, // 94: telescope.v1.GuardrailService.CreateGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
-	14, // 95: telescope.v1.GuardrailService.UpdateGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
-	39, // 96: telescope.v1.GuardrailService.DeleteGuardrailOverride:output_type -> google.protobuf.Empty
-	21, // 97: telescope.v1.GuardrailService.GetSystemGuardrails:output_type -> telescope.v1.SystemGuardrails
-	21, // 98: telescope.v1.GuardrailService.UpdateSystemGuardrails:output_type -> telescope.v1.SystemGuardrails
-	26, // 99: telescope.v1.GuardrailService.ListSystemGuardrailOverrides:output_type -> telescope.v1.ListSystemGuardrailOverridesResponse
-	24, // 100: telescope.v1.GuardrailService.GetSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
-	24, // 101: telescope.v1.GuardrailService.CreateSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
-	24, // 102: telescope.v1.GuardrailService.UpdateSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
-	39, // 103: telescope.v1.GuardrailService.DeleteSystemGuardrailOverride:output_type -> google.protobuf.Empty
-	32, // 104: telescope.v1.GuardrailService.GetSystemQuota:output_type -> telescope.v1.SystemQuota
-	87, // [87:105] is the sub-list for method output_type
-	69, // [69:87] is the sub-list for method input_type
-	69, // [69:69] is the sub-list for extension type_name
-	69, // [69:69] is the sub-list for extension extendee
-	0,  // [0:69] is the sub-list for field type_name
+	36, // 3: telescope.v1.Guardrails.timeout:type_name -> google.protobuf.Duration
+	36, // 4: telescope.v1.Guardrails.max_time_range:type_name -> google.protobuf.Duration
+	37, // 5: telescope.v1.Guardrails.update_time:type_name -> google.protobuf.Timestamp
+	36, // 6: telescope.v1.RateLimit.period:type_name -> google.protobuf.Duration
+	35, // 7: telescope.v1.GetGuardrailsRequest.resource:type_name -> telescope.v1.Resource
+	38, // 8: telescope.v1.GetDefaultGuardrailsRequest.kind:type_name -> telescope.v1.ResourceKind
+	2,  // 9: telescope.v1.ListGuardrailsResponse.guardrails:type_name -> telescope.v1.Guardrails
+	2,  // 10: telescope.v1.UpdateGuardrailsRequest.guardrails:type_name -> telescope.v1.Guardrails
+	39, // 11: telescope.v1.UpdateGuardrailsRequest.update_mask:type_name -> google.protobuf.FieldMask
+	11, // 12: telescope.v1.ListGuardrailUsageResponse.counters:type_name -> telescope.v1.GuardrailUsage
+	35, // 13: telescope.v1.GuardrailUsage.resource:type_name -> telescope.v1.Resource
+	1,  // 14: telescope.v1.GuardrailUsage.counter:type_name -> telescope.v1.GuardrailCounter
+	40, // 15: telescope.v1.GuardrailUsage.subject:type_name -> telescope.v1.Subject
+	36, // 16: telescope.v1.GuardrailUsage.period:type_name -> google.protobuf.Duration
+	37, // 17: telescope.v1.GuardrailUsage.oldest_start_time:type_name -> google.protobuf.Timestamp
+	37, // 18: telescope.v1.GuardrailUsage.reset_time:type_name -> google.protobuf.Timestamp
+	36, // 19: telescope.v1.Quota.timeout:type_name -> google.protobuf.Duration
+	35, // 20: telescope.v1.Quota.timeout_resource:type_name -> telescope.v1.Resource
+	36, // 21: telescope.v1.Quota.max_time_range:type_name -> google.protobuf.Duration
+	35, // 22: telescope.v1.Quota.max_time_range_resource:type_name -> telescope.v1.Resource
+	14, // 23: telescope.v1.Quota.counters:type_name -> telescope.v1.QuotaCounter
+	35, // 24: telescope.v1.Quota.personal_resources:type_name -> telescope.v1.Resource
+	35, // 25: telescope.v1.Quota.mcp_logs_max_rows_resource:type_name -> telescope.v1.Resource
+	35, // 26: telescope.v1.Quota.mcp_logs_max_bytes_resource:type_name -> telescope.v1.Resource
+	35, // 27: telescope.v1.Quota.max_stream_bytes_per_minute_resource:type_name -> telescope.v1.Resource
+	35, // 28: telescope.v1.Quota.max_stream_targets_resource:type_name -> telescope.v1.Resource
+	35, // 29: telescope.v1.QuotaCounter.resource:type_name -> telescope.v1.Resource
+	1,  // 30: telescope.v1.QuotaCounter.counter:type_name -> telescope.v1.GuardrailCounter
+	36, // 31: telescope.v1.QuotaCounter.period:type_name -> google.protobuf.Duration
+	36, // 32: telescope.v1.QuotaCounter.reset_delay:type_name -> google.protobuf.Duration
+	35, // 33: telescope.v1.GuardrailOverride.resource:type_name -> telescope.v1.Resource
+	40, // 34: telescope.v1.GuardrailOverride.subject:type_name -> telescope.v1.Subject
+	3,  // 35: telescope.v1.GuardrailOverride.rate_per_user:type_name -> telescope.v1.RateLimit
+	36, // 36: telescope.v1.GuardrailOverride.timeout:type_name -> google.protobuf.Duration
+	36, // 37: telescope.v1.GuardrailOverride.max_time_range:type_name -> google.protobuf.Duration
+	37, // 38: telescope.v1.GuardrailOverride.create_time:type_name -> google.protobuf.Timestamp
+	37, // 39: telescope.v1.GuardrailOverride.update_time:type_name -> google.protobuf.Timestamp
+	35, // 40: telescope.v1.ListGuardrailOverridesRequest.resource:type_name -> telescope.v1.Resource
+	40, // 41: telescope.v1.ListGuardrailOverridesRequest.subject:type_name -> telescope.v1.Subject
+	15, // 42: telescope.v1.ListGuardrailOverridesResponse.guardrail_overrides:type_name -> telescope.v1.GuardrailOverride
+	35, // 43: telescope.v1.GetGuardrailOverrideRequest.resource:type_name -> telescope.v1.Resource
+	40, // 44: telescope.v1.GetGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
+	15, // 45: telescope.v1.CreateGuardrailOverrideRequest.guardrail_override:type_name -> telescope.v1.GuardrailOverride
+	15, // 46: telescope.v1.UpdateGuardrailOverrideRequest.guardrail_override:type_name -> telescope.v1.GuardrailOverride
+	39, // 47: telescope.v1.UpdateGuardrailOverrideRequest.update_mask:type_name -> google.protobuf.FieldMask
+	35, // 48: telescope.v1.DeleteGuardrailOverrideRequest.resource:type_name -> telescope.v1.Resource
+	40, // 49: telescope.v1.DeleteGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
+	3,  // 50: telescope.v1.SystemGuardrails.api_rate_per_user:type_name -> telescope.v1.RateLimit
+	3,  // 51: telescope.v1.SystemGuardrails.mcp_rate_per_user:type_name -> telescope.v1.RateLimit
+	37, // 52: telescope.v1.SystemGuardrails.update_time:type_name -> google.protobuf.Timestamp
+	22, // 53: telescope.v1.UpdateSystemGuardrailsRequest.system_guardrails:type_name -> telescope.v1.SystemGuardrails
+	39, // 54: telescope.v1.UpdateSystemGuardrailsRequest.update_mask:type_name -> google.protobuf.FieldMask
+	40, // 55: telescope.v1.SystemGuardrailOverride.subject:type_name -> telescope.v1.Subject
+	3,  // 56: telescope.v1.SystemGuardrailOverride.api_rate_per_user:type_name -> telescope.v1.RateLimit
+	3,  // 57: telescope.v1.SystemGuardrailOverride.mcp_rate_per_user:type_name -> telescope.v1.RateLimit
+	37, // 58: telescope.v1.SystemGuardrailOverride.create_time:type_name -> google.protobuf.Timestamp
+	37, // 59: telescope.v1.SystemGuardrailOverride.update_time:type_name -> google.protobuf.Timestamp
+	25, // 60: telescope.v1.ListSystemGuardrailOverridesResponse.system_guardrail_overrides:type_name -> telescope.v1.SystemGuardrailOverride
+	40, // 61: telescope.v1.GetSystemGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
+	25, // 62: telescope.v1.CreateSystemGuardrailOverrideRequest.system_guardrail_override:type_name -> telescope.v1.SystemGuardrailOverride
+	25, // 63: telescope.v1.UpdateSystemGuardrailOverrideRequest.system_guardrail_override:type_name -> telescope.v1.SystemGuardrailOverride
+	39, // 64: telescope.v1.UpdateSystemGuardrailOverrideRequest.update_mask:type_name -> google.protobuf.FieldMask
+	40, // 65: telescope.v1.DeleteSystemGuardrailOverrideRequest.subject:type_name -> telescope.v1.Subject
+	34, // 66: telescope.v1.SystemQuota.counters:type_name -> telescope.v1.SystemQuotaCounter
+	0,  // 67: telescope.v1.SystemQuotaCounter.operation:type_name -> telescope.v1.SystemOperation
+	36, // 68: telescope.v1.SystemQuotaCounter.period:type_name -> google.protobuf.Duration
+	36, // 69: telescope.v1.SystemQuotaCounter.reset_delay:type_name -> google.protobuf.Duration
+	4,  // 70: telescope.v1.GuardrailService.GetGuardrails:input_type -> telescope.v1.GetGuardrailsRequest
+	5,  // 71: telescope.v1.GuardrailService.GetDefaultGuardrails:input_type -> telescope.v1.GetDefaultGuardrailsRequest
+	6,  // 72: telescope.v1.GuardrailService.ListGuardrails:input_type -> telescope.v1.ListGuardrailsRequest
+	8,  // 73: telescope.v1.GuardrailService.UpdateGuardrails:input_type -> telescope.v1.UpdateGuardrailsRequest
+	9,  // 74: telescope.v1.GuardrailService.ListGuardrailUsage:input_type -> telescope.v1.ListGuardrailUsageRequest
+	12, // 75: telescope.v1.GuardrailService.GetQuota:input_type -> telescope.v1.GetQuotaRequest
+	16, // 76: telescope.v1.GuardrailService.ListGuardrailOverrides:input_type -> telescope.v1.ListGuardrailOverridesRequest
+	18, // 77: telescope.v1.GuardrailService.GetGuardrailOverride:input_type -> telescope.v1.GetGuardrailOverrideRequest
+	19, // 78: telescope.v1.GuardrailService.CreateGuardrailOverride:input_type -> telescope.v1.CreateGuardrailOverrideRequest
+	20, // 79: telescope.v1.GuardrailService.UpdateGuardrailOverride:input_type -> telescope.v1.UpdateGuardrailOverrideRequest
+	21, // 80: telescope.v1.GuardrailService.DeleteGuardrailOverride:input_type -> telescope.v1.DeleteGuardrailOverrideRequest
+	23, // 81: telescope.v1.GuardrailService.GetSystemGuardrails:input_type -> telescope.v1.GetSystemGuardrailsRequest
+	24, // 82: telescope.v1.GuardrailService.UpdateSystemGuardrails:input_type -> telescope.v1.UpdateSystemGuardrailsRequest
+	26, // 83: telescope.v1.GuardrailService.ListSystemGuardrailOverrides:input_type -> telescope.v1.ListSystemGuardrailOverridesRequest
+	28, // 84: telescope.v1.GuardrailService.GetSystemGuardrailOverride:input_type -> telescope.v1.GetSystemGuardrailOverrideRequest
+	29, // 85: telescope.v1.GuardrailService.CreateSystemGuardrailOverride:input_type -> telescope.v1.CreateSystemGuardrailOverrideRequest
+	30, // 86: telescope.v1.GuardrailService.UpdateSystemGuardrailOverride:input_type -> telescope.v1.UpdateSystemGuardrailOverrideRequest
+	31, // 87: telescope.v1.GuardrailService.DeleteSystemGuardrailOverride:input_type -> telescope.v1.DeleteSystemGuardrailOverrideRequest
+	32, // 88: telescope.v1.GuardrailService.GetSystemQuota:input_type -> telescope.v1.GetSystemQuotaRequest
+	2,  // 89: telescope.v1.GuardrailService.GetGuardrails:output_type -> telescope.v1.Guardrails
+	2,  // 90: telescope.v1.GuardrailService.GetDefaultGuardrails:output_type -> telescope.v1.Guardrails
+	7,  // 91: telescope.v1.GuardrailService.ListGuardrails:output_type -> telescope.v1.ListGuardrailsResponse
+	2,  // 92: telescope.v1.GuardrailService.UpdateGuardrails:output_type -> telescope.v1.Guardrails
+	10, // 93: telescope.v1.GuardrailService.ListGuardrailUsage:output_type -> telescope.v1.ListGuardrailUsageResponse
+	13, // 94: telescope.v1.GuardrailService.GetQuota:output_type -> telescope.v1.Quota
+	17, // 95: telescope.v1.GuardrailService.ListGuardrailOverrides:output_type -> telescope.v1.ListGuardrailOverridesResponse
+	15, // 96: telescope.v1.GuardrailService.GetGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
+	15, // 97: telescope.v1.GuardrailService.CreateGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
+	15, // 98: telescope.v1.GuardrailService.UpdateGuardrailOverride:output_type -> telescope.v1.GuardrailOverride
+	41, // 99: telescope.v1.GuardrailService.DeleteGuardrailOverride:output_type -> google.protobuf.Empty
+	22, // 100: telescope.v1.GuardrailService.GetSystemGuardrails:output_type -> telescope.v1.SystemGuardrails
+	22, // 101: telescope.v1.GuardrailService.UpdateSystemGuardrails:output_type -> telescope.v1.SystemGuardrails
+	27, // 102: telescope.v1.GuardrailService.ListSystemGuardrailOverrides:output_type -> telescope.v1.ListSystemGuardrailOverridesResponse
+	25, // 103: telescope.v1.GuardrailService.GetSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
+	25, // 104: telescope.v1.GuardrailService.CreateSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
+	25, // 105: telescope.v1.GuardrailService.UpdateSystemGuardrailOverride:output_type -> telescope.v1.SystemGuardrailOverride
+	41, // 106: telescope.v1.GuardrailService.DeleteSystemGuardrailOverride:output_type -> google.protobuf.Empty
+	33, // 107: telescope.v1.GuardrailService.GetSystemQuota:output_type -> telescope.v1.SystemQuota
+	89, // [89:108] is the sub-list for method output_type
+	70, // [70:89] is the sub-list for method input_type
+	70, // [70:70] is the sub-list for extension type_name
+	70, // [70:70] is the sub-list for extension extendee
+	0,  // [0:70] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_guardrail_proto_init() }
@@ -3104,15 +3294,17 @@ func file_telescope_v1_guardrail_proto_init() {
 	}
 	file_telescope_v1_common_proto_init()
 	file_telescope_v1_guardrail_proto_msgTypes[0].OneofWrappers = []any{}
-	file_telescope_v1_guardrail_proto_msgTypes[10].OneofWrappers = []any{}
-	file_telescope_v1_guardrail_proto_msgTypes[12].OneofWrappers = []any{}
+	file_telescope_v1_guardrail_proto_msgTypes[11].OneofWrappers = []any{}
+	file_telescope_v1_guardrail_proto_msgTypes[13].OneofWrappers = []any{}
+	file_telescope_v1_guardrail_proto_msgTypes[20].OneofWrappers = []any{}
+	file_telescope_v1_guardrail_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_guardrail_proto_rawDesc), len(file_telescope_v1_guardrail_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

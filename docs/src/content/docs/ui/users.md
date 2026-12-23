@@ -226,6 +226,19 @@ tab.
 tokens; disabling also names the accounts this one is the only active owner
 of. **Delete** removes the account with its tokens and every role it holds.
 
+## Managed by another tool
+
+A user, group, role or service account that a tool such as Terraform manages
+has a **Managed by terraform** banner on its page, and Telescope asks **Change
+anyway?** before it saves a change to it. It works as for a
+[connection](/ui/connection#managed-by-another-tool). The members of a managed
+group belong to the group, and a change of them asks too.
+
+A role granted by such a tool asks the same before it is revoked. When several
+rows are revoked or removed at once, Telescope does them one by one and stops
+at the first **Cancel**: the rows before it are already changed, and a message
+says how many, such as **Revoked 1 of 2 roles**.
+
 ## API tokens
 
 A person's own tokens are under **Settings → API tokens**, in the panel opened

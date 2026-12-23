@@ -32,6 +32,12 @@
         "name": "force",
         "type": "bool",
         "usage": "Write even when an object changed after it was read"
+      },
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
       }
     ],
     "long": "The file is the truth about each object it names: a field missing from it goes back to its default, a secret missing from it stays. Objects are written one at a time, in the order of their dependencies, and nothing is deleted. Changing an existing object needs a confirmation. Each update carries the etag read just before it, so a change made meanwhile fails instead of being overwritten.",

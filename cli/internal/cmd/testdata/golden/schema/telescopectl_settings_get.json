@@ -8,6 +8,9 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "mcp_access": {
           "enum": [
             "MCP_ACCESS_UNSPECIFIED",

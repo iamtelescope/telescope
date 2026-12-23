@@ -145,3 +145,37 @@ func TestMigrations_SlugConstraints(t *testing.T) {
 	_, err = db.ExecContext(ctx, `INSERT INTO users(username, provider, password_hash) VALUES ('Not_A_Slug', 'local', 'h')`)
 	assert.NoError(t, err, "a person's username is not held to the slug format")
 }
+
+func TestMigrations_TheKubeconfigHashIsDropped(t *testing.T) {
+	testutil.SkipIfNoStore(t)
+	_ = requireStore(t)
+
+	db, err := sql.Open("pgx", testDSN(t))
+	require.NoError(t, err)
+	db.SetMaxOpenConns(1)
+	schema := "mighash_" + strings.ReplaceAll(testutil.UniqueProviderID(t), "-", "")
+	_, err = db.Exec("CREATE SCHEMA " + schema)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_, _ = db.Exec("DROP SCHEMA " + schema + " CASCADE")
+		db.Close()
+	})
+	_, err = db.Exec("SET search_path TO " + schema)
+	require.NoError(t, err)
+
+	require.NoError(t, goose.SetDialect("postgres"))
+	ctx := context.Background()
+	require.NoError(t, goose.UpToContext(ctx, db, testutil.MigrationsDir(), 8))
+	_, err = db.ExecContext(ctx, `
+		INSERT INTO connections(kind, slug, name, data) VALUES
+			('kubernetes', 'kube', 'x', '{"auth_mode":"kubeconfig","kubeconfig_hash":"abc"}'),
+			('clickhouse', 'ch', 'x', '{"host":"h"}')`)
+	require.NoError(t, err)
+	require.NoError(t, goose.UpContext(ctx, db, testutil.MigrationsDir()))
+
+	for slug, want := range map[string]string{"kube": `{"auth_mode":"kubeconfig"}`, "ch": `{"host":"h"}`} {
+		var data string
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT data::text FROM connections WHERE slug = $1`, slug).Scan(&data))
+		assert.JSONEq(t, want, data)
+	}
+}

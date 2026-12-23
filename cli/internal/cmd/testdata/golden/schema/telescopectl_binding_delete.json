@@ -3,6 +3,12 @@
     "command": "telescopectl binding delete",
     "flags": [
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "resource",
         "type": "resource",
         "usage": "The object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global"

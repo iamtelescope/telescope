@@ -1,0 +1,8 @@
+.alert {
+    margin-bottom: var(--g-spacing-2);
+}
+
+/* The text may be 128 characters long; the whole of it is in the title. */
+.label {
+    max-width: 240px;
+}

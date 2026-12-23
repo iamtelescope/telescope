@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/store"
 	"github.com/iamtelescope/telescope/internal/web/weblist"
@@ -52,6 +53,7 @@ type overrideJSON struct {
 	MaxStreamTargets     *int         `json:"max_stream_targets"`
 	CreateTime           time.Time    `json:"create_time"`
 	UpdateTime           time.Time    `json:"update_time"`
+	Manager              string       `json:"manager,omitempty"`
 }
 
 type overrideBody struct {
@@ -109,6 +111,7 @@ func overrideOut(o guardrailsdomain.Override) overrideJSON {
 		MaxStreamTargets:     o.Limits.MaxStreamTargets,
 		CreateTime:           o.CreateTime,
 		UpdateTime:           o.UpdateTime,
+		Manager:              managed.Initial(o.Limits.ManagedBy),
 	}
 }
 

@@ -53,6 +53,7 @@ type sourceServer struct {
 	listDown int
 	creates  int
 	lost     bool
+	failures []error
 }
 
 var pages = map[string]struct {
@@ -94,7 +95,14 @@ func (s *sourceServer) CreateSource(context.Context, *telescopev1.CreateSourceRe
 	s.mu.Lock()
 	s.creates++
 	lost := s.lost
+	var failure error
+	if len(s.failures) > 0 {
+		failure, s.failures = s.failures[0], s.failures[1:]
+	}
 	s.mu.Unlock()
+	if failure != nil {
+		return nil, failure
+	}
 	if lost {
 		return nil, status.Error(codes.Unavailable, "the reply was lost after the commit")
 	}

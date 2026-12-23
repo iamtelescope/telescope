@@ -14,6 +14,7 @@ import { useAppConfig } from '@/app/BootstrapProvider'
 import { useResponseToast } from '@/app/useResponseToast'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { FormField } from '@/components/form/FormField'
 import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { optionText } from '@/components/form/optionText'
@@ -151,6 +152,7 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
             <Dialog.Header caption={editing ? `Override for ${editing.subject.name}` : 'Add an override'} />
             <Dialog.Body>
                 <Flex direction="column" gap="spacing-4" className={styles.body}>
+                    <ManagedAlert manager={editing?.manager} what="override" />
                     {editing ? (
                         <SubjectLabel name={editing.subject.name} />
                     ) : (

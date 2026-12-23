@@ -88,7 +88,24 @@ type Limits struct {
 	MaxStreamBytesPerMin *int
 	MaxStreamTargets     *int
 	UpdateTime           time.Time
+	ManagedBy            *string
 	Etag                 string
+}
+
+const (
+	OverrideExists       = "This user or service account already has an override here."
+	SystemOverrideExists = "This user or service account already has a system override."
+)
+
+func DefaultLimits(kind ResourceKind) Limits {
+	out := Limits{Timeout: time.Duration(store.DefaultQueryTimeoutMS) * time.Millisecond}
+	if kind == ResourceSource {
+		perUser, streams, targets := store.DefaultSourceMaxConcurrentPerUser, store.DefaultSourceMaxStreamsPerUser, store.DefaultSourceMaxStreamTargets
+		out.MaxConcurrentPerUser = &perUser
+		out.MaxStreamsPerUser = &streams
+		out.MaxStreamTargets = &targets
+	}
+	return out
 }
 
 const (

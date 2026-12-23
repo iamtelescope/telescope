@@ -17,7 +17,7 @@ const (
 	guardrailsColumns = `connection_id, source_id, max_concurrent, max_concurrent_per_user,
 		rate_requests, rate_period_ms, rate_per_user_requests, rate_per_user_period_ms,
 		timeout_ms, max_time_range_ms, mcp_logs_max_rows, mcp_logs_max_bytes,
-		max_streams, max_streams_per_user, max_stream_bytes_per_minute, max_stream_targets, updated_at`
+		max_streams, max_streams_per_user, max_stream_bytes_per_minute, max_stream_targets, updated_at, managed_by`
 
 	queryLeaseGrace = 30 * time.Second
 
@@ -72,14 +72,14 @@ func (s *Store) UpdateGuardrails(ctx context.Context, in store.Guardrails) (stor
 			timeout_ms = $8, max_time_range_ms = $9,
 			mcp_logs_max_rows = $10, mcp_logs_max_bytes = $11,
 			max_streams = $12, max_streams_per_user = $13,
-			max_stream_bytes_per_minute = $14, max_stream_targets = $15, updated_at = now()
+			max_stream_bytes_per_minute = $14, max_stream_targets = $15, managed_by = $16, updated_at = now()
 		WHERE `+col+` = $1
 		RETURNING `+guardrailsColumns+`, `+etagColumn("guardrails"),
 		id, in.MaxConcurrent, in.MaxConcurrentPerUser,
 		in.RateRequests, in.RatePeriodMS,
 		in.RatePerUserRequests, in.RatePerUserPeriodMS,
 		in.TimeoutMS, in.MaxTimeRangeMS, in.MCPLogsMaxRows, in.MCPLogsMaxBytes,
-		in.MaxStreams, in.MaxStreamsPerUser, in.MaxStreamBytesPerMin, in.MaxStreamTargets)
+		in.MaxStreams, in.MaxStreamsPerUser, in.MaxStreamBytesPerMin, in.MaxStreamTargets, in.ManagedBy)
 	if err != nil {
 		return store.Guardrails{}, mapErr(err)
 	}
@@ -707,7 +707,7 @@ var guardrailsListSQL = `
 	       q.rate_requests, q.rate_period_ms, q.rate_per_user_requests, q.rate_per_user_period_ms,
 	       q.timeout_ms, q.max_time_range_ms, q.mcp_logs_max_rows, q.mcp_logs_max_bytes,
 	       q.max_streams, q.max_streams_per_user, q.max_stream_bytes_per_minute, q.max_stream_targets,
-	       q.updated_at, ` + etagColumn("q") + `
+	       q.updated_at, q.managed_by, ` + etagColumn("q") + `
 	  FROM guardrails q
 	  LEFT JOIN connections c ON c.id = q.connection_id
 	  LEFT JOIN sources s ON s.id = q.source_id`

@@ -8,8 +8,8 @@ func connectionFromStore(r store.Connection, perms []string) (Connection, error)
 		return Connection{}, err
 	}
 	presence := unreadablePresenceMap(r.Kind)
-	if keys, err := storedSecretKeys(r.Secrets); err == nil {
-		presence = presenceMap(r.Kind, keys)
+	if keys, revs, err := storedSecretState(r.Secrets); err == nil {
+		presence = presenceMap(r.Kind, keys, revs)
 	}
 	return Connection{
 		ID:          r.ID,
@@ -23,6 +23,7 @@ func connectionFromStore(r store.Connection, perms []string) (Connection, error)
 		CreatedAt:   r.CreatedAt,
 		UpdatedAt:   r.UpdatedAt,
 		Permissions: perms,
+		ManagedBy:   r.ManagedBy,
 		Etag:        r.Etag,
 	}, nil
 }

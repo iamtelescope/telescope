@@ -34,6 +34,7 @@ type savedViewOut struct {
 	Context     map[string]string `json:"context,omitempty"`
 	CreateTime  string            `json:"create_time,omitempty"`
 	UpdateTime  string            `json:"update_time,omitempty"`
+	Manager     string            `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func timePointText(p savedviewsdomain.TimePoint) string {
@@ -46,7 +47,7 @@ func timePointText(p savedviewsdomain.TimePoint) string {
 func savedViewSummary(v savedviewsdomain.SavedView) savedViewOut {
 	out := savedViewOut{
 		Slug: v.Slug, Name: v.Name, Description: v.Description, Scope: v.Scope, Shared: v.Shared,
-		Permissions: v.Permissions,
+		Permissions: v.Permissions, Manager: v.ManagedBy,
 	}
 	if out.Permissions == nil {
 		out.Permissions = []string{}

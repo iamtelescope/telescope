@@ -17,11 +17,14 @@ type connectionResponse struct {
 	CreatedAt   time.Time                 `json:"created_at"`
 	UpdatedAt   time.Time                 `json:"updated_at"`
 	Permissions []string                  `json:"permissions"`
+	Manager     string                    `json:"manager,omitempty"`
 }
 
 type secretPresence struct {
-	Set        bool `json:"set"`
-	Unreadable bool `json:"unreadable,omitempty"`
+	Set        bool       `json:"set"`
+	Unreadable bool       `json:"unreadable,omitempty"`
+	Revision   string     `json:"revision,omitempty"`
+	ChangedAt  *time.Time `json:"changed_at,omitempty"`
 }
 
 type listEntryResponse struct {
@@ -32,6 +35,7 @@ type listEntryResponse struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	Permissions []string  `json:"permissions"`
+	Manager     string    `json:"manager,omitempty"`
 }
 
 type newSlugResponse struct {
@@ -52,6 +56,7 @@ type roleBindingResponse struct {
 	Group      *roleBindingGroup `json:"group"`
 	Connection string            `json:"connection"`
 	Role       string            `json:"role"`
+	Manager    string            `json:"manager,omitempty"`
 }
 
 type roleBindingUser struct {

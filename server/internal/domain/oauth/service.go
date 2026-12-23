@@ -86,6 +86,8 @@ type Consent struct {
 }
 
 type Connection struct {
+	UID              string
+	Etag             string
 	Slug             string
 	Name             string
 	ClientID         string
@@ -142,7 +144,9 @@ type Service interface {
 	Connection(ctx context.Context, caller model.Principal, slug string) (ConnectionForm, error)
 	UpdateConnection(ctx context.Context, caller model.Principal, slug string, grant Grant) (FieldErrors, error)
 	UpdateConnectionWith(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error)
+	UpdateConnectionIf(ctx context.Context, caller model.Principal, slug, etag string, change func(Grant) Grant) (FieldErrors, error)
 	RevokeConnection(ctx context.Context, caller model.Principal, slug string) error
+	RevokeConnectionIf(ctx context.Context, caller model.Principal, slug, etag string) error
 	RevokeCurrent(ctx context.Context, caller model.Principal) error
 	DeviceFlow() bool
 	DeviceAuthorize(ctx context.Context, in DeviceAuthorizationInput) (DeviceAuthorization, error)
@@ -904,6 +908,7 @@ func (svc *service) AllConnections(ctx context.Context, caller model.Principal) 
 
 func connectionOf(t store.APIToken, scopes []store.APITokenScope) Connection {
 	c := Connection{
+		UID:              t.UID,
 		Slug:             t.Slug,
 		Name:             t.Name,
 		Scopes:           scopes,
@@ -920,7 +925,18 @@ func connectionOf(t store.APIToken, scopes []store.APITokenScope) Connection {
 	if t.GrantSet != nil {
 		c.Set = *t.GrantSet
 	}
+	c.Etag = grantEtag(c.UID, GrantOf(c))
 	return c
+}
+
+func grantEtag(uid string, g Grant) string {
+	var until string
+	if g.Until != nil {
+		until = g.Until.UTC().Format(time.RFC3339Nano)
+	}
+	body, _ := json.Marshal([]any{uid, g.Name, g.Set, g.RawQuery, slices.Sorted(slices.Values(g.Sources)), until})
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
 }
 
 func ownConnection(ctx context.Context, s store.Store, userID int64, slug string) (store.APIToken, error) {
@@ -964,11 +980,15 @@ func (svc *service) UpdateConnection(ctx context.Context, caller model.Principal
 }
 
 func (svc *service) UpdateConnectionWith(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error) {
+	return svc.UpdateConnectionIf(ctx, caller, slug, "", change)
+}
+
+func (svc *service) UpdateConnectionIf(ctx context.Context, caller model.Principal, slug, etag string, change func(Grant) Grant) (FieldErrors, error) {
 	if err := svc.requireOwnChange(ctx, caller, slug, audit.UserMCPConnectionUpdate); err != nil {
 		return nil, err
 	}
 	for range 3 {
-		errs, err := svc.updateConnection(ctx, caller, slug, change)
+		errs, err := svc.updateConnection(ctx, caller, slug, etag, change)
 		if !errors.Is(err, errGrantMoved) {
 			return errs, err
 		}
@@ -978,7 +998,7 @@ func (svc *service) UpdateConnectionWith(ctx context.Context, caller model.Princ
 
 var errGrantMoved = errors.New("oauth: the grant changed while it was updated")
 
-func (svc *service) updateConnection(ctx context.Context, caller model.Principal, slug string, change func(Grant) Grant) (FieldErrors, error) {
+func (svc *service) updateConnection(ctx context.Context, caller model.Principal, slug, etag string, change func(Grant) Grant) (FieldErrors, error) {
 	now := svc.now().UTC()
 	current, err := ownConnection(ctx, svc.store, caller.ID, slug)
 	if err != nil {
@@ -1038,12 +1058,20 @@ func (svc *service) updateConnection(ctx context.Context, caller model.Principal
 		if withoutSources(before, beforeScopes[before.ID]) {
 			return ErrConnectionNotFound
 		}
+		if err := conditional.Check(etag, connectionOf(before, beforeScopes[before.ID]).Etag); err != nil {
+			return err
+		}
 		if !sameGrant(GrantOf(connectionOf(before, beforeScopes[before.ID])), basis) {
 			return errGrantMoved
 		}
 		until := grant.Until
-		if limit := before.MaxExpiresAt; limit != nil && (until == nil || until.After(*limit)) {
-			until = limit
+		if limit := before.MaxExpiresAt; limit != nil {
+			if until != nil && until.After(*limit) {
+				return &untilTooLateError{limit: *limit}
+			}
+			if until == nil {
+				until = limit
+			}
 		}
 		after, err := tx.UpdateOAuthConnection(ctx, store.UpdateOAuthConnectionParams{
 			ID:        before.ID,
@@ -1069,7 +1097,19 @@ func (svc *service) updateConnection(ctx context.Context, caller model.Principal
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrConnectionNotFound
 	}
+	var late *untilTooLateError
+	if errors.As(err, &late) {
+		return FieldErrors{"until": "access of this grant ends at " + late.limit.UTC().Format(time.RFC3339) + " at the latest"}, nil
+	}
 	return nil, err
+}
+
+type untilTooLateError struct {
+	limit time.Time
+}
+
+func (e *untilTooLateError) Error() string {
+	return "oauth: the end of access is after the limit of the grant"
 }
 
 func withoutSources(t store.APIToken, scopes []store.APITokenScope) bool {
@@ -1090,6 +1130,10 @@ func sameGrant(a, b Grant) bool {
 }
 
 func (svc *service) RevokeConnection(ctx context.Context, caller model.Principal, slug string) error {
+	return svc.RevokeConnectionIf(ctx, caller, slug, "")
+}
+
+func (svc *service) RevokeConnectionIf(ctx context.Context, caller model.Principal, slug, etag string) error {
 	if err := svc.requireOwnChange(ctx, caller, slug, audit.UserMCPConnectionRevoke); err != nil {
 		return err
 	}
@@ -1098,10 +1142,32 @@ func (svc *service) RevokeConnection(ctx context.Context, caller model.Principal
 		return err
 	}
 	actor := audit.ActorFrom(caller)
-	dropped, err := svc.dropInTx(ctx, row.ID, revocation{
+	why := revocation{
 		action: audit.UserMCPConnectionRevoke, reason: "revoked by the user", metric: revokedByUser,
 		actor: &actor, owner: caller.ID,
+	}
+	dropped := false
+	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		if etag != "" {
+			before, err := tx.GetOAuthConnectionForUpdate(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			scopes, err := tx.ListAPITokenScopes(ctx, []int64{before.ID})
+			if err != nil {
+				return err
+			}
+			if err := conditional.Check(etag, connectionOf(before, scopes[before.ID]).Etag); err != nil {
+				return err
+			}
+		}
+		var err error
+		dropped, err = svc.drop(ctx, tx, row.ID, why)
+		return err
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrConnectionNotFound
+	}
 	if err != nil {
 		return err
 	}

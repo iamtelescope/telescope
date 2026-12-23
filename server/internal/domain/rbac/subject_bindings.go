@@ -62,6 +62,8 @@ func (svc *service) ListSubjectRoleBindings(ctx context.Context, caller model.Pr
 			Subject:   s,
 			Role:      r.Role,
 			CreatedAt: r.CreatedAt,
+			UID:       r.UID,
+			ManagedBy: r.ManagedBy,
 		})
 	}
 	return listing.Result[rolebinding.Binding]{Items: out, Total: total}, nil

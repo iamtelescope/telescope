@@ -206,12 +206,32 @@ func (f *fakeSvc) UpdateGroupName(_ context.Context, _ model.Principal, slug, na
 	return rbacdomain.Group{Slug: slug, Name: name}, nil, f.updateGroupErr
 }
 
-func (f *fakeSvc) AddGroupMembers(context.Context, model.Principal, string, []rolebinding.Subject) (rbacdomain.FieldErrors, error) {
+func (f *fakeSvc) AddGroupMembers(context.Context, model.Principal, string, []rolebinding.Subject, bool) ([]rbacdomain.GroupMember, rbacdomain.FieldErrors, error) {
+	return nil, nil, nil
+}
+
+func (f *fakeSvc) RemoveGroupMembers(context.Context, model.Principal, string, []rolebinding.Subject, []string) (rbacdomain.FieldErrors, error) {
 	return nil, nil
 }
 
-func (f *fakeSvc) RemoveGroupMembers(context.Context, model.Principal, string, []rolebinding.Subject) (rbacdomain.FieldErrors, error) {
-	return nil, nil
+func (f *fakeSvc) SetGroupMembers(context.Context, model.Principal, string, rbacdomain.MemberSetInput) (rbacdomain.MemberSetResult, rbacdomain.FieldErrors, error) {
+	return rbacdomain.MemberSetResult{}, nil, nil
+}
+
+func (f *fakeSvc) GroupMembersRevision(context.Context, model.Principal, string) (string, error) {
+	return "", nil
+}
+
+func (f *fakeSvc) SetGlobalRoleBindingManager(context.Context, model.Principal, string, string) (rolebinding.Binding, error) {
+	return rolebinding.Binding{}, nil
+}
+
+func (f *fakeSvc) SetGlobalRoleBindings(context.Context, model.Principal, rolebinding.SetInput) (rolebinding.SetResult, rbacdomain.FieldErrors, error) {
+	return rolebinding.SetResult{}, nil, nil
+}
+
+func (f *fakeSvc) GlobalRoleBindingRevision(context.Context, model.Principal) (string, error) {
+	return "", nil
 }
 
 func (f *fakeSvc) ListGlobalRoleBindings(context.Context, model.Principal, rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
@@ -222,7 +242,7 @@ func (f *fakeSvc) ListSubjectRoleBindings(context.Context, model.Principal, role
 	return listing.Result[rolebinding.Binding]{}, nil
 }
 
-func (f *fakeSvc) GrantGlobalRole(_ context.Context, _ model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, bool, rbacdomain.FieldErrors, error) {
+func (f *fakeSvc) GrantGlobalRole(_ context.Context, _ model.Principal, s rolebinding.Subject, role string, _ rolebinding.Options) (rolebinding.Binding, bool, rbacdomain.FieldErrors, error) {
 	if f.forbidden {
 		return rolebinding.Binding{}, false, nil, rbacdomain.ErrForbidden
 	}
@@ -231,7 +251,7 @@ func (f *fakeSvc) GrantGlobalRole(_ context.Context, _ model.Principal, s rolebi
 	return rolebinding.Binding{}, false, f.globalRoleErrs, f.grantErr
 }
 
-func (f *fakeSvc) RevokeGlobalRole(_ context.Context, _ model.Principal, s rolebinding.Subject, role string) (rbacdomain.FieldErrors, error) {
+func (f *fakeSvc) RevokeGlobalRole(_ context.Context, _ model.Principal, s rolebinding.Subject, role string, _ rolebinding.Options) (rbacdomain.FieldErrors, error) {
 	if f.forbidden {
 		return nil, rbacdomain.ErrForbidden
 	}
@@ -1186,4 +1206,12 @@ func TestUsers_ExcludeGroup(t *testing.T) {
 	r.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Zero(t, open.lastExclude, "the open list must not filter by membership")
+}
+
+func (f *fakeSvc) UpdateGroup(ctx context.Context, u model.Principal, slug string, in rbacdomain.UpdateGroupInput) (rbacdomain.Group, rbacdomain.FieldErrors, error) {
+	name := ""
+	if in.Name != nil {
+		name = *in.Name
+	}
+	return f.UpdateGroupName(ctx, u, slug, name, in.Etag)
 }

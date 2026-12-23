@@ -41,9 +41,9 @@ func TestData_EncodesTheStoredFormat(t *testing.T) {
 	assert.JSONEq(t, `{"host":"h","port":9030,"user":"u","ssl":false,"verify":false}`, string(encoded),
 		"absent optionals are not materialised as null, and starrocks stores what clickhouse does")
 
-	encoded, err = encodeData(&KubernetesData{AuthMode: KubernetesAuthKubeconfig, KubeconfigHash: "abc"})
+	encoded, err = encodeData(&KubernetesData{AuthMode: KubernetesAuthKubeconfig})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"auth_mode":"kubeconfig","kubeconfig_hash":"abc"}`, string(encoded))
+	assert.JSONEq(t, `{"auth_mode":"kubeconfig"}`, string(encoded), "no hash of the kubeconfig is stored")
 
 	encoded, err = encodeData(&KubernetesData{AuthMode: KubernetesAuthKubeconfig, KubeconfigPath: "~/.kube/config"})
 	require.NoError(t, err)
@@ -96,12 +96,10 @@ func TestData_StoredUnknownKindIsAnError(t *testing.T) {
 	assert.ErrorIs(t, err, ErrUnsupportedKind)
 }
 
-func TestKubeconfigHash_IsTheSHA256OfTheSecret(t *testing.T) {
-	in := &KubernetesData{KubeconfigHash: "sent-by-client"}
-	out := withKubeconfigHash(in, secretBag{"kubeconfig": "apiVersion: v1"}).(*KubernetesData)
-	assert.Equal(t, "f15401546056c580a76c2c3fd86b1ad831a4d70b92c3d474fd6950935fff6f27", out.KubeconfigHash)
-	assert.Equal(t, "sent-by-client", in.KubeconfigHash, "the caller's struct is not changed")
-	assert.Empty(t, withKubeconfigHash(in, secretBag{}).(*KubernetesData).KubeconfigHash)
-	docker := &DockerData{Address: "x"}
-	assert.Same(t, docker, withKubeconfigHash(docker, secretBag{}))
+func TestData_StoredKubeconfigHashIsDropped(t *testing.T) {
+	d, err := decodeStoredData("kubernetes", json.RawMessage(`{"auth_mode":"kubeconfig","kubeconfig_hash":"h"}`))
+	require.NoError(t, err)
+	encoded, err := encodeData(d)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"auth_mode":"kubeconfig"}`, string(encoded), "a row written before 1.1 loses its hash on the next write")
 }

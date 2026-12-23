@@ -32,6 +32,12 @@
         "usage": "Read the systemguardrails from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "mcp-rate-per-user",
         "type": "rate",
         "usage": "MCP calls per period, per user: REQUESTS/PERIOD, such as 100/1m"
@@ -54,6 +60,9 @@
           "type": "object"
         },
         "etag": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "mcp_rate_per_user": {

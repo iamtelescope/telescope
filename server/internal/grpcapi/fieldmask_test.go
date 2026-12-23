@@ -58,7 +58,7 @@ func TestRequestMask_EmptyMaskTakesEveryFieldThatIsSet(t *testing.T) {
 func TestRequestMask_UnknownAndReadOnlyPathsAreRefused(t *testing.T) {
 	for _, p := range []string{"nope", "clickhouse.nope", "name.x", "slug", "uid", "kind", "create_time", "update_time",
 		"clickhouse.password_set", "kubernetes.kubeconfig_hash", "kubernetes.kubeconfig.kubeconfig_hash",
-		"kubernetes.credentials.token_set"} {
+		"kubernetes.credentials.token_set", "secret_states"} {
 		_, err := requestMask(&telescopev1.Connection{}, paths(p), "connection")
 		assert.Contains(t, maskViolation(t, err), "update_mask", "path %q", p)
 	}

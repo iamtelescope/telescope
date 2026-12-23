@@ -7,6 +7,8 @@ export type McpAccess = 'everyone' | 'permission' | 'off'
 export interface SystemSettings {
     mcp_access: McpAccess
     update_time?: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 const PATH = '/ui/v1/system-settings'

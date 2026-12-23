@@ -130,6 +130,13 @@ message CreateTokenRequest {
 message DeleteTokenRequest {
   // Slug of the token.
   string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // `uid` of the token as read. When set, only that token is deleted: a
+  // token made again with the same slug is not, and the call fails with
+  // NOT_FOUND. A token never changes, so it has no `etag`.
+  string uid = 2 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4
+  ];
 }
 
 // Request for ListTokenPermissions.

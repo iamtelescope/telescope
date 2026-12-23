@@ -12,8 +12,12 @@ import (
 const userColumns = `
 	id, uid, username, kind, first_name, last_name, provider, provider_user_id, password_hash,
 	is_active, created_at, updated_at, last_login_at, avatar_url,
-	invite_code_hash, invite_expires_at
+	invite_code_hash, invite_expires_at, managed_by
 `
+
+var userEtagVolatile = []string{"last_login_at", "avatar_url", "password_hash", "invite_code_hash"}
+
+var userSelect = userColumns + ", " + etagColumn("users", userEtagVolatile...)
 
 func (s *Store) GetUserByID(ctx context.Context, id int64) (store.User, error) {
 	return getUserByID(ctx, s.q, id)
@@ -22,7 +26,7 @@ func (s *Store) GetUserByID(ctx context.Context, id int64) (store.User, error) {
 func getUserByID(ctx context.Context, q querier, id int64) (store.User, error) {
 	var u store.User
 	err := pgxscan.Get(ctx, q, &u,
-		`SELECT `+userColumns+` FROM users WHERE id = $1`, id)
+		`SELECT `+userSelect+` FROM users WHERE id = $1`, id)
 	if err != nil {
 		return store.User{}, mapErr(err)
 	}
@@ -36,7 +40,7 @@ func (s *Store) GetUserByUsername(ctx context.Context, username string) (store.U
 func getUserByUsername(ctx context.Context, q querier, username string) (store.User, error) {
 	var u store.User
 	err := pgxscan.Get(ctx, q, &u,
-		`SELECT `+userColumns+` FROM users WHERE username = $1 AND kind = 'user'`, username)
+		`SELECT `+userSelect+` FROM users WHERE username = $1 AND kind = 'user'`, username)
 	if err != nil {
 		return store.User{}, mapErr(err)
 	}
@@ -46,7 +50,7 @@ func getUserByUsername(ctx context.Context, q querier, username string) (store.U
 func (s *Store) GetUserByProvider(ctx context.Context, provider, providerUserID string) (store.User, error) {
 	var u store.User
 	err := pgxscan.Get(ctx, s.q, &u,
-		`SELECT `+userColumns+` FROM users WHERE provider = $1 AND provider_user_id = $2`,
+		`SELECT `+userSelect+` FROM users WHERE provider = $1 AND provider_user_id = $2`,
 		provider, providerUserID)
 	if err != nil {
 		return store.User{}, mapErr(err)
@@ -73,11 +77,11 @@ func createUser(ctx context.Context, q querier, in store.CreateUserParams) (stor
 	err := pgxscan.Get(ctx, q, &out, `
 		INSERT INTO users (
 			username, first_name, last_name, provider, provider_user_id, password_hash,
-			is_active, avatar_url, invite_code_hash, invite_expires_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING `+userColumns,
+			is_active, avatar_url, invite_code_hash, invite_expires_at, managed_by
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING `+userSelect,
 		in.Username, in.FirstName, in.LastName, in.Provider, in.ProviderUserID, in.PasswordHash,
-		in.IsActive, in.AvatarURL, in.InviteCodeHash, in.InviteExpiresAt,
+		in.IsActive, in.AvatarURL, in.InviteCodeHash, in.InviteExpiresAt, in.ManagedBy,
 	)
 	if err != nil {
 		return store.User{}, mapErr(err)
@@ -110,7 +114,7 @@ func (s *Store) GetUserRefsByUsernames(ctx context.Context, usernames []string) 
 	if len(usernames) == 0 {
 		return out, nil
 	}
-	rows, err := s.q.Query(ctx, `SELECT username, id, kind FROM users WHERE username = ANY($1)`, usernames)
+	rows, err := s.q.Query(ctx, `SELECT username, id, kind, COALESCE(provider, '') FROM users WHERE username = ANY($1)`, usernames)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -118,7 +122,7 @@ func (s *Store) GetUserRefsByUsernames(ctx context.Context, usernames []string) 
 	for rows.Next() {
 		var name string
 		var ref store.UserRef
-		if err := rows.Scan(&name, &ref.ID, &ref.Kind); err != nil {
+		if err := rows.Scan(&name, &ref.ID, &ref.Kind, &ref.Provider); err != nil {
 			return nil, mapErr(err)
 		}
 		out[name] = ref
@@ -139,6 +143,19 @@ func (s *Store) SetUserActive(ctx context.Context, id int64, isActive bool) erro
 	tag, err := s.q.Exec(ctx,
 		`UPDATE users SET is_active = $2, updated_at = now() WHERE id = $1`,
 		id, isActive)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetUserManagedBy(ctx context.Context, id int64, managedBy string) error {
+	tag, err := s.q.Exec(ctx,
+		`UPDATE users SET managed_by = $2, updated_at = now() WHERE id = $1`,
+		id, managedBy)
 	if err != nil {
 		return err
 	}

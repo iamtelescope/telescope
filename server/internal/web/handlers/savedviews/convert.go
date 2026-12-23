@@ -21,6 +21,7 @@ func toSavedViewResponse(v svdomain.SavedView) savedViewResponse {
 		Version:     v.Version,
 		Permissions: v.Permissions,
 		Kind:        v.Kind,
+		Manager:     v.ManagedBy,
 	}
 }
 

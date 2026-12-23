@@ -33,7 +33,7 @@ func roleBindingTableFor(object store.RoleBindingObject) (roleBindingTable, erro
 const (
 	roleBindingSubjectKind = `COALESCE(u.kind, 'group')`
 	roleBindingSubjectName = `COALESCE(u.username, g.slug)`
-	roleBindingColumns     = `b.role, b.created_at, ` + roleBindingSubjectKind + ` AS subject_kind, ` + roleBindingSubjectName + ` AS subject_name,
+	roleBindingColumns     = `b.role, b.created_at, b.uid::text AS uid, b.managed_by, ` + roleBindingSubjectKind + ` AS subject_kind, ` + roleBindingSubjectName + ` AS subject_name,
 		u.id AS user_id, u.username, u.kind AS user_kind, u.first_name, u.last_name, u.is_active, u.last_login_at,
 		g.id AS group_id, g.slug AS group_slug, g.name AS group_name`
 )
@@ -157,6 +157,20 @@ func (s *Store) GetRoleBinding(ctx context.Context, object store.RoleBindingObje
 	return row, nil
 }
 
+func (s *Store) GetRoleBindingByUID(ctx context.Context, object store.RoleBindingObject, objectID int64, uid string) (store.RoleBindingRow, error) {
+	t, err := roleBindingTableFor(object)
+	if err != nil {
+		return store.RoleBindingRow{}, err
+	}
+	var args sqlArgs
+	where := whereSQL(t.objectClause(&args, objectID), "b.uid = "+args.add(uid)+"::uuid")
+	var row store.RoleBindingRow
+	if err := pgxscan.Get(ctx, s.q, &row, `SELECT `+roleBindingColumns+t.from()+where+` FOR SHARE OF b`, args...); err != nil {
+		return store.RoleBindingRow{}, mapErr(err)
+	}
+	return row, nil
+}
+
 const grantReadbackAttempts = 3
 
 func (s *Store) GrantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error) {
@@ -164,6 +178,9 @@ func (s *Store) GrantRoleBinding(ctx context.Context, object store.RoleBindingOb
 	var created bool
 	err := s.WithTx(ctx, func(tx store.Store) error {
 		ps := tx.(*Store)
+		if err := ps.LockRoleBindings(ctx, object, key.ObjectID); err != nil {
+			return err
+		}
 		_, err := ps.GetRoleBinding(ctx, object, key)
 		created = errors.Is(err, store.ErrNotFound)
 		if err != nil && !created {
@@ -184,6 +201,55 @@ func (s *Store) GrantRoleBinding(ctx context.Context, object store.RoleBindingOb
 		return store.RoleBindingRow{}, false, err
 	}
 	return row, created, nil
+}
+
+func (s *Store) SetRoleBindingManagedBy(ctx context.Context, object store.RoleBindingObject, uid, managedBy string) error {
+	t, err := roleBindingTableFor(object)
+	if err != nil {
+		return err
+	}
+	tag, err := s.q.Exec(ctx, `UPDATE `+t.name+` SET managed_by = $2 WHERE uid = $1::uuid`, uid, managedBy)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) LockRoleBindings(ctx context.Context, object store.RoleBindingObject, objectID int64) error {
+	_, err := s.q.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("role_bindings:%s:%d", object, objectID))
+	return mapErr(err)
+}
+
+func (s *Store) ListAllRoleBindings(ctx context.Context, object store.RoleBindingObject, objectID int64) ([]store.RoleBindingRow, error) {
+	t, err := roleBindingTableFor(object)
+	if err != nil {
+		return nil, err
+	}
+	var args sqlArgs
+	where := whereSQL(t.objectClause(&args, objectID))
+	rows := []store.RoleBindingRow{}
+	query := `SELECT ` + roleBindingColumns + t.from() + where + ` ORDER BY ` + roleBindingSubjectKind + `, ` + roleBindingSubjectName + `, b.role`
+	if err := pgxscan.Select(ctx, s.q, &rows, query, args...); err != nil {
+		return nil, mapErr(err)
+	}
+	return rows, nil
+}
+
+func (s *Store) RoleBindingRevision(ctx context.Context, object store.RoleBindingObject, objectID int64) (string, error) {
+	t, err := roleBindingTableFor(object)
+	if err != nil {
+		return "", err
+	}
+	var args sqlArgs
+	where := whereSQL(t.objectClause(&args, objectID))
+	var uids []string
+	if err := pgxscan.Select(ctx, s.q, &uids, `SELECT b.uid::text FROM `+t.name+` b`+where, args...); err != nil {
+		return "", mapErr(err)
+	}
+	return store.ListRevision(uids), nil
 }
 
 func (s *Store) grantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) error {
@@ -228,7 +294,7 @@ func (s *Store) ListSubjectRoleBindingsPage(ctx context.Context, in store.Subjec
 		return nil, 0, fmt.Errorf("postgres: subject role bindings without a subject")
 	}
 	branch := func(kind, rank, name, from, vis string) string {
-		return `SELECT '` + kind + `' AS resource_kind, ` + rank + ` AS kind_rank, ` + name + ` AS resource_name, b.role, b.created_at, b.id
+		return `SELECT '` + kind + `' AS resource_kind, ` + rank + ` AS kind_rank, ` + name + ` AS resource_name, b.role, b.created_at, b.id, b.uid::text AS uid, b.managed_by
 			FROM ` + from + whereSQL(subject, vis)
 	}
 	var parts []string
@@ -273,7 +339,7 @@ func (s *Store) ListSubjectRoleBindingsPage(ctx context.Context, in store.Subjec
 	}
 	rank := searchRank(&args, in.Search, "rb.resource_name")
 	rows := []store.SubjectRoleBindingRow{}
-	query := `SELECT rb.resource_kind, rb.resource_name, rb.role, rb.created_at` + from + where +
+	query := `SELECT rb.resource_kind, rb.resource_name, rb.role, rb.created_at, rb.uid, rb.managed_by` + from + where +
 		orderSQL(rank, column, in.Desc, tiebreak) + windowSQL(&args, in.Window)
 	if err := pgxscan.Select(ctx, s.q, &rows, query, args...); err != nil {
 		return nil, 0, mapErr(err)

@@ -28,6 +28,7 @@ func savedViewFromStore(r store.SavedView, owner, updatedBy *UserRef, u model.Pr
 		UpdatedAt:   r.UpdatedAt,
 		UpdatedBy:   updatedBy,
 		Version:     r.Version,
+		ManagedBy:   r.ManagedBy,
 		Permissions: viewPermissions(r, u, sourcePerms),
 		Kind:        viewKind(r, u),
 		Etag:        r.Etag,

@@ -12,7 +12,7 @@ import (
 const sourceColumns = `id, uid, kind, type, slug, name, description, time_column, date_column,
 	uniq_column, severity_column, severity_rules, columns, transformers, renderers,
 	default_chosen_columns, support_raw_query, execute_query_on_open, context_columns,
-	conn_id, data, query_mode, created_at, updated_at`
+	conn_id, data, query_mode, created_at, updated_at, managed_by`
 
 func (s *Store) ListSources(ctx context.Context) ([]store.Source, error) {
 	var rows []store.Source
@@ -120,12 +120,12 @@ func (s *Store) CreateSource(ctx context.Context, in store.CreateSourceParams) (
 				kind, slug, name, description, time_column, date_column,
 				uniq_column, severity_column, severity_rules, columns, transformers,
 				renderers, default_chosen_columns, support_raw_query,
-				execute_query_on_open, context_columns, conn_id, data, query_mode, type
+				execute_query_on_open, context_columns, conn_id, data, query_mode, type, managed_by
 			) VALUES (
 				$1, $2, $3, $4, $5, $6,
 				$7, $8, $9::jsonb, $10::jsonb, $11::jsonb,
 				$12::jsonb, $13::jsonb, $14,
-				$15, $16::jsonb, $17, $18::jsonb, $19, $20
+				$15, $16::jsonb, $17, $18::jsonb, $19, $20, $25
 			) RETURNING `+sourceSelect+`
 		), limits AS (
 			INSERT INTO guardrails (source_id, max_concurrent_per_user, timeout_ms, max_streams_per_user, max_stream_targets)
@@ -137,7 +137,7 @@ func (s *Store) CreateSource(ctx context.Context, in store.CreateSourceParams) (
 		string(in.Renderers), string(in.DefaultChosenColumns), in.SupportRawQuery,
 		in.ExecuteQueryOnOpen, string(in.ContextColumns), in.ConnectionID, string(in.Data), in.QueryMode, in.Type,
 		store.DefaultSourceMaxConcurrentPerUser, store.DefaultQueryTimeoutMS,
-		store.DefaultSourceMaxStreamsPerUser, store.DefaultSourceMaxStreamTargets)
+		store.DefaultSourceMaxStreamsPerUser, store.DefaultSourceMaxStreamTargets, in.ManagedBy)
 	if err != nil {
 		return store.Source{}, mapErr(err)
 	}
@@ -152,14 +152,14 @@ func (s *Store) UpdateSource(ctx context.Context, in store.UpdateSourceParams) e
 			severity_column = $7, severity_rules = $8::jsonb,
 			columns = $9::jsonb, default_chosen_columns = $10::jsonb,
 			execute_query_on_open = $11, conn_id = $12,
-			data = $13::jsonb, context_columns = $14::jsonb, updated_at = now()
+			data = $13::jsonb, context_columns = $14::jsonb, managed_by = $15, updated_at = now()
 		WHERE id = $1
 	`, in.ID, in.Slug, in.Name, in.Description,
 		in.TimeColumn, in.DateColumn,
 		in.SeverityColumn, nullableJSON(in.SeverityRules),
 		string(in.Columns), string(in.DefaultChosenColumns),
 		in.ExecuteQueryOnOpen, in.ConnectionID,
-		string(in.Data), string(in.ContextColumns))
+		string(in.Data), string(in.ContextColumns), in.ManagedBy)
 	if err != nil {
 		return mapErr(err)
 	}

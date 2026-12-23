@@ -9,12 +9,14 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -51,6 +53,9 @@ type Service interface {
 	GrantRole(ctx context.Context, u model.Principal, slug string, in RoleMutationInput) (RoleBinding, bool, FieldErrors, error)
 
 	RevokeRole(ctx context.Context, u model.Principal, slug string, in RoleMutationInput) (deleted bool, fieldErrs FieldErrors, err error)
+	SetRoleBindings(ctx context.Context, u model.Principal, slug string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
+	SetRoleBindingManager(ctx context.Context, u model.Principal, slug, uid, manager string) (rolebinding.Binding, error)
+	RoleBindingRevision(ctx context.Context, u model.Principal, slug string) (string, error)
 }
 
 type Store interface {
@@ -77,6 +82,7 @@ type Store interface {
 	GetGroupByID(ctx context.Context, id int64) (store.Group, error)
 	ListConnectionRoleBindingsByConnection(ctx context.Context, connectionID int64) ([]store.ConnectionRoleBinding, error)
 	ListConnectionRoleBindingsPage(ctx context.Context, in store.RoleBindingListParams) ([]store.RoleBindingRow, int, error)
+	RoleBindingRevision(ctx context.Context, object store.RoleBindingObject, objectID int64) (string, error)
 	GrantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error)
 
 	WithTx(ctx context.Context, fn func(tx store.Store) error) error
@@ -229,6 +235,9 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 	if errs := validateTopLevel(in); len(errs) > 0 {
 		return Connection{}, errs, nil
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Connection{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
 	if errs := validateData(in.Kind, in.Data); len(errs) > 0 {
 		return Connection{}, errs, nil
 	}
@@ -244,7 +253,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 	if errs := validateSecretBag(in.Kind, in.Data, bag); len(errs) > 0 {
 		return Connection{}, errs, nil
 	}
-	data, err := encodeData(withKubeconfigHash(in.Data, bag))
+	data, err := encodeData(in.Data)
 	if err != nil {
 		return Connection{}, nil, err
 	}
@@ -257,11 +266,12 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 			Name:        in.Name,
 			Description: in.Description,
 			Data:        data,
+			ManagedBy:   managed.Initial(in.ManagedBy),
 		})
 		if err != nil {
 			return err
 		}
-		sealed, err := svc.secrets.seal(ctx, row.ID, row.Kind, bag)
+		sealed, err := svc.secrets.seal(ctx, row.ID, row.Kind, bag, nextRevisions(nil, nil, false, bag, time.Now()))
 		if err != nil {
 			return err
 		}
@@ -275,7 +285,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (Co
 		}
 		actor, target := audit.ActorFrom(u), connectionTarget(row)
 		if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.ConnectionCreate, Actor: actor, Target: target},
-			nil, projectConnection(row.Kind, row.Name, row.Description, in.Data, bag)); err != nil {
+			nil, projectConnection(row.Kind, row.Name, row.Description, row.ManagedBy, in.Data, bag)); err != nil {
 			return err
 		}
 		if _, err := svc.audit.Record(ctx, tx, audit.Event{
@@ -345,16 +355,23 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	if in.Slug != "" && in.Slug != current.Slug {
 		return Connection{}, FieldErrors{"slug": common.SlugImmutableMessage}, nil
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Connection{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
 
 	var fieldErrs FieldErrors
 	var out Connection
-	etag, unchecked := in.Etag, in.Unchecked
+	etag, unchecked, sentLabel := in.Etag, in.Unchecked, in.ManagedBy
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		existing, err := tx.GetConnectionForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}
 		if err := conditional.Check(etag, existing.Etag); err != nil {
+			return err
+		}
+		label, err := managed.Next(ctx, existing.ManagedBy, sentLabel)
+		if err != nil {
 			return err
 		}
 		storedData, _ := decodeStoredData(existing.Kind, existing.Data)
@@ -417,16 +434,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			fieldErrs = errs
 			return nil
 		}
-		data, err := encodeData(withKubeconfigHash(in.Data, bag))
+		data, err := encodeData(in.Data)
 		if err != nil {
 			return err
-		}
-		sealed := existing.Secrets
-		if reseal || !maps.Equal(bag, stored) {
-			sealed, err = svc.secrets.seal(ctx, id, in.Kind, bag)
-			if err != nil {
-				return err
-			}
 		}
 		before := stored
 		beforeReadable := true
@@ -436,7 +446,16 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 				beforeReadable = false
 			}
 		}
-		if beforeReadable && unchanged(existing, in, data, before, bag) {
+		before = secretsBefore(ctx, before, incoming)
+		sealed := existing.Secrets
+		if reseal || !maps.Equal(bag, before) {
+			_, prevRevs, _ := storedSecretState(existing.Secrets)
+			sealed, err = svc.secrets.seal(ctx, id, in.Kind, bag, nextRevisions(prevRevs, before, beforeReadable, bag, time.Now()))
+			if err != nil {
+				return err
+			}
+		}
+		if beforeReadable && existing.ManagedBy == label && unchanged(existing, in, data, before, bag) {
 			out, err = load(ctx, tx, u, id)
 			return err
 		}
@@ -447,6 +466,7 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			Description: in.Description,
 			Data:        data,
 			Secrets:     sealed,
+			ManagedBy:   label,
 		}); err != nil {
 			return err
 		}
@@ -455,8 +475,8 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		}
 		if err := svc.audit.Change(ctx, tx,
 			audit.Event{Action: audit.ConnectionUpdate, Actor: audit.ActorFrom(u), Target: connectionTarget(existing)},
-			projectConnection(existing.Kind, existing.Name, existing.Description, storedData, before),
-			projectConnection(in.Kind, in.Name, in.Description, in.Data, bag)); err != nil {
+			projectConnection(existing.Kind, existing.Name, existing.Description, existing.ManagedBy, storedData, before),
+			projectConnection(in.Kind, in.Name, in.Description, label, in.Data, bag)); err != nil {
 			return err
 		}
 		tx.AfterCommit(datasources.NotifyConfigChanged)
@@ -477,14 +497,18 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 
 func unchanged(existing store.Connection, in Input, data []byte, before, after secretBag) bool {
 	return existing.Kind == in.Kind && existing.Name == in.Name && existing.Description == in.Description &&
-		sameJSON(existing.Data, data) && maps.Equal(before, after)
+		sameData(existing.Data, data) && maps.Equal(before, after)
 }
 
-func sameJSON(a, b []byte) bool {
-	var x, y any
+const droppedHashKey = "kubeconfig_hash"
+
+func sameData(a, b []byte) bool {
+	var x, y map[string]any
 	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
 		return false
 	}
+	delete(x, droppedHashKey)
+	delete(y, droppedHashKey)
 	return reflect.DeepEqual(x, y)
 }
 
@@ -514,6 +538,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug, etag st
 		if err := conditional.Check(etag, existing.Etag); err != nil {
 			return err
 		}
+		if err := managed.Check(ctx, existing.ManagedBy); err != nil {
+			return err
+		}
 		n, err := tx.CountSourcesByConnection(ctx, id)
 		if err != nil {
 			return err
@@ -536,7 +563,7 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug, etag st
 		}
 		if err := svc.audit.Change(ctx, tx,
 			audit.Event{Action: audit.ConnectionDelete, Actor: actor, Target: connectionTarget(existing)},
-			projectConnection(existing.Kind, existing.Name, existing.Description, storedData, bag), nil); err != nil {
+			projectConnection(existing.Kind, existing.Name, existing.Description, existing.ManagedBy, storedData, bag), nil); err != nil {
 			return err
 		}
 		tx.AfterCommit(datasources.NotifyConfigChanged)
@@ -593,15 +620,30 @@ func (svc *service) requireGrant(ctx context.Context, u model.Principal, slug st
 		if action != "" {
 			svc.audit.Refuse(ctx, svc.store, err, u, action, connectionTarget(row))
 		}
-		if errors.Is(err, rbac.ErrHidden) {
-			return store.Connection{}, ErrNotFound
-		}
-		if errors.Is(err, rbac.ErrForbidden) {
-			return store.Connection{}, ErrInsufficientPermissions
-		}
-		return store.Connection{}, err
+		return store.Connection{}, grantError(err)
 	}
 	return row, nil
+}
+
+func grantError(err error) error {
+	var denied *rbac.DeniedError
+	switch {
+	case !errors.As(err, &denied):
+		return err
+	case errors.Is(err, rbac.ErrHidden):
+		return ErrNotFound
+	default:
+		return ErrInsufficientPermissions
+	}
+}
+
+func (svc *service) authority(u model.Principal, id int64) rolebinding.Authority {
+	return rolebinding.Authority{Caller: u, Held: func(ctx context.Context, tx store.Store) ([]string, error) {
+		if err := rbac.RequireConnectionPermission(ctx, tx, u, id, rbac.PermConnectionGrant); err != nil {
+			return nil, err
+		}
+		return rbac.ConnectionPermissionsFor(ctx, tx, u, id)
+	}}
 }
 
 func (svc *service) GrantableRoles(ctx context.Context, u model.Principal, slug string) ([]rbac.GrantableRole, error) {
@@ -641,7 +683,7 @@ func (svc *service) ListRoleBindings(ctx context.Context, u model.Principal, slu
 
 func roleBindingFromRow(connection string, r store.RoleBindingRow) RoleBinding {
 	b := rolebinding.FromRow(r)
-	rb := RoleBinding{Role: r.Role, Connection: connection, Subject: b.Subject, CreatedAt: b.CreatedAt}
+	rb := RoleBinding{Role: r.Role, Connection: connection, Subject: b.Subject, CreatedAt: b.CreatedAt, UID: r.UID, ManagedBy: r.ManagedBy}
 	switch {
 	case r.UserID != nil:
 		rb.User = &RoleBindingUser{
@@ -703,13 +745,6 @@ func (svc *service) roleKey(ctx context.Context, u model.Principal, slug string,
 	if msg != "" {
 		return store.Connection{}, store.RoleBindingKey{}, FieldErrors{"subject": msg}, nil
 	}
-	held, err := rbac.ConnectionPermissionsFor(ctx, svc.store, u, row.ID)
-	if err != nil {
-		return store.Connection{}, store.RoleBindingKey{}, nil, err
-	}
-	if err := rolebinding.RequireCovers(ctx, svc.audit, svc.store, u, svc.roleMutation(u, row, key, in), action, held); err != nil {
-		return store.Connection{}, store.RoleBindingKey{}, nil, err
-	}
 	return row, key, nil, nil
 }
 
@@ -718,17 +753,12 @@ func (svc *service) GrantRole(ctx context.Context, u model.Principal, slug strin
 	if errs != nil || err != nil {
 		return RoleBinding{}, false, errs, err
 	}
-	var stored store.RoleBindingRow
-	var created bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		stored, created, err = rolebinding.Grant(ctx, svc.audit, tx, svc.roleMutation(u, row, key, in))
-		return err
-	})
+	stored, created, err := rolebinding.GrantAs(ctx, svc.audit, svc.store, svc.authority(u, row.ID), svc.roleMutation(u, row, key, in))
 	if errors.Is(err, rolebinding.ErrRoleGone) {
 		return RoleBinding{}, false, FieldErrors{"role": fmt.Sprintf("unknown connection role: %q", in.Role)}, nil
 	}
 	if err != nil {
-		return RoleBinding{}, false, nil, err
+		return RoleBinding{}, false, nil, grantError(err)
 	}
 	return roleBindingFromRow(row.Slug, stored), created, nil, nil
 }
@@ -738,13 +768,9 @@ func (svc *service) RevokeRole(ctx context.Context, u model.Principal, slug stri
 	if errs != nil || err != nil {
 		return false, errs, err
 	}
-	var removed bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		removed, err = rolebinding.Revoke(ctx, svc.audit, tx, svc.roleMutation(u, row, key, in))
-		return err
-	})
+	removed, err := rolebinding.RevokeAs(ctx, svc.audit, svc.store, svc.authority(u, row.ID), svc.roleMutation(u, row, key, in))
 	if err != nil {
-		return false, nil, err
+		return false, nil, grantError(err)
 	}
 	return removed, nil, nil
 }
@@ -756,5 +782,42 @@ func (svc *service) roleMutation(u model.Principal, row store.Connection, key st
 		Slug:    row.Slug,
 		Subject: in.Subject,
 		Actor:   audit.ActorFrom(u),
+		Options: in.Options,
 	}
+}
+
+func (svc *service) RoleBindingRevision(ctx context.Context, u model.Principal, slug string) (string, error) {
+	row, err := svc.requireGrant(ctx, u, slug, "")
+	if err != nil {
+		return "", err
+	}
+	return svc.store.RoleBindingRevision(ctx, store.RoleBindingObjectConnection, row.ID)
+}
+
+func (svc *service) SetRoleBindings(ctx context.Context, u model.Principal, slug string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error) {
+	row, err := svc.requireGrant(ctx, u, slug, audit.ConnectionRoleGrant)
+	if err != nil {
+		return rolebinding.SetResult{}, nil, err
+	}
+	res, errs, err := rolebinding.Set(ctx, svc.audit, svc.store, svc.bindingSet(u, row), in)
+	return res, errs, grantError(err)
+}
+
+func (svc *service) bindingSet(u model.Principal, row store.Connection) rolebinding.SetTarget {
+	return rolebinding.SetTarget{
+		Object:    store.RoleBindingObjectConnection,
+		ObjectID:  row.ID,
+		Slug:      row.Slug,
+		Authority: svc.authority(u, row.ID),
+		What:      "connection",
+	}
+}
+
+func (svc *service) SetRoleBindingManager(ctx context.Context, u model.Principal, slug, uid, manager string) (rolebinding.Binding, error) {
+	row, err := svc.requireGrant(ctx, u, slug, audit.ConnectionRoleGrant)
+	if err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManager(ctx, svc.audit, svc.store, svc.bindingSet(u, row), uid, manager)
+	return b, grantError(err)
 }

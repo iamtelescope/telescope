@@ -10,6 +10,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/crypto"
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
 	"github.com/iamtelescope/telescope/internal/testutil"
@@ -277,4 +278,39 @@ func TestMCPTools_AnAgentKeepsASavedView(t *testing.T) {
 	gone, isError := mcpCall(t, session, "get_saved_view", map[string]any{"source": slug, "slug": view})
 	assert.True(t, isError)
 	assert.Contains(t, gone, "There is no such source or saved view")
+}
+
+func TestMCPTools_AnAgentChangesAManagedObjectOnlyWhenAsked(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	ctx := context.Background()
+	session := f.adminSession(t)
+	slug := testutil.UniqueSlug(t, "tf-conn")
+	label := "terraform"
+	_, fieldErrs, err := f.deps.Connections.Create(ctx, f.admin, connsdomain.Input{
+		Kind: "docker", Slug: slug, Name: "Managed", ManagedBy: &label,
+		Data: &connsdomain.DockerData{Address: "unix:///var/run/docker.sock"},
+	})
+	require.NoError(t, err)
+	require.Empty(t, fieldErrs)
+	t.Cleanup(func() { _, _ = f.deps.Connections.Delete(managed.WithIgnore(ctx, true), f.admin, slug, "") })
+
+	got := mcpJSON[map[string]any](t, session, "get_connection", map[string]any{"slug": slug})
+	assert.Equal(t, "terraform", got["manager"])
+
+	refused, isError := mcpCall(t, session, "update_connection", map[string]any{"slug": slug, "description": "by an agent"})
+	assert.True(t, isError)
+	assert.Contains(t, refused, `managed by "terraform"`)
+	assert.Contains(t, refused, "ignore_manager")
+	still := mcpJSON[map[string]any](t, session, "get_connection", map[string]any{"slug": slug})
+	assert.Nil(t, still["description"], "a refused change changes nothing")
+
+	changed := mcpJSON[map[string]any](t, session, "update_connection", map[string]any{"slug": slug, "description": "by an agent", "ignore_manager": true})
+	assert.Equal(t, "by an agent", changed["description"])
+	assert.Equal(t, "terraform", changed["manager"], "a confirmed change keeps the label")
+
+	_, isError = mcpCall(t, session, "delete_connection", map[string]any{"slug": slug})
+	assert.True(t, isError)
+	mcpJSON[map[string]any](t, session, "delete_connection", map[string]any{"slug": slug, "ignore_manager": true})
+	_, err = f.deps.Connections.Get(ctx, f.admin, slug)
+	assert.ErrorIs(t, err, connsdomain.ErrNotFound)
 }

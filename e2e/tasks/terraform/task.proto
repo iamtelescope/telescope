@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package terraform;
+
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/terraform;terraformpb";
+
+// terraform runs Terraform in a container that shares the network of the
+// Telescope container, with the provider from the registry, or, when
+// TELESCOPE_E2E_PROVIDER_DIR names a checkout of terraform-provider-telescope,
+// a Linux build of it through dev_overrides. On a set of resources of every
+// kind it applies, checks that a second plan is empty, imports some objects
+// into a fresh state and checks that plan is empty too, and destroys. The gRPC
+// API then shows that the objects Terraform made are gone, that the token it
+// made no longer works, and that guardrails and system settings, which stay,
+// lost only the label.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output prepared = 2;
+  // The Terraform image; default hashicorp/terraform:1.11.4, the oldest
+  // version the provider supports.
+  string image = 3;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

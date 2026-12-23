@@ -51,6 +51,7 @@ type Store interface {
 	DeleteUser(ctx context.Context, id int64) error
 
 	SetUserActive(ctx context.Context, id int64, isActive bool) error
+	SetUserManagedBy(ctx context.Context, id int64, managedBy string) error
 
 	SetUserPassword(ctx context.Context, id int64, passwordHash string) error
 
@@ -79,6 +80,8 @@ type Store interface {
 	ListGroups(ctx context.Context) ([]Group, error)
 
 	ListGroupMembersPage(ctx context.Context, in GroupMemberListParams) ([]GroupMember, int, error)
+	GroupMembersRevision(ctx context.Context, groupID int64) (string, error)
+	ListAllGroupMembers(ctx context.Context, groupID int64) ([]GroupMember, error)
 
 	ListGroupsPage(ctx context.Context, in GroupListParams) ([]GroupSummary, int, error)
 
@@ -91,6 +94,7 @@ type Store interface {
 	EnsureGroup(ctx context.Context, slug string) (bool, error)
 
 	UpdateGroupName(ctx context.Context, id int64, name string) error
+	SetGroupManagedBy(ctx context.Context, id int64, managedBy string) error
 
 	DeleteGroup(ctx context.Context, id int64) error
 
@@ -139,7 +143,16 @@ type Store interface {
 	ListGlobalRoleBindingsPage(ctx context.Context, in RoleBindingListParams) ([]RoleBindingRow, int, error)
 
 	GetRoleBinding(ctx context.Context, object RoleBindingObject, key RoleBindingKey) (RoleBindingRow, error)
+	GetRoleBindingByUID(ctx context.Context, object RoleBindingObject, objectID int64, uid string) (RoleBindingRow, error)
+	RoleBindingRevision(ctx context.Context, object RoleBindingObject, objectID int64) (string, error)
+	ListAllRoleBindings(ctx context.Context, object RoleBindingObject, objectID int64) ([]RoleBindingRow, error)
+	LockRoleBindings(ctx context.Context, object RoleBindingObject, objectID int64) error
 	GrantRoleBinding(ctx context.Context, object RoleBindingObject, key RoleBindingKey) (RoleBindingRow, bool, error)
+	GrantRoleBindings(ctx context.Context, object RoleBindingObject, objectID int64, keys []RoleBindingKey) error
+	RevokeRoleBindings(ctx context.Context, object RoleBindingObject, objectID int64, uids []string) ([]string, error)
+	LockServiceAccountGraph(ctx context.Context) error
+	GetGroupIDsBySlugs(ctx context.Context, slugs []string) (map[string]int64, error)
+	SetRoleBindingManagedBy(ctx context.Context, object RoleBindingObject, uid, managedBy string) error
 	ListSubjectRoleBindingsPage(ctx context.Context, in SubjectRoleBindingListParams) ([]SubjectRoleBindingRow, int, error)
 
 	ListAPITokensPage(ctx context.Context, in APITokenListParams) ([]APIToken, int, error)
@@ -413,6 +426,7 @@ type Store interface {
 	KeepIf(ctx context.Context, fn func(tx Store) (keep bool, err error)) error
 
 	InsertAuditEvent(ctx context.Context, e AuditEvent) (AuditEvent, error)
+	InsertAuditEvents(ctx context.Context, events []AuditEvent) ([]AuditEvent, error)
 	InsertAuditDeletion(ctx context.Context, target AuditTarget) error
 	PurgeAuditEvents(ctx context.Context, p AuditPurge) (int, error)
 	ListAuditEventsPage(ctx context.Context, in AuditListParams) ([]AuditEvent, error)

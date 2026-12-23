@@ -91,6 +91,8 @@ export interface Source {
     connection: { slug: string; name: string } | null
     data: SourceData
     permissions: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export type SourceListEntry = Source

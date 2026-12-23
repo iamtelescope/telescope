@@ -7,6 +7,12 @@
         "name": "dry-run",
         "type": "bool",
         "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
       }
     ],
     "output": {

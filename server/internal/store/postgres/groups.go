@@ -17,7 +17,7 @@ func (s *Store) ListGroups(ctx context.Context) ([]store.Group, error) {
 	return rows, nil
 }
 
-var groupSelect = "id, uid, slug, name, created_at, updated_at, " + etagColumn("groups")
+var groupSelect = "id, uid, slug, name, created_at, updated_at, managed_by, " + etagColumn("groups")
 
 const groupUserCount = `(SELECT count(*) FROM user_groups ug WHERE ug.group_id = g.id)`
 
@@ -53,7 +53,7 @@ func (s *Store) ListGroupsPage(ctx context.Context, in store.GroupListParams) ([
 		return []store.GroupSummary{}, 0, nil
 	}
 
-	query := `SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, ` + etagColumn("g") + `, ` + groupUserCount + ` AS user_count FROM groups g` +
+	query := `SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, g.managed_by, ` + etagColumn("g") + `, ` + groupUserCount + ` AS user_count FROM groups g` +
 		where +
 		orderSQL(searchRank(&args, in.Search, "g.name"), orderColumn(in.OrderColumn, groupSortColumn(in.Sort)), in.Desc, "g.id") +
 		windowSQL(&args, in.Window)
@@ -68,18 +68,15 @@ func (s *Store) ListGroupsPage(ctx context.Context, in store.GroupListParams) ([
 func (s *Store) GetGroupWithDetailsByID(ctx context.Context, id int64) (store.GroupWithDetails, error) {
 	var g store.GroupSummary
 	err := pgxscan.Get(ctx, s.q, &g,
-		`SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, `+etagColumn("g")+`, `+groupUserCount+` AS user_count FROM groups g WHERE g.id = $1`, id)
+		`SELECT g.id, g.uid, g.slug, g.name, g.created_at, g.updated_at, g.managed_by, `+etagColumn("g")+`, `+groupUserCount+` AS user_count FROM groups g WHERE g.id = $1`, id)
 	if err != nil {
 		return store.GroupWithDetails{}, mapErr(err)
 	}
-	roles, err := selectGroupRoles(ctx, s.q, []int64{id})
+	roles, err := selectGlobalRoles(ctx, s.q, "group_id", []int64{id})
 	if err != nil {
 		return store.GroupWithDetails{}, err
 	}
-	out := store.GroupWithDetails{Group: store.Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, UserCount: g.UserCount, Roles: roles[id]}
-	if out.Roles == nil {
-		out.Roles = []string{}
-	}
+	out := store.GroupWithDetails{Group: store.Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, ManagedBy: g.ManagedBy, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}, UserCount: g.UserCount, Roles: orNoRoles(roles[id].slugs), RoleManagers: roles[id].managers}
 	return out, nil
 }
 
@@ -105,7 +102,7 @@ func (s *Store) ListGroupMembersPage(ctx context.Context, in store.GroupMemberLi
 		column = "ug.created_at"
 	}
 	column = orderColumn(in.OrderColumn, column)
-	query := `SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at` + from +
+	query := `SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid` + from +
 		where +
 		orderSQL(searchRank(&args, in.Search, "u.username"), column, in.Desc, "u.id") +
 		windowSQL(&args, in.Window)
@@ -115,6 +112,27 @@ func (s *Store) ListGroupMembersPage(ctx context.Context, in store.GroupMemberLi
 		return nil, 0, mapErr(err)
 	}
 	return rows, total, nil
+}
+
+func (s *Store) ListAllGroupMembers(ctx context.Context, groupID int64) ([]store.GroupMember, error) {
+	rows := []store.GroupMember{}
+	if err := pgxscan.Select(ctx, s.q, &rows, `
+		SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid
+		FROM user_groups ug JOIN users u ON u.id = ug.user_id
+		WHERE ug.group_id = $1
+		ORDER BY u.username
+	`, groupID); err != nil {
+		return nil, mapErr(err)
+	}
+	return rows, nil
+}
+
+func (s *Store) GroupMembersRevision(ctx context.Context, groupID int64) (string, error) {
+	var uids []string
+	if err := pgxscan.Select(ctx, s.q, &uids, `SELECT uid::text FROM user_groups WHERE group_id = $1`, groupID); err != nil {
+		return "", mapErr(err)
+	}
+	return store.ListRevision(uids), nil
 }
 
 func (s *Store) GroupSlugExists(ctx context.Context, slug string) (bool, error) {
@@ -142,6 +160,18 @@ func (s *Store) EnsureGroup(ctx context.Context, slug string) (bool, error) {
 		return false, mapErr(err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+func (s *Store) SetGroupManagedBy(ctx context.Context, id int64, managedBy string) error {
+	tag, err := s.q.Exec(ctx,
+		`UPDATE groups SET managed_by = $2, updated_at = now() WHERE id = $1`, id, managedBy)
+	if err != nil {
+		return mapErr(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return store.ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) UpdateGroupName(ctx context.Context, id int64, name string) error {
@@ -230,42 +260,16 @@ func (s *Store) DeleteGroup(ctx context.Context, id int64) error {
 	return nil
 }
 
-type roleWithGroupID struct {
-	GroupID int64  `db:"group_id"`
-	Role    string `db:"role"`
-}
-
-func selectGroupRoles(ctx context.Context, q querier, groupIDs []int64) (map[int64][]string, error) {
-	if len(groupIDs) == 0 {
-		return map[int64][]string{}, nil
-	}
-	var rows []roleWithGroupID
-	err := pgxscan.Select(ctx, q, &rows, `
-		SELECT group_id, role
-		FROM global_role_bindings
-		WHERE group_id = ANY($1)
-		ORDER BY group_id, role
-	`, groupIDs)
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	out := make(map[int64][]string, len(groupIDs))
-	for _, r := range rows {
-		out[r.GroupID] = append(out[r.GroupID], r.Role)
-	}
-	return out, nil
-}
-
 func (s *Store) ListUsers(ctx context.Context) ([]store.User, error) {
 	var rows []store.User
 	if err := pgxscan.Select(ctx, s.q, &rows,
-		`SELECT `+userColumns+` FROM users ORDER BY id`); err != nil {
+		`SELECT `+userSelect+` FROM users ORDER BY id`); err != nil {
 		return nil, mapErr(err)
 	}
 	return rows, nil
 }
 
-var userColumnsQualified = qualifyColumns(userColumns, "u")
+var userColumnsQualified = qualifyColumns(userColumns, "u") + ", " + etagColumn("u", userEtagVolatile...)
 
 const userFullName = `(u.first_name || ' ' || u.last_name)`
 
@@ -380,7 +384,7 @@ func (s *Store) ListUsersWithGroups(ctx context.Context) ([]store.UserWithGroups
 		SELECT
 			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.password_hash,
 			u.is_active, u.created_at, u.updated_at, u.last_login_at, u.avatar_url,
-			u.invite_expires_at,
+			u.invite_expires_at, u.managed_by, `+etagColumn("u", userEtagVolatile...)+`,
 			g.id   AS group_id,
 			g.slug AS group_slug,
 			g.name AS group_name
@@ -403,24 +407,19 @@ func withUserGlobalRoles(ctx context.Context, q querier, users []store.UserWithG
 			groupIDs = append(groupIDs, g.ID)
 		}
 	}
-	userRoles, err := selectUserGlobalRoles(ctx, q, userIDs)
+	userRoles, err := selectGlobalRoles(ctx, q, "user_id", userIDs)
 	if err != nil {
 		return nil, err
 	}
-	groupRoles, err := selectGroupRoles(ctx, q, groupIDs)
+	groupRoles, err := selectGlobalRoles(ctx, q, "group_id", groupIDs)
 	if err != nil {
 		return nil, err
 	}
 	for i := range users {
-		users[i].Roles = userRoles[users[i].User.ID]
-		if users[i].Roles == nil {
-			users[i].Roles = []string{}
-		}
+		own := userRoles[users[i].User.ID]
+		users[i].Roles, users[i].RoleManagers = orNoRoles(own.slugs), own.managers
 		for j := range users[i].Groups {
-			users[i].Groups[j].Roles = groupRoles[users[i].Groups[j].ID]
-			if users[i].Groups[j].Roles == nil {
-				users[i].Groups[j].Roles = []string{}
-			}
+			users[i].Groups[j].Roles = orNoRoles(groupRoles[users[i].Groups[j].ID].slugs)
 		}
 	}
 	return users, nil
@@ -432,7 +431,7 @@ func (s *Store) GetUserWithGroupsByID(ctx context.Context, id int64) (store.User
 		SELECT
 			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.password_hash,
 			u.is_active, u.created_at, u.updated_at, u.last_login_at, u.avatar_url,
-			u.invite_expires_at,
+			u.invite_expires_at, u.managed_by, `+etagColumn("u", userEtagVolatile...)+`,
 			g.id   AS group_id,
 			g.slug AS group_slug,
 			g.name AS group_name

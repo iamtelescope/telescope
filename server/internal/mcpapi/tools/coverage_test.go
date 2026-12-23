@@ -85,16 +85,20 @@ var grpcCoverage = map[string]coverage{
 	"GroupService.ListGroupMembers":   {tool: "list_group_members"},
 	"GroupService.AddGroupMembers":    {tool: "add_group_members"},
 	"GroupService.RemoveGroupMembers": {tool: "remove_group_members"},
+	"GroupService.SetGroupMembers":    {skip: "the whole list at once is for declarative tools such as Terraform; an agent adds and removes members one change at a time"},
 
-	"AccessService.ListRoleBindings":   {tool: "list_role_bindings"},
-	"AccessService.GrantRole":          {tool: "grant_role"},
-	"AccessService.RevokeRole":         {tool: "revoke_role"},
-	"AccessService.ListGrantableRoles": {skip: "grant_role names the permissions the caller lacks when it refuses"},
-	"AccessService.ListSubjects":       {skip: screenParity},
+	"AccessService.ListRoleBindings":      {tool: "list_role_bindings"},
+	"AccessService.GrantRole":             {tool: "grant_role"},
+	"AccessService.RevokeRole":            {tool: "revoke_role"},
+	"AccessService.SetRoleBindingManager": {skip: "the manager label belongs to the tool that manages the binding; an agent does not take objects over"},
+	"AccessService.SetRoleBindings":       {skip: "the whole list at once is for declarative tools such as Terraform; an agent grants and revokes one role at a time"},
+	"AccessService.ListGrantableRoles":    {skip: "grant_role names the permissions the caller lacks when it refuses"},
+	"AccessService.ListSubjects":          {skip: screenParity},
 
 	"UserService.ListUsers":        {tool: "list_users"},
 	"UserService.GetUser":          {tool: "get_user"},
 	"UserService.SetUserActive":    {tool: "set_user_active"},
+	"UserService.SetUserManager":   {skip: "the manager label belongs to the tool that manages the user; an agent does not take objects over"},
 	"UserService.CreateUser":       {skip: returnsSecret},
 	"UserService.RegenerateInvite": {skip: returnsSecret},
 
@@ -120,6 +124,7 @@ var grpcCoverage = map[string]coverage{
 
 	"GuardrailService.GetQuota":                      {tool: "get_quota"},
 	"GuardrailService.GetGuardrails":                 {tool: "get_guardrails"},
+	"GuardrailService.GetDefaultGuardrails":          {skip: "the starting limits are for declarative tools that plan a new connection or source; get_guardrails shows the limits that apply"},
 	"GuardrailService.UpdateGuardrails":              {tool: "update_guardrails"},
 	"GuardrailService.ListGuardrailUsage":            {tool: "list_guardrail_usage"},
 	"GuardrailService.ListGuardrailOverrides":        {tool: "list_guardrail_overrides"},

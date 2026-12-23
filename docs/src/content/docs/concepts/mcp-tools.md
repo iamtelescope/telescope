@@ -155,18 +155,18 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1282 bytes, ~320 tokens.
 - `get_source` (reads): Get a source. Needs `read` on a source. Context: 533 bytes, ~133 tokens.
 - `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7301 bytes, ~1825 tokens.
-- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6370 bytes, ~1592 tokens.
-- `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 303 bytes, ~75 tokens.
+- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6498 bytes, ~1624 tokens.
+- `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 431 bytes, ~107 tokens.
 - `list_saved_views` (reads): List saved views. Needs `read` or `use` on a source. Context: 892 bytes, ~223 tokens.
 - `get_saved_view` (reads): Get a saved view. Needs `read` or `use` on a source. Context: 396 bytes, ~99 tokens.
 - `create_saved_view` (changes): Create a saved view. Needs `manage_saved_views` on a source, or the global permission `manage_own_saved_views` with `read` on a source. Context: 1502 bytes, ~375 tokens.
-- `update_saved_view` (changes): Change a saved view. Needs `manage_saved_views` on a source, or the global permission `manage_own_saved_views` with `read` on a source. Context: 829 bytes, ~207 tokens.
-- `delete_saved_view` (deletes): Delete a saved view. Needs `manage_saved_views` on a source, or the global permission `manage_own_saved_views` with `read` on a source. Context: 364 bytes, ~91 tokens.
+- `update_saved_view` (changes): Change a saved view. Needs `manage_saved_views` on a source, or the global permission `manage_own_saved_views` with `read` on a source. Context: 957 bytes, ~239 tokens.
+- `delete_saved_view` (deletes): Delete a saved view. Needs `manage_saved_views` on a source, or the global permission `manage_own_saved_views` with `read` on a source. Context: 492 bytes, ~123 tokens.
 - `list_connections` (reads): List connections. Needs `read` or `use` on a connection. Context: 1092 bytes, ~273 tokens.
 - `get_connection` (reads): Get a connection. Needs `read` on a connection. Context: 346 bytes, ~86 tokens.
 - `create_connection` (changes): Create a connection. Needs the global permission `global_create_connection`. Context: 2048 bytes, ~512 tokens.
-- `update_connection` (changes): Change a connection. Needs `edit` on a connection. Context: 2007 bytes, ~501 tokens.
-- `delete_connection` (deletes): Delete a connection. Needs `delete` on a connection. Context: 297 bytes, ~74 tokens.
+- `update_connection` (changes): Change a connection. Needs `edit` on a connection. Context: 2135 bytes, ~533 tokens.
+- `delete_connection` (deletes): Delete a connection. Needs `delete` on a connection. Context: 425 bytes, ~106 tokens.
 - `test_connection` (reads): Test a connection. Needs `edit` on a connection. Context: 319 bytes, ~79 tokens.
 - `list_connection_databases` (reads): List the databases of a connection. Needs `use` on a connection. Context: 425 bytes, ~106 tokens.
 - `list_connection_tables` (reads): List the tables of a database. Needs `use` on a connection. Context: 499 bytes, ~124 tokens.
@@ -176,50 +176,50 @@ schema. The token count is an estimate (four bytes for one token).
 - `get_role` (reads): Get a role. Needs the global permission `global_read_role`, or `grant` on a source, a connection or a service account. Context: 293 bytes, ~73 tokens.
 - `list_permissions` (reads): List permissions. Needs the global permission `global_read_role`, or `grant` on a source, a connection or a service account. Context: 330 bytes, ~82 tokens.
 - `create_role` (changes): Create a role. Needs the global permission `global_create_role`. Context: 742 bytes, ~185 tokens.
-- `update_role` (changes): Change a role. Needs the global permission `global_edit_role`. Context: 622 bytes, ~155 tokens.
-- `delete_role` (deletes): Delete a role. Needs the global permission `global_delete_role`. Context: 365 bytes, ~91 tokens.
+- `update_role` (changes): Change a role. Needs the global permission `global_edit_role`. Context: 750 bytes, ~187 tokens.
+- `delete_role` (deletes): Delete a role. Needs the global permission `global_delete_role`. Context: 493 bytes, ~123 tokens.
 - `list_groups` (reads): List groups. Needs the global permission `global_read_group`. Context: 682 bytes, ~170 tokens.
 - `get_group` (reads): Get a group. Needs the global permission `global_read_group`. Context: 259 bytes, ~64 tokens.
 - `list_group_members` (reads): List the members of a group. Needs the global permission `global_read_group`. Context: 671 bytes, ~167 tokens.
 - `create_group` (changes): Create a group. Needs the global permission `global_create_group`. Context: 358 bytes, ~89 tokens.
-- `update_group` (changes): Rename a group. Needs the global permission `global_edit_group`. Context: 311 bytes, ~77 tokens.
-- `delete_group` (deletes): Delete a group. Needs the global permission `global_delete_group`. Context: 293 bytes, ~73 tokens.
-- `add_group_members` (changes): Add members to a group. Needs the global permission `global_manage_members_group`. Context: 789 bytes, ~197 tokens.
-- `remove_group_members` (deletes): Remove members from a group. Needs the global permission `global_manage_members_group`. Context: 707 bytes, ~176 tokens.
+- `update_group` (changes): Rename a group. Needs the global permission `global_edit_group`. Context: 439 bytes, ~109 tokens.
+- `delete_group` (deletes): Delete a group. Needs the global permission `global_delete_group`. Context: 421 bytes, ~105 tokens.
+- `add_group_members` (changes): Add members to a group. Needs the global permission `global_manage_members_group`. Context: 917 bytes, ~229 tokens.
+- `remove_group_members` (deletes): Remove members from a group. Needs the global permission `global_manage_members_group`. Context: 835 bytes, ~208 tokens.
 - `list_role_bindings` (reads): List role bindings. Needs the global permission `grant_global_role`, or `grant` on a source, a connection or a service account. Context: 1206 bytes, ~301 tokens.
 - `grant_role` (changes): Give a role. Needs the global permission `grant_global_role`, or `grant` on a source, a connection or a service account. Context: 967 bytes, ~241 tokens.
-- `revoke_role` (deletes): Take a role away. Needs the global permission `grant_global_role`, or `grant` on a source, a connection or a service account. Context: 823 bytes, ~205 tokens.
+- `revoke_role` (deletes): Take a role away. Needs the global permission `grant_global_role`, or `grant` on a source, a connection or a service account. Context: 951 bytes, ~237 tokens.
 - `list_users` (reads): List users. Needs the global permission `global_read_user`. Context: 621 bytes, ~155 tokens.
 - `get_user` (reads): Get a user. Needs the global permission `global_read_user`. Context: 290 bytes, ~72 tokens.
-- `set_user_active` (changes): Disable or enable a user. Needs the global permission `global_edit_user`. Context: 486 bytes, ~121 tokens.
+- `set_user_active` (changes): Disable or enable a user. Needs the global permission `global_edit_user`. Context: 614 bytes, ~153 tokens.
 - `list_service_accounts` (reads): List service accounts. Needs `read` on a service account. Context: 744 bytes, ~186 tokens.
 - `get_service_account` (reads): Get a service account. Needs `read` on a service account. Context: 299 bytes, ~74 tokens.
 - `create_service_account` (changes): Create a service account. Needs the global permission `global_create_service_account`. Context: 538 bytes, ~134 tokens.
-- `update_service_account` (changes): Change a service account. Needs `edit` on a service account. Context: 519 bytes, ~129 tokens.
-- `delete_service_account` (deletes): Delete a service account. Needs `delete` on a service account. Context: 324 bytes, ~81 tokens.
+- `update_service_account` (changes): Change a service account. Needs `edit` on a service account. Context: 647 bytes, ~161 tokens.
+- `delete_service_account` (deletes): Delete a service account. Needs `delete` on a service account. Context: 452 bytes, ~113 tokens.
 - `list_service_account_keys` (reads): List the keys of a service account. Needs `read` on a service account. Context: 938 bytes, ~234 tokens.
 - `delete_service_account_key` (deletes): Delete a key of a service account. Needs `manage_tokens` on a service account. Context: 416 bytes, ~104 tokens.
 - `list_keys` (reads): List my API keys. Needs the global permission `manage_own_tokens`. Context: 798 bytes, ~199 tokens.
 - `delete_key` (deletes): Delete one of my API keys. Needs the global permission `manage_own_tokens`. Context: 358 bytes, ~89 tokens.
 - `list_key_permissions` (reads): List what a key can be scoped to. Needs the global permission `manage_own_tokens`. Context: 333 bytes, ~83 tokens.
 - `get_guardrails` (reads): Get the guardrails of a connection or source. Needs `read` on the source or the connection. Context: 609 bytes, ~152 tokens.
-- `update_guardrails` (changes): Change the guardrails of a connection or source. Needs `manage_guardrails` on a source or a connection. Context: 2555 bytes, ~638 tokens.
+- `update_guardrails` (changes): Change the guardrails of a connection or source. Needs `manage_guardrails` on a source or a connection. Context: 2683 bytes, ~670 tokens.
 - `list_guardrail_usage` (reads): List the guardrail counters in use. Needs the global permission `view_guardrail_usage`. Context: 1012 bytes, ~253 tokens.
 - `list_guardrail_overrides` (reads): List guardrail overrides. Needs `manage_guardrails` on a source or a connection, or the global permission `view_guardrail_usage`. Context: 1136 bytes, ~284 tokens.
 - `get_guardrail_override` (reads): Get a guardrail override. Needs `manage_guardrails` on a source or a connection, or the global permission `view_guardrail_usage`. Context: 650 bytes, ~162 tokens.
 - `create_guardrail_override` (changes): Create a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 2311 bytes, ~577 tokens.
-- `update_guardrail_override` (changes): Change a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 2437 bytes, ~609 tokens.
-- `delete_guardrail_override` (deletes): Delete a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 678 bytes, ~169 tokens.
+- `update_guardrail_override` (changes): Change a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 2565 bytes, ~641 tokens.
+- `delete_guardrail_override` (deletes): Delete a guardrail override. Needs `manage_guardrails` on a source or a connection. Context: 806 bytes, ~201 tokens.
 - `get_system_quota` (reads): My limits on calls. Needs nothing. Context: 225 bytes, ~56 tokens.
 - `get_system_guardrails` (reads): Get the system guardrails. Needs the global permission `manage_system_guardrails` or `view_guardrail_usage`. Context: 264 bytes, ~66 tokens.
-- `update_system_guardrails` (changes): Change the system guardrails. Needs the global permission `manage_system_guardrails`. Context: 1155 bytes, ~288 tokens.
+- `update_system_guardrails` (changes): Change the system guardrails. Needs the global permission `manage_system_guardrails`. Context: 1283 bytes, ~320 tokens.
 - `list_system_guardrail_overrides` (reads): List system guardrail overrides. Needs the global permission `manage_system_guardrails` or `view_guardrail_usage`. Context: 649 bytes, ~162 tokens.
 - `get_system_guardrail_override` (reads): Get a system guardrail override. Needs the global permission `manage_system_guardrails` or `view_guardrail_usage`. Context: 431 bytes, ~107 tokens.
 - `create_system_guardrail_override` (changes): Create a system guardrail override. Needs the global permission `manage_system_guardrails`. Context: 1213 bytes, ~303 tokens.
-- `update_system_guardrail_override` (changes): Change a system guardrail override. Needs the global permission `manage_system_guardrails`. Context: 1375 bytes, ~343 tokens.
-- `delete_system_guardrail_override` (deletes): Delete a system guardrail override. Needs the global permission `manage_system_guardrails`. Context: 498 bytes, ~124 tokens.
+- `update_system_guardrail_override` (changes): Change a system guardrail override. Needs the global permission `manage_system_guardrails`. Context: 1503 bytes, ~375 tokens.
+- `delete_system_guardrail_override` (deletes): Delete a system guardrail override. Needs the global permission `manage_system_guardrails`. Context: 626 bytes, ~156 tokens.
 - `get_system_settings` (reads): Get the system settings. Needs the global permission `manage_system_settings`. Context: 222 bytes, ~55 tokens.
-- `update_system_settings` (deletes): Change the system settings. Needs the global permission `manage_system_settings`. Context: 458 bytes, ~114 tokens.
+- `update_system_settings` (deletes): Change the system settings. Needs the global permission `manage_system_settings`. Context: 586 bytes, ~146 tokens.
 - `list_audit_events` (reads): List audit events. Needs the global permission `view_audit_log` for the whole log; the global permission `view_own_history` for the own history; `view_history` on an object for its history. Context: 1370 bytes, ~342 tokens.
 - `get_flyql_reference` (reads): FlyQL reference. Needs `read` or `use` on a source. Context: 435 bytes, ~108 tokens.
 - `validate_query` (reads): Check a query. Needs `read` on a source. Context: 741 bytes, ~185 tokens.
@@ -231,6 +231,6 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2711 bytes, ~677 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 80 tools together: 76551 bytes, ~19137 tokens.
+All 80 tools together: 79495 bytes, ~19873 tokens.
 
 <!-- end of generated mcp tools -->

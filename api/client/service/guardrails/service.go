@@ -22,6 +22,10 @@ func (s *Service) Get(ctx context.Context, req *telescopev1.GetGuardrailsRequest
 	return s.Srv.GetGuardrails(ctx, req, opts...)
 }
 
+func (s *Service) GetDefaults(ctx context.Context, req *telescopev1.GetDefaultGuardrailsRequest, opts ...grpc.CallOption) (*telescopev1.Guardrails, error) {
+	return s.Srv.GetDefaultGuardrails(ctx, req, opts...)
+}
+
 func (s *Service) Update(ctx context.Context, req *telescopev1.UpdateGuardrailsRequest, opts ...grpc.CallOption) (*telescopev1.Guardrails, error) {
 	return s.Srv.UpdateGuardrails(ctx, req, opts...)
 }

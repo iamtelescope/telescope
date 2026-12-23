@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 import type { ConfiguredGuardrails } from '@/api/guardrails'
 import type { ServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 import { entityType, limitText, NO_LIMIT, type LimitKey } from '@/guardrails/limitsMath'
 
@@ -52,6 +53,7 @@ export function ConfiguredTable({ list, filters, filtered }: ConfiguredTableProp
                             >
                                 {c.name || c.resource.name}
                             </Link>
+                            <ManagedLabel manager={c.guardrails.manager} />
                         </Flex>
                     )
                 },

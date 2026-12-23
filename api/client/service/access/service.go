@@ -42,6 +42,14 @@ func (s *Service) Revoke(ctx context.Context, req *telescopev1.RevokeRoleRequest
 	return err
 }
 
+func (s *Service) SetManager(ctx context.Context, req *telescopev1.SetRoleBindingManagerRequest, opts ...grpc.CallOption) (*telescopev1.RoleBinding, error) {
+	return s.Srv.SetRoleBindingManager(ctx, req, opts...)
+}
+
+func (s *Service) Set(ctx context.Context, req *telescopev1.SetRoleBindingsRequest, opts ...grpc.CallOption) (*telescopev1.SetRoleBindingsResponse, error) {
+	return s.Srv.SetRoleBindings(ctx, req, opts...)
+}
+
 func (s *Service) ListGrantable(ctx context.Context, req *telescopev1.ListGrantableRolesRequest, opts ...grpc.CallOption) (*telescopev1.ListGrantableRolesResponse, error) {
 	return s.Srv.ListGrantableRoles(ctx, req, opts...)
 }

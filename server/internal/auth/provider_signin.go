@@ -130,6 +130,10 @@ func providerSignIn(ctx context.Context, s store.Store, rec *audit.Recorder, log
 	return createAndSignIn(ctx, s, rec, logger, id, id.Username+id.CollisionSuffix)
 }
 
+func (id ProviderIdentity) joinsGroups() bool {
+	return id.DefaultGroup != "" || (id.Groups != nil && len(id.Groups.Granted) > 0)
+}
+
 func signInExisting(ctx context.Context, s store.Store, rec *audit.Recorder, logger *slog.Logger, u store.User, id ProviderIdentity) (store.User, store.Session, error) {
 	if !u.IsActive {
 		RecordFailedLogin(ctx, rec, s, logger, u, id.Provider, reasonInactiveUser)
@@ -137,6 +141,11 @@ func signInExisting(ctx context.Context, s store.Store, rec *audit.Recorder, log
 	}
 	var sess store.Session
 	err := audit.InTx(ctx, s, func(tx store.Store) error {
+		if id.joinsGroups() {
+			if err := tx.LockServiceAccountGraph(ctx); err != nil {
+				return err
+			}
+		}
 		if err := tx.LockUser(ctx, u.ID); err != nil {
 			return err
 		}

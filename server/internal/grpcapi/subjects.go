@@ -70,9 +70,14 @@ func roleKindToProto(kind string) telescopev1.ResourceKind {
 }
 
 func bindingToProto(b rolebinding.Binding) *telescopev1.RoleBinding {
-	return &telescopev1.RoleBinding{
-		Subject:    subjectToProto(b.Subject),
-		Role:       b.Role,
-		CreateTime: timestamppb.New(b.CreatedAt),
+	out := &telescopev1.RoleBinding{
+		Subject: subjectToProto(b.Subject),
+		Role:    b.Role,
+		Uid:     b.UID,
+		Manager: b.ManagedBy,
 	}
+	if !b.CreatedAt.IsZero() {
+		out.CreateTime = timestamppb.New(b.CreatedAt)
+	}
+	return out
 }

@@ -90,6 +90,9 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "max_concurrent_per_user": {
           "type": "integer"
         },

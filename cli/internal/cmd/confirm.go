@@ -17,6 +17,12 @@ var confirmByMethod = map[string]func(protoreflect.Message) string{
 		}
 		return "Disable user " + valueAt(m, "username") + "?"
 	},
+	"telescope.v1.AccessService/SetRoleBindings": func(m protoreflect.Message) string {
+		return "Replace every role binding on " + valueAt(m, "resource") + "?"
+	},
+	"telescope.v1.GroupService/SetGroupMembers": func(m protoreflect.Message) string {
+		return "Replace every member of group " + valueAt(m, "group") + "?"
+	},
 }
 
 func confirmation(md protoreflect.MethodDescriptor, m protoreflect.Message) string {

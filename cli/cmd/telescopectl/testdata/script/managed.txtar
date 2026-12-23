@@ -1,0 +1,85 @@
+# A connection that Terraform manages.
+env TELESCOPE_TOKEN=$FAKE_TOKEN
+exitcode 0 telescopectl api ConnectionService/CreateConnection -d '{"connection":{"name":"tf","slug":"tf","clickhouse":{"host":"ch"},"manager":"terraform"}}'
+exitcode 0 telescopectl connection get tf -o json
+stdout '"manager": "terraform"'
+
+# The label is not a part of a manifest: get leaves it out, apply refuses it.
+exitcode 0 telescopectl connection get tf -o yaml
+! stdout manager
+exitcode 2 telescopectl apply -f m/labeled.yaml
+stderr 'manager'
+
+# Without a terminal the change is refused, and the next step is --ignore-manager.
+exitcode 1 telescopectl connection update tf --description x
+stderr 'managed by "terraform"'
+stderr 'Hint: Another tool, such as Terraform, manages the object'
+exitcode 1 telescopectl connection update tf --description x --agent
+stdout '"code": "managed_elsewhere"'
+stdout '"--ignore-manager"'
+! grep 'UpdateConnection req=.*"ignore_manager"' calls.log
+
+# apply says the same, with the command that confirms.
+exitcode 1 telescopectl apply -f m/plain.yaml --yes
+stderr 'managed by "terraform"'
+stderr 'Hint: Another tool, such as Terraform, manages the object'
+exitcode 1 telescopectl apply -f m/plain.yaml --yes --agent
+stdout '"--ignore-manager"'
+
+# api has no --ignore-manager: the body confirms.
+exitcode 1 telescopectl api ConnectionService/UpdateConnection -d '{"connection":{"slug":"tf","description":"x"},"updateMask":"description"}'
+stderr '"ignore_manager": true'
+! stderr '--ignore-manager'
+! grep 'UpdateConnection req=.*"ignore_manager"' calls.log
+
+# On a terminal the question comes, and a no changes nothing.
+env FAKE_IN_TTY=1
+stdin no.txt
+exitcode 1 telescopectl connection update tf --description x
+stderr 'The object is managed by "terraform"; its next run can undo this change. Change it anyway\? \[y/N\]'
+stderr 'Not confirmed'
+! grep 'UpdateConnection req=.*"ignore_manager"' calls.log
+
+# A yes sends the change again with the confirmation.
+stdin yes.txt
+exitcode 0 telescopectl connection update tf --description x
+grep 'UpdateConnection req=.*"ignore_manager":true' calls.log
+env FAKE_IN_TTY=
+
+# --force of apply is about the etag: it does not confirm the label.
+exitcode 1 telescopectl apply -f m/plain.yaml --force --yes
+stderr 'managed by "terraform"'
+! grep 'UpdateConnection req=.*"fromapply".*"ignore_manager":true' calls.log
+
+# --ignore-manager needs no question; apply and delete take it too.
+exitcode 0 telescopectl apply -f m/plain.yaml --ignore-manager --yes
+grep 'UpdateConnection req=.*"fromapply".*"etag":.*"ignore_manager":true' calls.log
+exitcode 1 telescopectl connection delete tf --yes
+stderr 'managed by "terraform"'
+exitcode 0 telescopectl connection delete tf --yes --ignore-manager
+grep 'DeleteConnection req=.*"ignore_manager":true' calls.log
+
+-- no.txt --
+n
+-- yes.txt --
+y
+-- m/labeled.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: tf
+spec:
+  name: tf
+  manager: me
+  clickhouse:
+    host: ch
+-- m/plain.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata:
+  slug: tf
+spec:
+  name: tf
+  description: from apply
+  clickhouse:
+    host: ch

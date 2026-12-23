@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/rbac"
 )
 
@@ -104,7 +105,7 @@ func withRequestMeta(ctx context.Context, nets []netip.Prefix) context.Context {
 
 func metaUnary(nets []netip.Prefix) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		return handler(rbac.WithRoleBook(withRequestMeta(ctx, nets)), req)
+		return handler(managed.WithImplied(rbac.WithRoleBook(withRequestMeta(ctx, nets)), leavesMaskOut(req)), req)
 	}
 }
 

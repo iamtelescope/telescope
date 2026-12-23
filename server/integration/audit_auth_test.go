@@ -188,6 +188,7 @@ func TestAuditAuth_SystemCommands(t *testing.T) {
 	name := testutil.UniqueUsername(t)
 	hash := testutil.PasswordHash(t, "p@ssword12")
 
+	dropAdminsGroupAfter(t, l.s)
 	u, err := users.CreateBySystem(ctx, l.s, rec, store.CreateUserParams{
 		Username: name, Provider: store.ProviderLocal, IsActive: true, PasswordHash: &hash,
 	}, true, "telescope user create")

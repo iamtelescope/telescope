@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 import type { GuardrailOverride } from '@/api/guardrails'
 import type { ServerList } from '@/app/useServerList'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { Section } from '@/components/layout/Section'
@@ -98,6 +99,7 @@ export function OverridesTable({
                             {o.subject.name}
                         </Link>
                         {sa && <Label size="xs">service account</Label>}
+                        <ManagedLabel manager={o.manager} />
                     </Flex>
                 )
             },
@@ -113,6 +115,7 @@ export function OverridesTable({
                         <Link href={href} onClick={follow(href)} qa={`override-row-${o.resource.name}`}>
                             {o.name || o.resource.name}
                         </Link>
+                        <ManagedLabel manager={o.manager} />
                     </Flex>
                 )
             },

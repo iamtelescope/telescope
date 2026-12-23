@@ -28,6 +28,7 @@ type Source struct {
 	ConnectionID         *int64          `db:"conn_id"`
 	Data                 json.RawMessage `db:"data"`
 	QueryMode            string          `db:"query_mode"`
+	ManagedBy            string          `db:"managed_by"`
 	CreatedAt            time.Time       `db:"created_at"`
 	UpdatedAt            time.Time       `db:"updated_at"`
 	Etag                 string          `db:"etag"`
@@ -85,6 +86,7 @@ type CreateSourceParams struct {
 	ConnectionID         *int64
 	Data                 json.RawMessage
 	QueryMode            string
+	ManagedBy            string
 }
 
 type UpdateSourceParams struct {
@@ -102,6 +104,7 @@ type UpdateSourceParams struct {
 	ContextColumns       json.RawMessage
 	ConnectionID         *int64
 	Data                 json.RawMessage
+	ManagedBy            string
 }
 
 type SourceRoleBinding struct {

@@ -54,6 +54,8 @@ func (s *groupStoreStub) GetGroupBySlug(_ context.Context, slug string) (store.G
 	return store.Group{ID: 42, Slug: slug, Name: slug}, nil
 }
 
+func (s *groupStoreStub) LockServiceAccountGraph(context.Context) error { return nil }
+
 func (s *groupStoreStub) ListGroupsOf(context.Context, int64) ([]store.Group, error) { return nil, nil }
 
 func (s *groupStoreStub) AddUsersToGroup(_ context.Context, groupID int64, userIDs []int64) error {

@@ -9,6 +9,7 @@ import (
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	svdomain "github.com/iamtelescope/telescope/internal/domain/savedviews"
 )
 
@@ -22,7 +23,7 @@ var savedViewErrors = errorTable{
 	{match: is(svdomain.ErrNotFound), code: codes.NotFound, message: "saved view not found"},
 	{match: is(svdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
 	{match: is(svdomain.ErrLimitReached), code: codes.ResourceExhausted, message: "saved view limit reached"},
-	{match: is(svdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "the source already has a saved view with this slug"},
+	{match: is(svdomain.ErrSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "the source already has a saved view with this slug"},
 }
 
 func (s *savedViewService) fail(ctx context.Context, err error) error {
@@ -80,6 +81,7 @@ func (s *savedViewService) CreateSavedView(ctx context.Context, req *telescopev1
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	in := fromProtoSavedView(req.GetSavedView())
 	in.Slug = req.GetSavedView().GetSlug()
+	in.ManagedBy = managerSent(req.GetSavedView(), nil)
 	v, fieldErrs, err := s.views.Create(ctx, caller, req.GetSource(), in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -102,7 +104,9 @@ func (s *savedViewService) UpdateSavedView(ctx context.Context, req *telescopev1
 	}
 	in := fromProtoSavedView(sent)
 	in.Etag = sent.GetEtag()
+	in.ManagedBy = managerSent(sent, m.covers)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	v, fieldErrs, err := s.views.Update(ctx, caller, req.GetSource(), sent.GetSlug(), in, savedViewPatchMask(m))
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -119,6 +123,7 @@ func (s *savedViewService) DeleteSavedView(ctx context.Context, req *telescopev1
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.views.Delete(ctx, caller, req.GetSource(), req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}

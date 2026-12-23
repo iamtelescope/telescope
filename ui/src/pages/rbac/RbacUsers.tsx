@@ -12,6 +12,7 @@ import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
 import { InviteLabel } from './inviteStatus'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/rbac/users orders by. */
@@ -48,19 +49,22 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<RbacUser
             className: styles.shrink,
             meta: { sort: true, shrink: true },
             template: (user) => (
-                <Link
-                    qa={`user-link-${user.username}`}
-                    href={userHref(user.username)}
-                    onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                            return
-                        }
-                        event.preventDefault()
-                        navigate(userHref(user.username))
-                    }}
-                >
-                    {user.username}
-                </Link>
+                <Flex gap="spacing-2" alignItems="center">
+                    <Link
+                        qa={`user-link-${user.username}`}
+                        href={userHref(user.username)}
+                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                return
+                            }
+                            event.preventDefault()
+                            navigate(userHref(user.username))
+                        }}
+                    >
+                        {user.username}
+                    </Link>
+                    <ManagedLabel manager={user.manager} />
+                </Flex>
             ),
         },
         {

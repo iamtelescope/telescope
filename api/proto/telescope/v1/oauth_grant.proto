@@ -3,6 +3,7 @@ syntax = "proto3";
 package telescope.v1;
 
 import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
@@ -55,7 +56,9 @@ message OAuthGrant {
   // Empty: every source the user can read.
   repeated string sources = 7 [(google.api.field_behavior) = OPTIONAL];
   // When the access ends, whatever the tokens. Not set: never. Required for
-  // OAUTH_GRANT_SET_MANAGE. Must be in the future.
+  // OAUTH_GRANT_SET_MANAGE. Must be in the future. An update cannot move it
+  // past the end the grant was approved with: that fails with
+  // INVALID_ARGUMENT; not set on such a grant means that end.
   google.protobuf.Timestamp expire_time = 8 [(google.api.field_behavior) = OPTIONAL];
   // When the grant was made.
   google.protobuf.Timestamp create_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
@@ -63,6 +66,16 @@ message OAuthGrant {
   google.protobuf.Timestamp last_use_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the grant ends if the client does not refresh its tokens.
   google.protobuf.Timestamp refresh_expire_time = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // System identifier (UUID). A new grant with the same slug has another.
+  string uid = 12 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Changes when the name, the set, the sources or the end of the grant
+  // changes, from any interface; the use of its tokens does not change it.
+  // Send it back in Update to make the write fail with ABORTED when the
+  // grant changed after it was read.
+  string etag = 13 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListOAuthGrants.
@@ -111,6 +124,9 @@ message UpdateOAuthGrantRequest {
 message DeleteOAuthGrantRequest {
   // Slug of the grant.
   string slug = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the grant as read. When set and the grant changed after that,
+  // the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // What a grant lets its client do.

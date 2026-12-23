@@ -5,6 +5,7 @@ Usage:
 
 Flags:
   -h, --help                 help for invite
+      --ignore-manager       Change the object even when another tool, such as Terraform, manages it
       --secret-file string   Write the secret to this new file, readable only by you
       --show-secret          Print the secret to stdout (the rest goes to stderr)
 

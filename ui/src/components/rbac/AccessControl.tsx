@@ -3,6 +3,7 @@ import { Flex, Icon, Select, Text, TextInput } from '@gravity-ui/uikit'
 import { Magnifier, Plus, TrashBin } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
+import { oneByOne } from '@/api/batch'
 import type { SubjectKind } from '@/api/connections'
 import type { UIResponse } from '@/api/http'
 import type { ListParams, Page as ListPage } from '@/api/listing'
@@ -11,11 +12,12 @@ import { grantableReason } from '@/api/roleForm'
 import { listGrantableRoles, type GrantableRole, type RoleKind } from '@/api/roles'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
-import { useResponseToast } from '@/app/useResponseToast'
+import { useBatchReport, useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
@@ -37,6 +39,7 @@ export interface BindingLike {
     role: string
     user: { username: string } | null
     group: { slug: string; name: string } | null
+    manager?: string
 }
 
 /** What a picker offers: `name` is what a grant sends, `title` a group's display name. */
@@ -58,6 +61,7 @@ interface BindingRow {
     name: string
     title?: string
     role: string
+    manager?: string
 }
 
 const rowId = (name: string, role: string) => `${name} :: ${role}`
@@ -115,7 +119,9 @@ function bindingRows(bindings: BindingLike[]): BindingRow[] {
     return bindings.flatMap((binding) => {
         const name = binding.user?.username ?? binding.group?.slug
         const title = binding.group?.name
-        return name ? [{ id: rowId(name, binding.role), name, title, role: binding.role }] : []
+        return name
+            ? [{ id: rowId(name, binding.role), name, title, role: binding.role, manager: binding.manager }]
+            : []
     })
 }
 
@@ -264,6 +270,7 @@ function BindingsCard({
     revokeWarning,
 }: BindingsCardProps) {
     const toast = useResponseToast()
+    const report = useBatchReport()
     // Each card pages its own list. In the component, not the URL: several
     // lists share this tab, and the page around them owns `?page=`.
     const fetch = useCallback(
@@ -310,6 +317,20 @@ function BindingsCard({
         }
     }
 
+    // The API revokes one pair at a time; what was revoked before a stop stays
+    // revoked, so the list is read again after any of them.
+    const revokeSelected = async () => {
+        setBusyAction(`${kind}:revoke`)
+        const batch = await oneByOne(toRevoke, (row) => revoke({ kind, name: row.name }, row.role))
+        setBusyAction(null)
+        report(batch, 'Revoked', 'bindings')
+        if (batch.done > 0) {
+            setSelected([])
+            setConfirmRevoke(false)
+            bindings.reload()
+        }
+    }
+
     const columns: DataTableColumn<BindingRow>[] = [
         {
             id: 'name',
@@ -321,7 +342,12 @@ function BindingsCard({
             id: 'role',
             name: 'Role',
             meta: { sort: true },
-            template: (row) => <RoleNameLabel name={roleName(roles, row.role)} slug={row.role} />,
+            template: (row) => (
+                <Flex gap="spacing-2" alignItems="center" wrap>
+                    <RoleNameLabel name={roleName(roles, row.role)} slug={row.role} />
+                    <ManagedLabel manager={row.manager} />
+                </Flex>
+            ),
         },
     ]
 
@@ -475,27 +501,7 @@ function BindingsCard({
                 caption={toRevoke.length === 1 ? 'Revoke 1 binding?' : `Revoke ${toRevoke.length} bindings?`}
                 confirmText="Revoke"
                 loading={revoking}
-                onConfirm={() =>
-                    void run(
-                        `${kind}:revoke`,
-                        // The API revokes one pair at a time; stop at the first
-                        // failure so its message is the one that surfaces.
-                        async () => {
-                            let last = await revoke({ kind, name: toRevoke[0].name }, toRevoke[0].role)
-                            for (const row of toRevoke.slice(1)) {
-                                if (!last.result) {
-                                    break
-                                }
-                                last = await revoke({ kind, name: row.name }, row.role)
-                            }
-                            return last
-                        },
-                        () => {
-                            setSelected([])
-                            setConfirmRevoke(false)
-                        },
-                    )
-                }
+                onConfirm={() => void revokeSelected()}
                 onClose={() => setConfirmRevoke(false)}
             >
                 <Flex direction="column" gap="spacing-3">

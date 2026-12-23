@@ -17,6 +17,7 @@ import { RoleKindLabel } from '@/components/rbac/RoleKindLabel'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
 import { PermissionTable, permissionRows } from './PermissionTable'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 
 const DASH = '—'
 
@@ -152,6 +153,7 @@ export function RbacRoleDetail() {
             tabs={<RoleTabs />}
             actions={actions(false)}
         >
+            <ManagedAlert manager={role.manager} what="role" />
             <Flex direction="column" gap="spacing-2">
                 <Section title="Common">
                     <DefinitionList responsive>

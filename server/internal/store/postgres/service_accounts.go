@@ -10,7 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const serviceAccountColumns = `id, uid, username, is_active, description, created_by, created_at`
+const serviceAccountColumns = `id, uid, username, is_active, description, created_by, created_at, managed_by`
 
 var serviceAccountSelect = serviceAccountColumns + ", " + etagColumn("users", "last_login_at")
 
@@ -18,15 +18,15 @@ func (s *Store) CreateServiceAccount(ctx context.Context, in store.CreateService
 	var out store.ServiceAccount
 	err := pgxscan.Get(ctx, s.q, &out, `
 		WITH u AS (
-			INSERT INTO users (username, kind, is_active, description, created_by)
-			VALUES ($1, 'service_account', TRUE, $2, NULLIF($3::bigint, 0))
+			INSERT INTO users (username, kind, is_active, description, created_by, managed_by)
+			VALUES ($1, 'service_account', TRUE, $2, NULLIF($3::bigint, 0), $5)
 			RETURNING `+serviceAccountColumns+`
 		), owner AS (
 			INSERT INTO service_account_role_bindings (user_id, user_kind, service_account_id, role)
 			SELECT c.id, c.kind, u.id, $4 FROM u, users c WHERE c.id = $3
 		)
 		SELECT `+serviceAccountColumns+` FROM u`,
-		in.Username, in.Description, in.CreatedBy, in.OwnerRole)
+		in.Username, in.Description, in.CreatedBy, in.OwnerRole, in.ManagedBy)
 	if err != nil {
 		return store.ServiceAccount{}, mapErr(err)
 	}
@@ -50,9 +50,10 @@ func (s *Store) UpdateServiceAccount(ctx context.Context, in store.UpdateService
 		UPDATE users SET
 			description = COALESCE($2, description),
 			is_active   = COALESCE($3, is_active),
+			managed_by  = COALESCE($4, managed_by),
 			updated_at  = now()
 		WHERE id = $1 AND kind = 'service_account'`,
-		in.ID, in.Description, in.IsActive)
+		in.ID, in.Description, in.IsActive, in.ManagedBy)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -62,7 +63,7 @@ func (s *Store) UpdateServiceAccount(ctx context.Context, in store.UpdateService
 	return nil
 }
 
-var serviceAccountListColumns = `u.id, u.uid, u.username, u.is_active, u.description, u.created_by, u.created_at, ` + etagColumn("u", "last_login_at") + `,
+var serviceAccountListColumns = `u.id, u.uid, u.username, u.is_active, u.description, u.created_by, u.created_at, u.managed_by, ` + etagColumn("u", "last_login_at") + `,
 	cb.username AS created_by_username,
 	(SELECT count(*) FROM api_tokens t WHERE t.user_id = u.id) AS token_count,
 	(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = u.id) AS token_last_used_at,
@@ -143,11 +144,18 @@ const serviceAccountGraphLockKey int64 = 0x73_61_67_72_61_70_68
 func (s *Store) withServiceAccountGraphLock(ctx context.Context, fn func(ps *Store) error) error {
 	return s.WithTx(ctx, func(tx store.Store) error {
 		ps := tx.(*Store)
-		if _, err := ps.q.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", serviceAccountGraphLockKey); err != nil {
-			return fmt.Errorf("postgres: service account graph lock: %w", err)
+		if err := ps.LockServiceAccountGraph(ctx); err != nil {
+			return err
 		}
 		return fn(ps)
 	})
+}
+
+func (s *Store) LockServiceAccountGraph(ctx context.Context) error {
+	if _, err := s.q.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", serviceAccountGraphLockKey); err != nil {
+		return fmt.Errorf("postgres: service account graph lock: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) serviceAccountCycle(ctx context.Context, actors, targets []int64) error {
@@ -253,16 +261,16 @@ func (s *Store) RevokeServiceAccountRoleFromGroup(ctx context.Context, accountID
 }
 
 const serviceAccountGrants = `(
-	SELECT 'global' AS kind, NULL::bigint AS object_id, '' AS object_slug, '' AS object_name, b.role
+	SELECT 'global' AS kind, NULL::bigint AS object_id, '' AS object_slug, '' AS object_name, b.role, b.managed_by
 	FROM global_role_bindings b WHERE b.user_id = $1
 	UNION ALL
-	SELECT 'source', s.id, s.slug, s.name, b.role
+	SELECT 'source', s.id, s.slug, s.name, b.role, b.managed_by
 	FROM source_role_bindings b JOIN sources s ON s.id = b.source_id WHERE b.user_id = $1
 	UNION ALL
-	SELECT 'connection', c.id, c.slug, c.name, b.role
+	SELECT 'connection', c.id, c.slug, c.name, b.role, b.managed_by
 	FROM connection_role_bindings b JOIN connections c ON c.id = b.connection_id WHERE b.user_id = $1
 	UNION ALL
-	SELECT 'group', g.id, g.slug, g.name, ''
+	SELECT 'group', g.id, g.slug, g.name, '', ''
 	FROM user_groups ug JOIN groups g ON g.id = ug.group_id WHERE ug.user_id = $1
 ) gr`
 
@@ -291,7 +299,7 @@ func (s *Store) ListServiceAccountGrantsPage(ctx context.Context, in store.Servi
 	}
 
 	column, tiebreak := serviceAccountGrantSortColumn(in.Sort)
-	query := `SELECT gr.kind, gr.object_id, gr.object_slug, gr.object_name, gr.role FROM ` + serviceAccountGrants +
+	query := `SELECT gr.kind, gr.object_id, gr.object_slug, gr.object_name, gr.role, gr.managed_by FROM ` + serviceAccountGrants +
 		where +
 		orderSQL(searchRank(&args, in.Search, "gr.object_name"), column, in.Desc, tiebreak) +
 		windowSQL(&args, in.Window)

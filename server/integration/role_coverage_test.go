@@ -192,6 +192,27 @@ func TestRoleCoverage_GrantAndRevokeNeedEveryPermissionOfTheRole(t *testing.T) {
 	})
 }
 
+func TestRoleCoverage_ARefusedDryRunIsInTheAuditLog(t *testing.T) {
+	c := newCoverageE2E(t)
+	connID, conn := c.connection(t)
+	t.Cleanup(func() { _, _ = c.conns.DeleteConnection(c.ctx, &telescopev1.DeleteConnectionRequest{Slug: conn}) })
+	bob := testutil.CreateLocalUser(t, c.s, testutil.UniqueUsername(t), "p@ssword12")
+	onlyGrant := c.as(t, c.admin, store.APITokenScope{Kind: store.ScopeKindConnection, ConnectionID: &connID,
+		Permissions: []string{rbac.PermConnectionRead, rbac.PermConnectionGrant}})
+	current, err := c.access.ListRoleBindings(c.ctx, &telescopev1.ListRoleBindingsRequest{Resource: connectionResource(conn)})
+	require.NoError(t, err)
+	want := []*telescopev1.RoleBindingEntry{{Subject: user(bob.Username), Role: rbac.RoleConnectionEditor}}
+	for _, b := range current.GetRoleBindings() {
+		want = append(want, &telescopev1.RoleBindingEntry{Subject: b.GetSubject(), Role: b.GetRole()})
+	}
+	_, err = c.access.SetRoleBindings(onlyGrant, &telescopev1.SetRoleBindingsRequest{Resource: connectionResource(conn), RoleBindings: want, ValidateOnly: true})
+	requireNotCovered(t, err, rbac.RoleConnectionEditor, rbac.PermConnectionEdit)
+	rows := c.list(t, store.AuditListParams{Target: &store.AuditTarget{Kind: audit.TargetConnection, ID: connID}})
+	assert.True(t, slices.ContainsFunc(rows, func(r store.AuditEvent) bool {
+		return r.Outcome == audit.OutcomeDenied && r.SubjectName != nil && *r.SubjectName == bob.Username
+	}), "validate_only does not hide a refused permission")
+}
+
 func TestRoleCoverage_TheCreatorAndTheCLIAreOutsideTheRule(t *testing.T) {
 	c := newCoverageE2E(t)
 	ctx := context.Background()

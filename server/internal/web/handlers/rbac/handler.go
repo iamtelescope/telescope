@@ -82,6 +82,8 @@ func failed(c *gin.Context, err error, notFound string) bool {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("user not found"))
 	case errors.Is(err, rbacdomain.ErrGroupNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage(notFound))
+	case errors.Is(err, rbacdomain.ErrOIDCManagedGroup):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("the OIDC provider of this user sets who is in this group at every sign-in; change the group at the provider"))
 	case errors.Is(err, rbacdomain.ErrForbidden):
 		c.AbortWithStatusJSON(http.StatusForbidden,
 			response.New().MarkFailedMessage("insufficient permissions"))
@@ -365,9 +367,9 @@ func (h *Handler) postServiceAccountRoleMutation(c *gin.Context, grant bool) {
 		var errs rbacdomain.FieldErrors
 		var err error
 		if grant {
-			_, _, errs, err = h.svc.GrantGlobalRole(ctx, u, subject, role)
+			_, _, errs, err = h.svc.GrantGlobalRole(ctx, u, subject, role, rolebinding.Options{})
 		} else {
-			errs, err = h.svc.RevokeGlobalRole(ctx, u, subject, role)
+			errs, err = h.svc.RevokeGlobalRole(ctx, u, subject, role, rolebinding.Options{})
 		}
 		if err != nil {
 			return err

@@ -10,6 +10,7 @@ Flags:
   -f, --filename stringArray   A manifest file, a directory of them, or - for stdin; repeat the flag for more
       --force                  Write even when an object changed after it was read
   -h, --help                   help for apply
+      --ignore-manager         Change the object even when another tool, such as Terraform, manages it
 
 Global Flags:
       --agent            Format the output for an AI agent (JSON, no prompts)

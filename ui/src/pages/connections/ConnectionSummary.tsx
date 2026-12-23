@@ -11,6 +11,7 @@ import styles from './ConnectionSummary.module.css'
 export interface SecretState {
     theme: 'success' | 'warning' | 'unknown' | 'info' | 'danger' | 'normal'
     text: string
+    changedAt?: string
 }
 
 interface ConnectionSummaryProps {
@@ -98,7 +99,14 @@ export function ConnectionSummary({
                     <DefinitionList responsive>
                         {secrets.map(({ key, label }) => (
                             <DefinitionList.Item key={key} name={label}>
-                                <Label theme={secretStates[key].theme}>{secretStates[key].text}</Label>
+                                <Flex gap="spacing-2" alignItems="center">
+                                    <Label theme={secretStates[key].theme}>{secretStates[key].text}</Label>
+                                    {secretStates[key].changedAt && (
+                                        <Text variant="body-1" color="secondary">
+                                            changed {secretStates[key].changedAt}
+                                        </Text>
+                                    )}
+                                </Flex>
                             </DefinitionList.Item>
                         ))}
                     </DefinitionList>

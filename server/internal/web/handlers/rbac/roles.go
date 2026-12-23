@@ -50,6 +50,7 @@ func customRoleResponse(r rolesdomain.Role) roleResponse {
 		BindingCount: r.BindingCount,
 		CreatedAt:    timeOrNil(r.CreatedAt),
 		UpdatedAt:    timeOrNil(r.UpdatedAt),
+		Manager:      r.ManagedBy,
 	}
 }
 

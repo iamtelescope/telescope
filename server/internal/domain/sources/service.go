@@ -12,6 +12,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -46,6 +47,9 @@ type Service interface {
 	GrantableRoles(ctx context.Context, u model.Principal, slug string) ([]rbac.GrantableRole, error)
 	GrantRole(ctx context.Context, u model.Principal, slug string, in RoleMutationInput) (RoleBinding, bool, FieldErrors, error)
 	RevokeRole(ctx context.Context, u model.Principal, slug string, in RoleMutationInput) (deleted bool, fieldErrs FieldErrors, err error)
+	SetRoleBindings(ctx context.Context, u model.Principal, slug string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
+	SetRoleBindingManager(ctx context.Context, u model.Principal, slug, uid, manager string) (rolebinding.Binding, error)
+	RoleBindingRevision(ctx context.Context, u model.Principal, slug string) (string, error)
 
 	ResolveForFetch(ctx context.Context, u model.Principal, slug string) (raw store.Source, conn store.Connection, perms []string, err error)
 
@@ -92,6 +96,7 @@ type Store interface {
 	RevokeSourceRoleFromGroup(ctx context.Context, sourceID, groupID int64, role string) (int, error)
 	ListSourceRoleBindingsBySource(ctx context.Context, sourceID int64) ([]store.SourceRoleBinding, error)
 	ListSourceRoleBindingsPage(ctx context.Context, in store.RoleBindingListParams) ([]store.RoleBindingRow, int, error)
+	RoleBindingRevision(ctx context.Context, object store.RoleBindingObject, objectID int64) (string, error)
 	GrantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error)
 	GetUserByUsername(ctx context.Context, username string) (store.User, error)
 	GetServiceAccountByUsername(ctx context.Context, username string) (store.ServiceAccount, error)
@@ -332,6 +337,10 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 		in.Slug = generated
 	}
 
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Source{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
+	label := managed.Initial(in.ManagedBy)
 	in, fieldErrs := fitFixedSchema(in)
 	if len(fieldErrs) > 0 {
 		return Source{}, fieldErrs, nil
@@ -363,6 +372,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 		if err != nil {
 			return err
 		}
+		params.ManagedBy = label
 		created, err := tx.CreateSource(ctx, params)
 		if err != nil {
 			return err
@@ -432,6 +442,9 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	if in.Slug != "" && in.Slug != row.Slug {
 		return Source{}, FieldErrors{"slug": common.SlugImmutableMessage}, nil
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Source{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
 
 	var fieldErrs FieldErrors
 	var warnings []string
@@ -442,6 +455,10 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 			return err
 		}
 		if err := conditional.Check(in.Etag, existing.Etag); err != nil {
+			return err
+		}
+		label, err := managed.Next(ctx, existing.ManagedBy, in.ManagedBy)
+		if err != nil {
 			return err
 		}
 		current, err := inputFromRow(ctx, tx, existing)
@@ -484,6 +501,7 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		if err != nil {
 			return err
 		}
+		params.ManagedBy = label
 		before, err := projectSource(ctx, tx, existing)
 		if err != nil {
 			return err
@@ -577,6 +595,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, slug, etag st
 		if err := conditional.Check(etag, existing.Etag); err != nil {
 			return err
 		}
+		if err := managed.Check(ctx, existing.ManagedBy); err != nil {
+			return err
+		}
 		if used, err := tx.CountScopeReferences(ctx, existing.Slug); err != nil {
 			return err
 		} else if used > 0 {
@@ -640,15 +661,30 @@ func (svc *service) requireGrant(ctx context.Context, u model.Principal, slug st
 		if action != "" {
 			svc.audit.Refuse(ctx, svc.store, err, u, action, sourceTarget(row))
 		}
-		if errors.Is(err, rbac.ErrHidden) {
-			return store.Source{}, ErrNotFound
-		}
-		if errors.Is(err, rbac.ErrForbidden) {
-			return store.Source{}, ErrInsufficientPermissions
-		}
-		return store.Source{}, err
+		return store.Source{}, grantError(err)
 	}
 	return row, nil
+}
+
+func grantError(err error) error {
+	var denied *rbac.DeniedError
+	switch {
+	case !errors.As(err, &denied):
+		return err
+	case errors.Is(err, rbac.ErrHidden):
+		return ErrNotFound
+	default:
+		return ErrInsufficientPermissions
+	}
+}
+
+func (svc *service) authority(u model.Principal, id int64) rolebinding.Authority {
+	return rolebinding.Authority{Caller: u, Held: func(ctx context.Context, tx store.Store) ([]string, error) {
+		if err := rbac.RequireSourcePermission(ctx, tx, u, id, rbac.PermSourceGrant); err != nil {
+			return nil, err
+		}
+		return rbac.SourcePermissionsFor(ctx, tx, u, id)
+	}}
 }
 
 func (svc *service) GrantableRoles(ctx context.Context, u model.Principal, slug string) ([]rbac.GrantableRole, error) {
@@ -688,7 +724,7 @@ func (svc *service) ListRoleBindings(ctx context.Context, u model.Principal, slu
 
 func roleBindingFromRow(source string, r store.RoleBindingRow) RoleBinding {
 	b := rolebinding.FromRow(r)
-	rb := RoleBinding{Role: r.Role, Source: source, Subject: b.Subject, CreatedAt: b.CreatedAt}
+	rb := RoleBinding{Role: r.Role, Source: source, Subject: b.Subject, CreatedAt: b.CreatedAt, UID: r.UID, ManagedBy: r.ManagedBy}
 	switch {
 	case r.UserID != nil:
 		rb.User = &RoleBindingUser{ID: *r.UserID, Username: deref(r.Username), Kind: deref(r.UserKind), FirstName: deref(r.FirstName), LastName: deref(r.LastName)}
@@ -742,13 +778,6 @@ func (svc *service) roleKey(ctx context.Context, u model.Principal, slug string,
 	if msg != "" {
 		return store.Source{}, store.RoleBindingKey{}, FieldErrors{"subject": msg}, nil
 	}
-	held, err := rbac.SourcePermissionsFor(ctx, svc.store, u, row.ID)
-	if err != nil {
-		return store.Source{}, store.RoleBindingKey{}, nil, err
-	}
-	if err := rolebinding.RequireCovers(ctx, svc.audit, svc.store, u, svc.roleMutation(u, row, key, in), action, held); err != nil {
-		return store.Source{}, store.RoleBindingKey{}, nil, err
-	}
 	return row, key, nil, nil
 }
 
@@ -757,17 +786,12 @@ func (svc *service) GrantRole(ctx context.Context, u model.Principal, slug strin
 	if errs != nil || err != nil {
 		return RoleBinding{}, false, errs, err
 	}
-	var stored store.RoleBindingRow
-	var created bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		stored, created, err = rolebinding.Grant(ctx, svc.audit, tx, svc.roleMutation(u, row, key, in))
-		return err
-	})
+	stored, created, err := rolebinding.GrantAs(ctx, svc.audit, svc.store, svc.authority(u, row.ID), svc.roleMutation(u, row, key, in))
 	if errors.Is(err, rolebinding.ErrRoleGone) {
 		return RoleBinding{}, false, FieldErrors{"role": fmt.Sprintf("unknown source role: %q", in.Role)}, nil
 	}
 	if err != nil {
-		return RoleBinding{}, false, nil, err
+		return RoleBinding{}, false, nil, grantError(err)
 	}
 	return roleBindingFromRow(row.Slug, stored), created, nil, nil
 }
@@ -777,13 +801,9 @@ func (svc *service) RevokeRole(ctx context.Context, u model.Principal, slug stri
 	if errs != nil || err != nil {
 		return false, errs, err
 	}
-	var removed bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		removed, err = rolebinding.Revoke(ctx, svc.audit, tx, svc.roleMutation(u, row, key, in))
-		return err
-	})
+	removed, err := rolebinding.RevokeAs(ctx, svc.audit, svc.store, svc.authority(u, row.ID), svc.roleMutation(u, row, key, in))
 	if err != nil {
-		return false, nil, err
+		return false, nil, grantError(err)
 	}
 	return removed, nil, nil
 }
@@ -795,6 +815,7 @@ func (svc *service) roleMutation(u model.Principal, row store.Source, key store.
 		Slug:    row.Slug,
 		Subject: in.Subject,
 		Actor:   audit.ActorFrom(u),
+		Options: in.Options,
 	}
 }
 
@@ -827,4 +848,40 @@ func (svc *service) ResolveForFetch(ctx context.Context, u model.Principal, slug
 		return store.Source{}, store.Connection{}, nil, err
 	}
 	return row, conn, perms, nil
+}
+
+func (svc *service) RoleBindingRevision(ctx context.Context, u model.Principal, slug string) (string, error) {
+	row, err := svc.requireGrant(ctx, u, slug, "")
+	if err != nil {
+		return "", err
+	}
+	return svc.store.RoleBindingRevision(ctx, store.RoleBindingObjectSource, row.ID)
+}
+
+func (svc *service) SetRoleBindings(ctx context.Context, u model.Principal, slug string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error) {
+	row, err := svc.requireGrant(ctx, u, slug, audit.SourceRoleGrant)
+	if err != nil {
+		return rolebinding.SetResult{}, nil, err
+	}
+	res, errs, err := rolebinding.Set(ctx, svc.audit, svc.store, svc.bindingSet(u, row), in)
+	return res, errs, grantError(err)
+}
+
+func (svc *service) bindingSet(u model.Principal, row store.Source) rolebinding.SetTarget {
+	return rolebinding.SetTarget{
+		Object:    store.RoleBindingObjectSource,
+		ObjectID:  row.ID,
+		Slug:      row.Slug,
+		Authority: svc.authority(u, row.ID),
+		What:      "source",
+	}
+}
+
+func (svc *service) SetRoleBindingManager(ctx context.Context, u model.Principal, slug, uid, manager string) (rolebinding.Binding, error) {
+	row, err := svc.requireGrant(ctx, u, slug, audit.SourceRoleGrant)
+	if err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManager(ctx, svc.audit, svc.store, svc.bindingSet(u, row), uid, manager)
+	return b, grantError(err)
 }

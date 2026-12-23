@@ -160,7 +160,7 @@ func newDiff(s *State) *cobra.Command {
 
 func newApply(s *State) *cobra.Command {
 	var d declFlags
-	var dryRun, force bool
+	var dryRun, force, ignoreManager bool
 	c := &cobra.Command{
 		Use:   "apply -f FILE",
 		Short: "Make objects match manifests: create the missing ones, update the others",
@@ -172,6 +172,7 @@ func newApply(s *State) *cobra.Command {
 	d.add(c)
 	c.Flags().BoolVar(&dryRun, "dry-run", false, "Run every check on the server and change nothing; read no secret")
 	c.Flags().BoolVar(&force, "force", false, "Write even when an object changed after it was read")
+	c.Flags().BoolVar(&ignoreManager, ignoreManagerFlag, false, ignoreManagerUsage)
 	c.RunE = s.Run(func(cmd *cobra.Command, _ []string) (output.Result, error) {
 		cl, ctxc, err := s.Dial(cmd.Context())
 		if err != nil {
@@ -218,6 +219,8 @@ func newApply(s *State) *cobra.Command {
 		}
 		out := applyOut{DryRun: dryRun, Items: []applyResult{}}
 		failed := false
+		var next [][]string
+		hint := ""
 		for i, t := range targets {
 			r := applyResult{Kind: t.spec.Kind, Address: t.address, Secrets: changes[i].Secrets}
 			switch {
@@ -226,11 +229,11 @@ func newApply(s *State) *cobra.Command {
 			case changes[i].empty() && len(changes[i].Secrets) == 0:
 				r.Status = "unchanged"
 			default:
-				res, err := s.write(cmd.Context(), cl, t, applyOpts{dryRun: dryRun, force: force, created: created})
+				res, err := s.write(cmd.Context(), cl, t, applyOpts{dryRun: dryRun, force: force, ignoreManager: ignoreManager, created: created})
 				if err != nil {
 					e := errs.From(err)
 					r.Status, r.Note, r.Error = "failed", failureNote(e), e.Body
-					failed = true
+					failed, next, hint = true, e.Next, e.Body.Hint
 				} else {
 					r.Status, r.Note = res.status, res.note
 				}
@@ -238,12 +241,15 @@ func newApply(s *State) *cobra.Command {
 			out.Items = append(out.Items, r)
 		}
 		if failed {
-			if err := s.Printer().Result(output.Result{Data: out, View: resultView}); err != nil {
+			if err := s.Printer().Result(output.Result{Data: out, View: resultView, Next: next}); err != nil {
 				return output.Result{}, err
 			}
 			for _, r := range out.Items {
 				if r.Status == "failed" {
 					fmt.Fprintf(s.Env.Err, "Error: %s %s: %s\n", r.Kind, output.Sanitize(r.Address, false), output.Sanitize(r.Note, false))
+					if hint != "" {
+						fmt.Fprintf(s.Env.Err, "Hint: %s\n", output.Sanitize(hint, false))
+					}
 				}
 			}
 			fmt.Fprintln(s.Env.Err, "apply stopped at the first failure: the objects before it are written, the ones after it are not. Fix it and run apply again; unchanged objects are not written twice.")
@@ -335,7 +341,7 @@ func (s *State) editor() (string, error) {
 }
 
 func newEdit(s *State) *cobra.Command {
-	var force bool
+	var force, ignoreManager bool
 	var allowE, allowF []string
 	c := &cobra.Command{
 		Use:   "edit KIND/ADDRESS",
@@ -344,6 +350,7 @@ func newEdit(s *State) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 	}
 	c.Flags().BoolVar(&force, "force", false, "Write even when the object changed while you edited it")
+	c.Flags().BoolVar(&ignoreManager, ignoreManagerFlag, false, ignoreManagerUsage)
 	c.Flags().StringSliceVar(&allowE, "allow-env", nil, "Also allow secret references to these environment variables (glob patterns), besides allow-env of the context")
 	c.Flags().StringSliceVar(&allowF, "allow-file", nil, "Also allow secret references to files in these directories, besides allow-file of the context")
 	c.RunE = s.Run(func(cmd *cobra.Command, args []string) (output.Result, error) {
@@ -435,7 +442,7 @@ func newEdit(s *State) *cobra.Command {
 			return output.Result{}, errs.Usage(fmt.Sprintf("The address of the object changed; edit cannot move or rename it. Your version is kept in %s.", file))
 		}
 		t.current = current
-		res, err := s.write(cmd.Context(), cl, t, applyOpts{force: force})
+		res, err := s.write(cmd.Context(), cl, t, applyOpts{force: force, ignoreManager: ignoreManager})
 		if err != nil {
 			e := errs.From(err)
 			if e.Body.Code == "aborted" {

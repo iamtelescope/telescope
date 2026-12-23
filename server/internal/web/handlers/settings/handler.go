@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/iamtelescope/telescope/internal/common"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	settingsdomain "github.com/iamtelescope/telescope/internal/domain/settings"
 	"github.com/iamtelescope/telescope/internal/response"
@@ -34,10 +35,11 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 type settingsJSON struct {
 	MCPAccess  string     `json:"mcp_access"`
 	UpdateTime *time.Time `json:"update_time,omitempty"`
+	Manager    string     `json:"manager,omitempty"`
 }
 
 func out(s settingsdomain.Settings) settingsJSON {
-	res := settingsJSON{MCPAccess: string(s.MCPAccess)}
+	res := settingsJSON{MCPAccess: string(s.MCPAccess), Manager: managed.Initial(s.ManagedBy)}
 	if !s.UpdateTime.IsZero() {
 		t := s.UpdateTime
 		res.UpdateTime = &t

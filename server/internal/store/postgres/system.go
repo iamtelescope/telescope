@@ -10,7 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const systemGuardrailsColumns = `api_rate_requests, api_rate_period_ms, mcp_rate_requests, mcp_rate_period_ms, updated_at`
+const systemGuardrailsColumns = `api_rate_requests, api_rate_period_ms, mcp_rate_requests, mcp_rate_period_ms, updated_at, managed_by`
 
 func (s *Store) GetSystemGuardrails(ctx context.Context) (store.SystemGuardrails, error) {
 	var out store.SystemGuardrails
@@ -30,9 +30,9 @@ func (s *Store) UpdateSystemGuardrails(ctx context.Context, in store.SystemGuard
 	err := pgxscan.Get(ctx, s.q, &out, `
 		UPDATE system_guardrails SET
 			api_rate_requests = $1, api_rate_period_ms = $2,
-			mcp_rate_requests = $3, mcp_rate_period_ms = $4, updated_at = now()
+			mcp_rate_requests = $3, mcp_rate_period_ms = $4, managed_by = $5, updated_at = now()
 		RETURNING `+systemGuardrailsColumns+`, `+etagColumn("system_guardrails"),
-		in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS)
+		in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS, in.ManagedBy)
 	if err != nil {
 		return store.SystemGuardrails{}, mapErr(err)
 	}
@@ -41,7 +41,7 @@ func (s *Store) UpdateSystemGuardrails(ctx context.Context, in store.SystemGuard
 
 var systemOverridesSQL = `
 	SELECT o.subject_id, o.api_rate_requests, o.api_rate_period_ms,
-	       o.mcp_rate_requests, o.mcp_rate_period_ms, o.created_at, o.updated_at,
+	       o.mcp_rate_requests, o.mcp_rate_period_ms, o.created_at, o.updated_at, o.managed_by,
 	       u.username AS subject, u.kind AS subject_kind, ` + etagColumn("o") + `
 	  FROM system_guardrail_overrides o
 	  JOIN users u ON u.id = o.subject_id`
@@ -93,9 +93,9 @@ func (s *Store) resetSystemRate(ctx context.Context, subjectID int64) error {
 func (s *Store) CreateSystemGuardrailOverride(ctx context.Context, in store.SystemGuardrailOverride) (store.SystemGuardrailOverrideRow, error) {
 	if _, err := s.q.Exec(ctx, `
 		INSERT INTO system_guardrail_overrides (subject_id,
-			api_rate_requests, api_rate_period_ms, mcp_rate_requests, mcp_rate_period_ms)
-		VALUES ($1, $2, $3, $4, $5)`,
-		in.SubjectID, in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS); err != nil {
+			api_rate_requests, api_rate_period_ms, mcp_rate_requests, mcp_rate_period_ms, managed_by)
+		VALUES ($1, $2, $3, $4, $5, $6)`,
+		in.SubjectID, in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS, in.ManagedBy); err != nil {
 		return store.SystemGuardrailOverrideRow{}, mapErr(err)
 	}
 	if err := s.resetSystemRate(ctx, in.SubjectID); err != nil {
@@ -108,9 +108,9 @@ func (s *Store) UpdateSystemGuardrailOverride(ctx context.Context, in store.Syst
 	tag, err := s.q.Exec(ctx, `
 		UPDATE system_guardrail_overrides SET
 			api_rate_requests = $2, api_rate_period_ms = $3,
-			mcp_rate_requests = $4, mcp_rate_period_ms = $5, updated_at = now()
+			mcp_rate_requests = $4, mcp_rate_period_ms = $5, managed_by = $6, updated_at = now()
 		WHERE subject_id = $1`,
-		in.SubjectID, in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS)
+		in.SubjectID, in.APIRateRequests, in.APIRatePeriodMS, in.MCPRateRequests, in.MCPRatePeriodMS, in.ManagedBy)
 	if err != nil {
 		return store.SystemGuardrailOverrideRow{}, mapErr(err)
 	}
@@ -223,7 +223,7 @@ func (s *Store) GetSystemQuota(ctx context.Context, subjectID int64) (store.Syst
 
 func (s *Store) GetSystemSettings(ctx context.Context) (store.SystemSettings, error) {
 	var out store.SystemSettings
-	if err := pgxscan.Get(ctx, s.q, &out, `SELECT mcp_access, updated_at, `+etagColumn("system_settings")+` FROM system_settings`); err != nil {
+	if err := pgxscan.Get(ctx, s.q, &out, `SELECT mcp_access, updated_at, managed_by, `+etagColumn("system_settings")+` FROM system_settings`); err != nil {
 		return store.SystemSettings{}, mapErr(err)
 	}
 	return out, nil
@@ -237,8 +237,8 @@ func (s *Store) LockSystemSettings(ctx context.Context) error {
 func (s *Store) UpdateSystemSettings(ctx context.Context, in store.SystemSettings) (store.SystemSettings, error) {
 	var out store.SystemSettings
 	if err := pgxscan.Get(ctx, s.q, &out,
-		`UPDATE system_settings SET mcp_access = $1, updated_at = now() RETURNING mcp_access, updated_at, `+etagColumn("system_settings"),
-		in.MCPAccess); err != nil {
+		`UPDATE system_settings SET mcp_access = $1, managed_by = $2, updated_at = now() RETURNING mcp_access, updated_at, managed_by, `+etagColumn("system_settings"),
+		in.MCPAccess, in.ManagedBy); err != nil {
 		return store.SystemSettings{}, mapErr(err)
 	}
 	return out, nil

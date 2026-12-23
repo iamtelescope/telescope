@@ -10,6 +10,7 @@ import (
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -98,6 +99,7 @@ func overrideToProto(o guardrailsdomain.Override) *telescopev1.GuardrailOverride
 		CreateTime:              timestamppb.New(o.CreateTime),
 		UpdateTime:              timestamppb.New(o.UpdateTime),
 		Etag:                    o.Limits.Etag,
+		Manager:                 managerOutOf(o.Limits.ManagedBy),
 	}
 	out.RatePerUser = overrideRateToProto(o.Limits.RatePerUser)
 	return out
@@ -193,13 +195,15 @@ func (s *guardrailService) CreateGuardrailOverride(ctx context.Context, req *tel
 	if err != nil {
 		return nil, err
 	}
+	in := overrideLimitsFromProto(p)
+	in.ManagedBy = managerSent(p, nil)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	o, fieldErrs, err := s.limits.CreateOverride(ctx, caller, res, subject, overrideLimitsFromProto(p))
+	o, fieldErrs, err := s.limits.CreateOverride(ctx, caller, res, subject, in)
 	if err != nil {
 		return nil, s.failOverride(ctx, err)
 	}
 	if len(fieldErrs) > 0 {
-		return nil, fieldViolations(fieldErrs, overrideFieldPath)
+		return nil, takenViolations(fieldErrs, overrideFieldPath, guardrailsdomain.FieldSubject, guardrailsdomain.OverrideExists)
 	}
 	return overrideToProto(o), nil
 }
@@ -214,8 +218,11 @@ func (s *guardrailService) UpdateGuardrailOverride(ctx context.Context, req *tel
 	if err != nil {
 		return nil, err
 	}
+	in := overrideLimitsFromProto(p)
+	in.ManagedBy = managerInMask(p, req.GetUpdateMask().GetPaths())
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	o, fieldErrs, err := s.limits.UpdateOverride(ctx, caller, res, subject, overrideLimitsFromProto(p), req.GetUpdateMask().GetPaths())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	o, fieldErrs, err := s.limits.UpdateOverride(ctx, caller, res, subject, in, req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.failOverride(ctx, err)
 	}
@@ -235,6 +242,7 @@ func (s *guardrailService) DeleteGuardrailOverride(ctx context.Context, req *tel
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.limits.DeleteOverride(ctx, caller, res, subject, req.GetEtag()); err != nil {
 		return nil, s.failOverride(ctx, err)
 	}

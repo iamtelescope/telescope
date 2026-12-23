@@ -142,7 +142,6 @@ func keysOf(m map[string]string) []string {
 func TestPatchData_ModeChangeDropsTheOldModeFields(t *testing.T) {
 	stored := kubeconfigData("~/.kube/config")
 	stored.ContextFilter = ptr("prod")
-	stored.KubeconfigHash = "h"
 	stored.MaxConcurrentRequests = ptr(4)
 
 	in := credentialsData()

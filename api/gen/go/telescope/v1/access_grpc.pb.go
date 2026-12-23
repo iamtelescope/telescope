@@ -20,11 +20,13 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AccessService_ListRoleBindings_FullMethodName   = "/telescope.v1.AccessService/ListRoleBindings"
-	AccessService_GrantRole_FullMethodName          = "/telescope.v1.AccessService/GrantRole"
-	AccessService_RevokeRole_FullMethodName         = "/telescope.v1.AccessService/RevokeRole"
-	AccessService_ListGrantableRoles_FullMethodName = "/telescope.v1.AccessService/ListGrantableRoles"
-	AccessService_ListSubjects_FullMethodName       = "/telescope.v1.AccessService/ListSubjects"
+	AccessService_ListRoleBindings_FullMethodName      = "/telescope.v1.AccessService/ListRoleBindings"
+	AccessService_GrantRole_FullMethodName             = "/telescope.v1.AccessService/GrantRole"
+	AccessService_RevokeRole_FullMethodName            = "/telescope.v1.AccessService/RevokeRole"
+	AccessService_SetRoleBindingManager_FullMethodName = "/telescope.v1.AccessService/SetRoleBindingManager"
+	AccessService_SetRoleBindings_FullMethodName       = "/telescope.v1.AccessService/SetRoleBindings"
+	AccessService_ListGrantableRoles_FullMethodName    = "/telescope.v1.AccessService/ListGrantableRoles"
+	AccessService_ListSubjects_FullMethodName          = "/telescope.v1.AccessService/ListSubjects"
 )
 
 // AccessServiceClient is the client API for AccessService service.
@@ -47,12 +49,23 @@ type AccessServiceClient interface {
 	ListRoleBindings(ctx context.Context, in *ListRoleBindingsRequest, opts ...grpc.CallOption) (*ListRoleBindingsResponse, error)
 	// Gives a subject a role on a resource and returns the binding as stored.
 	// When the subject already holds the role, the existing binding comes
-	// back with its original `create_time`. Needs `grant` on the resource; for
-	// RESOURCE_KIND_GLOBAL, the global `grant_global_role` permission.
+	// back with its original `create_time` and `uid`, or, with
+	// `require_new`, the call fails with ALREADY_EXISTS. Needs `grant` on the
+	// resource; for RESOURCE_KIND_GLOBAL, the global `grant_global_role`
+	// permission.
 	GrantRole(ctx context.Context, in *GrantRoleRequest, opts ...grpc.CallOption) (*RoleBinding, error)
 	// Takes a role away from a subject. OK when the subject did not hold it.
 	// Needs the same permission as GrantRole.
 	RevokeRole(ctx context.Context, in *RevokeRoleRequest, opts ...grpc.CallOption) (*emptypb.Empty, error)
+	// Sets or clears `manager` of one role binding, named by its `uid`, and
+	// changes nothing else. Needs the same permission as GrantRole.
+	SetRoleBindingManager(ctx context.Context, in *SetRoleBindingManagerRequest, opts ...grpc.CallOption) (*RoleBinding, error)
+	// Makes the role bindings on a resource exactly the ones in the request:
+	// grants the missing ones and revokes the others, all in one transaction
+	// or none. Each grant and revoke needs what GrantRole and RevokeRole need.
+	// Fails with FAILED_PRECONDITION, reason LOSES_ACCESS, when the caller
+	// would no longer be allowed to change the bindings of the resource.
+	SetRoleBindings(ctx context.Context, in *SetRoleBindingsRequest, opts ...grpc.CallOption) (*SetRoleBindingsResponse, error)
 	// The roles of the kind of a resource, each with the permissions the
 	// caller would need to grant it there and does not have: a role with
 	// none missing can be granted. A caller can grant only roles whose
@@ -104,6 +117,26 @@ func (c *accessServiceClient) RevokeRole(ctx context.Context, in *RevokeRoleRequ
 	return out, nil
 }
 
+func (c *accessServiceClient) SetRoleBindingManager(ctx context.Context, in *SetRoleBindingManagerRequest, opts ...grpc.CallOption) (*RoleBinding, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RoleBinding)
+	err := c.cc.Invoke(ctx, AccessService_SetRoleBindingManager_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *accessServiceClient) SetRoleBindings(ctx context.Context, in *SetRoleBindingsRequest, opts ...grpc.CallOption) (*SetRoleBindingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetRoleBindingsResponse)
+	err := c.cc.Invoke(ctx, AccessService_SetRoleBindings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *accessServiceClient) ListGrantableRoles(ctx context.Context, in *ListGrantableRolesRequest, opts ...grpc.CallOption) (*ListGrantableRolesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListGrantableRolesResponse)
@@ -144,12 +177,23 @@ type AccessServiceServer interface {
 	ListRoleBindings(context.Context, *ListRoleBindingsRequest) (*ListRoleBindingsResponse, error)
 	// Gives a subject a role on a resource and returns the binding as stored.
 	// When the subject already holds the role, the existing binding comes
-	// back with its original `create_time`. Needs `grant` on the resource; for
-	// RESOURCE_KIND_GLOBAL, the global `grant_global_role` permission.
+	// back with its original `create_time` and `uid`, or, with
+	// `require_new`, the call fails with ALREADY_EXISTS. Needs `grant` on the
+	// resource; for RESOURCE_KIND_GLOBAL, the global `grant_global_role`
+	// permission.
 	GrantRole(context.Context, *GrantRoleRequest) (*RoleBinding, error)
 	// Takes a role away from a subject. OK when the subject did not hold it.
 	// Needs the same permission as GrantRole.
 	RevokeRole(context.Context, *RevokeRoleRequest) (*emptypb.Empty, error)
+	// Sets or clears `manager` of one role binding, named by its `uid`, and
+	// changes nothing else. Needs the same permission as GrantRole.
+	SetRoleBindingManager(context.Context, *SetRoleBindingManagerRequest) (*RoleBinding, error)
+	// Makes the role bindings on a resource exactly the ones in the request:
+	// grants the missing ones and revokes the others, all in one transaction
+	// or none. Each grant and revoke needs what GrantRole and RevokeRole need.
+	// Fails with FAILED_PRECONDITION, reason LOSES_ACCESS, when the caller
+	// would no longer be allowed to change the bindings of the resource.
+	SetRoleBindings(context.Context, *SetRoleBindingsRequest) (*SetRoleBindingsResponse, error)
 	// The roles of the kind of a resource, each with the permissions the
 	// caller would need to grant it there and does not have: a role with
 	// none missing can be granted. A caller can grant only roles whose
@@ -179,6 +223,12 @@ func (UnimplementedAccessServiceServer) GrantRole(context.Context, *GrantRoleReq
 }
 func (UnimplementedAccessServiceServer) RevokeRole(context.Context, *RevokeRoleRequest) (*emptypb.Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method RevokeRole not implemented")
+}
+func (UnimplementedAccessServiceServer) SetRoleBindingManager(context.Context, *SetRoleBindingManagerRequest) (*RoleBinding, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetRoleBindingManager not implemented")
+}
+func (UnimplementedAccessServiceServer) SetRoleBindings(context.Context, *SetRoleBindingsRequest) (*SetRoleBindingsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetRoleBindings not implemented")
 }
 func (UnimplementedAccessServiceServer) ListGrantableRoles(context.Context, *ListGrantableRolesRequest) (*ListGrantableRolesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListGrantableRoles not implemented")
@@ -261,6 +311,42 @@ func _AccessService_RevokeRole_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AccessService_SetRoleBindingManager_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetRoleBindingManagerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).SetRoleBindingManager(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_SetRoleBindingManager_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).SetRoleBindingManager(ctx, req.(*SetRoleBindingManagerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _AccessService_SetRoleBindings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetRoleBindingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AccessServiceServer).SetRoleBindings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AccessService_SetRoleBindings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AccessServiceServer).SetRoleBindings(ctx, req.(*SetRoleBindingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _AccessService_ListGrantableRoles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListGrantableRolesRequest)
 	if err := dec(in); err != nil {
@@ -315,6 +401,14 @@ var AccessService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RevokeRole",
 			Handler:    _AccessService_RevokeRole_Handler,
+		},
+		{
+			MethodName: "SetRoleBindingManager",
+			Handler:    _AccessService_SetRoleBindingManager_Handler,
+		},
+		{
+			MethodName: "SetRoleBindings",
+			Handler:    _AccessService_SetRoleBindings_Handler,
 		},
 		{
 			MethodName: "ListGrantableRoles",

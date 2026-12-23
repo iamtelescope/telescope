@@ -29,7 +29,7 @@ func IsRolePermission(kind, perm string) bool {
 }
 
 func RoleFromStore(r store.Role) Role {
-	out := Role{Slug: r.Slug, Name: r.Name, Description: r.Description, Permissions: []string{}, Etag: r.Etag, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	out := Role{Slug: r.Slug, Name: r.Name, Description: r.Description, Permissions: []string{}, ManagedBy: r.ManagedBy, Etag: r.Etag, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	for _, p := range r.Permissions {
 		if IsRolePermission(r.Kind, p) {
 			out.Permissions = append(out.Permissions, p)

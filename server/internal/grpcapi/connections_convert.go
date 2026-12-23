@@ -142,12 +142,26 @@ func toProtoConnection(c connsdomain.Connection) *telescopev1.Connection {
 		Kind:        kindToProto(c.Kind),
 		Permissions: sortedPermissions(c.Permissions),
 		Etag:        c.Etag,
+		Manager:     managerOut(c.ManagedBy),
 	}
 	if !c.CreatedAt.IsZero() {
 		out.CreateTime = timestamppb.New(c.CreatedAt)
 	}
 	if !c.UpdatedAt.IsZero() {
 		out.UpdateTime = timestamppb.New(c.UpdatedAt)
+	}
+	for key, p := range c.Secrets {
+		if !p.Set {
+			continue
+		}
+		if out.SecretStates == nil {
+			out.SecretStates = map[string]*telescopev1.SecretState{}
+		}
+		state := &telescopev1.SecretState{Revision: p.Revision}
+		if p.ChangedAt != nil {
+			state.ChangeTime = timestamppb.New(*p.ChangedAt)
+		}
+		out.SecretStates[key] = state
 	}
 	set := func(key string) bool { return c.Secrets[key].Set }
 	switch d := c.Data.(type) {
@@ -195,10 +209,9 @@ func toProtoConnection(c connsdomain.Connection) *telescopev1.Connection {
 			}}
 		default:
 			k.Auth = &telescopev1.KubernetesConnection_Kubeconfig{Kubeconfig: &telescopev1.KubernetesKubeconfig{
-				Path:           d.KubeconfigPath,
-				ContextFilter:  d.ContextFilter,
-				KubeconfigHash: d.KubeconfigHash,
-				ContentSet:     set("kubeconfig"),
+				Path:          d.KubeconfigPath,
+				ContextFilter: d.ContextFilter,
+				ContentSet:    set("kubeconfig"),
 			}}
 		}
 		if d.MaxConcurrentRequests != nil {
@@ -271,6 +284,7 @@ func fromProtoConnection(c *telescopev1.Connection, touched func(path string) bo
 		Slug:        c.GetSlug(),
 		Name:        c.GetName(),
 		Description: c.GetDescription(),
+		ManagedBy:   managerSent(c, touched),
 	}
 	var secrets map[string]string
 	switch cfg := c.GetConfig().(type) {

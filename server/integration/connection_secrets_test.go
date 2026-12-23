@@ -636,8 +636,7 @@ func TestConnectionSecrets_AKubeconfigPathReplacesTheContent(t *testing.T) {
 		"secrets": map[string]any{"kubeconfig": secretKubeconfig},
 	})
 	path := "/ui/v1/connections/" + connSlug
-	assert.Equal(t, sha256Hex(secretKubeconfig), storedKubeconfigHash(t, s, connID),
-		"the server computes the hash and ignores the one sent")
+	assert.Empty(t, storedKubeconfigHash(t, s, connID), "the server stores no hash and ignores the one sent")
 
 	patch := func(data string, secrets map[string]any) (rbacResponseEnvelope, string) {
 		t.Helper()

@@ -11,6 +11,7 @@ type Role struct {
 	Permissions []string  `db:"permissions"`
 	CreatedAt   time.Time `db:"created_at"`
 	UpdatedAt   time.Time `db:"updated_at"`
+	ManagedBy   string    `db:"managed_by"`
 	Etag        string    `db:"etag"`
 }
 
@@ -20,6 +21,7 @@ type CreateRoleParams struct {
 	Name        string
 	Description string
 	Permissions []string
+	ManagedBy   string
 }
 
 type UpdateRoleParams struct {
@@ -27,6 +29,7 @@ type UpdateRoleParams struct {
 	Name        string
 	Description string
 	Permissions []string
+	ManagedBy   string
 }
 
 type RoleHolder struct {

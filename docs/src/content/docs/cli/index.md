@@ -76,6 +76,11 @@ The sign-ins are in the audit log as `user.cli_login.*`.
   (`diff`), `4` sign-in needed, `5` confirmation needed.
 - A command that deletes or disables something asks first; `--yes` confirms
   it without a question.
+- A change to an object that another tool, such as Terraform, manages asks
+  first on a terminal; without one it fails. `--ignore-manager` makes
+  the change without a question. `--force` of `apply` and `edit` is something
+  else: it writes over a change made after the object was read. A manifest has
+  no `manager`: the label belongs to the tool that manages the object.
 
 ## Resources
 

@@ -68,11 +68,11 @@ func (f *fakeSvc) DeleteFor(ctx context.Context, _, owner model.Principal, slugs
 	return f.DeleteForUser(ctx, owner, slugs)
 }
 
-func (f *fakeSvc) DeleteOneFor(context.Context, model.Principal, model.Principal, string) error {
+func (f *fakeSvc) DeleteOneFor(context.Context, model.Principal, model.Principal, string, string) error {
 	return nil
 }
 
-func (f *fakeSvc) DeleteOneForUser(context.Context, model.Principal, string) error {
+func (f *fakeSvc) DeleteOneForUser(context.Context, model.Principal, string, string) error {
 	return nil
 }
 

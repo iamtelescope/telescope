@@ -20,6 +20,8 @@ func toUserResponse(u rbacdomain.UserAccess) userResponse {
 		InviteExpiresAt: u.InviteExpiresAt,
 		InviteExpired:   u.InviteExpired,
 		Roles:           orEmpty(u.Roles),
+		Manager:         u.ManagedBy,
+		RoleManagers:    u.RoleManagers,
 	}
 }
 
@@ -33,10 +35,13 @@ func toSimpleGroupResponse(g rbacdomain.SimpleGroup) simpleGroupResponse {
 
 func toGroupResponse(g rbacdomain.Group) groupResponse {
 	return groupResponse{
-		Slug:      g.Slug,
-		Name:      g.Name,
-		UserCount: g.UserCount,
-		Roles:     orEmpty(g.Roles),
+		Slug:         g.Slug,
+		Name:         g.Name,
+		UserCount:    g.UserCount,
+		Roles:        orEmpty(g.Roles),
+		Manager:      g.ManagedBy,
+		RoleManagers: g.RoleManagers,
+		OIDCManaged:  g.OIDCManaged,
 	}
 }
 
@@ -51,7 +56,7 @@ func toGroupMemberResponse(m rbacdomain.GroupMember) groupMember {
 }
 
 func toGroupListEntryResponse(g rbacdomain.Group) groupListEntryResponse {
-	return groupListEntryResponse{Slug: g.Slug, Name: g.Name, UserCount: g.UserCount}
+	return groupListEntryResponse{Slug: g.Slug, Name: g.Name, UserCount: g.UserCount, Manager: g.ManagedBy}
 }
 
 func toRoleResponse(r rbacdomain.Role) roleResponse {
@@ -67,6 +72,7 @@ func toRoleResponse(r rbacdomain.Role) roleResponse {
 		Permissions:  orEmpty(r.Permissions),
 		Users:        r.Users,
 		Groups:       r.Groups,
+		Manager:      r.ManagedBy,
 	}
 }
 

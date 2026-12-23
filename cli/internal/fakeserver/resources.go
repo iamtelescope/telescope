@@ -45,6 +45,16 @@ func fieldError(path, message string) error {
 	return st.Err()
 }
 
+func managedElsewhere(manager string, ignore bool) error {
+	if manager == "" || ignore {
+		return nil
+	}
+	st, _ := status.New(codes.FailedPrecondition, fmt.Sprintf("the object is managed by %q", manager)).WithDetails(&errdetails.ErrorInfo{
+		Reason: telescopev1.ErrorReason_MANAGED_ELSEWHERE.String(), Domain: "telescope", Metadata: map[string]string{"manager": manager},
+	})
+	return st.Err()
+}
+
 type connections struct {
 	telescopev1.UnimplementedConnectionServiceServer
 	mu    sync.Mutex
@@ -130,6 +140,9 @@ func (c *connections) UpdateConnection(_ context.Context, req *telescopev1.Updat
 		return nil, status.Error(codes.NotFound, "connection not found")
 	}
 	in := req.GetConnection()
+	if err := managedElsewhere(cur.GetManager(), req.GetIgnoreManager() || contains(req.GetUpdateMask().GetPaths(), "manager")); err != nil {
+		return nil, err
+	}
 	if in.GetEtag() != "" && in.GetEtag() != cur.GetEtag() {
 		return nil, status.Error(codes.Aborted, "the connection changed after it was read")
 	}
@@ -187,6 +200,9 @@ func (c *connections) DeleteConnection(_ context.Context, req *telescopev1.Delet
 	defer c.mu.Unlock()
 	if c.items[req.GetSlug()] == nil {
 		return nil, status.Error(codes.NotFound, "connection not found")
+	}
+	if err := managedElsewhere(c.items[req.GetSlug()].GetManager(), req.GetIgnoreManager()); err != nil {
+		return nil, err
 	}
 	if !req.GetValidateOnly() {
 		delete(c.items, req.GetSlug())
