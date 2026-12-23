@@ -5,6 +5,8 @@
 // section goes to "Other", so a new page is never left out.
 import { getCollection, type CollectionEntry } from 'astro:content'
 
+import { latest } from './release'
+
 type Doc = CollectionEntry<'docs'>
 
 export const title = 'Telescope'
@@ -53,6 +55,7 @@ export function url(doc: Doc, site: URL | undefined): string {
 export function markdown(doc: Doc): string {
     return (doc.body ?? '')
         .replace(/^import .*$/gm, '')
+        .replace(/\{latest\.(version|date)\}/g, (_, key: 'version' | 'date') => latest[key])
         .replace(/<(style|h1|div|picture)[\s\S]*?<\/\1>/g, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim()

@@ -127,6 +127,10 @@ export default defineConfig({
                     items: [{ label: 'telescopectl', slug: 'cli' }],
                 },
                 {
+                    label: 'Terraform',
+                    items: [{ label: 'Terraform provider', slug: 'terraform' }],
+                },
+                {
                     label: 'User interface',
                     items: [
                         {

@@ -146,7 +146,7 @@ cleanup (it's the dev slice — ClickHouse stays up on :18123 for iteration;
 ## Run
 
 ```bash
-make run                                   # every pipeline: full, ui-journey, shutdown, oidc-mapping
+make run                                   # every pipeline: full, ui-journey, shutdown, oidc-mapping, terraform
 make run WORKFLOW=workflows/clickhouse.yaml  # just one
 make run-ui                                # + web UI on :9988 (30s linger)
 ```
@@ -214,7 +214,7 @@ the run.
 
 | path | what |
 |------|------|
-| `workflows/` | pipeline YAMLs (`full.yaml` = the suite, `ui-journey.yaml` = the journey spec on a server nobody has signed up to, `shutdown.yaml` = SIGTERM and the drain, `oidc-mapping.yaml` = an OIDC `group_mapping` changed between sign-ins, `clickhouse.yaml` = DB-only slice) |
+| `workflows/` | pipeline YAMLs (`full.yaml` = the suite, `ui-journey.yaml` = the journey spec on a server nobody has signed up to, `shutdown.yaml` = SIGTERM and the drain, `oidc-mapping.yaml` = an OIDC `group_mapping` changed between sign-ins, `terraform.yaml` = the Terraform provider from the registry, `clickhouse.yaml` = DB-only slice) |
 | `tasks/` | one folder per task: `task.proto` (contract), `task.yaml`, `src/` (built to `./task`) |
 | `internal/dock/` | thin `docker` CLI wrapper (network + container lifecycle) |
 | `internal/ch/` | minimal ClickHouse client over the HTTP interface |
