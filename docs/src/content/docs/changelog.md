@@ -2,7 +2,9 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.23
+
+Version: **1.2.0**
 
 :::caution[Caution]
 
@@ -20,7 +22,6 @@ This release requires database migrations to be run. See
 - A grant, a revoke and a change of a group's members check the caller's rights
   again inside the transaction that makes the change. Before, a caller whose
   role was taken away at the same moment could still finish the change.
-
 - A permission refused in a dry run (`validate_only`) is in the audit log. A
   dry run of a connection no longer shows whether a sent secret is the stored
   one.

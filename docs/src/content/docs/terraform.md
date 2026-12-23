@@ -1,6 +1,7 @@
 ---
 title: Terraform provider
 description: 'Manage Telescope with Terraform or OpenTofu: connections, sources, access, accounts, guardrails and saved views.'
+draft: true
 ---
 
 The Terraform provider `iamtelescope/telescope` keeps the configuration of a
