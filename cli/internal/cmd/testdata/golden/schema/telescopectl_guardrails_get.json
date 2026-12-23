@@ -8,6 +8,9 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "max_concurrent": {
           "type": "integer"
         },

@@ -20,6 +20,7 @@ type Connection struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Permissions []string
+	ManagedBy   string
 	Etag        string
 }
 
@@ -51,6 +52,7 @@ type Input struct {
 	Secrets     SecretInput
 	Unchecked   []string
 	Etag        string
+	ManagedBy   *string
 }
 
 type RoleBinding struct {
@@ -60,6 +62,8 @@ type RoleBinding struct {
 	Role       string
 	Subject    Subject
 	CreatedAt  time.Time
+	UID        string
+	ManagedBy  string
 }
 
 type RoleBindingUser struct {
@@ -83,4 +87,5 @@ type Subject = rolebinding.Subject
 type RoleMutationInput struct {
 	Subject Subject
 	Role    string
+	rolebinding.Options
 }

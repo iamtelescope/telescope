@@ -69,6 +69,7 @@ func toProtoSavedView(v svdomain.SavedView) *telescopev1.SavedView {
 		Scope:            savedViewScopes[v.Scope],
 		Permissions:      sortedPermissions(v.Permissions),
 		Etag:             v.Etag,
+		Manager:          managerOut(v.ManagedBy),
 		Shared:           v.Shared,
 		Columns:          v.Data.Columns,
 		Query:            v.Data.Query,

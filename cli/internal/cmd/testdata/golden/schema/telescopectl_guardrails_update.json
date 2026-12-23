@@ -27,6 +27,12 @@
         "usage": "Read the guardrails from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "max-concurrent",
         "type": "int",
         "usage": "Queries at once, for everyone"
@@ -91,6 +97,9 @@
       "description": "telescope.v1.Guardrails",
       "properties": {
         "etag": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "max_concurrent": {

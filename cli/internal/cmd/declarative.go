@@ -521,7 +521,7 @@ func fullMask(md protoreflect.MessageDescriptor, msg protoreflect.Message, d man
 		if prefix == "" && slices.Contains(meta, name) {
 			continue
 		}
-		if rpc.OutputOnly(fd) || fd.Name() == "etag" || rpc.Has(fd, annotations.FieldBehavior_IMMUTABLE) || rpc.OutputSecret(fd) {
+		if rpc.OutputOnly(fd) || fd.Name() == "etag" || fd.Name() == rpc.ManagerField || rpc.Has(fd, annotations.FieldBehavior_IMMUTABLE) || rpc.OutputSecret(fd) {
 			continue
 		}
 		if od := fd.ContainingOneof(); od != nil && !od.IsSynthetic() {
@@ -549,9 +549,10 @@ func fullMask(md protoreflect.MessageDescriptor, msg protoreflect.Message, d man
 }
 
 type applyOpts struct {
-	dryRun  bool
-	force   bool
-	created map[string]bool
+	dryRun        bool
+	force         bool
+	ignoreManager bool
+	created       map[string]bool
 }
 
 type outcome struct {
@@ -589,7 +590,9 @@ func (s *State) write(ctx context.Context, cl *client.Client, t *target, o apply
 		return outcome{status: "applied", note: "not checked: the server has no dry run for it"}, nil
 	}
 	req := s.writeRequest(md, t, o, true)
-	resp, err := rpc.Call(ctx, cl, md, req)
+	resp, err := s.callManaged(ctx, o.ignoreManager, req, func() (proto.Message, error) {
+		return rpc.Call(ctx, cl, md, req)
+	})
 	if err != nil {
 		var ce *client.Error
 		if errors.As(err, &ce) && ce.Code == codes.Aborted {

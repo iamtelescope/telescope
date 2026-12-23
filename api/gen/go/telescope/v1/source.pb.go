@@ -352,7 +352,14 @@ type Source struct {
 	// Changes on every write of the stored object, from any interface. Send
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
-	Etag          string `protobuf:"bytes,24,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,24,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,25,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -524,6 +531,13 @@ func (x *Source) GetKubernetes() *KubernetesSource {
 func (x *Source) GetEtag() string {
 	if x != nil {
 		return x.Etag
+	}
+	return ""
+}
+
+func (x *Source) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
 	}
 	return ""
 }
@@ -1857,8 +1871,9 @@ type CreateSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The source. Output-only fields are ignored.
 	Source *Source `protobuf:"bytes,1,opt,name=source,proto3" json:"source,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
 	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1917,9 +1932,12 @@ type UpdateSourceRequest struct {
 	// `clickhouse.columns`, `clickhouse` (the whole branch). Repeated fields
 	// are replaced whole. Empty: every field set in `source`.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1975,6 +1993,13 @@ func (x *UpdateSourceRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateSourceRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for DeleteSource.
 type DeleteSourceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1983,9 +2008,12 @@ type DeleteSourceRequest struct {
 	// `etag` of the object as read. When set and the object changed after
 	// that, the call fails with ABORTED.
 	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2037,6 +2065,13 @@ func (x *DeleteSourceRequest) GetEtag() string {
 func (x *DeleteSourceRequest) GetValidateOnly() bool {
 	if x != nil {
 		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *DeleteSourceRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
 	}
 	return false
 }
@@ -2323,7 +2358,7 @@ var File_telescope_v1_source_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_source_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x19telescope/v1/status.proto\"\x9b\a\n" +
+	"\x19telescope/v1/source.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\x1a\x19telescope/v1/status.proto\"\xcc\a\n" +
 	"\x06Source\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -2351,9 +2386,12 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\n" +
 	"kubernetes\x18\x17 \x01(\v2\x1e.telescope.v1.KubernetesSourceH\x00R\n" +
 	"kubernetes\x12\x18\n" +
-	"\x04etag\x18\x18 \x01(\tB\x04\xe2A\x01\x01R\x04etagB\b\n" +
+	"\x04etag\x18\x18 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12#\n" +
+	"\amanager\x18\x19 \x01(\tB\x04\xe2A\x01\x01H\x02R\amanager\x88\x01\x01B\b\n" +
 	"\x06configB\x18\n" +
-	"\x16_execute_query_on_open\"\xd9\x02\n" +
+	"\x16_execute_query_on_openB\n" +
+	"\n" +
+	"\b_manager\"\xd9\x02\n" +
 	"\x06Column\x12\x18\n" +
 	"\x04name\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04name\x12'\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\vdisplayName\x12\x18\n" +
@@ -2468,16 +2506,18 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"t\n" +
 	"\x13CreateSourceRequest\x122\n" +
 	"\x06source\x18\x01 \x01(\v2\x14.telescope.v1.SourceB\x04\xe2A\x01\x02R\x06source\x12)\n" +
-	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xb7\x01\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xe4\x01\n" +
 	"\x13UpdateSourceRequest\x122\n" +
 	"\x06source\x18\x01 \x01(\v2\x14.telescope.v1.SourceB\x04\xe2A\x01\x02R\x06source\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"t\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xa1\x01\n" +
 	"\x13DeleteSourceRequest\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
 	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"2\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"2\n" +
 	"\x16GetSourceStatusRequest\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\">\n" +
 	"\"GetKubernetesMetadataStatusRequest\x12\x18\n" +

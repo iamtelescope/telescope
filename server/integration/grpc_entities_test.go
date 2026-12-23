@@ -82,13 +82,13 @@ func clickhouseSource(slug, name, connection string) *telescopev1.Source {
 
 func dropConnection(t *testing.T, c grpcClients, ctx context.Context, slug string) {
 	t.Cleanup(func() {
-		_, _ = c.conns.DeleteConnection(ctx, &telescopev1.DeleteConnectionRequest{Slug: slug})
+		_, _ = c.conns.DeleteConnection(ctx, &telescopev1.DeleteConnectionRequest{Slug: slug, IgnoreManager: true})
 	})
 }
 
 func dropSource(t *testing.T, c grpcClients, ctx context.Context, slug string) {
 	t.Cleanup(func() {
-		_, _ = c.sources.DeleteSource(ctx, &telescopev1.DeleteSourceRequest{Slug: slug})
+		_, _ = c.sources.DeleteSource(ctx, &telescopev1.DeleteSourceRequest{Slug: slug, IgnoreManager: true})
 	})
 }
 
@@ -171,7 +171,7 @@ func TestGRPCConnections_Lifecycle(t *testing.T) {
 	assert.Equal(t, codes.NotFound, status.Code(err))
 }
 
-func TestGRPCConnections_KubeconfigHashIsComputed(t *testing.T) {
+func TestGRPCConnections_SecretsShowARevisionNeverAHash(t *testing.T) {
 	s := requireStore(t)
 	c := newGRPCClients(t, s)
 	_, ctx := grpcManager(t, s)
@@ -187,8 +187,69 @@ func TestGRPCConnections_KubeconfigHashIsComputed(t *testing.T) {
 		}},
 	}})
 	require.NoError(t, err)
-	assert.Equal(t, sha256Hex("apiVersion: v1"), created.GetKubernetes().GetKubeconfig().GetKubeconfigHash())
+	assert.Empty(t, created.GetKubernetes().GetKubeconfig().GetKubeconfigHash())
 	assert.True(t, created.GetKubernetes().GetKubeconfig().GetContentSet())
+	first := created.GetSecretStates()["kubeconfig"]
+	require.NotNil(t, first)
+	assert.Len(t, first.GetRevision(), 32)
+	assert.NotNil(t, first.GetChangeTime())
+
+	update := func(content string) *telescopev1.Connection {
+		t.Helper()
+		out, err := c.conns.UpdateConnection(ctx, &telescopev1.UpdateConnectionRequest{
+			Connection: &telescopev1.Connection{Slug: slug, Config: &telescopev1.Connection_Kubernetes{Kubernetes: &telescopev1.KubernetesConnection{
+				Auth: &telescopev1.KubernetesConnection_Kubeconfig{Kubeconfig: &telescopev1.KubernetesKubeconfig{Content: content}},
+			}}},
+			UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"kubernetes.kubeconfig.content"}},
+		})
+		require.NoError(t, err)
+		return out
+	}
+	assert.Equal(t, first.GetRevision(), update("apiVersion: v1").GetSecretStates()["kubeconfig"].GetRevision(),
+		"the same value sent again keeps the revision")
+	renamed, err := c.conns.UpdateConnection(ctx, &telescopev1.UpdateConnectionRequest{
+		Connection: &telescopev1.Connection{Slug: slug, Name: "Renamed"},
+		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, first.GetRevision(), renamed.GetSecretStates()["kubeconfig"].GetRevision(),
+		"a write without the secret keeps the revision")
+	changed := update("apiVersion: v1\nkind: Config")
+	assert.NotEqual(t, first.GetRevision(), changed.GetSecretStates()["kubeconfig"].GetRevision())
+	assert.Empty(t, changed.GetKubernetes().GetKubeconfig().GetKubeconfigHash())
+}
+
+func TestGRPCConnections_ADryRunDoesNotTellARightGuessOfASecret(t *testing.T) {
+	s := requireStore(t)
+	c := newGRPCClients(t, s)
+	_, ctx := grpcManager(t, s)
+	slug := testutil.UniqueSlug(t, "conn")
+	dropConnection(t, c, ctx, slug)
+	sent := clickhouseConnection(slug, "Prod")
+	sent.GetClickhouse().Password = "s3cret"
+	created, err := c.conns.CreateConnection(ctx, &telescopev1.CreateConnectionRequest{Connection: sent})
+	require.NoError(t, err)
+	before := created.GetSecretStates()["password"].GetRevision()
+	require.NotEmpty(t, before)
+
+	guess := func(password string) *telescopev1.Connection {
+		t.Helper()
+		out, err := c.conns.UpdateConnection(ctx, &telescopev1.UpdateConnectionRequest{
+			Connection:   &telescopev1.Connection{Slug: slug, Config: &telescopev1.Connection_Clickhouse{Clickhouse: &telescopev1.ClickHouseConnection{Password: password}}},
+			UpdateMask:   &fieldmaskpb.FieldMask{Paths: []string{"clickhouse.password"}},
+			ValidateOnly: true,
+		})
+		require.NoError(t, err)
+		return out
+	}
+	right, wrong := guess("s3cret"), guess("other")
+	assert.NotEqual(t, before, right.GetSecretStates()["password"].GetRevision(), "a right guess looks like a change")
+	assert.NotEqual(t, before, wrong.GetSecretStates()["password"].GetRevision())
+	assert.Equal(t, created.GetEtag() == right.GetEtag(), created.GetEtag() == wrong.GetEtag(), "the etag does not tell them apart")
+	stored, err := c.conns.GetConnection(ctx, &telescopev1.GetConnectionRequest{Slug: slug})
+	require.NoError(t, err)
+	assert.Equal(t, before, stored.GetSecretStates()["password"].GetRevision())
+	assert.Equal(t, created.GetEtag(), stored.GetEtag())
 }
 
 func TestGRPCConnections_SlugRules(t *testing.T) {

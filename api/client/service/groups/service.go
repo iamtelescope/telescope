@@ -69,6 +69,10 @@ func (s *Service) AddMembers(ctx context.Context, req *telescopev1.AddGroupMembe
 	return s.Srv.AddGroupMembers(ctx, req, opts...)
 }
 
+func (s *Service) SetMembers(ctx context.Context, req *telescopev1.SetGroupMembersRequest, opts ...grpc.CallOption) (*telescopev1.SetGroupMembersResponse, error) {
+	return s.Srv.SetGroupMembers(ctx, req, opts...)
+}
+
 func (s *Service) RemoveMembers(ctx context.Context, req *telescopev1.RemoveGroupMembersRequest, opts ...grpc.CallOption) (*telescopev1.RemoveGroupMembersResponse, error) {
 	return s.Srv.RemoveGroupMembers(ctx, req, opts...)
 }

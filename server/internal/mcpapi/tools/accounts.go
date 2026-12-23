@@ -29,13 +29,14 @@ type accountOut struct {
 	Owners         int      `json:"owners"`
 	CreatedBy      string   `json:"created_by,omitempty"`
 	CreateTime     string   `json:"create_time,omitempty"`
+	Manager        string   `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func accountOf(a sadomain.ServiceAccount) accountOut {
 	out := accountOut{
 		Slug: a.Slug, Description: a.Description, Active: a.IsActive, Permissions: a.Permissions, Keys: a.TokenCount,
 		KeyLastUseTime: timePtrText(a.TokenLastUsedAt), Owners: a.OwnerUsers + a.OwnerGroups + a.OwnerAccounts,
-		CreatedBy: a.CreatedBy, CreateTime: timeText(a.CreatedAt),
+		CreatedBy: a.CreatedBy, CreateTime: timeText(a.CreatedAt), Manager: a.ManagedBy,
 	}
 	if out.Permissions == nil {
 		out.Permissions = []string{}
@@ -87,6 +88,7 @@ type updateAccountIn struct {
 	Slug        string  `json:"slug" jsonschema:"the slug of the service account to change"`
 	Description *string `json:"description,omitempty"`
 	Active      *bool   `json:"active,omitempty" jsonschema:"false disables the account: its keys stop working. true enables it again."`
+	mcpapi.ManagerArg
 }
 
 type listAccountKeysIn struct {
@@ -199,7 +201,7 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Needs:       needs(rbac.RoleKindServiceAccount, rbac.PermServiceAccountDelete),
 			Visible:     holds(rbac.RoleKindServiceAccount, rbac.PermServiceAccountDelete),
 			Errors:      accountErrors,
-		}, func(ctx context.Context, caller model.Principal, in accountSlugIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedAccountSlugIn) (string, error) {
 			if err := d.Accounts.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
@@ -237,7 +239,7 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindServiceAccount, rbac.PermServiceAccountManageTokens),
 			Errors:      accountErrors,
 		}, func(ctx context.Context, caller model.Principal, in accountKeyIn) (string, error) {
-			if err := d.Accounts.DeleteToken(ctx, caller, in.ServiceAccount, in.Slug); err != nil {
+			if err := d.Accounts.DeleteToken(ctx, caller, in.ServiceAccount, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})
@@ -274,7 +276,7 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Visible:     own,
 			Errors:      accountErrors,
 		}, func(ctx context.Context, caller model.Principal, in keySlugIn) (string, error) {
-			if err := d.Tokens.DeleteOneForUser(ctx, caller, in.Slug); err != nil {
+			if err := d.Tokens.DeleteOneForUser(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})
@@ -304,4 +306,9 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			return asJSON(out)
 		}),
 	}
+}
+
+type managedAccountSlugIn struct {
+	accountSlugIn
+	mcpapi.ManagerArg
 }

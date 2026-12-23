@@ -9,6 +9,7 @@ Flags:
       --dry-run                           Run every check on the server and change nothing
   -f, --filename string                   Read the guardrails from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                              help for update
+      --ignore-manager                    Change the object even when another tool, such as Terraform, manages it
       --max-concurrent int                Queries at once, for everyone
       --max-concurrent-per-user int       Queries at once, per user
       --max-stream-bytes-per-minute int   Bytes a stream sends per minute

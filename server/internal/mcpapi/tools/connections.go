@@ -26,10 +26,11 @@ type connectionOut struct {
 	SecretsSet  []string         `json:"secrets_set,omitempty"`
 	CreateTime  string           `json:"create_time,omitempty"`
 	UpdateTime  string           `json:"update_time,omitempty"`
+	Manager     string           `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func connectionSummary(c connsdomain.Connection) connectionOut {
-	out := connectionOut{Slug: c.Slug, Name: c.Name, Description: c.Description, Kind: c.Kind, Permissions: c.Permissions}
+	out := connectionOut{Slug: c.Slug, Name: c.Name, Description: c.Description, Kind: c.Kind, Permissions: c.Permissions, Manager: c.ManagedBy}
 	if out.Permissions == nil {
 		out.Permissions = []string{}
 	}

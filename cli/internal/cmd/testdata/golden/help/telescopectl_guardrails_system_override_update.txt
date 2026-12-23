@@ -10,6 +10,7 @@ Flags:
       --dry-run                  Run every check on the server and change nothing
   -f, --filename string          Read the systemguardrailoverride from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                     help for update
+      --ignore-manager           Change the object even when another tool, such as Terraform, manages it
       --mcp-rate-per-user rate   MCP calls per period, per user: REQUESTS/PERIOD, such as 100/1m
 
 Global Flags:

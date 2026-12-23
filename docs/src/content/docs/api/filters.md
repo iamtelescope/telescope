@@ -82,8 +82,9 @@ Fields of `Connection`:
 - `kind`: one of `CONNECTION_KIND_CLICKHOUSE`, `CONNECTION_KIND_DOCKER`, `CONNECTION_KIND_KUBERNETES`, `CONNECTION_KIND_STARROCKS`
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
-Not filterable: `etag`, `clickhouse`, `starrocks`, `docker`, `kubernetes`, `permissions`.
+Not filterable: `etag`, `clickhouse`, `starrocks`, `docker`, `kubernetes`, `permissions`, `secret_states`.
 
 ### ListConnectionDatabases
 
@@ -114,6 +115,7 @@ Fields of `Source`:
 - `support_raw_query`: `true` or `false`
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `columns`, `clickhouse`, `starrocks`, `docker`, `kubernetes`, `permissions`.
 
@@ -136,6 +138,7 @@ Fields of `SavedView`:
 - `updater`: string
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `start`, `end`, `time_zone`, `limit`, `graph_group_column`, `show_graph`, `context_columns`, `permissions`.
 
@@ -165,6 +168,9 @@ Fields of `User`:
 - `last_login_time`: time, RFC 3339
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
+
+Not filterable: `etag`.
 
 `invite.code` cannot be filtered on. `invite.expired` is false for a user without an invite.
 
@@ -180,6 +186,7 @@ Fields of `ServiceAccount`:
 - `token_count`: number
 - `last_use_time`: time, RFC 3339
 - `create_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `permissions`.
 
@@ -226,6 +233,7 @@ Fields of `TokenPermission`:
 Fields of `OAuthGrant`:
 
 - `slug`: string
+- `uid`: string
 - `name`: string
 - `client_id`: string
 - `client_kind`: one of `OAUTH_CLIENT_KIND_CLI`, `OAUTH_CLIENT_KIND_LOCAL_MCP`, `OAUTH_CLIENT_KIND_MCP`
@@ -237,6 +245,8 @@ Fields of `OAuthGrant`:
 - `last_use_time`: time, RFC 3339
 - `refresh_expire_time`: time, RFC 3339
 
+Not filterable: `etag`.
+
 ### ListGroups
 
 Fields of `Group`:
@@ -247,8 +257,9 @@ Fields of `Group`:
 - `member_count`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
-Not filterable: `etag`.
+Not filterable: `etag`, `oidc_managed`.
 
 ### ListGroupMembers
 
@@ -257,6 +268,7 @@ Fields of `GroupMember`:
 - `subject.kind`: one of `SUBJECT_KIND_GROUP`, `SUBJECT_KIND_SERVICE_ACCOUNT`, `SUBJECT_KIND_USER`
 - `subject.name`: string
 - `create_time`: time, RFC 3339
+- `uid`: string
 
 ### ListRoles
 
@@ -271,6 +283,7 @@ Fields of `Role`:
 - `binding_count`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`.
 
@@ -293,6 +306,8 @@ Fields of `RoleBinding`:
 - `subject.name`: string
 - `role`: string
 - `create_time`: time, RFC 3339
+- `uid`: string
+- `manager`: string
 
 ### ListGrantableRoles
 
@@ -331,6 +346,7 @@ Fields of `Guardrails`:
 - `max_stream_bytes_per_minute`: number
 - `max_stream_targets`: number
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `timeout`, `max_time_range`.
 
@@ -354,6 +370,7 @@ Fields of `GuardrailOverride`:
 - `max_stream_targets`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `timeout`, `max_time_range`.
 
@@ -369,6 +386,7 @@ Fields of `SystemGuardrailOverride`:
 - `mcp_rate_per_user.requests`: number
 - `create_time`: time, RFC 3339
 - `update_time`: time, RFC 3339
+- `manager`: string
 
 Not filterable: `etag`, `api_rate_per_user.period`, `mcp_rate_per_user.period`.
 

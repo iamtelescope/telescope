@@ -23,6 +23,7 @@ Flags:
   -f, --filename string               Read the connection from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                          help for update
       --host string                   Host name or address [clickhouse, starrocks]
+      --ignore-manager                Change the object even when another tool, such as Terraform, manages it
       --kubeconfig-file string        Read the kubeconfig from this file
       --kubeconfig-path string        Path of a kubeconfig on the Telescope server [kubernetes]
       --kubeconfig-stdin              Read the kubeconfig from stdin

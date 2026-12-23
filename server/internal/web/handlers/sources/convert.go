@@ -205,11 +205,12 @@ func toSourceResponse(s sourcesdomain.Source) sourceResponse {
 		QueryMode:            s.QueryMode,
 		Connection:           conn,
 		Permissions:          s.Permissions,
+		Manager:              s.ManagedBy,
 	}
 }
 
 func toRoleBindingResponse(b sourcesdomain.RoleBinding) roleBindingResponse {
-	row := roleBindingResponse{Source: b.Source, Role: b.Role}
+	row := roleBindingResponse{Source: b.Source, Role: b.Role, Manager: b.ManagedBy}
 	if b.User != nil {
 		row.User = &roleBindingUser{
 			Username:  b.User.Username,

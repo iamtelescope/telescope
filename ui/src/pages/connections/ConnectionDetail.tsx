@@ -39,6 +39,7 @@ import { AccessControlSkeleton } from '@/components/rbac/AccessControl'
 import { GuardrailsPanel, GuardrailsPanelSkeleton } from '@/guardrails/GuardrailsPanel'
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
 import { StatusPanel, StatusPanelSkeleton } from '@/status/StatusPanel'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { ConnectionSummary, type SecretState } from './ConnectionSummary'
 import { secretsForKind } from './fieldSpecs'
 import styles from './ConnectionDetail.module.css'
@@ -51,7 +52,11 @@ function detailSecretStates(connection: Connection): Record<string, SecretState>
         if (entry?.unreadable) {
             out[key] = { theme: 'warning', text: 'unreadable' }
         } else if (entry?.set) {
-            out[key] = { theme: 'success', text: 'configured' }
+            out[key] = {
+                theme: 'success',
+                text: 'configured',
+                changedAt: entry.changed_at ? formatDateTime(entry.changed_at) : undefined,
+            }
         } else {
             out[key] = { theme: 'unknown', text: 'not set' }
         }
@@ -336,6 +341,7 @@ export function ConnectionDetail() {
                 </Flex>
             }
         >
+            <ManagedAlert manager={connection.manager} what="connection" />
             <div className={tab === 'overview' ? styles.body : styles.bodyWide}>
                 {/*
                  * Both panels stay MOUNTED once opened, and the inactive one is
@@ -381,7 +387,7 @@ export function ConnectionDetail() {
                         description={connection.description}
                         data={connection.data}
                         secretStates={detailSecretStates(connection)}
-                        secretsNote="Stored write-only — only whether one is set can be shown."
+                        secretsNote="Stored write-only — only whether one is set, and when it last changed, can be shown."
                         commonExtras={[
                             { name: 'Slug', value: connection.slug },
                             { name: 'Created', value: formatDateTime(connection.created_at) },

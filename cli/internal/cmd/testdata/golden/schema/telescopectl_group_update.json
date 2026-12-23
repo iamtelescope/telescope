@@ -27,6 +27,12 @@
         "usage": "Read the group from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "name",
         "type": "string",
         "usage": "Name for people"
@@ -42,11 +48,17 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "member_count": {
           "type": "integer"
         },
         "name": {
           "type": "string"
+        },
+        "oidc_managed": {
+          "type": "boolean"
         },
         "slug": {
           "type": "string"

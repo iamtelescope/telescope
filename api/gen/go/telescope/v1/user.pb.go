@@ -47,7 +47,18 @@ type User struct {
 	// When the user was created.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// When the user was last changed.
-	UpdateTime    *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	// Changes on every write of the stored user, from any interface, but not
+	// on a sign-in. Send it back in SetUserActive or RegenerateInvite to make
+	// the call fail with ABORTED when the user changed after it was read.
+	Etag string `protobuf:"bytes,11,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,12,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -150,6 +161,20 @@ func (x *User) GetUpdateTime() *timestamppb.Timestamp {
 		return x.UpdateTime
 	}
 	return nil
+}
+
+func (x *User) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *User) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
 }
 
 // An invite that lets a person set their first password.
@@ -410,7 +435,10 @@ type CreateUserRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The user: `username`, `first_name`, `last_name`. Output-only fields are
 	// ignored.
-	User          *User `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	User *User `protobuf:"bytes,1,opt,name=user,proto3" json:"user,omitempty"`
+	// Whether the user can sign in from the start. Not set: true. With false,
+	// the invite code works only after SetUserActive activates the user.
+	Active        *bool `protobuf:"varint,2,opt,name=active,proto3,oneof" json:"active,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -452,13 +480,25 @@ func (x *CreateUserRequest) GetUser() *User {
 	return nil
 }
 
+func (x *CreateUserRequest) GetActive() bool {
+	if x != nil && x.Active != nil {
+		return *x.Active
+	}
+	return false
+}
+
 // Request for SetUserActive.
 type SetUserActiveRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Username of the user.
 	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
 	// true to activate, false to deactivate.
-	Active        bool `protobuf:"varint,2,opt,name=active,proto3" json:"active,omitempty"`
+	Active bool `protobuf:"varint,2,opt,name=active,proto3" json:"active,omitempty"`
+	// `etag` of the user as read. When set and the user changed after that,
+	// the call fails with ABORTED.
+	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -507,11 +547,30 @@ func (x *SetUserActiveRequest) GetActive() bool {
 	return false
 }
 
+func (x *SetUserActiveRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *SetUserActiveRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for RegenerateInvite.
 type RegenerateInviteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Username of the user.
-	Username      string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	// `etag` of the user as read. When set and the user changed after that,
+	// the call fails with ABORTED.
+	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,3,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,11 +612,100 @@ func (x *RegenerateInviteRequest) GetUsername() string {
 	return ""
 }
 
+func (x *RegenerateInviteRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *RegenerateInviteRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
+// Request for SetUserManager.
+type SetUserManagerRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Username of the user.
+	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	// The new value: see User.manager. Empty clears it, and a value that is
+	// there is cleared only with `ignore_manager`.
+	Manager string `protobuf:"bytes,2,opt,name=manager,proto3" json:"manager,omitempty"`
+	// `etag` of the user as read. When set and the user changed after that,
+	// the call fails with ABORTED.
+	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Replace a value that names another manager.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetUserManagerRequest) Reset() {
+	*x = SetUserManagerRequest{}
+	mi := &file_telescope_v1_user_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetUserManagerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetUserManagerRequest) ProtoMessage() {}
+
+func (x *SetUserManagerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_user_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetUserManagerRequest.ProtoReflect.Descriptor instead.
+func (*SetUserManagerRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_user_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *SetUserManagerRequest) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *SetUserManagerRequest) GetManager() string {
+	if x != nil {
+		return x.Manager
+	}
+	return ""
+}
+
+func (x *SetUserManagerRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
+func (x *SetUserManagerRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 var File_telescope_v1_user_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_user_proto_rawDesc = "" +
 	"\n" +
-	"\x17telescope/v1/user.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18telescope/v1/field.proto\"\xd9\x03\n" +
+	"\x17telescope/v1/user.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x18telescope/v1/field.proto\"\xa4\x04\n" +
 	"\x04User\x12!\n" +
 	"\busername\x18\x01 \x01(\tB\x05\xe2A\x02\x02\x05R\busername\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12#\n" +
@@ -572,7 +720,11 @@ const file_telescope_v1_user_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"updateTime\"\x8d\x01\n" +
+	"updateTime\x12\x18\n" +
+	"\x04etag\x18\v \x01(\tB\x04\xe2A\x01\x03R\x04etag\x12#\n" +
+	"\amanager\x18\f \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\x8d\x01\n" +
 	"\n" +
 	"UserInvite\x12\x1c\n" +
 	"\x04code\x18\x01 \x01(\tB\b\xe2A\x01\x03\x88\xb5\x18\x01R\x04code\x12A\n" +
@@ -591,20 +743,32 @@ const file_telescope_v1_user_proto_rawDesc = "" +
 	"\n" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"2\n" +
 	"\x0eGetUserRequest\x12 \n" +
-	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\"A\n" +
+	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\"o\n" +
 	"\x11CreateUserRequest\x12,\n" +
-	"\x04user\x18\x01 \x01(\v2\x12.telescope.v1.UserB\x04\xe2A\x01\x02R\x04user\"V\n" +
+	"\x04user\x18\x01 \x01(\v2\x12.telescope.v1.UserB\x04\xe2A\x01\x02R\x04user\x12!\n" +
+	"\x06active\x18\x02 \x01(\bB\x04\xe2A\x01\x01H\x00R\x06active\x88\x01\x01B\t\n" +
+	"\a_active\"\x9d\x01\n" +
 	"\x14SetUserActiveRequest\x12 \n" +
 	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\x12\x1c\n" +
-	"\x06active\x18\x02 \x01(\bB\x04\xe2A\x01\x02R\x06active\";\n" +
+	"\x06active\x18\x02 \x01(\bB\x04\xe2A\x01\x02R\x06active\x12\x18\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\x82\x01\n" +
 	"\x17RegenerateInviteRequest\x12 \n" +
-	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername2\xff\x02\n" +
+	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12+\n" +
+	"\x0eignore_manager\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xa0\x01\n" +
+	"\x15SetUserManagerRequest\x12 \n" +
+	"\busername\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\busername\x12\x1e\n" +
+	"\amanager\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\amanager\x12\x18\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager2\xca\x03\n" +
 	"\vUserService\x12L\n" +
 	"\tListUsers\x12\x1e.telescope.v1.ListUsersRequest\x1a\x1f.telescope.v1.ListUsersResponse\x12;\n" +
 	"\aGetUser\x12\x1c.telescope.v1.GetUserRequest\x1a\x12.telescope.v1.User\x12G\n" +
 	"\n" +
 	"CreateUser\x12\x1f.telescope.v1.CreateUserRequest\x1a\x12.telescope.v1.User\"\x04\x90\xb5\x18\x01\x12G\n" +
-	"\rSetUserActive\x12\".telescope.v1.SetUserActiveRequest\x1a\x12.telescope.v1.User\x12S\n" +
+	"\rSetUserActive\x12\".telescope.v1.SetUserActiveRequest\x1a\x12.telescope.v1.User\x12I\n" +
+	"\x0eSetUserManager\x12#.telescope.v1.SetUserManagerRequest\x1a\x12.telescope.v1.User\x12S\n" +
 	"\x10RegenerateInvite\x12%.telescope.v1.RegenerateInviteRequest\x1a\x12.telescope.v1.User\"\x04\x90\xb5\x18\x01BGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
@@ -619,7 +783,7 @@ func file_telescope_v1_user_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_user_proto_rawDescData
 }
 
-var file_telescope_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_telescope_v1_user_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_telescope_v1_user_proto_goTypes = []any{
 	(*User)(nil),                    // 0: telescope.v1.User
 	(*UserInvite)(nil),              // 1: telescope.v1.UserInvite
@@ -629,28 +793,31 @@ var file_telescope_v1_user_proto_goTypes = []any{
 	(*CreateUserRequest)(nil),       // 5: telescope.v1.CreateUserRequest
 	(*SetUserActiveRequest)(nil),    // 6: telescope.v1.SetUserActiveRequest
 	(*RegenerateInviteRequest)(nil), // 7: telescope.v1.RegenerateInviteRequest
-	(*timestamppb.Timestamp)(nil),   // 8: google.protobuf.Timestamp
+	(*SetUserManagerRequest)(nil),   // 8: telescope.v1.SetUserManagerRequest
+	(*timestamppb.Timestamp)(nil),   // 9: google.protobuf.Timestamp
 }
 var file_telescope_v1_user_proto_depIdxs = []int32{
 	1,  // 0: telescope.v1.User.invite:type_name -> telescope.v1.UserInvite
-	8,  // 1: telescope.v1.User.last_login_time:type_name -> google.protobuf.Timestamp
-	8,  // 2: telescope.v1.User.create_time:type_name -> google.protobuf.Timestamp
-	8,  // 3: telescope.v1.User.update_time:type_name -> google.protobuf.Timestamp
-	8,  // 4: telescope.v1.UserInvite.expire_time:type_name -> google.protobuf.Timestamp
+	9,  // 1: telescope.v1.User.last_login_time:type_name -> google.protobuf.Timestamp
+	9,  // 2: telescope.v1.User.create_time:type_name -> google.protobuf.Timestamp
+	9,  // 3: telescope.v1.User.update_time:type_name -> google.protobuf.Timestamp
+	9,  // 4: telescope.v1.UserInvite.expire_time:type_name -> google.protobuf.Timestamp
 	0,  // 5: telescope.v1.ListUsersResponse.users:type_name -> telescope.v1.User
 	0,  // 6: telescope.v1.CreateUserRequest.user:type_name -> telescope.v1.User
 	2,  // 7: telescope.v1.UserService.ListUsers:input_type -> telescope.v1.ListUsersRequest
 	4,  // 8: telescope.v1.UserService.GetUser:input_type -> telescope.v1.GetUserRequest
 	5,  // 9: telescope.v1.UserService.CreateUser:input_type -> telescope.v1.CreateUserRequest
 	6,  // 10: telescope.v1.UserService.SetUserActive:input_type -> telescope.v1.SetUserActiveRequest
-	7,  // 11: telescope.v1.UserService.RegenerateInvite:input_type -> telescope.v1.RegenerateInviteRequest
-	3,  // 12: telescope.v1.UserService.ListUsers:output_type -> telescope.v1.ListUsersResponse
-	0,  // 13: telescope.v1.UserService.GetUser:output_type -> telescope.v1.User
-	0,  // 14: telescope.v1.UserService.CreateUser:output_type -> telescope.v1.User
-	0,  // 15: telescope.v1.UserService.SetUserActive:output_type -> telescope.v1.User
-	0,  // 16: telescope.v1.UserService.RegenerateInvite:output_type -> telescope.v1.User
-	12, // [12:17] is the sub-list for method output_type
-	7,  // [7:12] is the sub-list for method input_type
+	8,  // 11: telescope.v1.UserService.SetUserManager:input_type -> telescope.v1.SetUserManagerRequest
+	7,  // 12: telescope.v1.UserService.RegenerateInvite:input_type -> telescope.v1.RegenerateInviteRequest
+	3,  // 13: telescope.v1.UserService.ListUsers:output_type -> telescope.v1.ListUsersResponse
+	0,  // 14: telescope.v1.UserService.GetUser:output_type -> telescope.v1.User
+	0,  // 15: telescope.v1.UserService.CreateUser:output_type -> telescope.v1.User
+	0,  // 16: telescope.v1.UserService.SetUserActive:output_type -> telescope.v1.User
+	0,  // 17: telescope.v1.UserService.SetUserManager:output_type -> telescope.v1.User
+	0,  // 18: telescope.v1.UserService.RegenerateInvite:output_type -> telescope.v1.User
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
 	7,  // [7:7] is the sub-list for extension type_name
 	7,  // [7:7] is the sub-list for extension extendee
 	0,  // [0:7] is the sub-list for field type_name
@@ -662,13 +829,15 @@ func file_telescope_v1_user_proto_init() {
 		return
 	}
 	file_telescope_v1_field_proto_init()
+	file_telescope_v1_user_proto_msgTypes[0].OneofWrappers = []any{}
+	file_telescope_v1_user_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_user_proto_rawDesc), len(file_telescope_v1_user_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

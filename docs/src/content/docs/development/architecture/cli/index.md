@@ -65,6 +65,15 @@ rules on purpose, update the page in the same change.
    in `confirmByMethod` (such as `SetUserActive` with `active` false).
    `TestEveryMethodHasAReviewedConfirmation` fails for a new RPC that changes
    something and is in neither list.
+   A refusal with reason `MANAGED_ELSEWHERE` is a second question, separate
+   from `--yes`: every command whose request has `ignore_manager` gets
+   `--ignore-manager`, and `callManaged` (`managed.go`) asks on a terminal,
+   then sends the request again with `ignore_manager`. Without a terminal, or
+   for an agent, the error carries the command with `--ignore-manager` in
+   `next`. `--force` of `apply` and `edit` only drops the etag and never
+   confirms this. `api` has no such flag: its hint names `ignore_manager` in
+   the body. A manifest
+   never holds `manager`: `get -o yaml` leaves it out and `apply` refuses it.
 7. **Grammar.** `telescopectl <resource> <verb>`, with the verbs `list`,
    `get`, `create`, `update`, `delete`. A resource is made with
    `cmd.NewResource`, which gives it its short name from `cmd.ShortNames`

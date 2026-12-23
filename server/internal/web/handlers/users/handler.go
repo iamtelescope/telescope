@@ -152,7 +152,7 @@ func (h *Handler) postSetUserActive(c *gin.Context) {
 		return
 	}
 
-	if _, err := h.svc.SetActive(c.Request.Context(), caller, c.Param("username"), in.IsActive); domainActionError(c, err) {
+	if _, err := h.svc.SetActive(c.Request.Context(), caller, c.Param("username"), in.IsActive, ""); domainActionError(c, err) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New())
@@ -163,7 +163,7 @@ func (h *Handler) postRegenerateInvite(c *gin.Context) {
 	if !ok {
 		return
 	}
-	result, err := h.svc.RegenerateInvite(c.Request.Context(), caller, c.Param("username"))
+	result, err := h.svc.RegenerateInvite(c.Request.Context(), caller, c.Param("username"), "")
 	if domainActionError(c, err) {
 		return
 	}

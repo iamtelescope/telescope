@@ -88,6 +88,11 @@ var ReasonHints = map[telescopev1.ErrorReason]string{
 	telescopev1.ErrorReason_EXCEEDS_CALLER_ACCESS:  "You can grant only what you hold yourself; ask someone who holds the missing permissions.",
 	telescopev1.ErrorReason_BUILTIN_ROLE:           "Built-in roles cannot change; create a custom role instead.",
 	telescopev1.ErrorReason_ETAG_MISMATCH:          "The object changed after you read it. Read it again and repeat the change.",
+	telescopev1.ErrorReason_ALREADY_EXISTS:         "It is already there. Read it, or change the one that exists.",
+	telescopev1.ErrorReason_REVISION_MISMATCH:      "The list changed after you read it. Read it again and repeat the change.",
+	telescopev1.ErrorReason_LOSES_ACCESS:           "Keep a binding that lets you change the list, or have somebody else make this change.",
+	telescopev1.ErrorReason_MANAGED_ELSEWHERE:      "Another tool, such as Terraform, manages the object: change it there, or confirm the change here with --ignore-manager.",
+	telescopev1.ErrorReason_OIDC_MANAGED_GROUP:     "The OIDC provider sets which of its users are in this group at every sign-in; change them at the provider.",
 }
 
 var codeHints = map[codes.Code]string{

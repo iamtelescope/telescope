@@ -28,6 +28,7 @@ type Guardrails struct {
 	MaxStreamBytesPerMin *int      `db:"max_stream_bytes_per_minute"`
 	MaxStreamTargets     *int      `db:"max_stream_targets"`
 	UpdatedAt            time.Time `db:"updated_at"`
+	ManagedBy            string    `db:"managed_by"`
 	Etag                 string    `db:"etag"`
 	BypassShared         bool      `db:"bypass_shared"`
 	HasOverride          bool      `db:"has_override"`
@@ -177,6 +178,7 @@ type GuardrailOverride struct {
 	BypassShared         bool      `db:"bypass_shared"`
 	CreatedAt            time.Time `db:"created_at"`
 	UpdatedAt            time.Time `db:"updated_at"`
+	ManagedBy            string    `db:"managed_by"`
 	Etag                 string    `db:"etag"`
 }
 

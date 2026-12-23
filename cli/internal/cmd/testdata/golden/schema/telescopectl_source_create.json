@@ -518,6 +518,9 @@
           },
           "type": "object"
         },
+        "manager": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

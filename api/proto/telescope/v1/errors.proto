@@ -44,11 +44,12 @@ enum ErrorReason {
   // of the role where it is bound, globally for a global role; then
   // ErrorInfo.metadata carries `role` and `missing_permissions`, a
   // comma-separated list, and the status message names them too.
-  // AddGroupMembers, RemoveGroupMembers, DeleteGroup, SetUserActive and
-  // RegenerateInvite need that for every role the group or the user holds,
-  // the user's groups included; the message names what is missing where
-  // the caller may grant roles and says only that more is missing
-  // elsewhere.
+  // SetRoleBindings needs that for each binding it grants or revokes.
+  // AddGroupMembers, RemoveGroupMembers, SetGroupMembers, DeleteGroup,
+  // SetUserActive and RegenerateInvite need that for every role the group
+  // or the user holds, the user's groups included; the message names what
+  // is missing where the caller may grant roles and says only that more is
+  // missing elsewhere.
   EXCEEDS_CALLER_ACCESS = 9;
   // Sent with FAILED_PRECONDITION: UpdateRole or DeleteRole on a built-in
   // role, which only a new Telescope version changes.
@@ -57,4 +58,27 @@ enum ErrorReason {
   // current one; somebody changed the object after it was read. Read it
   // again and repeat the change.
   ETAG_MISMATCH = 11;
+  // The object, the grant or the membership the call would create is
+  // already there. Sent with ALREADY_EXISTS, and with INVALID_ARGUMENT
+  // where a create has always answered so: CreateRole, and the creates of
+  // guardrail overrides.
+  ALREADY_EXISTS = 12;
+  // Sent with ABORTED: the `revision` of SetRoleBindings or
+  // SetGroupMembers is not the current one; somebody changed the list after
+  // it was read. Read it again and repeat the change.
+  REVISION_MISMATCH = 13;
+  // Sent with FAILED_PRECONDITION: after SetRoleBindings or SetGroupMembers
+  // the caller would no longer be allowed to change that list.
+  LOSES_ACCESS = 14;
+  // Sent with FAILED_PRECONDITION: the members of the group come from the
+  // `group_mapping` of an OIDC provider, which sets them at every sign-in.
+  // SetGroupMembers refuses such a group; AddGroupMembers and
+  // RemoveGroupMembers refuse only the users of that provider.
+  OIDC_MANAGED_GROUP = 15;
+  // Sent with FAILED_PRECONDITION: the object has a `manager`, such as
+  // `terraform`, and the request neither is from that manager nor sets
+  // `ignore_manager`. The metadata key `manager` holds the value. Repeat the
+  // call with `ignore_manager` to make the change anyway; the manager may
+  // undo it.
+  MANAGED_ELSEWHERE = 16;
 }

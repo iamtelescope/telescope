@@ -1,8 +1,6 @@
 package connections
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 )
@@ -40,7 +38,6 @@ type KubernetesData struct {
 	CAData                string  `json:"ca_data,omitempty"`
 	TLSServerName         string  `json:"tls_server_name,omitempty"`
 	ClientCertData        string  `json:"client_cert_data,omitempty"`
-	KubeconfigHash        string  `json:"kubeconfig_hash,omitempty"`
 	KubeconfigPath        string  `json:"kubeconfig_path,omitempty"`
 	ContextFilter         *string `json:"context_filter,omitempty"`
 	MaxConcurrentRequests *int    `json:"max_concurrent_requests,omitempty"`
@@ -143,18 +140,4 @@ func kubernetesAuthMode(d Data) string {
 func kubeconfigFromPath(d Data) bool {
 	k, ok := d.(*KubernetesData)
 	return ok && k != nil && k.AuthMode == KubernetesAuthKubeconfig && k.KubeconfigPath != ""
-}
-
-func withKubeconfigHash(d Data, bag secretBag) Data {
-	k, ok := d.(*KubernetesData)
-	if !ok || k == nil {
-		return d
-	}
-	out := *k
-	out.KubeconfigHash = ""
-	if v := bag["kubeconfig"]; v != "" {
-		sum := sha256.Sum256([]byte(v))
-		out.KubeconfigHash = hex.EncodeToString(sum[:])
-	}
-	return &out
 }

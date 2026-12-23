@@ -51,6 +51,9 @@ func (apiToUI) Execute(ctx context.Context, in *apitouipb.Input) (*apitouipb.Out
 		return nil, err
 	}
 	defer client.Close()
+	if err := declare(ctx, client, strconv.FormatInt(time.Now().UnixNano(), 36)); err != nil {
+		return nil, fmt.Errorf("what a declarative tool does: %w", err)
+	}
 	r := &run{ctx: ctx, in: in, client: client, env: map[string]string{
 		"TELESCOPE_SOURCE":           source,
 		"TELESCOPE_INVITED_PASSWORD": invitedPassword,
@@ -75,12 +78,13 @@ func (apiToUI) Execute(ctx context.Context, in *apitouipb.Input) (*apitouipb.Out
 		End:              time.UnixMilli(seed.GetToMs()).UTC().Format(time.RFC3339Nano),
 		GraphGroupColumn: proto.String(""),
 		ShowGraph:        proto.Bool(true),
+		Manager:          proto.String("terraform"),
 	}})
 	if err != nil {
 		return nil, fmt.Errorf("create saved view: %w", err)
 	}
 	defer func() {
-		if err := client.SavedViews.Delete(cleanup, &telescopev1.DeleteSavedViewRequest{Source: source, Slug: view.GetSlug()}); err != nil {
+		if err := client.SavedViews.Delete(cleanup, &telescopev1.DeleteSavedViewRequest{Source: source, Slug: view.GetSlug(), IgnoreManager: true}); err != nil {
 			log.Warn("saved view cleanup failed", "slug", view.GetSlug(), "err", err)
 		}
 	}()
@@ -130,6 +134,74 @@ func (apiToUI) Execute(ctx context.Context, in *apitouipb.Input) (*apitouipb.Out
 	}
 	r.env["TELESCOPE_GROUP"] = groupSlug
 
+	managedGroup := "e2e-api-tf-" + runID
+	manager := "terraform"
+	if _, err := client.Groups.Create(ctx, &telescopev1.CreateGroupRequest{Group: &telescopev1.Group{Slug: managedGroup, Name: "E2E managed " + runID, Manager: &manager}}); err != nil {
+		return nil, fmt.Errorf("create a managed group: %w", err)
+	}
+	defer func() {
+		_ = client.Groups.Delete(cleanup, &telescopev1.DeleteGroupRequest{Slug: managedGroup, IgnoreManager: true})
+	}()
+	r.env["TELESCOPE_MANAGED_GROUP"] = managedGroup
+
+	revokePrefix := "e2e-api-rev-" + runID
+	for _, g := range []struct{ suffix, manager string }{{"-a", ""}, {"-b", manager}} {
+		slug := revokePrefix + g.suffix
+		if _, err := client.Groups.Create(ctx, &telescopev1.CreateGroupRequest{Group: &telescopev1.Group{Slug: slug, Name: "E2E revoke " + runID + g.suffix}}); err != nil {
+			return nil, fmt.Errorf("create group %s: %w", slug, err)
+		}
+		defer func() {
+			if err := client.Groups.Delete(cleanup, &telescopev1.DeleteGroupRequest{Slug: slug}); err != nil {
+				log.Warn("group cleanup failed", "slug", slug, "err", err)
+			}
+		}()
+		if _, err := client.Access.Grant(ctx, &telescopev1.GrantRoleRequest{
+			Resource: onSource,
+			Subject:  &telescopev1.Subject{Kind: telescopev1.SubjectKind_SUBJECT_KIND_GROUP, Name: slug},
+			Role:     "tlsc-viewer",
+			Manager:  g.manager,
+		}); err != nil {
+			return nil, fmt.Errorf("grant group %s a role: %w", slug, err)
+		}
+	}
+	r.env["TELESCOPE_REVOKE_GROUPS"] = revokePrefix
+
+	rolesUser := "e2e-api-roles-" + runID
+	if _, err := client.Users.Create(ctx, &telescopev1.CreateUserRequest{User: &telescopev1.User{Username: rolesUser}}); err != nil {
+		return nil, fmt.Errorf("create user %s: %w", rolesUser, err)
+	}
+	defer func() {
+		if _, err := client.Users.SetActive(cleanup, &telescopev1.SetUserActiveRequest{Username: rolesUser, Active: false}); err != nil {
+			log.Warn("user cleanup failed", "username", rolesUser, "err", err)
+		}
+	}()
+	global := &telescopev1.Resource{Kind: telescopev1.ResourceKind_RESOURCE_KIND_GLOBAL}
+	for _, subject := range []*telescopev1.Subject{
+		{Kind: telescopev1.SubjectKind_SUBJECT_KIND_USER, Name: rolesUser},
+		{Kind: telescopev1.SubjectKind_SUBJECT_KIND_GROUP, Name: revokePrefix + "-a"},
+	} {
+		for _, g := range []struct{ role, manager string }{{"tlsc-auditor", ""}, {"tlsc-source-manager", manager}} {
+			if _, err := client.Access.Grant(ctx, &telescopev1.GrantRoleRequest{Resource: global, Subject: subject, Role: g.role, Manager: g.manager}); err != nil {
+				return nil, fmt.Errorf("grant %s the global role %s: %w", subject.GetName(), g.role, err)
+			}
+			defer func() {
+				_ = client.Access.Revoke(cleanup, &telescopev1.RevokeRoleRequest{Resource: global, Subject: subject, Role: g.role, IgnoreManager: true})
+			}()
+		}
+	}
+	r.env["TELESCOPE_ROLES_USER"] = rolesUser
+
+	if _, err := client.Guardrails.CreateOverride(ctx, &telescopev1.CreateGuardrailOverrideRequest{GuardrailOverride: &telescopev1.GuardrailOverride{
+		Resource: onSource, Subject: member, BypassShared: true, Manager: proto.String(manager),
+	}}); err != nil {
+		return nil, fmt.Errorf("create a managed guardrail override: %w", err)
+	}
+	defer func() {
+		if err := client.Guardrails.DeleteOverride(cleanup, &telescopev1.DeleteGuardrailOverrideRequest{Resource: onSource, Subject: member, IgnoreManager: true}); err != nil {
+			log.Warn("guardrail override cleanup failed", "subject", member.GetName(), "err", err)
+		}
+	}()
+
 	accountSlug := "e2e-api-bot-" + runID
 	accountDescription := "made through the API, " + runID
 	if _, err := client.ServiceAccounts.Create(ctx, &telescopev1.CreateServiceAccountRequest{ServiceAccount: &telescopev1.ServiceAccount{
@@ -146,6 +218,7 @@ func (apiToUI) Execute(ctx context.Context, in *apitouipb.Input) (*apitouipb.Out
 		Resource: onSource,
 		Subject:  &telescopev1.Subject{Kind: telescopev1.SubjectKind_SUBJECT_KIND_SERVICE_ACCOUNT, Name: accountSlug},
 		Role:     "tlsc-viewer",
+		Manager:  manager,
 	}); err != nil {
 		return nil, fmt.Errorf("grant the service account a role: %w", err)
 	}

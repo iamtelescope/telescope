@@ -2,6 +2,98 @@
 title: Changelog
 ---
 
+## Unreleased
+
+:::caution[Caution]
+
+This release requires database migrations to be run. See
+[Database migrations](/howto/migrations) for instructions.
+
+:::
+
+### Security
+
+- A connection no longer shows `kubeconfig_hash`, the SHA-256 of its stored
+  kubeconfig. Anyone who could read the connection could use it to test
+  guesses of a weak secret in the kubeconfig offline. The migration deletes the
+  stored hashes. The field stays in the gRPC API, deprecated and always empty.
+- A grant, a revoke and a change of a group's members check the caller's rights
+  again inside the transaction that makes the change. Before, a caller whose
+  role was taken away at the same moment could still finish the change.
+
+- A permission refused in a dry run (`validate_only`) is in the audit log. A
+  dry run of a connection no longer shows whether a sent secret is the stored
+  one.
+
+### API
+
+- A user of an OIDC provider cannot be added by hand to a group that the
+  `group_mapping` of the provider names, or removed from it, in any interface:
+  the next sign-in would undo it. Service accounts, local users and users of
+  other providers can.
+- The `etag` of most objects changes once with this upgrade. An `etag` read
+  before it gives one `ABORTED`: read the object again.
+- The Go client reads responses of up to 32 MiB instead of 4.
+- A connection shows `secret_states`: for each set secret, an opaque
+  `revision` and the time it last changed. A new value gets a new revision;
+  the same value sent again keeps it. The web interface shows the time.
+  While servers of the old and the new version run side by side, a value
+  changed through the old one keeps its revision.
+- A role binding and a group membership have a `uid`. `GrantRole` and
+  `AddGroupMembers` take `require_new` to fail with `ALREADY_EXISTS` instead
+  of returning what is there; `RevokeRole` and `RemoveGroupMembers` take the
+  `uid` to remove only that grant or membership.
+- `SetRoleBindings` and `SetGroupMembers` make a whole list exact in one
+  transaction, with the `revision` that `ListRoleBindings` and
+  `ListGroupMembers` now return, and `validate_only` to see what would
+  change. They refuse a list that takes away the caller's own right to change
+  it, and a group whose members come from OIDC, which a group shows as
+  `oidc_managed`. A list takes up to 10000 entries.
+- New error reasons: `ALREADY_EXISTS`, `REVISION_MISMATCH`, `LOSES_ACCESS`,
+  `OIDC_MANAGED_GROUP`. Every create of something that is already there
+  gives `ALREADY_EXISTS`, with its old status code.
+- A user has an `etag`, which `SetUserActive` and `RegenerateInvite` take. A
+  sign-in does not change it.
+- An OAuth grant has a `uid` and an `etag`, which `UpdateOAuthGrant` and
+  `DeleteOAuthGrant` take.
+- `DeleteToken` and `DeleteServiceAccountToken` take the token's `uid`, so a
+  token made again with the same slug is not deleted by mistake.
+- `GetDefaultGuardrails` returns the guardrails a new connection or source
+  starts with.
+- `CreateUser` takes `active`: with false, the user cannot sign in until
+  `SetUserActive` activates them.
+- The field errors of `UpdateGuardrails` name the field of the request:
+  `guardrails.timeout`, not `limits.timeout`.
+- A malformed `uid` in `RevokeRole` and `RemoveGroupMembers` is
+  `INVALID_ARGUMENT`.
+- The retry policy of the Go client also sends a change again when the server
+  refused it for the API rate, before it started.
+- `CreateServiceAccount` with `active` false fails with `INVALID_ARGUMENT`
+  instead of making an active account. Make it inactive with
+  `UpdateServiceAccount`.
+- `UpdateOAuthGrant` with an `expire_time` after the end the grant was approved
+  with fails with `INVALID_ARGUMENT` instead of moving it to that end. No
+  `expire_time` still means that end.
+- Objects have a `manager`: the label of the tool that manages them, such as
+  Terraform. A change or a delete of an object with a label fails with the new
+  reason `MANAGED_ELSEWHERE`, unless the call sets `ignore_manager` or names the
+  same label in its `update_mask`. To clear a label needs `ignore_manager` too.
+  `SetUserManager` and `SetRoleBindingManager` set the label of a
+  user and of a role binding. The members of a group with a label change only
+  with `ignore_manager`. See [Managed objects](/api#managed-objects).
+
+### Managed objects
+
+- The web interface says which tool manages an object: connections, sources,
+  roles, groups, users, service accounts, saved views, guardrails, overrides,
+  system settings and role bindings. It asks before it changes or deletes any
+  such object.
+- `telescopectl` asks on a terminal; without one, it needs
+  `--ignore-manager`. `--force` of `apply` and `edit` does not confirm it. A
+  manifest has no `manager`: the label is for the tool that manages the object.
+- An MCP tool changes such an object only with `ignore_manager`. The tools
+  show the label as `manager`.
+
 ## 2026.12.21
 
 Version: **1.1.0**

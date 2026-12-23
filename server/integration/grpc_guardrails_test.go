@@ -129,7 +129,7 @@ func TestGRPCLimits_UpdateMasks(t *testing.T) {
 	assert.Equal(t, 30*time.Second, got.GetTimeout().AsDuration())
 
 	_, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{Guardrails: &telescopev1.Guardrails{Resource: g.source()}})
-	assert.Equal(t, "This field is required.", fieldsOf(err)["limits.timeout"], "the timeout cannot be removed")
+	assert.Equal(t, "This field is required.", fieldsOf(err)["guardrails.timeout"], "the timeout cannot be removed")
 
 	_, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{
 		Guardrails: &telescopev1.Guardrails{
@@ -139,8 +139,8 @@ func TestGRPCLimits_UpdateMasks(t *testing.T) {
 		},
 	})
 	fields := fieldsOf(err)
-	assert.Contains(t, fields, "limits.timeout")
-	assert.Contains(t, fields, "limits.rate_per_user.period")
+	assert.Contains(t, fields, "guardrails.timeout")
+	assert.Contains(t, fields, "guardrails.rate_per_user.period")
 
 	_, err = g.c.Guardrails.Update(ctx, &telescopev1.UpdateGuardrailsRequest{
 		Guardrails: &telescopev1.Guardrails{Resource: g.source()},
@@ -403,8 +403,8 @@ func TestGRPCLimits_StreamFields(t *testing.T) {
 		UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"max_stream_bytes_per_minute", "max_streams_per_user"}},
 	})
 	fields := fieldsOf(err)
-	assert.Contains(t, fields, "limits.max_stream_bytes_per_minute")
-	assert.Contains(t, fields, "limits.max_streams_per_user")
+	assert.Contains(t, fields, "guardrails.max_stream_bytes_per_minute")
+	assert.Contains(t, fields, "guardrails.max_streams_per_user")
 
 	subjectUser, _ := g.userCtx(t, rbac.RoleSourceUser)
 	created, err := g.c.Guardrails.CreateOverride(ctx, &telescopev1.CreateGuardrailOverrideRequest{

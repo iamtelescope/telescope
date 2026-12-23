@@ -28,6 +28,7 @@ const (
 	GroupService_ListGroupMembers_FullMethodName   = "/telescope.v1.GroupService/ListGroupMembers"
 	GroupService_AddGroupMembers_FullMethodName    = "/telescope.v1.GroupService/AddGroupMembers"
 	GroupService_RemoveGroupMembers_FullMethodName = "/telescope.v1.GroupService/RemoveGroupMembers"
+	GroupService_SetGroupMembers_FullMethodName    = "/telescope.v1.GroupService/SetGroupMembers"
 )
 
 // GroupServiceClient is the client API for GroupService service.
@@ -55,12 +56,28 @@ type GroupServiceClient interface {
 	// Members of a group, a page at a time. Needs `global_read_group`.
 	ListGroupMembers(ctx context.Context, in *ListGroupMembersRequest, opts ...grpc.CallOption) (*ListGroupMembersResponse, error)
 	// Adds members. All or nothing: when one member is not valid, none is
-	// added. A member already in the group stays as it was. Needs
-	// `global_manage_members_group`.
+	// added. A member already in the group stays as it was, or, with
+	// `require_new`, the call fails with ALREADY_EXISTS. Needs
+	// `global_manage_members_group`. The members of a group with a `manager`
+	// change only with `ignore_manager`, as the group itself does. In a group
+	// with `oidc_managed` a user of that OIDC provider is refused with
+	// FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP; service accounts and
+	// other users are added as usual.
 	AddGroupMembers(ctx context.Context, in *AddGroupMembersRequest, opts ...grpc.CallOption) (*AddGroupMembersResponse, error)
 	// Removes members. All or nothing. A subject that is not a member is
-	// ignored. Needs `global_manage_members_group`.
+	// ignored. Needs `global_manage_members_group`, and `ignore_manager` for a
+	// group with a `manager`. Users of an OIDC provider that sets the members
+	// are refused as in AddGroupMembers.
 	RemoveGroupMembers(ctx context.Context, in *RemoveGroupMembersRequest, opts ...grpc.CallOption) (*RemoveGroupMembersResponse, error)
+	// Makes the members of a group exactly the ones in the request: adds the
+	// missing ones and removes the others, all in one transaction or none.
+	// Needs `global_read_group` and `global_manage_members_group`, also with
+	// `validate_only`, since the response names the members. Fails with
+	// FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP, for a group whose members
+	// come from OIDC, and reason LOSES_ACCESS when the caller would no longer
+	// be allowed to change the members, and reason MANAGED_ELSEWHERE for a
+	// group with a `manager` unless the request sets `ignore_manager`.
+	SetGroupMembers(ctx context.Context, in *SetGroupMembersRequest, opts ...grpc.CallOption) (*SetGroupMembersResponse, error)
 }
 
 type groupServiceClient struct {
@@ -151,6 +168,16 @@ func (c *groupServiceClient) RemoveGroupMembers(ctx context.Context, in *RemoveG
 	return out, nil
 }
 
+func (c *groupServiceClient) SetGroupMembers(ctx context.Context, in *SetGroupMembersRequest, opts ...grpc.CallOption) (*SetGroupMembersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetGroupMembersResponse)
+	err := c.cc.Invoke(ctx, GroupService_SetGroupMembers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupServiceServer is the server API for GroupService service.
 // All implementations must embed UnimplementedGroupServiceServer
 // for forward compatibility.
@@ -176,12 +203,28 @@ type GroupServiceServer interface {
 	// Members of a group, a page at a time. Needs `global_read_group`.
 	ListGroupMembers(context.Context, *ListGroupMembersRequest) (*ListGroupMembersResponse, error)
 	// Adds members. All or nothing: when one member is not valid, none is
-	// added. A member already in the group stays as it was. Needs
-	// `global_manage_members_group`.
+	// added. A member already in the group stays as it was, or, with
+	// `require_new`, the call fails with ALREADY_EXISTS. Needs
+	// `global_manage_members_group`. The members of a group with a `manager`
+	// change only with `ignore_manager`, as the group itself does. In a group
+	// with `oidc_managed` a user of that OIDC provider is refused with
+	// FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP; service accounts and
+	// other users are added as usual.
 	AddGroupMembers(context.Context, *AddGroupMembersRequest) (*AddGroupMembersResponse, error)
 	// Removes members. All or nothing. A subject that is not a member is
-	// ignored. Needs `global_manage_members_group`.
+	// ignored. Needs `global_manage_members_group`, and `ignore_manager` for a
+	// group with a `manager`. Users of an OIDC provider that sets the members
+	// are refused as in AddGroupMembers.
 	RemoveGroupMembers(context.Context, *RemoveGroupMembersRequest) (*RemoveGroupMembersResponse, error)
+	// Makes the members of a group exactly the ones in the request: adds the
+	// missing ones and removes the others, all in one transaction or none.
+	// Needs `global_read_group` and `global_manage_members_group`, also with
+	// `validate_only`, since the response names the members. Fails with
+	// FAILED_PRECONDITION, reason OIDC_MANAGED_GROUP, for a group whose members
+	// come from OIDC, and reason LOSES_ACCESS when the caller would no longer
+	// be allowed to change the members, and reason MANAGED_ELSEWHERE for a
+	// group with a `manager` unless the request sets `ignore_manager`.
+	SetGroupMembers(context.Context, *SetGroupMembersRequest) (*SetGroupMembersResponse, error)
 	mustEmbedUnimplementedGroupServiceServer()
 }
 
@@ -215,6 +258,9 @@ func (UnimplementedGroupServiceServer) AddGroupMembers(context.Context, *AddGrou
 }
 func (UnimplementedGroupServiceServer) RemoveGroupMembers(context.Context, *RemoveGroupMembersRequest) (*RemoveGroupMembersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method RemoveGroupMembers not implemented")
+}
+func (UnimplementedGroupServiceServer) SetGroupMembers(context.Context, *SetGroupMembersRequest) (*SetGroupMembersResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetGroupMembers not implemented")
 }
 func (UnimplementedGroupServiceServer) mustEmbedUnimplementedGroupServiceServer() {}
 func (UnimplementedGroupServiceServer) testEmbeddedByValue()                      {}
@@ -381,6 +427,24 @@ func _GroupService_RemoveGroupMembers_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupService_SetGroupMembers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetGroupMembersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupServiceServer).SetGroupMembers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupService_SetGroupMembers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupServiceServer).SetGroupMembers(ctx, req.(*SetGroupMembersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupService_ServiceDesc is the grpc.ServiceDesc for GroupService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -419,6 +483,10 @@ var GroupService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "RemoveGroupMembers",
 			Handler:    _GroupService_RemoveGroupMembers_Handler,
+		},
+		{
+			MethodName: "SetGroupMembers",
+			Handler:    _GroupService_SetGroupMembers_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

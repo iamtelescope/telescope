@@ -16,11 +16,12 @@ func toAccountResponse(a sadomain.ServiceAccount) accountResponse {
 		OwnerAccounts:   a.OwnerAccounts,
 		HasActiveOwner:  a.HasActiveOwner,
 		Permissions:     a.Permissions,
+		Manager:         a.ManagedBy,
 	}
 }
 
 func toRoleBindingResponse(b sadomain.RoleBinding) roleBindingResponse {
-	out := roleBindingResponse{Role: b.Role}
+	out := roleBindingResponse{Role: b.Role, Manager: b.ManagedBy}
 	switch {
 	case b.UserID != nil:
 		out.User = &roleBindingUser{Username: b.Username, FirstName: b.FirstName, LastName: b.LastName, IsActive: b.IsActive}
@@ -31,5 +32,5 @@ func toRoleBindingResponse(b sadomain.RoleBinding) roleBindingResponse {
 }
 
 func toGrantResponse(g sadomain.Grant) grantResponse {
-	return grantResponse{Kind: g.Kind, Slug: g.Slug, Name: g.Name, Role: g.Role}
+	return grantResponse{Kind: g.Kind, Slug: g.Slug, Name: g.Name, Role: g.Role, Manager: g.ManagedBy}
 }

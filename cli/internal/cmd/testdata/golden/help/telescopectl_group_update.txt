@@ -9,6 +9,7 @@ Flags:
       --dry-run              Run every check on the server and change nothing
   -f, --filename string      Read the group from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                 help for update
+      --ignore-manager       Change the object even when another tool, such as Terraform, manages it
       --name string          Name for people
 
 Global Flags:

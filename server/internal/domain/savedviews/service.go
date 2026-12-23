@@ -14,6 +14,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -204,6 +205,12 @@ func (svc *service) Create(ctx context.Context, u model.Principal, sourceSlug st
 			fieldErrs["slug"] = err.Error()
 		}
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		if fieldErrs == nil {
+			fieldErrs = FieldErrors{}
+		}
+		fieldErrs[managed.Field] = err.Error()
+	}
 	if len(fieldErrs) > 0 {
 		return SavedView{}, fieldErrs, nil
 	}
@@ -234,6 +241,7 @@ func (svc *service) Create(ctx context.Context, u model.Principal, sourceSlug st
 		Shared:      in.Shared,
 		Data:        data,
 		UpdatedByID: &u.ID,
+		ManagedBy:   managed.Initial(in.ManagedBy),
 	}
 	// The allowance is what one user may store, across every source and both
 	// scopes -- a guard on a public installation rather than a per-source
@@ -303,10 +311,14 @@ func (svc *service) Update(ctx context.Context, u model.Principal, sourceSlug, v
 		return SavedView{}, nil, err
 	}
 
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return SavedView{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
 	var fresh store.SavedView
 	var fieldErrs FieldErrors
 	var refusal func()
 	etag := in.Etag
+	sentLabel := in.ManagedBy
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		current, err := tx.GetSavedViewForUpdate(ctx, row.ID)
 		if err != nil {
@@ -323,6 +335,11 @@ func (svc *service) Update(ctx context.Context, u model.Principal, sourceSlug, v
 		if refusal, err = svc.mayUpdate(ctx, tx, u, src, perms, current, stored, in); err != nil {
 			return err
 		}
+		label, err := managed.Next(ctx, current.ManagedBy, sentLabel)
+		if err != nil {
+			return err
+		}
+		in.ManagedBy = &label
 		data, errs := validateCreateInput(in)
 		if len(errs) > 0 {
 			fieldErrs = errs
@@ -370,6 +387,7 @@ func (svc *service) writeUpdate(ctx context.Context, tx store.Store, u model.Pri
 		Shared:      in.Shared,
 		Data:        data,
 		UpdatedByID: &u.ID,
+		ManagedBy:   managed.Initial(in.ManagedBy),
 	}); err != nil {
 		return store.SavedView{}, err
 	}
@@ -426,6 +444,9 @@ func (svc *service) Delete(ctx context.Context, u model.Principal, sourceSlug, v
 			return err
 		}
 		if refusal, err = svc.mayDelete(ctx, tx, u, src, perms, current); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		ev, err := svc.viewTarget(ctx, tx, current, src, audit.UserSavedViewDelete, audit.SourceSavedViewDelete)

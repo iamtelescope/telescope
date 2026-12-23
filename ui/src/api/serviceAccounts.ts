@@ -27,12 +27,16 @@ export interface ServiceAccount {
     owner_accounts: number
     /** The caller's permissions on this account: read, edit, delete, grant, manage_tokens. */
     permissions: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export interface ServiceAccountRoleBinding {
     role: string
     user: { username: string; first_name: string; last_name: string; is_active: boolean } | null
     group: { slug: string; name: string } | null
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /** Something granted to the account itself. */
@@ -44,6 +48,8 @@ export interface ServiceAccountGrant {
     name: string
     /** Empty for a group membership. */
     role: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export const canEditAccount = (a: { permissions: string[] }) => a.permissions.includes('edit')

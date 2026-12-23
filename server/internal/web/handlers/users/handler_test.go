@@ -66,14 +66,14 @@ func (f *fakeSvc) WhoAmI(_ context.Context, caller model.Principal) (usersdomain
 	return usersdomain.Identity{Username: caller.Username}, nil
 }
 
-func (f *fakeSvc) SetActive(_ context.Context, _ model.Principal, username string, isActive bool) (rbacdomain.UserAccess, error) {
+func (f *fakeSvc) SetActive(_ context.Context, _ model.Principal, username string, isActive bool, _ string) (rbacdomain.UserAccess, error) {
 	f.setActiveCalled = true
 	f.setActiveUser = username
 	f.setActiveValue = isActive
 	return rbacdomain.UserAccess{}, f.setActiveErr
 }
 
-func (f *fakeSvc) RegenerateInvite(_ context.Context, _ model.Principal, username string) (usersdomain.RegenerateInviteResult, error) {
+func (f *fakeSvc) RegenerateInvite(_ context.Context, _ model.Principal, username, _ string) (usersdomain.RegenerateInviteResult, error) {
 	f.regenCalled = true
 	f.regenTarget = username
 	return f.regenResult, f.regenErr
@@ -462,4 +462,8 @@ func TestRegenerateInvite_NoUserInfo_401(t *testing.T) {
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, postJSONRequest(t, "/ui/v1/rbac/users/dana/regenerate-invite", ``))
 	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}
+
+func (f *fakeSvc) SetManager(context.Context, model.Principal, string, string, string) (rbacdomain.UserAccess, usersdomain.FieldErrors, error) {
+	return rbacdomain.UserAccess{}, nil, nil
 }

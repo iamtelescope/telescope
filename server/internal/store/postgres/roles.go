@@ -9,7 +9,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const roleColumns = `id, kind, slug, name, description, permissions, created_at, updated_at`
+const roleColumns = `id, kind, slug, name, description, permissions, created_at, updated_at, managed_by`
 
 var roleSelect = roleColumns + ", " + etagColumn("roles")
 
@@ -37,18 +37,18 @@ func (s *Store) ListRolesOfKind(ctx context.Context, kind string) ([]store.Role,
 func (s *Store) CreateRole(ctx context.Context, in store.CreateRoleParams) (store.Role, error) {
 	var r store.Role
 	err := pgxscan.Get(ctx, s.q, &r, `
-		INSERT INTO roles (kind, slug, name, description, permissions)
-		VALUES ($1, $2, $3, $4, $5)
-		RETURNING `+roleSelect, in.Kind, in.Slug, in.Name, in.Description, in.Permissions)
+		INSERT INTO roles (kind, slug, name, description, permissions, managed_by)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		RETURNING `+roleSelect, in.Kind, in.Slug, in.Name, in.Description, in.Permissions, in.ManagedBy)
 	return r, mapErr(err)
 }
 
 func (s *Store) UpdateRole(ctx context.Context, in store.UpdateRoleParams) (store.Role, error) {
 	var r store.Role
 	err := pgxscan.Get(ctx, s.q, &r, `
-		UPDATE roles SET name = $2, description = $3, permissions = $4, updated_at = now()
+		UPDATE roles SET name = $2, description = $3, permissions = $4, managed_by = $5, updated_at = now()
 		WHERE id = $1
-		RETURNING `+roleSelect, in.ID, in.Name, in.Description, in.Permissions)
+		RETURNING `+roleSelect, in.ID, in.Name, in.Description, in.Permissions, in.ManagedBy)
 	return r, mapErr(err)
 }
 

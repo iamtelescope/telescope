@@ -9,6 +9,7 @@ Flags:
       --dry-run              Run every check on the server and change nothing
   -f, --filename string      Read the systemsettings from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                 help for update
+      --ignore-manager       Change the object even when another tool, such as Terraform, manages it
       --mcp-access enum      Who may use MCP: one of off, permission, everyone
 
 Global Flags:

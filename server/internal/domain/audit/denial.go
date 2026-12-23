@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/store"
 )
@@ -38,7 +39,7 @@ func (r *Recorder) Refused(ctx context.Context, s TxStore, err error, ev Event) 
 
 func (r *Recorder) Deny(ctx context.Context, s TxStore, ev Event, reason string) {
 	ev.Outcome, ev.Reason, ev.Changes = OutcomeDenied, reason, nil
-	ctx = context.WithoutCancel(ctx)
+	ctx = conditional.Persist(context.WithoutCancel(ctx))
 	err := InTx(ctx, s, func(tx store.Store) error {
 		_, err := r.Record(ctx, tx, ev)
 		return err

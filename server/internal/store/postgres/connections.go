@@ -8,7 +8,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
-const connectionColumns = `id, uid, kind, slug, name, description, data, secrets, created_at, updated_at`
+const connectionColumns = `id, uid, kind, slug, name, description, data, secrets, created_at, updated_at, managed_by`
 
 func (s *Store) ListConnections(ctx context.Context) ([]store.Connection, error) {
 	var rows []store.Connection
@@ -107,15 +107,15 @@ func (s *Store) CreateConnection(ctx context.Context, in store.CreateConnectionP
 	var out store.Connection
 	err := pgxscan.Get(ctx, s.q, &out, `
 		WITH c AS (
-			INSERT INTO connections (kind, slug, name, description, data)
-			VALUES ($1, $2, $3, $4, $5::jsonb)
+			INSERT INTO connections (kind, slug, name, description, data, managed_by)
+			VALUES ($1, $2, $3, $4, $5::jsonb, $7)
 			RETURNING `+connectionSelect+`
 		), limits AS (
 			INSERT INTO guardrails (connection_id, timeout_ms)
 			SELECT id, $6 FROM c
 		)
 		SELECT * FROM c`,
-		in.Kind, in.Slug, in.Name, in.Description, string(in.Data), store.DefaultQueryTimeoutMS)
+		in.Kind, in.Slug, in.Name, in.Description, string(in.Data), store.DefaultQueryTimeoutMS, in.ManagedBy)
 	if err != nil {
 		return store.Connection{}, mapErr(err)
 	}
@@ -125,9 +125,9 @@ func (s *Store) CreateConnection(ctx context.Context, in store.CreateConnectionP
 func (s *Store) UpdateConnection(ctx context.Context, in store.UpdateConnectionParams) error {
 	tag, err := s.q.Exec(ctx, `
 		UPDATE connections
-		SET kind = $2, name = $3, description = $4, data = $5::jsonb, secrets = $6, updated_at = now()
+		SET kind = $2, name = $3, description = $4, data = $5::jsonb, secrets = $6, managed_by = $7, updated_at = now()
 		WHERE id = $1
-	`, in.ID, in.Kind, in.Name, in.Description, string(in.Data), in.Secrets)
+	`, in.ID, in.Kind, in.Name, in.Description, string(in.Data), in.Secrets, in.ManagedBy)
 	if err != nil {
 		return mapErr(err)
 	}

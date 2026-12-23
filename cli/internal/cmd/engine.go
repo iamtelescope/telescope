@@ -83,22 +83,23 @@ func (v *flagValue) Type() string { return v.typ }
 func (v *flagValue) IsBoolFlag() bool { return v.isBool }
 
 type built struct {
-	op      op
-	md      protoreflect.MethodDescriptor
-	values  map[string]*flagValue
-	stdin   map[string]*bool
-	files   map[string]*string
-	file    string
-	dryRun  bool
-	all     bool
-	show    bool
-	secret  string
-	allowE  []string
-	allowF  []string
-	limit   int
-	token   string
-	filter  string
-	orderBy string
+	op            op
+	md            protoreflect.MethodDescriptor
+	values        map[string]*flagValue
+	stdin         map[string]*bool
+	files         map[string]*string
+	file          string
+	dryRun        bool
+	all           bool
+	show          bool
+	secret        string
+	allowE        []string
+	allowF        []string
+	limit         int
+	token         string
+	filter        string
+	orderBy       string
+	ignoreManager bool
 }
 
 func mustMethod(name string) protoreflect.MethodDescriptor {
@@ -203,6 +204,9 @@ func (s *State) command(o op) *cobra.Command {
 	}
 	if md.Input().Fields().ByName("validate_only") != nil {
 		fs.BoolVar(&b.dryRun, "dry-run", false, "Run every check on the server and change nothing")
+	}
+	if md.Input().Fields().ByName(rpc.IgnoreManagerField) != nil {
+		fs.BoolVar(&b.ignoreManager, ignoreManagerFlag, false, ignoreManagerUsage)
 	}
 	if o.Secret {
 		fs.BoolVar(&b.show, "show-secret", false, "Print the secret to stdout (the rest goes to stderr)")
@@ -423,7 +427,9 @@ func (s *State) runOp(cmd *cobra.Command, b *built, args []string) (output.Resul
 	if o.List {
 		return s.list(cmd, c, b, req)
 	}
-	resp, err := s.callWithPrompt(cmd, c, b, req, inputs)
+	resp, err := s.callManaged(cmd.Context(), b.ignoreManager, req, func() (proto.Message, error) {
+		return s.callWithPrompt(cmd, c, b, req, inputs)
+	})
 	if err != nil {
 		return output.Result{}, err
 	}

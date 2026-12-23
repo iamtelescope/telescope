@@ -69,6 +69,9 @@ func JoinDefaultGroup(ctx context.Context, rec *audit.Recorder, tx store.Store, 
 	if slug == "" {
 		return nil
 	}
+	if err := tx.LockServiceAccountGraph(ctx); err != nil {
+		return err
+	}
 	reason := defaultGroupReason(provider)
 	g, err := rolebinding.EnsureGroup(ctx, rec, tx, audit.SystemActor(), slug, reason)
 	if err != nil {

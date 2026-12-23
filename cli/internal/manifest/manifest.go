@@ -357,6 +357,9 @@ func (d decoder) message(md protoreflect.MessageDescriptor, body map[string]any,
 		if rpc.OutputOnly(fd) || fd.Name() == "etag" {
 			return nil, d.fail(path, "is set by the server and is not part of a manifest")
 		}
+		if fd.Name() == rpc.ManagerField {
+			return nil, d.fail(path, "is set by the tool that manages the object and is not part of a manifest")
+		}
 		if rpc.InputOnly(fd) {
 			value, err := d.secret(path, v)
 			if err != nil {
@@ -593,7 +596,7 @@ func Encode(kind string, m proto.Message, metadata []string, address map[string]
 
 func strip(m protoreflect.Message) {
 	m.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
-		if rpc.OutputOnly(fd) || rpc.InputOnly(fd) || rpc.OutputSecret(fd) || fd.Name() == "etag" {
+		if rpc.OutputOnly(fd) || rpc.InputOnly(fd) || rpc.OutputSecret(fd) || fd.Name() == "etag" || fd.Name() == rpc.ManagerField {
 			m.Clear(fd)
 			return true
 		}

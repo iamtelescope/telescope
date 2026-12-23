@@ -296,6 +296,9 @@ func (cliTask) Execute(ctx context.Context, in *clipb.Input) (*clipb.Output, err
 	if err := r.manageResources(in.GetSource().GetReadUsername(), in.GetSource().GetReadPassword()); err != nil {
 		return nil, err
 	}
+	if err := r.managedObject(); err != nil {
+		return nil, err
+	}
 	if err := r.readLogs(in); err != nil {
 		return nil, err
 	}

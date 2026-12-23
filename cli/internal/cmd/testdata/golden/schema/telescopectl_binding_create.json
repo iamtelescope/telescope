@@ -25,6 +25,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "resource": {
           "description": "telescope.v1.Resource",
           "properties": {
@@ -64,6 +67,9 @@
             }
           },
           "type": "object"
+        },
+        "uid": {
+          "type": "string"
         }
       },
       "type": "object"

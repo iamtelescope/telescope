@@ -97,6 +97,11 @@ func (s *Session) PostJSON(ctx context.Context, path string, payload any) (int, 
 
 // SendJSON is PostJSON for any state-changing method: PATCH, DELETE, POST.
 func (s *Session) SendJSON(ctx context.Context, method, path string, payload any) (int, []byte, error) {
+	return s.SendJSONWith(ctx, method, path, payload, nil)
+}
+
+// SendJSONWith is SendJSON with more headers, such as a confirmation.
+func (s *Session) SendJSONWith(ctx context.Context, method, path string, payload any, headers map[string]string) (int, []byte, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return 0, nil, err
@@ -108,6 +113,9 @@ func (s *Session) SendJSON(ctx context.Context, method, path string, payload any
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(csrfHeaderName, s.csrf())
 	req.Header.Set("Referer", s.base+path)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	return s.do(req)
 }
 

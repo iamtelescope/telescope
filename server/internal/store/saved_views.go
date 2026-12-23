@@ -20,6 +20,7 @@ type SavedView struct {
 	UpdatedAt   time.Time       `db:"updated_at"`
 	UpdatedByID *int64          `db:"updated_by_id"`
 	Version     int             `db:"version"`
+	ManagedBy   string          `db:"managed_by"`
 	Etag        string          `db:"etag"`
 }
 
@@ -43,6 +44,7 @@ type CreateSavedViewParams struct {
 	Shared      bool
 	Data        json.RawMessage
 	UpdatedByID *int64
+	ManagedBy   string
 }
 
 type UpdateSavedViewParams struct {
@@ -53,4 +55,5 @@ type UpdateSavedViewParams struct {
 	Shared      bool
 	Data        json.RawMessage
 	UpdatedByID *int64
+	ManagedBy   string
 }

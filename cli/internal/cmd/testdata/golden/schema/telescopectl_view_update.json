@@ -47,6 +47,12 @@
         "usage": "Column the graph is grouped by"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "limit",
         "type": "int",
         "usage": "Rows to show"
@@ -127,6 +133,9 @@
         },
         "limit": {
           "type": "integer"
+        },
+        "manager": {
+          "type": "string"
         },
         "name": {
           "type": "string"

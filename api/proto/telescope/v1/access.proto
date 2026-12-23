@@ -3,6 +3,7 @@ syntax = "proto3";
 package telescope.v1;
 
 import "google/api/field_behavior.proto";
+import "google/api/field_info.proto";
 import "google/protobuf/empty.proto";
 import "google/protobuf/timestamp.proto";
 import "telescope/v1/common.proto";
@@ -25,12 +26,23 @@ service AccessService {
   rpc ListRoleBindings(ListRoleBindingsRequest) returns (ListRoleBindingsResponse);
   // Gives a subject a role on a resource and returns the binding as stored.
   // When the subject already holds the role, the existing binding comes
-  // back with its original `create_time`. Needs `grant` on the resource; for
-  // RESOURCE_KIND_GLOBAL, the global `grant_global_role` permission.
+  // back with its original `create_time` and `uid`, or, with
+  // `require_new`, the call fails with ALREADY_EXISTS. Needs `grant` on the
+  // resource; for RESOURCE_KIND_GLOBAL, the global `grant_global_role`
+  // permission.
   rpc GrantRole(GrantRoleRequest) returns (RoleBinding);
   // Takes a role away from a subject. OK when the subject did not hold it.
   // Needs the same permission as GrantRole.
   rpc RevokeRole(RevokeRoleRequest) returns (google.protobuf.Empty);
+  // Sets or clears `manager` of one role binding, named by its `uid`, and
+  // changes nothing else. Needs the same permission as GrantRole.
+  rpc SetRoleBindingManager(SetRoleBindingManagerRequest) returns (RoleBinding);
+  // Makes the role bindings on a resource exactly the ones in the request:
+  // grants the missing ones and revokes the others, all in one transaction
+  // or none. Each grant and revoke needs what GrantRole and RevokeRole need.
+  // Fails with FAILED_PRECONDITION, reason LOSES_ACCESS, when the caller
+  // would no longer be allowed to change the bindings of the resource.
+  rpc SetRoleBindings(SetRoleBindingsRequest) returns (SetRoleBindingsResponse);
   // The roles of the kind of a resource, each with the permissions the
   // caller would need to grant it there and does not have: a role with
   // none missing can be granted. A caller can grant only roles whose
@@ -55,6 +67,15 @@ message RoleBinding {
   string role = 3 [(google.api.field_behavior) = REQUIRED];
   // When the role was granted.
   google.protobuf.Timestamp create_time = 4 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // System identifier of this grant (UUID). A role revoked and granted
+  // again gets a new one.
+  string uid = 5 [
+    (google.api.field_behavior) = OUTPUT_ONLY,
+    (google.api.field_info).format = UUID4
+  ];
+  // Who manages the grant, such as `terraform`; empty: nobody. Set with
+  // GrantRole or SetRoleBindingManager.
+  string manager = 6 [(google.api.field_behavior) = OUTPUT_ONLY];
 }
 
 // Request for ListRoleBindings.
@@ -90,6 +111,10 @@ message ListRoleBindingsResponse {
   string next_page_token = 2;
   // Number of bindings across all pages.
   int32 total_size = 3;
+  // Revision of all the bindings on `resource`, whatever the filter and the
+  // page: it changes when a binding is granted or revoked. Send it to
+  // SetRoleBindings. Empty without `resource`.
+  string revision = 4;
 }
 
 // Request for GrantRole.
@@ -100,6 +125,13 @@ message GrantRoleRequest {
   Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
   // Slug of the role; built-in roles start with tlsc-.
   string role = 3 [(google.api.field_behavior) = REQUIRED];
+  // Fail with ALREADY_EXISTS, reason ALREADY_EXISTS, and change nothing
+  // when the subject already holds the role, instead of returning the
+  // existing binding.
+  bool require_new = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the new grant: see RoleBinding.manager. A grant that is
+  // already there keeps its own.
+  string manager = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for RevokeRole.
@@ -110,6 +142,55 @@ message RevokeRoleRequest {
   Subject subject = 2 [(google.api.field_behavior) = REQUIRED];
   // Slug of the role; built-in roles start with tlsc-.
   string role = 3 [(google.api.field_behavior) = REQUIRED];
+  // Revoke only the grant with this `uid`. When the subject holds the role
+  // through another grant, it keeps it and the call is OK.
+  string uid = 4 [
+    (google.api.field_behavior) = OPTIONAL,
+    (google.api.field_info).format = UUID4
+  ];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// A role for a subject, as SetRoleBindings takes it.
+message RoleBindingEntry {
+  // Who holds the role.
+  Subject subject = 1 [(google.api.field_behavior) = REQUIRED];
+  // Slug of the role; built-in roles start with tlsc-.
+  string role = 2 [(google.api.field_behavior) = REQUIRED];
+}
+
+// Request for SetRoleBindings.
+message SetRoleBindingsRequest {
+  // The resource whose bindings to set.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // All the bindings the resource is to have, at most 10000. Empty revokes
+  // every binding. A binding given twice is an error.
+  repeated RoleBindingEntry role_bindings = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `revision` of ListRoleBindings or of an earlier SetRoleBindings. When
+  // it is not the current one, the call fails with ABORTED, reason
+  // REVISION_MISMATCH, and changes nothing.
+  string revision = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Check the request and return what would change, but change nothing:
+  // no grant, no revoke, no audit event.
+  bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Response of SetRoleBindings.
+message SetRoleBindingsResponse {
+  // All the bindings on the resource after the call. With `validate_only`,
+  // the bindings it would have; the ones to grant have no `uid` and no
+  // `create_time`.
+  repeated RoleBinding role_bindings = 1;
+  // The bindings granted, or with `validate_only` to be granted.
+  repeated RoleBinding granted = 2;
+  // The bindings revoked, or with `validate_only` to be revoked.
+  repeated RoleBinding revoked = 3;
+  // Revision of the bindings after the call. With `validate_only`, the
+  // current one.
+  string revision = 4;
 }
 
 // Request for ListGrantableRoles.
@@ -187,4 +268,20 @@ message SubjectSummary {
   // Full name of a person or name of a group, for people. Empty for a
   // service account.
   string display_name = 2;
+}
+
+// Request for SetRoleBindingManager.
+message SetRoleBindingManagerRequest {
+  // The resource of the binding.
+  Resource resource = 1 [(google.api.field_behavior) = REQUIRED];
+  // `uid` of the binding.
+  string uid = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (google.api.field_info).format = UUID4
+  ];
+  // The new value: see RoleBinding.manager. Empty clears it, and a value
+  // that is there is cleared only with `ignore_manager`.
+  string manager = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Replace a value that names another manager.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }

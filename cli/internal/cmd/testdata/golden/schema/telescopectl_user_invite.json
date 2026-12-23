@@ -3,6 +3,12 @@
     "command": "telescopectl user invite",
     "flags": [
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "secret-file",
         "type": "string",
         "usage": "Write the secret to this new file, readable only by you"
@@ -22,6 +28,9 @@
         },
         "create_time": {
           "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
           "type": "string"
         },
         "first_name": {
@@ -48,6 +57,9 @@
           "type": "string"
         },
         "last_name": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "provider": {

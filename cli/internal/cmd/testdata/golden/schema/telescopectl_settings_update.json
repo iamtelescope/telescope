@@ -27,6 +27,12 @@
         "usage": "Read the systemsettings from a manifest file (YAML or JSON; - for stdin); flags change its fields"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "mcp-access",
         "type": "enum",
         "usage": "Who may use MCP: one of off, permission, everyone"
@@ -36,6 +42,9 @@
       "description": "telescope.v1.SystemSettings",
       "properties": {
         "etag": {
+          "type": "string"
+        },
+        "manager": {
           "type": "string"
         },
         "mcp_access": {

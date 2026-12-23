@@ -8,6 +8,7 @@ Flags:
       --allow-file strings   Also allow secret references to files in these directories, besides allow-file of the context
       --force                Write even when the object changed while you edited it
   -h, --help                 help for edit
+      --ignore-manager       Change the object even when another tool, such as Terraform, manages it
 
 Global Flags:
       --agent            Format the output for an AI agent (JSON, no prompts)

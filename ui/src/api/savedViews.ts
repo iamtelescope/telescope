@@ -44,6 +44,8 @@ export interface SavedView {
     version: number
     permissions: string[]
     kind: SavedViewKind
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export interface SavedViewPayload {

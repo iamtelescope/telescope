@@ -12,6 +12,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/filtering"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -42,12 +43,14 @@ type SystemLimits struct {
 	APIRatePerUser *Rate
 	MCPRatePerUser *Rate
 	UpdateTime     time.Time
+	ManagedBy      *string
 	Etag           string
 }
 
 type SystemOverrideLimits struct {
 	APIRatePerUser *Rate
 	MCPRatePerUser *Rate
+	ManagedBy      *string
 	Etag           string
 }
 
@@ -86,6 +89,7 @@ var SystemOverrideFilter = filtering.NewSet(
 	filtering.Field{Name: "mcp_rate_per_user.requests", Column: "x.mcp_rate_requests", Type: "integer"},
 	filtering.Field{Name: "create_time", Column: "x.created_at", Type: "timestamptz"},
 	filtering.Field{Name: "update_time", Column: "x.updated_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "x.managed_by", Type: "text"},
 )
 
 var SystemOverrideNotFilterable = []string{"etag", "api_rate_per_user.period", "mcp_rate_per_user.period"}
@@ -95,14 +99,15 @@ var systemTarget = audit.Target{Kind: audit.TargetGlobal}
 type systemAudit struct {
 	APIRatePerUser *rateAudit `json:"api_rate_per_user"`
 	MCPRatePerUser *rateAudit `json:"mcp_rate_per_user"`
+	Manager        *string    `json:"manager,omitempty"`
 }
 
 func projectSystem(l SystemLimits) systemAudit {
-	return systemAudit{APIRatePerUser: rateOf(l.APIRatePerUser), MCPRatePerUser: rateOf(l.MCPRatePerUser)}
+	return systemAudit{APIRatePerUser: rateOf(l.APIRatePerUser), MCPRatePerUser: rateOf(l.MCPRatePerUser), Manager: managed.Audit(managed.Initial(l.ManagedBy))}
 }
 
 func projectSystemOverride(o SystemOverrideLimits) systemAudit {
-	return systemAudit{APIRatePerUser: rateOf(o.APIRatePerUser), MCPRatePerUser: rateOf(o.MCPRatePerUser)}
+	return systemAudit{APIRatePerUser: rateOf(o.APIRatePerUser), MCPRatePerUser: rateOf(o.MCPRatePerUser), Manager: managed.Audit(managed.Initial(o.ManagedBy))}
 }
 
 func ratePair(requests *int, periodMS *int64) *Rate {
@@ -128,12 +133,13 @@ func systemFromStore(row store.SystemGuardrails) SystemLimits {
 		APIRatePerUser: ratePair(row.APIRateRequests, row.APIRatePeriodMS),
 		MCPRatePerUser: ratePair(row.MCPRateRequests, row.MCPRatePeriodMS),
 		UpdateTime:     row.UpdatedAt,
+		ManagedBy:      label(row.ManagedBy),
 		Etag:           row.Etag,
 	}
 }
 
 func systemToStore(l SystemLimits) store.SystemGuardrails {
-	var out store.SystemGuardrails
+	out := store.SystemGuardrails{ManagedBy: managed.Initial(l.ManagedBy)}
 	out.APIRateRequests, out.APIRatePeriodMS = ratePairToStore(l.APIRatePerUser)
 	out.MCPRateRequests, out.MCPRatePeriodMS = ratePairToStore(l.MCPRatePerUser)
 	return out
@@ -148,13 +154,14 @@ func systemOverrideFromStore(row store.SystemGuardrailOverrideRow) SystemOverrid
 		Limits: SystemOverrideLimits{
 			APIRatePerUser: ratePair(row.APIRateRequests, row.APIRatePeriodMS),
 			MCPRatePerUser: ratePair(row.MCPRateRequests, row.MCPRatePeriodMS),
+			ManagedBy:      label(row.ManagedBy),
 			Etag:           row.Etag,
 		},
 	}
 }
 
 func systemOverrideToStore(subjectID int64, o SystemOverrideLimits) store.SystemGuardrailOverride {
-	out := store.SystemGuardrailOverride{SubjectID: subjectID}
+	out := store.SystemGuardrailOverride{SubjectID: subjectID, ManagedBy: managed.Initial(o.ManagedBy)}
 	out.APIRateRequests, out.APIRatePeriodMS = ratePairToStore(o.APIRatePerUser)
 	out.MCPRateRequests, out.MCPRatePeriodMS = ratePairToStore(o.MCPRatePerUser)
 	return out
@@ -175,6 +182,7 @@ func applySystemMask(current, in SystemLimits, mask []string) (SystemLimits, Fie
 			out.APIRatePerUser = in.APIRatePerUser
 		case FieldMCPRatePerUser:
 			out.MCPRatePerUser = in.MCPRatePerUser
+		case managed.Field:
 		default:
 			return SystemLimits{}, unknownField(f, SystemFields)
 		}
@@ -193,6 +201,7 @@ func applySystemOverrideMask(current, in SystemOverrideLimits, mask []string) (S
 			out.APIRatePerUser = in.APIRatePerUser
 		case FieldMCPRatePerUser:
 			out.MCPRatePerUser = in.MCPRatePerUser
+		case managed.Field:
 		default:
 			return SystemOverrideLimits{}, unknownField(f, SystemFields)
 		}
@@ -275,6 +284,9 @@ func (svc *service) UpdateSystem(ctx context.Context, u model.Principal, in Syst
 	if err := svc.requireSystemManage(ctx, u, audit.GlobalGuardrailsUpdate, nil); err != nil {
 		return SystemLimits{}, nil, err
 	}
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return SystemLimits{}, fe, nil
+	}
 	var row store.SystemGuardrails
 	var fieldErrs FieldErrors
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
@@ -288,8 +300,13 @@ func (svc *service) UpdateSystem(ctx context.Context, u model.Principal, in Syst
 		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
 			return err
 		}
+		manager, err := relabel(ctx, cur.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
 		current := systemFromStore(cur)
 		next, fe := applySystemMask(current, in, mask)
+		next.ManagedBy = manager
 		if fe == nil {
 			fe = validateSystem(next)
 		}
@@ -381,6 +398,9 @@ func (svc *service) CreateSystemOverride(ctx context.Context, u model.Principal,
 	if err != nil {
 		return SystemOverride{}, nil, err
 	}
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return SystemOverride{}, fe, nil
+	}
 	if fe := validateSystemOverride(in); fe != nil {
 		return SystemOverride{}, fe, nil
 	}
@@ -398,7 +418,7 @@ func (svc *service) CreateSystemOverride(ctx context.Context, u model.Principal,
 		}, nil, projectSystemOverride(systemOverrideFromStore(row).Limits))
 	})
 	if errors.Is(err, store.ErrGuardrailOverrideExists) {
-		return SystemOverride{}, FieldErrors{FieldSubject: "This user or service account already has a system override."}, nil
+		return SystemOverride{}, FieldErrors{FieldSubject: SystemOverrideExists}, nil
 	}
 	if err != nil {
 		return SystemOverride{}, nil, err
@@ -407,6 +427,9 @@ func (svc *service) CreateSystemOverride(ctx context.Context, u model.Principal,
 }
 
 func (svc *service) UpdateSystemOverride(ctx context.Context, u model.Principal, subject Subject, in SystemOverrideLimits, mask []string) (SystemOverride, FieldErrors, error) {
+	if fe := cleanLabel(in.ManagedBy); fe != nil {
+		return SystemOverride{}, fe, nil
+	}
 	if err := svc.requireSystemManage(ctx, u, audit.GlobalOverrideUpdate, nil); err != nil {
 		return SystemOverride{}, nil, err
 	}
@@ -427,8 +450,13 @@ func (svc *service) UpdateSystemOverride(ctx context.Context, u model.Principal,
 		if err := conditional.Check(in.Etag, current.Etag); err != nil {
 			return err
 		}
+		manager, err := relabel(ctx, current.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
 		before := systemOverrideFromStore(current).Limits
 		next, fe := applySystemOverrideMask(before, in, mask)
+		next.ManagedBy = manager
 		if fe == nil {
 			fe = validateSystemOverride(next)
 		}
@@ -479,6 +507,9 @@ func (svc *service) DeleteSystemOverride(ctx context.Context, u model.Principal,
 			return err
 		}
 		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		if err := tx.DeleteSystemGuardrailOverride(ctx, id); err != nil {

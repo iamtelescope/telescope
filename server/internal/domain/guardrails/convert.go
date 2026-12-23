@@ -3,6 +3,7 @@ package guardrails
 import (
 	"time"
 
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -22,6 +23,7 @@ func limitsFromStore(row store.Guardrails) Limits {
 		MaxStreamBytesPerMin: row.MaxStreamBytesPerMin,
 		MaxStreamTargets:     row.MaxStreamTargets,
 		UpdateTime:           row.UpdatedAt,
+		ManagedBy:            label(row.ManagedBy),
 		Etag:                 row.Etag,
 	}
 	if row.RateRequests != nil && row.RatePeriodMS != nil {
@@ -48,6 +50,7 @@ func limitsToStore(owner store.GuardrailsOwner, l Limits) store.Guardrails {
 		MaxStreamsPerUser:    l.MaxStreamsPerUser,
 		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
 		MaxStreamTargets:     l.MaxStreamTargets,
+		ManagedBy:            managed.Initial(l.ManagedBy),
 	}
 	if owner.ConnectionID != 0 {
 		out.ConnectionID = &owner.ConnectionID

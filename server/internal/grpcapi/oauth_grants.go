@@ -65,6 +65,8 @@ func oauthGrantFieldPath(key string) string {
 func toProtoOAuthGrant(c oauthdomain.Connection) *telescopev1.OAuthGrant {
 	g := oauthdomain.GrantOf(c)
 	out := &telescopev1.OAuthGrant{
+		Uid:        c.UID,
+		Etag:       c.Etag,
 		Slug:       c.Slug,
 		Name:       c.Name,
 		ClientId:   c.ClientID,
@@ -191,7 +193,7 @@ func (s *oauthGrantService) UpdateOAuthGrant(ctx context.Context, req *telescope
 		}
 		return grant
 	}
-	fieldErrs, err := s.grants.UpdateConnectionWith(ctx, caller, sent.GetSlug(), change)
+	fieldErrs, err := s.grants.UpdateConnectionIf(ctx, caller, sent.GetSlug(), sent.GetEtag(), change)
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
@@ -213,7 +215,7 @@ func (s *oauthGrantService) DeleteOAuthGrant(ctx context.Context, req *telescope
 	if s.grants == nil {
 		return nil, errOAuthOff
 	}
-	if err := s.grants.RevokeConnection(ctx, caller, req.GetSlug()); err != nil {
+	if err := s.grants.RevokeConnectionIf(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

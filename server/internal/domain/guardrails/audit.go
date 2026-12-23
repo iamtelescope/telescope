@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -27,6 +28,7 @@ type limitsAudit struct {
 	MaxStreamsPerUser    *int       `json:"max_streams_per_user"`
 	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
 	MaxStreamTargets     *int       `json:"max_stream_targets"`
+	Manager              *string    `json:"manager,omitempty"`
 }
 
 type overrideAudit struct {
@@ -40,6 +42,7 @@ type overrideAudit struct {
 	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
 	MaxStreamTargets     *int       `json:"max_stream_targets"`
 	BypassShared         bool       `json:"bypass_shared"`
+	Manager              *string    `json:"manager,omitempty"`
 }
 
 func rateOf(r *Rate) *rateAudit {
@@ -71,6 +74,7 @@ func projectLimits(l Limits) limitsAudit {
 		MaxStreamsPerUser:    l.MaxStreamsPerUser,
 		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
 		MaxStreamTargets:     l.MaxStreamTargets,
+		Manager:              managed.Audit(managed.Initial(l.ManagedBy)),
 	}
 }
 
@@ -86,6 +90,7 @@ func projectOverride(o OverrideLimits) overrideAudit {
 		MaxStreamBytesPerMin: o.MaxStreamBytesPerMin,
 		MaxStreamTargets:     o.MaxStreamTargets,
 		BypassShared:         o.BypassShared,
+		Manager:              managed.Audit(managed.Initial(o.ManagedBy)),
 	}
 }
 

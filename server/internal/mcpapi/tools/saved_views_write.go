@@ -54,6 +54,7 @@ type updateSavedViewIn struct {
 	TimeZone    *string `json:"time_zone,omitempty"`
 	Limit       *int    `json:"limit,omitempty"`
 	GroupBy     *string `json:"group_by,omitempty"`
+	mcpapi.ManagerArg
 }
 
 func (d Deps) savedViewWriteTools() []mcpapi.Tool {
@@ -170,11 +171,16 @@ func (d Deps) savedViewWriteTools() []mcpapi.Tool {
 			Needs:       needed,
 			Visible:     visible,
 			Errors:      savedViewErrors,
-		}, func(ctx context.Context, caller model.Principal, in getSavedViewIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedGetSavedViewIn) (string, error) {
 			if err := d.SavedViews.Delete(ctx, caller, in.Source, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})
 		}),
 	}
+}
+
+type managedGetSavedViewIn struct {
+	getSavedViewIn
+	mcpapi.ManagerArg
 }

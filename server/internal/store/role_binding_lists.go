@@ -1,6 +1,19 @@
 package store
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"strings"
+	"time"
+)
+
+func ListRevision(uids []string) string {
+	sorted := slices.Clone(uids)
+	slices.Sort(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, ",")))
+	return hex.EncodeToString(sum[:16])
+}
 
 type RoleBindingSubject string
 
@@ -46,6 +59,7 @@ type RoleBindingKey struct {
 	UserID   *int64
 	GroupID  *int64
 	Role     string
+	UID      string
 }
 
 type RoleBindingRow struct {
@@ -63,6 +77,8 @@ type RoleBindingRow struct {
 	GroupSlug     *string    `db:"group_slug"`
 	GroupName     *string    `db:"group_name"`
 	CreatedAt     time.Time  `db:"created_at"`
+	UID           string     `db:"uid"`
+	ManagedBy     string     `db:"managed_by"`
 }
 
 type SubjectRoleBindingListParams struct {
@@ -85,4 +101,6 @@ type SubjectRoleBindingRow struct {
 	ResourceName string    `db:"resource_name"`
 	Role         string    `db:"role"`
 	CreatedAt    time.Time `db:"created_at"`
+	UID          string    `db:"uid"`
+	ManagedBy    string    `db:"managed_by"`
 }

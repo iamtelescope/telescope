@@ -15,6 +15,9 @@ type userResponse struct {
 
 	InviteExpiresAt *time.Time `json:"invite_expires_at"`
 	InviteExpired   bool       `json:"invite_expired"`
+
+	Manager      string            `json:"manager,omitempty"`
+	RoleManagers map[string]string `json:"role_managers,omitempty"`
 }
 
 type groupRef struct {
@@ -35,16 +38,20 @@ type simpleGroupResponse struct {
 }
 
 type groupResponse struct {
-	Slug      string   `json:"slug"`
-	Name      string   `json:"name"`
-	UserCount int      `json:"user_count"`
-	Roles     []string `json:"roles"`
+	Slug         string            `json:"slug"`
+	Name         string            `json:"name"`
+	UserCount    int               `json:"user_count"`
+	Roles        []string          `json:"roles"`
+	Manager      string            `json:"manager,omitempty"`
+	RoleManagers map[string]string `json:"role_managers,omitempty"`
+	OIDCManaged  bool              `json:"oidc_managed"`
 }
 
 type groupListEntryResponse struct {
 	Slug      string `json:"slug"`
 	Name      string `json:"name"`
 	UserCount int    `json:"user_count"`
+	Manager   string `json:"manager,omitempty"`
 }
 
 type groupMember struct {
@@ -71,4 +78,5 @@ type roleResponse struct {
 	BindingCount int        `json:"binding_count"`
 	CreatedAt    *time.Time `json:"created_at"`
 	UpdatedAt    *time.Time `json:"updated_at"`
+	Manager      string     `json:"manager,omitempty"`
 }

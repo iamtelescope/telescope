@@ -174,6 +174,7 @@ type limitsOut struct {
 	MaxStreamBytesPerMin *int         `json:"max_stream_bytes_per_minute,omitempty"`
 	MaxStreamTargets     *int         `json:"max_stream_targets,omitempty"`
 	UpdateTime           string       `json:"update_time,omitempty"`
+	Manager              string       `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func limitsOf(r guardrailsdomain.Resource, l guardrailsdomain.Limits) limitsOut {
@@ -181,7 +182,7 @@ func limitsOf(r guardrailsdomain.Resource, l guardrailsdomain.Limits) limitsOut 
 		Resource:      &resourceOut{Kind: string(r.Kind), Name: r.Name},
 		MaxConcurrent: l.MaxConcurrent, MaxConcurrentPerUser: l.MaxConcurrentPerUser,
 		Rate: rateText(l.Rate), RatePerUser: rateText(l.RatePerUser), Timeout: durationText(l.Timeout),
-		MCPLogsMaxRows: l.MCPLogsMaxRows, MCPLogsMaxBytes: l.MCPLogsMaxBytes, UpdateTime: timeText(l.UpdateTime),
+		MCPLogsMaxRows: l.MCPLogsMaxRows, MCPLogsMaxBytes: l.MCPLogsMaxBytes, UpdateTime: timeText(l.UpdateTime), Manager: managerText(l.ManagedBy),
 		MaxStreams: l.MaxStreams, MaxStreamsPerUser: l.MaxStreamsPerUser,
 		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin, MaxStreamTargets: l.MaxStreamTargets,
 	}
@@ -274,6 +275,7 @@ type overrideOut struct {
 	MaxStreamTargets     *int        `json:"max_stream_targets,omitempty"`
 	CreateTime           string      `json:"create_time,omitempty"`
 	UpdateTime           string      `json:"update_time,omitempty"`
+	Manager              string      `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func overrideOf(o guardrailsdomain.Override) overrideOut {
@@ -284,7 +286,7 @@ func overrideOf(o guardrailsdomain.Override) overrideOut {
 		BypassShared: o.Limits.BypassShared, MCPLogsMaxRows: o.Limits.MCPLogsMaxRows, MCPLogsMaxBytes: o.Limits.MCPLogsMaxBytes,
 		MaxStreamsPerUser: o.Limits.MaxStreamsPerUser, MaxStreamBytesPerMin: o.Limits.MaxStreamBytesPerMin,
 		MaxStreamTargets: o.Limits.MaxStreamTargets,
-		CreateTime:       timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime),
+		CreateTime:       timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime), Manager: managerText(o.Limits.ManagedBy),
 	}
 	if o.Limits.Timeout != nil {
 		out.Timeout = durationText(*o.Limits.Timeout)
@@ -318,6 +320,7 @@ type updateLimitsIn struct {
 	limitResourceIn
 	limitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits to remove, for example rate. The timeout cannot be removed."`
+	mcpapi.ManagerArg
 }
 
 type overrideRefIn struct {
@@ -336,6 +339,7 @@ type updateOverrideIn struct {
 	limitSubjectIn
 	overrideLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits that follow the connection or source again, for example timeout"`
+	mcpapi.ManagerArg
 }
 
 type listOverridesIn struct {
@@ -391,6 +395,7 @@ func (in systemLimitsIn) rates() (api, mcp *guardrailsdomain.Rate, given []strin
 type updateSystemLimitsIn struct {
 	systemLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits to remove: api_rate_per_user, mcp_rate_per_user"`
+	mcpapi.ManagerArg
 }
 
 type createSystemOverrideIn struct {
@@ -402,6 +407,7 @@ type updateSystemOverrideIn struct {
 	limitSubjectIn
 	systemLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits that follow the system limit again: api_rate_per_user, mcp_rate_per_user"`
+	mcpapi.ManagerArg
 }
 
 type systemLimitsOut struct {
@@ -411,17 +417,18 @@ type systemLimitsOut struct {
 	MCPRatePerUser *rateOut `json:"mcp_rate_per_user,omitempty"`
 	CreateTime     string   `json:"create_time,omitempty"`
 	UpdateTime     string   `json:"update_time,omitempty"`
+	Manager        string   `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func systemLimitsOf(l guardrailsdomain.SystemLimits) systemLimitsOut {
-	return systemLimitsOut{APIRatePerUser: rateText(l.APIRatePerUser), MCPRatePerUser: rateText(l.MCPRatePerUser), UpdateTime: timeText(l.UpdateTime)}
+	return systemLimitsOut{APIRatePerUser: rateText(l.APIRatePerUser), MCPRatePerUser: rateText(l.MCPRatePerUser), UpdateTime: timeText(l.UpdateTime), Manager: managerText(l.ManagedBy)}
 }
 
 func systemOverrideOf(o guardrailsdomain.SystemOverride) systemLimitsOut {
 	return systemLimitsOut{
 		SubjectKind: o.SubjectKind, Subject: o.Subject,
 		APIRatePerUser: rateText(o.Limits.APIRatePerUser), MCPRatePerUser: rateText(o.Limits.MCPRatePerUser),
-		CreateTime: timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime),
+		CreateTime: timeText(o.CreateTime), UpdateTime: timeText(o.UpdateTime), Manager: managerText(o.Limits.ManagedBy),
 	}
 }
 
@@ -637,7 +644,7 @@ func (d Deps) guardrailTools() []mcpapi.Tool {
 			Needs:       needManage,
 			Visible:     manages,
 			Errors:      limitErrors,
-		}, func(ctx context.Context, caller model.Principal, in overrideRefIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedOverrideRefIn) (string, error) {
 			if err := d.Guardrails.DeleteOverride(ctx, caller, in.resource(), in.subject(), ""); err != nil {
 				return "", err
 			}
@@ -813,11 +820,11 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			Needs:       needManage,
 			Visible:     manages,
 			Errors:      limitErrors,
-		}, func(ctx context.Context, caller model.Principal, in limitSubjectIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedLimitSubjectIn) (string, error) {
 			if err := d.Guardrails.DeleteSystemOverride(ctx, caller, in.subject(), ""); err != nil {
 				return "", err
 			}
-			return asJSON(deletedOverrideOut{Deleted: in})
+			return asJSON(deletedOverrideOut{Deleted: in.limitSubjectIn})
 		}),
 		mcpapi.NewTool(mcpapi.ToolSpec{
 			Name:        "get_system_settings",
@@ -832,7 +839,7 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			return asJSON(settingsOut{MCPAccess: string(s.MCPAccess), UpdateTime: timeText(s.UpdateTime)})
+			return asJSON(settingsOut{MCPAccess: string(s.MCPAccess), UpdateTime: timeText(s.UpdateTime), Manager: managerText(s.ManagedBy)})
 		}),
 		mcpapi.NewTool(mcpapi.ToolSpec{
 			Name:  "update_system_settings",
@@ -852,7 +859,7 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			if len(fieldErrs) > 0 {
 				return "", refuseFields(fieldErrs, nil)
 			}
-			return asJSON(settingsOut{MCPAccess: string(s.MCPAccess), UpdateTime: timeText(s.UpdateTime)})
+			return asJSON(settingsOut{MCPAccess: string(s.MCPAccess), UpdateTime: timeText(s.UpdateTime), Manager: managerText(s.ManagedBy)})
 		}),
 	}
 }
@@ -860,10 +867,19 @@ func (d Deps) systemTools() []mcpapi.Tool {
 type settingsOut struct {
 	MCPAccess  string `json:"mcp_access"`
 	UpdateTime string `json:"update_time,omitempty"`
+	Manager    string `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
+}
+
+func managerText(label *string) string {
+	if label == nil {
+		return ""
+	}
+	return *label
 }
 
 type updateSettingsIn struct {
 	MCPAccess string `json:"mcp_access" jsonschema:"off, permission or everyone"`
+	mcpapi.ManagerArg
 }
 
 type listAuditIn struct {
@@ -992,4 +1008,14 @@ func (d Deps) auditTools() []mcpapi.Tool {
 			return asJSON(out)
 		}),
 	}
+}
+
+type managedOverrideRefIn struct {
+	overrideRefIn
+	mcpapi.ManagerArg
+}
+
+type managedLimitSubjectIn struct {
+	limitSubjectIn
+	mcpapi.ManagerArg
 }

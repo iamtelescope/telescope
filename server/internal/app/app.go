@@ -129,7 +129,7 @@ func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 
 	usersSvc := buildUsersService(s, auditRec)
 	usersHandler := buildUsersHandler(usersSvc, s)
-	rbacSvc := rbacdomain.NewService(s, auditRec)
+	rbacSvc := rbacdomain.NewService(s, auditRec, oidcMappedGroups(cfg)...)
 	rolesSvc := rolesdomain.NewService(s, auditRec)
 	rbacHandler := buildRBACHandler(rbacSvc, rolesSvc)
 	configHandler := buildConfigHandler(cfg)
@@ -219,6 +219,19 @@ func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 		runDone:       make(chan struct{}),
 		k8sPollerDone: make(chan struct{}),
 	}, nil
+}
+
+func oidcMappedGroups(cfg config.Config) []rbacdomain.MappedGroup {
+	var out []rbacdomain.MappedGroup
+	for _, p := range cfg.Auth.Providers.OIDC {
+		for _, slug := range p.GroupMapping {
+			m := rbacdomain.MappedGroup{Slug: slug, Provider: p.ProviderName()}
+			if !slices.Contains(out, m) {
+				out = append(out, m)
+			}
+		}
+	}
+	return out
 }
 
 func prepareAuthProviders(ctx context.Context, cfg config.Config, s store.Store, rec *audit.Recorder, logger *slog.Logger) error {

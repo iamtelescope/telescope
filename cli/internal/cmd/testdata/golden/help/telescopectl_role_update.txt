@@ -10,6 +10,7 @@ Flags:
       --dry-run               Run every check on the server and change nothing
   -f, --filename string       Read the role from a manifest file (YAML or JSON; - for stdin); flags change its fields
   -h, --help                  help for update
+      --ignore-manager        Change the object even when another tool, such as Terraform, manages it
       --kind enum             The kind of object the role is for: one of global, source, connection, service-account
       --name string           Name for people
       --permissions strings   Permissions of the role (see role permissions): separated by commas, or repeat the flag

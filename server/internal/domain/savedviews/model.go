@@ -19,6 +19,7 @@ type SavedView struct {
 	UpdatedAt   time.Time
 	UpdatedBy   *UserRef
 	Version     int
+	ManagedBy   string
 
 	Permissions []string
 	Kind        string
@@ -63,6 +64,7 @@ type CreateInput struct {
 	Description string
 	Shared      bool
 	Data        Data
+	ManagedBy   *string
 }
 
 type UpdateInput = CreateInput

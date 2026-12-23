@@ -119,11 +119,21 @@ Callers see `Store` either way; transaction scope stays a parameter, not a conte
 
 `Store.KeepIf(ctx, fn)` runs `fn` inside a savepoint of the current transaction and keeps its writes only when `fn` returns `true`; on `false` or an error they are rolled back, `AfterCommit` hooks added inside included. An update uses it when it can tell a change from no change only after the write: it writes, reads the row back, and keeps the write only if the `etag` moved.
 
+A change that needs a right of the caller over others - a grant, a revoke, a change of members - reads that right inside the transaction, after the locks and with a fresh `rbac.WithRoleBook`: `rolebinding.GrantAs` and `RevokeAs` take a `rolebinding.Authority` and do it for every kind of resource. A check made before the locks only saves work for a caller who is refused anyway; it decides nothing, because the caller can lose the role, or the role can gain a permission, while the transaction waits.
+
+The locks have one order. `tx.LockServiceAccountGraph` comes before the lock of a group or a user row in every path that later adds a member to a group, sign-in included; the lock of a list of bindings (`role_bindings:<kind>:<id>`) comes before the rows of the roles it grants, and those before the graph lock. A path in another order can deadlock with these.
+
+A whole list (`SetRoleBindings`, `SetGroupMembers`) is written in bulk: `GrantRoleBindings` and `RevokeRoleBindings` send one statement for all the rows, and `InsertAuditEvents` sends its statements in one `pgx.Batch`. A round trip per entry does not fit a list of 10000 into the 30 s of `audit.InTx`.
+
 With `conditional.WithValidateOnly` in the context, `audit.InTx` runs `fn` and then always rolls back: every check runs and nothing is saved, so `AfterCommit` hooks never fire. Anything a service does after `InTx` that is not in the database - a cache, a notification - must be an `AfterCommit` hook or must check `conditional.ValidateOnly`.
 
 ## Etags
 
 Each row a client can change has an `etag`: the SHA-256 of the row as JSON, without `updated_at` and the columns that change on their own (`etagColumn` in `store/postgres`). The store computes it in SQL with every read of the row, so every write, from any interface, changes it, and no migration or counter is needed. A service checks the `etag` the caller sent with `conditional.Check` against the row it read with a lock (`FOR UPDATE`) in the same transaction; a mismatch is `conditional.ErrEtagMismatch`, which the gRPC layer turns into `ABORTED` with reason `ETAG_MISMATCH`.
+
+## Manager labels
+
+A row a declarative tool can own has a `managed_by` column: the label of the tool, empty when none. The `managed` package holds the rule. A service checks it in the same transaction, after the lock and the `etag`: `managed.Next(ctx, stored, sent)` for an update (a request that names the label in its `update_mask` sets it and, when it is the stored one, is not checked; to clear a label is a change like any other and is checked; one that leaves it out keeps it and is checked; one without an `update_mask`, marked with `managed.WithImplied` by the gRPC interceptor, is checked even with the stored label, because a read object sent back carries it), `managed.Check(ctx, stored)` for a delete or another change. A refusal is `*managed.ElsewhereError`, which gRPC turns into `FAILED_PRECONDITION` with reason `MANAGED_ELSEWHERE`, `/ui/v1` into an envelope with `data.managed.manager` (`webresp.Internal`), and MCP into a sentence for the agent. The caller confirms with `managed.WithIgnore` on the context: from `ignore_manager` in gRPC, from the header `X-Telescope-Ignore-Manager` on `/ui/v1` (`webresp.IgnoreManager`), from the tool argument `ignore_manager` in MCP. A new service whose objects have the column follows the same steps, and its audit projection carries the label as `manager` (`managed.Audit`).
 
 `CreateFirstUser` is implemented on top of `WithTx`. A service never opens a `pgx` transaction itself: it calls an intent-named primitive on `Store` (like `CreateFirstUser`), or it runs its steps in `WithTx` - through `audit.InTx` when the change is audited.
 
@@ -156,6 +166,8 @@ Migrations use native Postgres types and features throughout:
 | Functional unique indexes (e.g. `lower(name)`) | supported - use where appropriate     |
 
 FK constraints are enforced always - the one deliberate exception is the guardrail counters above; `ALTER TABLE ADD CONSTRAINT` / `ALTER COLUMN SET NOT NULL` backfills on pre-existing columns are fine in a later migration.
+
+A migration that changes a table in use starts with `SET LOCAL lock_timeout = '10s'`: a change that waits for its lock blocks every query behind it, so it is better to fail and run again.
 
 ### Running migrations
 

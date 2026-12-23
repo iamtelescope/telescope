@@ -32,13 +32,13 @@ type Service interface {
 	ListForUser(ctx context.Context, caller model.Principal, q ListQuery) (listing.Result[Token], error)
 	Create(ctx context.Context, caller model.Principal, in CreateInput) (Token, FieldErrors, error)
 	DeleteForUser(ctx context.Context, caller model.Principal, slugs []string) error
-	DeleteOneForUser(ctx context.Context, caller model.Principal, slug string) error
+	DeleteOneForUser(ctx context.Context, caller model.Principal, slug, uid string) error
 	RevokeCurrent(ctx context.Context, caller model.Principal) error
 
 	ListFor(ctx context.Context, owner model.Principal, q ListQuery) (listing.Result[Token], error)
 	CreateFor(ctx context.Context, actor, owner model.Principal, in CreateInput) (Token, FieldErrors, error)
 	DeleteFor(ctx context.Context, actor, owner model.Principal, slugs []string) error
-	DeleteOneFor(ctx context.Context, actor, owner model.Principal, slug string) error
+	DeleteOneFor(ctx context.Context, actor, owner model.Principal, slug, uid string) error
 }
 
 type Store interface {
@@ -395,16 +395,16 @@ func (svc *service) DeleteForUser(ctx context.Context, caller model.Principal, s
 }
 
 func (svc *service) DeleteFor(ctx context.Context, actor, owner model.Principal, slugs []string) error {
-	_, err := svc.delete(ctx, actor, owner, slugs)
+	_, err := svc.delete(ctx, actor, owner, slugs, "")
 	return err
 }
 
-func (svc *service) DeleteOneForUser(ctx context.Context, caller model.Principal, slug string) error {
+func (svc *service) DeleteOneForUser(ctx context.Context, caller model.Principal, slug, uid string) error {
 	_, revoke, _ := tokenAudit(caller)
 	if err := svc.requireOwn(ctx, caller, revoke); err != nil {
 		return err
 	}
-	return svc.DeleteOneFor(ctx, caller, caller, slug)
+	return svc.DeleteOneFor(ctx, caller, caller, slug, uid)
 }
 
 func (svc *service) RevokeCurrent(ctx context.Context, caller model.Principal) error {
@@ -434,8 +434,8 @@ func (svc *service) RevokeCurrent(ctx context.Context, caller model.Principal) e
 	})
 }
 
-func (svc *service) DeleteOneFor(ctx context.Context, actor, owner model.Principal, slug string) error {
-	n, err := svc.delete(ctx, actor, owner, []string{slug})
+func (svc *service) DeleteOneFor(ctx context.Context, actor, owner model.Principal, slug, uid string) error {
+	n, err := svc.delete(ctx, actor, owner, []string{slug}, uid)
 	if err != nil {
 		return err
 	}
@@ -445,12 +445,15 @@ func (svc *service) DeleteOneFor(ctx context.Context, actor, owner model.Princip
 	return nil
 }
 
-func (svc *service) delete(ctx context.Context, actor, owner model.Principal, slugs []string) (int, error) {
+func (svc *service) delete(ctx context.Context, actor, owner model.Principal, slugs []string, uid string) (int, error) {
 	var n int
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		doomed, err := tx.GetAPITokensForUpdate(ctx, owner.ID, slugs)
 		if err != nil {
 			return err
+		}
+		if uid != "" && (len(doomed) != 1 || !strings.EqualFold(doomed[0].UID, uid)) {
+			return nil
 		}
 		if err := RecordRevoked(ctx, svc.audit, tx, audit.ActorFrom(actor), owner, doomed, ""); err != nil {
 			return err

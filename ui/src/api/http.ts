@@ -1,6 +1,7 @@
 import { withBase } from '@/app/basePath'
 
 import { getCSRFToken } from './csrf'
+import { ignoreManagerHeader, managedGate, managerOf } from './managed'
 import { systemLimitGate, systemLimitOf, type SystemLimitRefusal } from './systemLimit'
 
 // server/internal/response/response.go:Validation. `fields` and `columns` are
@@ -30,7 +31,8 @@ export interface UIResponse<T = unknown> {
     errors: string[]
     messages: string[]
     validation: Validation
-    // True only when the caller's AbortSignal fired. Callers must check this
+    // True when the caller's AbortSignal fired, or when the person declined to
+    // change an object that another tool manages. Callers must check this
     // before rendering an error: an aborted request is not a failure, and
     // without the flag it is indistinguishable from a failure with no message.
     aborted?: boolean
@@ -66,7 +68,13 @@ function aborted<T>(): UIResponse<T> {
 // request never reached a handler (proxy down, auth rejection, panic) and is
 // reported as a transport failure rather than as an application error. Nothing
 // here throws: every path resolves to a UIResponse the caller can branch on.
-async function request<T>(path: string, method: Method, data?: unknown, signal?: AbortSignal): Promise<UIResponse<T>> {
+async function request<T>(
+    path: string,
+    method: Method,
+    data?: unknown,
+    signal?: AbortSignal,
+    ignoreManager = false,
+): Promise<UIResponse<T>> {
     // Callers pass paths as the Go router registers them ('/ui/v1/sources').
     // The prefix is added here, in one place, because a reverse proxy strips it
     // before the server ever sees the request -- so no caller can be expected
@@ -90,6 +98,9 @@ async function request<T>(path: string, method: Method, data?: unknown, signal?:
             )
         }
         ;(options.headers as Record<string, string>)['X-CSRFToken'] = token
+        if (ignoreManager) {
+            ;(options.headers as Record<string, string>)[ignoreManagerHeader] = 'true'
+        }
     }
     if (signal) {
         options.signal = signal
@@ -134,6 +145,16 @@ async function request<T>(path: string, method: Method, data?: unknown, signal?:
     const systemLimit = envelope.result ? null : systemLimitOf(envelope.data, errors)
     if (systemLimit) {
         systemLimitGate.report(systemLimit)
+    }
+    // Another tool manages the object: the person decides, once, whether to
+    // change it anyway. A no is the person stopping the change, not a failure:
+    // it is reported as aborted, so nothing more is said.
+    const manager = envelope.result || ignoreManager || !MUTATING.includes(method) ? null : managerOf(envelope.data)
+    if (manager && !signal?.aborted) {
+        if (await managedGate.confirm(manager)) {
+            return request<T>(path, method, data, signal, true)
+        }
+        return aborted<T>()
     }
     return {
         result: Boolean(envelope.result),

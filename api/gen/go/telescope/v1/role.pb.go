@@ -56,7 +56,14 @@ type Role struct {
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
 	// Empty for a built-in role, which never changes.
-	Etag          string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,11,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -157,6 +164,13 @@ func (x *Role) GetUpdateTime() *timestamppb.Timestamp {
 func (x *Role) GetEtag() string {
 	if x != nil {
 		return x.Etag
+	}
+	return ""
+}
+
+func (x *Role) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
 	}
 	return ""
 }
@@ -436,8 +450,9 @@ type CreateRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The role. Output-only fields are ignored.
 	Role *Role `protobuf:"bytes,1,opt,name=role,proto3" json:"role,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
 	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -495,9 +510,12 @@ type UpdateRoleRequest struct {
 	// Fields to change: `name`, `description`, `permissions`. Empty: every
 	// field set in `role`.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -553,6 +571,13 @@ func (x *UpdateRoleRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateRoleRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for DeleteRole.
 type DeleteRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -563,9 +588,12 @@ type DeleteRoleRequest struct {
 	// `etag` of the object as read. When set and the object changed after
 	// that, the call fails with ABORTED.
 	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,5,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -624,6 +652,13 @@ func (x *DeleteRoleRequest) GetEtag() string {
 func (x *DeleteRoleRequest) GetValidateOnly() bool {
 	if x != nil {
 		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *DeleteRoleRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
 	}
 	return false
 }
@@ -773,7 +808,7 @@ var File_telescope_v1_role_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_role_proto_rawDesc = "" +
 	"\n" +
-	"\x17telescope/v1/role.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xac\x03\n" +
+	"\x17telescope/v1/role.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xdd\x03\n" +
 	"\x04Role\x125\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x05\xe2A\x02\x02\x05R\x04kind\x12\x18\n" +
 	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12&\n" +
@@ -787,7 +822,10 @@ const file_telescope_v1_role_proto_rawDesc = "" +
 	"\vupdate_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12\x18\n" +
 	"\x04etag\x18\n" +
-	" \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\xaa\x01\n" +
+	" \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12#\n" +
+	"\amanager\x18\v \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\xaa\x01\n" +
 	"\n" +
 	"Permission\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x03R\x04kind\x12\x18\n" +
@@ -812,17 +850,19 @@ const file_telescope_v1_role_proto_rawDesc = "" +
 	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"l\n" +
 	"\x11CreateRoleRequest\x12,\n" +
 	"\x04role\x18\x01 \x01(\v2\x12.telescope.v1.RoleB\x04\xe2A\x01\x02R\x04role\x12)\n" +
-	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xaf\x01\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xdc\x01\n" +
 	"\x11UpdateRoleRequest\x12,\n" +
 	"\x04role\x18\x01 \x01(\v2\x12.telescope.v1.RoleB\x04\xe2A\x01\x02R\x04role\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xa8\x01\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xd5\x01\n" +
 	"\x11DeleteRoleRequest\x124\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x1a.telescope.v1.ResourceKindB\x04\xe2A\x01\x02R\x04kind\x12\x18\n" +
 	"\x04slug\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
 	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
-	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\x9f\x01\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x05 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\x9f\x01\n" +
 	"\x16ListPermissionsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -911,6 +951,7 @@ func file_telescope_v1_role_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
+	file_telescope_v1_role_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

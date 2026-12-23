@@ -40,6 +40,8 @@ export interface Limits {
     max_stream_bytes_per_minute: number | null
     max_stream_targets: number | null
     update_time?: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export interface EffectiveValue<T> {
@@ -202,6 +204,8 @@ export interface GuardrailOverride {
     bypass_shared: boolean
     create_time: string
     update_time: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export interface GuardrailOverrideBody {
@@ -283,6 +287,8 @@ export interface SystemLimits {
     api_rate_per_user: RateLimit | null
     mcp_rate_per_user: RateLimit | null
     update_time?: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /**
@@ -295,6 +301,8 @@ export interface SystemOverride {
     mcp_rate_per_user: RateLimit | null
     create_time: string
     update_time: string
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 export interface SystemOverrideBody {

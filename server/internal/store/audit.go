@@ -82,6 +82,7 @@ type MemberRef struct {
 	ID       int64  `db:"id"`
 	Kind     string `db:"kind"`
 	Username string `db:"username"`
+	UID      string `db:"uid"`
 }
 
 type AuditPurge struct {

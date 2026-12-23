@@ -35,7 +35,13 @@ type RoleBinding struct {
 	// RoleService.
 	Role string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
 	// When the role was granted.
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// System identifier of this grant (UUID). A role revoked and granted
+	// again gets a new one.
+	Uid string `protobuf:"bytes,5,opt,name=uid,proto3" json:"uid,omitempty"`
+	// Who manages the grant, such as `terraform`; empty: nobody. Set with
+	// GrantRole or SetRoleBindingManager.
+	Manager       string `protobuf:"bytes,6,opt,name=manager,proto3" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -96,6 +102,20 @@ func (x *RoleBinding) GetCreateTime() *timestamppb.Timestamp {
 		return x.CreateTime
 	}
 	return nil
+}
+
+func (x *RoleBinding) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+func (x *RoleBinding) GetManager() string {
+	if x != nil {
+		return x.Manager
+	}
+	return ""
 }
 
 // Request for ListRoleBindings.
@@ -204,7 +224,11 @@ type ListRoleBindingsResponse struct {
 	// Token of the next page; empty on the last one.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	// Number of bindings across all pages.
-	TotalSize     int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	TotalSize int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	// Revision of all the bindings on `resource`, whatever the filter and the
+	// page: it changes when a binding is granted or revoked. Send it to
+	// SetRoleBindings. Empty without `resource`.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -260,6 +284,13 @@ func (x *ListRoleBindingsResponse) GetTotalSize() int32 {
 	return 0
 }
 
+func (x *ListRoleBindingsResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 // Request for GrantRole.
 type GrantRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -268,7 +299,14 @@ type GrantRoleRequest struct {
 	// Who gets the role.
 	Subject *Subject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
 	// Slug of the role; built-in roles start with tlsc-.
-	Role          string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	Role string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	// Fail with ALREADY_EXISTS, reason ALREADY_EXISTS, and change nothing
+	// when the subject already holds the role, instead of returning the
+	// existing binding.
+	RequireNew bool `protobuf:"varint,4,opt,name=require_new,json=requireNew,proto3" json:"require_new,omitempty"`
+	// Who manages the new grant: see RoleBinding.manager. A grant that is
+	// already there keeps its own.
+	Manager       string `protobuf:"bytes,5,opt,name=manager,proto3" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -324,6 +362,20 @@ func (x *GrantRoleRequest) GetRole() string {
 	return ""
 }
 
+func (x *GrantRoleRequest) GetRequireNew() bool {
+	if x != nil {
+		return x.RequireNew
+	}
+	return false
+}
+
+func (x *GrantRoleRequest) GetManager() string {
+	if x != nil {
+		return x.Manager
+	}
+	return ""
+}
+
 // Request for RevokeRole.
 type RevokeRoleRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -332,7 +384,12 @@ type RevokeRoleRequest struct {
 	// Who loses the role.
 	Subject *Subject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
 	// Slug of the role; built-in roles start with tlsc-.
-	Role          string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	Role string `protobuf:"bytes,3,opt,name=role,proto3" json:"role,omitempty"`
+	// Revoke only the grant with this `uid`. When the subject holds the role
+	// through another grant, it keeps it and the call is OK.
+	Uid string `protobuf:"bytes,4,opt,name=uid,proto3" json:"uid,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,5,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -388,6 +445,237 @@ func (x *RevokeRoleRequest) GetRole() string {
 	return ""
 }
 
+func (x *RevokeRoleRequest) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+func (x *RevokeRoleRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
+// A role for a subject, as SetRoleBindings takes it.
+type RoleBindingEntry struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Who holds the role.
+	Subject *Subject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	// Slug of the role; built-in roles start with tlsc-.
+	Role          string `protobuf:"bytes,2,opt,name=role,proto3" json:"role,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RoleBindingEntry) Reset() {
+	*x = RoleBindingEntry{}
+	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RoleBindingEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RoleBindingEntry) ProtoMessage() {}
+
+func (x *RoleBindingEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RoleBindingEntry.ProtoReflect.Descriptor instead.
+func (*RoleBindingEntry) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RoleBindingEntry) GetSubject() *Subject {
+	if x != nil {
+		return x.Subject
+	}
+	return nil
+}
+
+func (x *RoleBindingEntry) GetRole() string {
+	if x != nil {
+		return x.Role
+	}
+	return ""
+}
+
+// Request for SetRoleBindings.
+type SetRoleBindingsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The resource whose bindings to set.
+	Resource *Resource `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	// All the bindings the resource is to have, at most 10000. Empty revokes
+	// every binding. A binding given twice is an error.
+	RoleBindings []*RoleBindingEntry `protobuf:"bytes,2,rep,name=role_bindings,json=roleBindings,proto3" json:"role_bindings,omitempty"`
+	// `revision` of ListRoleBindings or of an earlier SetRoleBindings. When
+	// it is not the current one, the call fails with ABORTED, reason
+	// REVISION_MISMATCH, and changes nothing.
+	Revision string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Check the request and return what would change, but change nothing:
+	// no grant, no revoke, no audit event.
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,5,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoleBindingsRequest) Reset() {
+	*x = SetRoleBindingsRequest{}
+	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoleBindingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoleBindingsRequest) ProtoMessage() {}
+
+func (x *SetRoleBindingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoleBindingsRequest.ProtoReflect.Descriptor instead.
+func (*SetRoleBindingsRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SetRoleBindingsRequest) GetResource() *Resource {
+	if x != nil {
+		return x.Resource
+	}
+	return nil
+}
+
+func (x *SetRoleBindingsRequest) GetRoleBindings() []*RoleBindingEntry {
+	if x != nil {
+		return x.RoleBindings
+	}
+	return nil
+}
+
+func (x *SetRoleBindingsRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
+func (x *SetRoleBindingsRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *SetRoleBindingsRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
+// Response of SetRoleBindings.
+type SetRoleBindingsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// All the bindings on the resource after the call. With `validate_only`,
+	// the bindings it would have; the ones to grant have no `uid` and no
+	// `create_time`.
+	RoleBindings []*RoleBinding `protobuf:"bytes,1,rep,name=role_bindings,json=roleBindings,proto3" json:"role_bindings,omitempty"`
+	// The bindings granted, or with `validate_only` to be granted.
+	Granted []*RoleBinding `protobuf:"bytes,2,rep,name=granted,proto3" json:"granted,omitempty"`
+	// The bindings revoked, or with `validate_only` to be revoked.
+	Revoked []*RoleBinding `protobuf:"bytes,3,rep,name=revoked,proto3" json:"revoked,omitempty"`
+	// Revision of the bindings after the call. With `validate_only`, the
+	// current one.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoleBindingsResponse) Reset() {
+	*x = SetRoleBindingsResponse{}
+	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoleBindingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoleBindingsResponse) ProtoMessage() {}
+
+func (x *SetRoleBindingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoleBindingsResponse.ProtoReflect.Descriptor instead.
+func (*SetRoleBindingsResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SetRoleBindingsResponse) GetRoleBindings() []*RoleBinding {
+	if x != nil {
+		return x.RoleBindings
+	}
+	return nil
+}
+
+func (x *SetRoleBindingsResponse) GetGranted() []*RoleBinding {
+	if x != nil {
+		return x.Granted
+	}
+	return nil
+}
+
+func (x *SetRoleBindingsResponse) GetRevoked() []*RoleBinding {
+	if x != nil {
+		return x.Revoked
+	}
+	return nil
+}
+
+func (x *SetRoleBindingsResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 // Request for ListGrantableRoles.
 type ListGrantableRolesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -410,7 +698,7 @@ type ListGrantableRolesRequest struct {
 
 func (x *ListGrantableRolesRequest) Reset() {
 	*x = ListGrantableRolesRequest{}
-	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	mi := &file_telescope_v1_access_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -422,7 +710,7 @@ func (x *ListGrantableRolesRequest) String() string {
 func (*ListGrantableRolesRequest) ProtoMessage() {}
 
 func (x *ListGrantableRolesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[5]
+	mi := &file_telescope_v1_access_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -435,7 +723,7 @@ func (x *ListGrantableRolesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantableRolesRequest.ProtoReflect.Descriptor instead.
 func (*ListGrantableRolesRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{5}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListGrantableRolesRequest) GetResource() *Resource {
@@ -488,7 +776,7 @@ type ListGrantableRolesResponse struct {
 
 func (x *ListGrantableRolesResponse) Reset() {
 	*x = ListGrantableRolesResponse{}
-	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	mi := &file_telescope_v1_access_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -500,7 +788,7 @@ func (x *ListGrantableRolesResponse) String() string {
 func (*ListGrantableRolesResponse) ProtoMessage() {}
 
 func (x *ListGrantableRolesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[6]
+	mi := &file_telescope_v1_access_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -513,7 +801,7 @@ func (x *ListGrantableRolesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListGrantableRolesResponse.ProtoReflect.Descriptor instead.
 func (*ListGrantableRolesResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{6}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListGrantableRolesResponse) GetGrantableRoles() []*GrantableRole {
@@ -556,7 +844,7 @@ type GrantableRole struct {
 
 func (x *GrantableRole) Reset() {
 	*x = GrantableRole{}
-	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	mi := &file_telescope_v1_access_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -568,7 +856,7 @@ func (x *GrantableRole) String() string {
 func (*GrantableRole) ProtoMessage() {}
 
 func (x *GrantableRole) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[7]
+	mi := &file_telescope_v1_access_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -581,7 +869,7 @@ func (x *GrantableRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantableRole.ProtoReflect.Descriptor instead.
 func (*GrantableRole) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{7}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GrantableRole) GetRole() string {
@@ -634,7 +922,7 @@ type ListSubjectsRequest struct {
 
 func (x *ListSubjectsRequest) Reset() {
 	*x = ListSubjectsRequest{}
-	mi := &file_telescope_v1_access_proto_msgTypes[8]
+	mi := &file_telescope_v1_access_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +934,7 @@ func (x *ListSubjectsRequest) String() string {
 func (*ListSubjectsRequest) ProtoMessage() {}
 
 func (x *ListSubjectsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[8]
+	mi := &file_telescope_v1_access_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +947,7 @@ func (x *ListSubjectsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSubjectsRequest.ProtoReflect.Descriptor instead.
 func (*ListSubjectsRequest) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{8}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *ListSubjectsRequest) GetKind() SubjectKind {
@@ -712,7 +1000,7 @@ type ListSubjectsResponse struct {
 
 func (x *ListSubjectsResponse) Reset() {
 	*x = ListSubjectsResponse{}
-	mi := &file_telescope_v1_access_proto_msgTypes[9]
+	mi := &file_telescope_v1_access_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -724,7 +1012,7 @@ func (x *ListSubjectsResponse) String() string {
 func (*ListSubjectsResponse) ProtoMessage() {}
 
 func (x *ListSubjectsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[9]
+	mi := &file_telescope_v1_access_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -737,7 +1025,7 @@ func (x *ListSubjectsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListSubjectsResponse.ProtoReflect.Descriptor instead.
 func (*ListSubjectsResponse) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{9}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListSubjectsResponse) GetSubjects() []*SubjectSummary {
@@ -775,7 +1063,7 @@ type SubjectSummary struct {
 
 func (x *SubjectSummary) Reset() {
 	*x = SubjectSummary{}
-	mi := &file_telescope_v1_access_proto_msgTypes[10]
+	mi := &file_telescope_v1_access_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -787,7 +1075,7 @@ func (x *SubjectSummary) String() string {
 func (*SubjectSummary) ProtoMessage() {}
 
 func (x *SubjectSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_telescope_v1_access_proto_msgTypes[10]
+	mi := &file_telescope_v1_access_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -800,7 +1088,7 @@ func (x *SubjectSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubjectSummary.ProtoReflect.Descriptor instead.
 func (*SubjectSummary) Descriptor() ([]byte, []int) {
-	return file_telescope_v1_access_proto_rawDescGZIP(), []int{10}
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SubjectSummary) GetSubject() *Subject {
@@ -817,17 +1105,93 @@ func (x *SubjectSummary) GetDisplayName() string {
 	return ""
 }
 
+// Request for SetRoleBindingManager.
+type SetRoleBindingManagerRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The resource of the binding.
+	Resource *Resource `protobuf:"bytes,1,opt,name=resource,proto3" json:"resource,omitempty"`
+	// `uid` of the binding.
+	Uid string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	// The new value: see RoleBinding.manager. Empty clears it, and a value
+	// that is there is cleared only with `ignore_manager`.
+	Manager string `protobuf:"bytes,3,opt,name=manager,proto3" json:"manager,omitempty"`
+	// Replace a value that names another manager.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetRoleBindingManagerRequest) Reset() {
+	*x = SetRoleBindingManagerRequest{}
+	mi := &file_telescope_v1_access_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetRoleBindingManagerRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetRoleBindingManagerRequest) ProtoMessage() {}
+
+func (x *SetRoleBindingManagerRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_access_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetRoleBindingManagerRequest.ProtoReflect.Descriptor instead.
+func (*SetRoleBindingManagerRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_access_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SetRoleBindingManagerRequest) GetResource() *Resource {
+	if x != nil {
+		return x.Resource
+	}
+	return nil
+}
+
+func (x *SetRoleBindingManagerRequest) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+func (x *SetRoleBindingManagerRequest) GetManager() string {
+	if x != nil {
+		return x.Manager
+	}
+	return ""
+}
+
+func (x *SetRoleBindingManagerRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 var File_telescope_v1_access_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_access_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/access.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xdb\x01\n" +
+	"\x19telescope/v1/access.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\x9b\x02\n" +
 	"\vRoleBinding\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
 	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\x12A\n" +
 	"\vcreate_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"createTime\"\xb2\x02\n" +
+	"createTime\x12\x1e\n" +
+	"\x03uid\x18\x05 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x1e\n" +
+	"\amanager\x18\x06 \x01(\tB\x04\xe2A\x01\x03R\amanager\"\xb2\x02\n" +
 	"\x17ListRoleBindingsRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x01R\bresource\x12!\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
@@ -835,20 +1199,40 @@ const file_telescope_v1_access_proto_rawDesc = "" +
 	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12\x1c\n" +
 	"\x06filter\x18\b \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12\x1f\n" +
 	"\border_by\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\aorderBy\x125\n" +
-	"\asubject\x18\a \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x01R\asubjectJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aR\x05queryR\fsubject_kind\"\xa1\x01\n" +
+	"\asubject\x18\a \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x01R\asubjectJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aR\x05queryR\fsubject_kind\"\xbd\x01\n" +
 	"\x18ListRoleBindingsResponse\x12>\n" +
 	"\rrole_bindings\x18\x01 \x03(\v2\x19.telescope.v1.RoleBindingR\froleBindings\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"\x9d\x01\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\xe4\x01\n" +
 	"\x10GrantRoleRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
-	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\"\x9e\x01\n" +
+	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\x12%\n" +
+	"\vrequire_new\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\n" +
+	"requireNew\x12\x1e\n" +
+	"\amanager\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\amanager\"\xeb\x01\n" +
 	"\x11RevokeRoleRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x125\n" +
 	"\asubject\x18\x02 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
-	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\"\xdc\x01\n" +
+	"\x04role\x18\x03 \x01(\tB\x04\xe2A\x01\x02R\x04role\x12\x1e\n" +
+	"\x03uid\x18\x04 \x01(\tB\f\xe2A\x01\x01\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12+\n" +
+	"\x0eignore_manager\x18\x05 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"c\n" +
+	"\x10RoleBindingEntry\x125\n" +
+	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\asubject\x12\x18\n" +
+	"\x04role\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x04role\"\x97\x02\n" +
+	"\x16SetRoleBindingsRequest\x128\n" +
+	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x12I\n" +
+	"\rrole_bindings\x18\x02 \x03(\v2\x1e.telescope.v1.RoleBindingEntryB\x04\xe2A\x01\x01R\froleBindings\x12 \n" +
+	"\brevision\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\brevision\x12)\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x05 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xdf\x01\n" +
+	"\x17SetRoleBindingsResponse\x12>\n" +
+	"\rrole_bindings\x18\x01 \x03(\v2\x19.telescope.v1.RoleBindingR\froleBindings\x123\n" +
+	"\agranted\x18\x02 \x03(\v2\x19.telescope.v1.RoleBindingR\agranted\x123\n" +
+	"\arevoked\x18\x03 \x03(\v2\x19.telescope.v1.RoleBindingR\arevoked\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\xdc\x01\n" +
 	"\x19ListGrantableRolesRequest\x128\n" +
 	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x12!\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
@@ -880,12 +1264,19 @@ const file_telescope_v1_access_proto_rawDesc = "" +
 	"total_size\x18\x03 \x01(\x05R\ttotalSize\"d\n" +
 	"\x0eSubjectSummary\x12/\n" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectR\asubject\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName2\xc1\x03\n" +
+	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\"\xc5\x01\n" +
+	"\x1cSetRoleBindingManagerRequest\x128\n" +
+	"\bresource\x18\x01 \x01(\v2\x16.telescope.v1.ResourceB\x04\xe2A\x01\x02R\bresource\x12\x1e\n" +
+	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x02\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x1e\n" +
+	"\amanager\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\amanager\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager2\x81\x05\n" +
 	"\rAccessService\x12a\n" +
 	"\x10ListRoleBindings\x12%.telescope.v1.ListRoleBindingsRequest\x1a&.telescope.v1.ListRoleBindingsResponse\x12F\n" +
 	"\tGrantRole\x12\x1e.telescope.v1.GrantRoleRequest\x1a\x19.telescope.v1.RoleBinding\x12E\n" +
 	"\n" +
-	"RevokeRole\x12\x1f.telescope.v1.RevokeRoleRequest\x1a\x16.google.protobuf.Empty\x12g\n" +
+	"RevokeRole\x12\x1f.telescope.v1.RevokeRoleRequest\x1a\x16.google.protobuf.Empty\x12^\n" +
+	"\x15SetRoleBindingManager\x12*.telescope.v1.SetRoleBindingManagerRequest\x1a\x19.telescope.v1.RoleBinding\x12^\n" +
+	"\x0fSetRoleBindings\x12$.telescope.v1.SetRoleBindingsRequest\x1a%.telescope.v1.SetRoleBindingsResponse\x12g\n" +
 	"\x12ListGrantableRoles\x12'.telescope.v1.ListGrantableRolesRequest\x1a(.telescope.v1.ListGrantableRolesResponse\x12U\n" +
 	"\fListSubjects\x12!.telescope.v1.ListSubjectsRequest\x1a\".telescope.v1.ListSubjectsResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
@@ -901,56 +1292,71 @@ func file_telescope_v1_access_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_access_proto_rawDescData
 }
 
-var file_telescope_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_telescope_v1_access_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_telescope_v1_access_proto_goTypes = []any{
-	(*RoleBinding)(nil),                // 0: telescope.v1.RoleBinding
-	(*ListRoleBindingsRequest)(nil),    // 1: telescope.v1.ListRoleBindingsRequest
-	(*ListRoleBindingsResponse)(nil),   // 2: telescope.v1.ListRoleBindingsResponse
-	(*GrantRoleRequest)(nil),           // 3: telescope.v1.GrantRoleRequest
-	(*RevokeRoleRequest)(nil),          // 4: telescope.v1.RevokeRoleRequest
-	(*ListGrantableRolesRequest)(nil),  // 5: telescope.v1.ListGrantableRolesRequest
-	(*ListGrantableRolesResponse)(nil), // 6: telescope.v1.ListGrantableRolesResponse
-	(*GrantableRole)(nil),              // 7: telescope.v1.GrantableRole
-	(*ListSubjectsRequest)(nil),        // 8: telescope.v1.ListSubjectsRequest
-	(*ListSubjectsResponse)(nil),       // 9: telescope.v1.ListSubjectsResponse
-	(*SubjectSummary)(nil),             // 10: telescope.v1.SubjectSummary
-	(*Resource)(nil),                   // 11: telescope.v1.Resource
-	(*Subject)(nil),                    // 12: telescope.v1.Subject
-	(*timestamppb.Timestamp)(nil),      // 13: google.protobuf.Timestamp
-	(SubjectKind)(0),                   // 14: telescope.v1.SubjectKind
-	(*emptypb.Empty)(nil),              // 15: google.protobuf.Empty
+	(*RoleBinding)(nil),                  // 0: telescope.v1.RoleBinding
+	(*ListRoleBindingsRequest)(nil),      // 1: telescope.v1.ListRoleBindingsRequest
+	(*ListRoleBindingsResponse)(nil),     // 2: telescope.v1.ListRoleBindingsResponse
+	(*GrantRoleRequest)(nil),             // 3: telescope.v1.GrantRoleRequest
+	(*RevokeRoleRequest)(nil),            // 4: telescope.v1.RevokeRoleRequest
+	(*RoleBindingEntry)(nil),             // 5: telescope.v1.RoleBindingEntry
+	(*SetRoleBindingsRequest)(nil),       // 6: telescope.v1.SetRoleBindingsRequest
+	(*SetRoleBindingsResponse)(nil),      // 7: telescope.v1.SetRoleBindingsResponse
+	(*ListGrantableRolesRequest)(nil),    // 8: telescope.v1.ListGrantableRolesRequest
+	(*ListGrantableRolesResponse)(nil),   // 9: telescope.v1.ListGrantableRolesResponse
+	(*GrantableRole)(nil),                // 10: telescope.v1.GrantableRole
+	(*ListSubjectsRequest)(nil),          // 11: telescope.v1.ListSubjectsRequest
+	(*ListSubjectsResponse)(nil),         // 12: telescope.v1.ListSubjectsResponse
+	(*SubjectSummary)(nil),               // 13: telescope.v1.SubjectSummary
+	(*SetRoleBindingManagerRequest)(nil), // 14: telescope.v1.SetRoleBindingManagerRequest
+	(*Resource)(nil),                     // 15: telescope.v1.Resource
+	(*Subject)(nil),                      // 16: telescope.v1.Subject
+	(*timestamppb.Timestamp)(nil),        // 17: google.protobuf.Timestamp
+	(SubjectKind)(0),                     // 18: telescope.v1.SubjectKind
+	(*emptypb.Empty)(nil),                // 19: google.protobuf.Empty
 }
 var file_telescope_v1_access_proto_depIdxs = []int32{
-	11, // 0: telescope.v1.RoleBinding.resource:type_name -> telescope.v1.Resource
-	12, // 1: telescope.v1.RoleBinding.subject:type_name -> telescope.v1.Subject
-	13, // 2: telescope.v1.RoleBinding.create_time:type_name -> google.protobuf.Timestamp
-	11, // 3: telescope.v1.ListRoleBindingsRequest.resource:type_name -> telescope.v1.Resource
-	12, // 4: telescope.v1.ListRoleBindingsRequest.subject:type_name -> telescope.v1.Subject
+	15, // 0: telescope.v1.RoleBinding.resource:type_name -> telescope.v1.Resource
+	16, // 1: telescope.v1.RoleBinding.subject:type_name -> telescope.v1.Subject
+	17, // 2: telescope.v1.RoleBinding.create_time:type_name -> google.protobuf.Timestamp
+	15, // 3: telescope.v1.ListRoleBindingsRequest.resource:type_name -> telescope.v1.Resource
+	16, // 4: telescope.v1.ListRoleBindingsRequest.subject:type_name -> telescope.v1.Subject
 	0,  // 5: telescope.v1.ListRoleBindingsResponse.role_bindings:type_name -> telescope.v1.RoleBinding
-	11, // 6: telescope.v1.GrantRoleRequest.resource:type_name -> telescope.v1.Resource
-	12, // 7: telescope.v1.GrantRoleRequest.subject:type_name -> telescope.v1.Subject
-	11, // 8: telescope.v1.RevokeRoleRequest.resource:type_name -> telescope.v1.Resource
-	12, // 9: telescope.v1.RevokeRoleRequest.subject:type_name -> telescope.v1.Subject
-	11, // 10: telescope.v1.ListGrantableRolesRequest.resource:type_name -> telescope.v1.Resource
-	7,  // 11: telescope.v1.ListGrantableRolesResponse.grantable_roles:type_name -> telescope.v1.GrantableRole
-	14, // 12: telescope.v1.ListSubjectsRequest.kind:type_name -> telescope.v1.SubjectKind
-	10, // 13: telescope.v1.ListSubjectsResponse.subjects:type_name -> telescope.v1.SubjectSummary
-	12, // 14: telescope.v1.SubjectSummary.subject:type_name -> telescope.v1.Subject
-	1,  // 15: telescope.v1.AccessService.ListRoleBindings:input_type -> telescope.v1.ListRoleBindingsRequest
-	3,  // 16: telescope.v1.AccessService.GrantRole:input_type -> telescope.v1.GrantRoleRequest
-	4,  // 17: telescope.v1.AccessService.RevokeRole:input_type -> telescope.v1.RevokeRoleRequest
-	5,  // 18: telescope.v1.AccessService.ListGrantableRoles:input_type -> telescope.v1.ListGrantableRolesRequest
-	8,  // 19: telescope.v1.AccessService.ListSubjects:input_type -> telescope.v1.ListSubjectsRequest
-	2,  // 20: telescope.v1.AccessService.ListRoleBindings:output_type -> telescope.v1.ListRoleBindingsResponse
-	0,  // 21: telescope.v1.AccessService.GrantRole:output_type -> telescope.v1.RoleBinding
-	15, // 22: telescope.v1.AccessService.RevokeRole:output_type -> google.protobuf.Empty
-	6,  // 23: telescope.v1.AccessService.ListGrantableRoles:output_type -> telescope.v1.ListGrantableRolesResponse
-	9,  // 24: telescope.v1.AccessService.ListSubjects:output_type -> telescope.v1.ListSubjectsResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	15, // 6: telescope.v1.GrantRoleRequest.resource:type_name -> telescope.v1.Resource
+	16, // 7: telescope.v1.GrantRoleRequest.subject:type_name -> telescope.v1.Subject
+	15, // 8: telescope.v1.RevokeRoleRequest.resource:type_name -> telescope.v1.Resource
+	16, // 9: telescope.v1.RevokeRoleRequest.subject:type_name -> telescope.v1.Subject
+	16, // 10: telescope.v1.RoleBindingEntry.subject:type_name -> telescope.v1.Subject
+	15, // 11: telescope.v1.SetRoleBindingsRequest.resource:type_name -> telescope.v1.Resource
+	5,  // 12: telescope.v1.SetRoleBindingsRequest.role_bindings:type_name -> telescope.v1.RoleBindingEntry
+	0,  // 13: telescope.v1.SetRoleBindingsResponse.role_bindings:type_name -> telescope.v1.RoleBinding
+	0,  // 14: telescope.v1.SetRoleBindingsResponse.granted:type_name -> telescope.v1.RoleBinding
+	0,  // 15: telescope.v1.SetRoleBindingsResponse.revoked:type_name -> telescope.v1.RoleBinding
+	15, // 16: telescope.v1.ListGrantableRolesRequest.resource:type_name -> telescope.v1.Resource
+	10, // 17: telescope.v1.ListGrantableRolesResponse.grantable_roles:type_name -> telescope.v1.GrantableRole
+	18, // 18: telescope.v1.ListSubjectsRequest.kind:type_name -> telescope.v1.SubjectKind
+	13, // 19: telescope.v1.ListSubjectsResponse.subjects:type_name -> telescope.v1.SubjectSummary
+	16, // 20: telescope.v1.SubjectSummary.subject:type_name -> telescope.v1.Subject
+	15, // 21: telescope.v1.SetRoleBindingManagerRequest.resource:type_name -> telescope.v1.Resource
+	1,  // 22: telescope.v1.AccessService.ListRoleBindings:input_type -> telescope.v1.ListRoleBindingsRequest
+	3,  // 23: telescope.v1.AccessService.GrantRole:input_type -> telescope.v1.GrantRoleRequest
+	4,  // 24: telescope.v1.AccessService.RevokeRole:input_type -> telescope.v1.RevokeRoleRequest
+	14, // 25: telescope.v1.AccessService.SetRoleBindingManager:input_type -> telescope.v1.SetRoleBindingManagerRequest
+	6,  // 26: telescope.v1.AccessService.SetRoleBindings:input_type -> telescope.v1.SetRoleBindingsRequest
+	8,  // 27: telescope.v1.AccessService.ListGrantableRoles:input_type -> telescope.v1.ListGrantableRolesRequest
+	11, // 28: telescope.v1.AccessService.ListSubjects:input_type -> telescope.v1.ListSubjectsRequest
+	2,  // 29: telescope.v1.AccessService.ListRoleBindings:output_type -> telescope.v1.ListRoleBindingsResponse
+	0,  // 30: telescope.v1.AccessService.GrantRole:output_type -> telescope.v1.RoleBinding
+	19, // 31: telescope.v1.AccessService.RevokeRole:output_type -> google.protobuf.Empty
+	0,  // 32: telescope.v1.AccessService.SetRoleBindingManager:output_type -> telescope.v1.RoleBinding
+	7,  // 33: telescope.v1.AccessService.SetRoleBindings:output_type -> telescope.v1.SetRoleBindingsResponse
+	9,  // 34: telescope.v1.AccessService.ListGrantableRoles:output_type -> telescope.v1.ListGrantableRolesResponse
+	12, // 35: telescope.v1.AccessService.ListSubjects:output_type -> telescope.v1.ListSubjectsResponse
+	29, // [29:36] is the sub-list for method output_type
+	22, // [22:29] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_access_proto_init() }
@@ -965,7 +1371,7 @@ func file_telescope_v1_access_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_access_proto_rawDesc), len(file_telescope_v1_access_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

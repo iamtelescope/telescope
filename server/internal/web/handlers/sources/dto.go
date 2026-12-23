@@ -26,6 +26,7 @@ type sourceResponse struct {
 	QueryMode            string                       `json:"query_mode"`
 	Connection           *connectionRefResponse       `json:"connection"`
 	Permissions          []string                     `json:"permissions"`
+	Manager              string                       `json:"manager,omitempty"`
 }
 
 type columnJSON struct {
@@ -73,10 +74,11 @@ type sourceRequest struct {
 }
 
 type roleBindingResponse struct {
-	User   *roleBindingUser  `json:"user"`
-	Group  *roleBindingGroup `json:"group"`
-	Source string            `json:"source"`
-	Role   string            `json:"role"`
+	User    *roleBindingUser  `json:"user"`
+	Group   *roleBindingGroup `json:"group"`
+	Source  string            `json:"source"`
+	Role    string            `json:"role"`
+	Manager string            `json:"manager,omitempty"`
 }
 
 type roleBindingUser struct {

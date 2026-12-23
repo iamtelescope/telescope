@@ -21,6 +21,9 @@ const invited = process.env.TELESCOPE_INVITED_USER!
 const inviteCode = process.env.TELESCOPE_INVITE_CODE!
 const invitedPassword = process.env.TELESCOPE_INVITED_PASSWORD!
 const group = process.env.TELESCOPE_GROUP!
+const managedGroup = process.env.TELESCOPE_MANAGED_GROUP!
+const revokeGroups = process.env.TELESCOPE_REVOKE_GROUPS!
+const rolesUser = process.env.TELESCOPE_ROLES_USER!
 const account = process.env.TELESCOPE_ACCOUNT!
 const accountDescription = process.env.TELESCOPE_ACCOUNT_DESCRIPTION!
 // What QueryService returned for the view, read by the task with the Go client.
@@ -56,6 +59,7 @@ test('a view saved through the API opens in the explorer as it was saved', async
     // The source runs on open, and until that run ends the same button is Cancel.
     await expect(page.getByTestId('explorer-table')).toBeVisible()
     await expect(page.getByTestId('explorer-execute')).toHaveText('Execute')
+    await expect(page.getByTestId('managed-label')).toHaveText('managed by terraform')
     const data = posted(page, `/ui/v1/sources/${source}/data`)
     const graph = posted(page, `/ui/v1/sources/${source}/graph-data`)
     const dataAnswer = answered(page, `/ui/v1/sources/${source}/data`)
@@ -126,6 +130,104 @@ test('a group made through the API shows its member', async ({ page }) => {
     assertNoErrors(errors)
 })
 
+test('a group that Terraform manages says so, and is deleted only after a second yes', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+
+    await page.goto(`${url}/rbac/groups?q=${managedGroup}`)
+    const listed = page.locator('tr', { has: page.getByTestId(`group-link-${managedGroup}`) })
+    await expect(listed.getByTestId('managed-label')).toHaveText('managed by terraform')
+
+    await page.goto(`${url}/rbac/groups/${managedGroup}`)
+    await expect(page.getByTestId('managed-alert')).toContainText('Managed by terraform')
+
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    const question = page.getByTestId('managed-dialog')
+    await expect(question).toContainText('terraform')
+    await page.getByTestId('managed-dialog-cancel').click()
+    await expect(question).toBeHidden()
+    await expect(page).toHaveURL(new RegExp(`/rbac/groups/${managedGroup}$`))
+    await expect(page.locator('.g-toast').filter({ hasText: 'managed by' })).toHaveCount(0)
+
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await page.getByTestId('managed-dialog-confirm').click()
+    await expect(page).toHaveURL(/\/rbac\/groups$/)
+
+    assertNoErrors(errors)
+})
+
+test('a guardrail override that Terraform manages says so in its row and in its dialog', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+
+    await page.goto(`${url}/sources/${source}?tab=guardrails`)
+    const row = page.locator('tr', { has: page.getByTestId(`override-row-${invited}`) })
+    await expect(row.getByTestId('managed-label')).toHaveText('managed by terraform')
+    await row.getByTestId(`override-edit-${invited}`).click()
+    await expect(page.getByRole('dialog').getByTestId('managed-alert')).toContainText('Managed by terraform')
+
+    assertNoErrors(errors)
+})
+
+test('a revoke of several bindings stopped at a managed one shows what was revoked', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/sources/${source}?tab=access`)
+
+    const groups = page.getByTestId('group-bindings')
+    await groups.getByTestId('group-bindings-filter').locator('input').fill(revokeGroups)
+    const plain = groups.locator('tr', { hasText: `${revokeGroups}-a` })
+    const managed = groups.locator('tr', { hasText: `${revokeGroups}-b` })
+    await expect(managed.getByTestId('managed-label')).toHaveText('managed by terraform')
+    await expect(plain).toHaveCount(1)
+    await expect(plain.getByTestId('managed-label')).toHaveCount(0)
+    await plain.getByRole('checkbox').check()
+    await managed.getByRole('checkbox').check()
+    await groups.getByRole('button', { name: 'Revoke', exact: true }).click()
+    await page.getByTestId('confirm-dialog-confirm').click()
+    await expect(page.getByTestId('managed-dialog')).toContainText('terraform')
+    await page.getByTestId('managed-dialog-cancel').click()
+
+    await expect(page.locator('.g-toast').filter({ hasText: 'Revoked 1 of 2 bindings' })).toBeVisible()
+    await expect(plain).toHaveCount(0)
+    await expect(managed).toHaveCount(1)
+
+    assertNoErrors(errors)
+})
+
+for (const { what, path, section } of [
+    { what: 'user', path: `/rbac/users/${rolesUser}`, section: 'user-global-roles' },
+    { what: 'group', path: `/rbac/groups/${revokeGroups}-a`, section: 'group-global-roles' },
+]) {
+    test(`a revoke of several global roles of a ${what} stopped at a managed one shows what was revoked`, async ({
+        page,
+    }) => {
+        const errors = watchForErrors(page)
+        await login(page)
+        await page.goto(`${url}${path}`)
+
+        const roles = page.getByTestId(section)
+        const plain = roles.locator('tr', { hasText: 'tlsc-auditor' })
+        const managed = roles.locator('tr', { hasText: 'tlsc-source-manager' })
+        await expect(managed.getByTestId('managed-label')).toHaveText('managed by terraform')
+        await expect(plain).toHaveCount(1)
+        await expect(plain.getByTestId('managed-label')).toHaveCount(0)
+        await plain.getByRole('checkbox').check()
+        await managed.getByRole('checkbox').check()
+        await roles.getByRole('button', { name: 'Revoke 2 roles', exact: true }).click()
+        await page.getByTestId('confirm-dialog-confirm').click()
+        await expect(page.getByTestId('managed-dialog')).toContainText('terraform')
+        await page.getByTestId('managed-dialog-cancel').click()
+
+        await expect(page.locator('.g-toast').filter({ hasText: 'Revoked 1 of 2 roles' })).toBeVisible()
+        await expect(plain).toHaveCount(0)
+        await expect(managed).toHaveCount(1)
+
+        assertNoErrors(errors)
+    })
+}
+
 test('a service account made through the API shows its description and its role', async ({ page }) => {
     const errors = watchForErrors(page)
     await login(page)
@@ -137,6 +239,7 @@ test('a service account made through the API shows its description and its role'
     const table = page.getByTestId('service-account-grants-table')
     const row = table.locator('tr', { hasText: sourceName })
     await expect(row).toContainText('viewer')
+    await expect(row.getByTestId('managed-label')).toHaveText('managed by terraform')
 
     // A global role has no object of its own, so this tab is where it is
     // granted to the account, and taken back.

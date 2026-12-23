@@ -26,6 +26,8 @@ func resourceFilter(object store.RoleBindingObject, name string) *filtering.Set 
 		filtering.Field{Name: "subject.name", Column: "COALESCE(u.username, g.slug)", Type: "text"},
 		filtering.Field{Name: "role", Column: "b.role", Type: "text"},
 		filtering.Field{Name: "create_time", Column: "b.created_at", Type: "timestamptz"},
+		filtering.Field{Name: "uid", Column: "b.uid::text", Type: "text"},
+		filtering.Field{Name: "manager", Column: "b.managed_by", Type: "text"},
 	)
 }
 
@@ -48,5 +50,7 @@ func SubjectFilter(s Subject) *filtering.Set {
 		filtering.Field{Name: "subject.name", Column: literal(s.Name), Type: "text"},
 		filtering.Field{Name: "role", Column: "rb.role", Type: "text"},
 		filtering.Field{Name: "create_time", Column: "rb.created_at", Type: "timestamptz"},
+		filtering.Field{Name: "uid", Column: "rb.uid", Type: "text"},
+		filtering.Field{Name: "manager", Column: "rb.managed_by", Type: "text"},
 	)
 }

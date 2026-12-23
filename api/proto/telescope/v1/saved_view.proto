@@ -94,6 +94,13 @@ message SavedView {
   // it back in Update to make the write fail with ABORTED when the object
   // changed after it was read.
   string etag = 22 [(google.api.field_behavior) = OPTIONAL];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 23 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListSavedViews.
@@ -143,8 +150,9 @@ message CreateSavedViewRequest {
   string source = 1 [(google.api.field_behavior) = REQUIRED];
   // The view. Output-only fields and `slug` are ignored.
   SavedView saved_view = 2 [(google.api.field_behavior) = REQUIRED];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 3 [(google.api.field_behavior) = OPTIONAL];
 }
 
@@ -158,9 +166,12 @@ message UpdateSavedViewRequest {
   // Repeated and map fields are replaced whole. Empty: every field set in
   // `saved_view`.
   google.protobuf.FieldMask update_mask = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for DeleteSavedView.
@@ -172,9 +183,12 @@ message DeleteSavedViewRequest {
   // `etag` of the object as read. When set and the object changed after
   // that, the call fails with ABORTED.
   string etag = 3 [(google.api.field_behavior) = OPTIONAL];
-  // Run every check of the request, permissions included, and save
-  // nothing: no change, no audit event.
+  // Run every check of the request, permissions included, and save nothing:
+  // no change, no audit event of one. A refused permission is in the audit
+  // log all the same.
   bool validate_only = 4 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 5 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Who a saved view belongs to.

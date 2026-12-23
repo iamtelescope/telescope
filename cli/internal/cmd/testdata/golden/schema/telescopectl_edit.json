@@ -19,6 +19,12 @@
         "name": "force",
         "type": "bool",
         "usage": "Write even when the object changed while you edited it"
+      },
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
       }
     ],
     "long": "Addresses: connection/prod, source/app, serviceaccount/bot, group/ops, view/SOURCE/SLUG, role/KIND/SLUG, guardrails/source/SLUG, guardrails/system, override/source/SLUG/user/NAME, override/system/user/NAME, settings.",

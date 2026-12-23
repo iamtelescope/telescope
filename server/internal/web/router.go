@@ -32,6 +32,7 @@ import (
 	versionhandler "github.com/iamtelescope/telescope/internal/web/handlers/version"
 	"github.com/iamtelescope/telescope/internal/web/middleware"
 	"github.com/iamtelescope/telescope/internal/web/ui"
+	"github.com/iamtelescope/telescope/internal/web/webresp"
 )
 
 var untraced = map[string]struct{}{
@@ -151,6 +152,7 @@ func NewRouter(
 	}
 
 	engine.Use(auth.RequireAuth(basePath))
+	engine.Use(webresp.IgnoreManager())
 	if limitsHandler != nil {
 		engine.Use(limitsHandler.APIRateLimit())
 	}

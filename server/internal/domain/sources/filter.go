@@ -18,6 +18,7 @@ var Filter = filtering.NewSet(
 	filtering.Field{Name: "support_raw_query", Column: "s.support_raw_query", Type: "boolean"},
 	filtering.Field{Name: "create_time", Column: "s.created_at", Type: "timestamptz"},
 	filtering.Field{Name: "update_time", Column: "s.updated_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "s.managed_by", Type: "text"},
 )
 
 var NotFilterable = []string{"etag", "columns", "clickhouse", "starrocks", "docker", "kubernetes", "permissions"}

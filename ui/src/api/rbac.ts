@@ -32,6 +32,10 @@ export interface RbacUser {
     invite_expired: boolean
     /** Global roles bound to the user directly -- not the ones inherited through groups. */
     roles: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
+    /** The tool of each granted role that has one, by role slug. */
+    role_managers?: Record<string, string>
 }
 
 export interface RbacGroupMember {
@@ -48,6 +52,8 @@ export interface RbacGroupListEntry {
     slug: string
     name: string
     user_count: number
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
 }
 
 /** A group's detail: the count of its members, not the members -- see listGroupMembers. */
@@ -57,6 +63,12 @@ export interface RbacGroup {
     name: string
     user_count: number
     roles: string[]
+    /** The tool that manages it, such as terraform; absent when none. Plain text from a client. */
+    manager?: string
+    /** The tool of each granted role that has one, by role slug. */
+    role_managers?: Record<string, string>
+    /** An OIDC provider sets who of its users is in the group, at every sign-in. */
+    oidc_managed: boolean
 }
 
 /** A role as the grant pickers offer it: the slug the API takes, the name people read. */

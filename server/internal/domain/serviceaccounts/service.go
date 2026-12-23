@@ -13,6 +13,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -42,13 +43,16 @@ type Service interface {
 	GrantableRoles(ctx context.Context, caller model.Principal, name string) ([]rbac.GrantableRole, error)
 	GrantRole(ctx context.Context, caller model.Principal, name string, in RoleMutationInput) (RoleBinding, bool, FieldErrors, error)
 	RevokeRole(ctx context.Context, caller model.Principal, name string, in RoleMutationInput) (bool, FieldErrors, error)
+	SetRoleBindings(ctx context.Context, caller model.Principal, name string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
+	SetRoleBindingManager(ctx context.Context, caller model.Principal, name, uid, manager string) (rolebinding.Binding, error)
+	RoleBindingRevision(ctx context.Context, caller model.Principal, name string) (string, error)
 
 	ListGrants(ctx context.Context, caller model.Principal, name string, q GrantQuery) (listing.Result[Grant], error)
 
 	ListTokens(ctx context.Context, caller model.Principal, name string, q tokensdomain.ListQuery) (listing.Result[tokensdomain.Token], error)
 	CreateToken(ctx context.Context, caller model.Principal, name string, in tokensdomain.CreateInput) (tokensdomain.Token, FieldErrors, error)
 	DeleteTokens(ctx context.Context, caller model.Principal, name string, slugs []string) error
-	DeleteToken(ctx context.Context, caller model.Principal, name, slug string) error
+	DeleteToken(ctx context.Context, caller model.Principal, name, slug, uid string) error
 
 	OrphanedBy(ctx context.Context, caller model.Principal, q OrphanQuery) (Orphans, error)
 	OrphanedByChange(ctx context.Context, caller model.Principal, name string, change AccountChange) (Orphans, error)
@@ -62,6 +66,7 @@ type Store interface {
 	UpdateServiceAccount(ctx context.Context, in store.UpdateServiceAccountParams) error
 	ListServiceAccountsPage(ctx context.Context, in store.ServiceAccountListParams) ([]store.ServiceAccountListRow, int, error)
 	ListServiceAccountRoleBindingsPage(ctx context.Context, in store.RoleBindingListParams) ([]store.RoleBindingRow, int, error)
+	RoleBindingRevision(ctx context.Context, object store.RoleBindingObject, objectID int64) (string, error)
 	GrantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error)
 	GrantServiceAccountRoleToUser(ctx context.Context, accountID, userID int64, role string) error
 	GrantServiceAccountRoleToGroup(ctx context.Context, accountID, groupID int64, role string) error
@@ -208,6 +213,9 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 	if len(description) > descriptionMaxLen {
 		errs["description"] = fmt.Sprintf("description must be at most %d characters", descriptionMaxLen)
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		errs[managed.Field] = err.Error()
+	}
 	if len(errs) > 0 {
 		return ServiceAccount{}, errs, nil
 	}
@@ -218,6 +226,7 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 			Description: description,
 			CreatedBy:   caller.ID,
 			OwnerRole:   rbac.RoleServiceAccountOwner,
+			ManagedBy:   managed.Initial(in.ManagedBy),
 		})
 		if err != nil {
 			return err
@@ -261,6 +270,9 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, name str
 		}
 		in.Description = &trimmed
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return ServiceAccount{}, FieldErrors{managed.Field: err.Error()}, nil
+	}
 	var out ServiceAccount
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
 		if err := tx.LockUser(ctx, sa.ID); err != nil {
@@ -273,6 +285,11 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, name str
 		if err := conditional.Check(in.Etag, before.Etag); err != nil {
 			return err
 		}
+		label, err := managed.Next(ctx, before.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
+		in.ManagedBy = &label
 		if err := svc.writeUpdate(ctx, tx, caller, before, in); err != nil {
 			return err
 		}
@@ -286,11 +303,11 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, name str
 }
 
 func (svc *service) writeUpdate(ctx context.Context, tx store.Store, caller model.Principal, before store.ServiceAccount, in UpdateInput) error {
-	if (in.Description == nil || *in.Description == before.Description) && (in.IsActive == nil || *in.IsActive == before.IsActive) {
+	if (in.Description == nil || *in.Description == before.Description) && (in.IsActive == nil || *in.IsActive == before.IsActive) && (in.ManagedBy == nil || *in.ManagedBy == before.ManagedBy) {
 		return nil
 	}
 	if err := tx.UpdateServiceAccount(ctx, store.UpdateServiceAccountParams{
-		ID: before.ID, Description: in.Description, IsActive: in.IsActive,
+		ID: before.ID, Description: in.Description, IsActive: in.IsActive, ManagedBy: in.ManagedBy,
 	}); err != nil {
 		return err
 	}
@@ -298,9 +315,12 @@ func (svc *service) writeUpdate(ctx context.Context, tx store.Store, caller mode
 	if in.Description != nil {
 		after.Description = *in.Description
 	}
+	if in.ManagedBy != nil {
+		after.ManagedBy = *in.ManagedBy
+	}
 	actor, target := audit.ActorFrom(caller), accountTarget(before)
 	if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.ServiceAccountUpdate, Actor: actor, Target: target},
-		map[string]any{"description": before.Description}, map[string]any{"description": after.Description}); err != nil {
+		projectAccount(before), projectAccount(after)); err != nil {
 		return err
 	}
 	if in.IsActive == nil || *in.IsActive == before.IsActive {
@@ -328,6 +348,9 @@ func (svc *service) Delete(ctx context.Context, caller model.Principal, name, et
 			return err
 		}
 		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		actor := audit.ActorFrom(caller)
@@ -361,12 +384,13 @@ func (svc *service) Delete(ctx context.Context, caller model.Principal, name, et
 }
 
 type accountSnapshot struct {
-	Description string `json:"description"`
-	IsActive    bool   `json:"is_active"`
+	Description string  `json:"description"`
+	IsActive    bool    `json:"is_active"`
+	Manager     *string `json:"manager,omitempty"`
 }
 
 func projectAccount(sa store.ServiceAccount) accountSnapshot {
-	return accountSnapshot{Description: sa.Description, IsActive: sa.IsActive}
+	return accountSnapshot{Description: sa.Description, IsActive: sa.IsActive, Manager: managed.Audit(sa.ManagedBy)}
 }
 
 func accountTarget(sa store.ServiceAccount) audit.Target {
@@ -381,24 +405,45 @@ func (svc *service) require(ctx context.Context, caller model.Principal, name, p
 	if err != nil {
 		return store.ServiceAccount{}, err
 	}
-	perms, err := rbac.ServiceAccountPermissionsFor(ctx, svc.store, caller, sa.ID)
+	if _, err := allowed(ctx, svc.store, caller, sa.ID, perm); err != nil {
+		if action != "" {
+			svc.audit.Refuse(ctx, svc.store, err, caller, action, accountTarget(sa))
+		}
+		return store.ServiceAccount{}, grantError(err)
+	}
+	return sa, nil
+}
+
+func allowed(ctx context.Context, s rbac.ServiceAccountRBACStore, caller model.Principal, id int64, perm string) ([]string, error) {
+	perms, err := rbac.ServiceAccountPermissionsFor(ctx, s, caller, id)
 	if err != nil {
-		return store.ServiceAccount{}, err
+		return nil, err
 	}
-	readable, holds := slices.Contains(perms, rbac.PermServiceAccountRead), slices.Contains(perms, perm)
-	if readable && holds {
-		return sa, nil
+	readable := slices.Contains(perms, rbac.PermServiceAccountRead)
+	if readable && slices.Contains(perms, perm) {
+		return perms, nil
 	}
-	if action != "" {
-		denied := rbac.Deny(ctx, caller, perm, !readable, func(c model.Principal) ([]string, error) {
-			return rbac.ServiceAccountPermissionsFor(ctx, svc.store, c, sa.ID)
-		})
-		svc.audit.Refuse(ctx, svc.store, denied, caller, action, accountTarget(sa))
+	return nil, rbac.Deny(ctx, caller, perm, !readable, func(c model.Principal) ([]string, error) {
+		return rbac.ServiceAccountPermissionsFor(ctx, s, c, id)
+	})
+}
+
+func grantError(err error) error {
+	var denied *rbac.DeniedError
+	switch {
+	case !errors.As(err, &denied):
+		return cycleError(err)
+	case errors.Is(err, rbac.ErrHidden):
+		return ErrNotFound
+	default:
+		return ErrForbidden
 	}
-	if !readable {
-		return store.ServiceAccount{}, ErrNotFound
-	}
-	return store.ServiceAccount{}, ErrForbidden
+}
+
+func authority(caller model.Principal, id int64) rolebinding.Authority {
+	return rolebinding.Authority{Caller: caller, Held: func(ctx context.Context, tx store.Store) ([]string, error) {
+		return allowed(ctx, tx, caller, id, rbac.PermServiceAccountGrant)
+	}}
 }
 
 func (svc *service) GrantableRoles(ctx context.Context, caller model.Principal, name string) ([]rbac.GrantableRole, error) {
@@ -455,13 +500,6 @@ func (svc *service) roleKey(ctx context.Context, caller model.Principal, name st
 	if msg != "" {
 		return store.ServiceAccount{}, store.RoleBindingKey{}, FieldErrors{"subject": msg}, nil
 	}
-	held, err := rbac.ServiceAccountPermissionsFor(ctx, svc.store, caller, sa.ID)
-	if err != nil {
-		return store.ServiceAccount{}, store.RoleBindingKey{}, nil, err
-	}
-	if err := rolebinding.RequireCovers(ctx, svc.audit, svc.store, caller, roleMutation(caller, sa, key, in), action, held); err != nil {
-		return store.ServiceAccount{}, store.RoleBindingKey{}, nil, err
-	}
 	return sa, key, nil, nil
 }
 
@@ -472,6 +510,7 @@ func roleMutation(caller model.Principal, sa store.ServiceAccount, key store.Rol
 		Slug:    sa.Username,
 		Subject: in.Subject,
 		Actor:   audit.ActorFrom(caller),
+		Options: in.Options,
 	}
 }
 
@@ -480,17 +519,12 @@ func (svc *service) GrantRole(ctx context.Context, caller model.Principal, name 
 	if errs != nil || err != nil {
 		return RoleBinding{}, false, errs, err
 	}
-	var stored store.RoleBindingRow
-	var created bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		stored, created, err = rolebinding.Grant(ctx, svc.audit, tx, roleMutation(caller, sa, key, in))
-		return err
-	})
+	stored, created, err := rolebinding.GrantAs(ctx, svc.audit, svc.store, authority(caller, sa.ID), roleMutation(caller, sa, key, in))
 	if errors.Is(err, rolebinding.ErrRoleGone) {
 		return RoleBinding{}, false, FieldErrors{"role": fmt.Sprintf("unknown service account role: %q", in.Role)}, nil
 	}
-	if err := cycleError(err); err != nil {
-		return RoleBinding{}, false, nil, err
+	if err != nil {
+		return RoleBinding{}, false, nil, grantError(err)
 	}
 	return roleBindingFromStore(stored), created, nil, nil
 }
@@ -500,12 +534,8 @@ func (svc *service) RevokeRole(ctx context.Context, caller model.Principal, name
 	if errs != nil || err != nil {
 		return false, errs, err
 	}
-	var removed bool
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
-		removed, err = rolebinding.Revoke(ctx, svc.audit, tx, roleMutation(caller, sa, key, in))
-		return err
-	})
-	return removed, nil, err
+	removed, err := rolebinding.RevokeAs(ctx, svc.audit, svc.store, authority(caller, sa.ID), roleMutation(caller, sa, key, in))
+	return removed, nil, grantError(err)
 }
 
 func validateMutation(in RoleMutationInput, known bool) FieldErrors {
@@ -594,7 +624,7 @@ func (svc *service) ListGrants(ctx context.Context, caller model.Principal, name
 	}
 	out := make([]Grant, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Grant{Kind: r.Kind, Slug: r.ObjectSlug, Name: r.ObjectName, Role: r.Role})
+		out = append(out, Grant{Kind: r.Kind, Slug: r.ObjectSlug, Name: r.ObjectName, Role: r.Role, ManagedBy: r.ManagedBy})
 	}
 	return listing.Result[Grant]{Items: out, Total: total}, nil
 }
@@ -626,12 +656,12 @@ func (svc *service) DeleteTokens(ctx context.Context, caller model.Principal, na
 	return svc.tokens.DeleteFor(ctx, caller, accountPrincipal(sa), slugs)
 }
 
-func (svc *service) DeleteToken(ctx context.Context, caller model.Principal, name, slug string) error {
+func (svc *service) DeleteToken(ctx context.Context, caller model.Principal, name, slug, uid string) error {
 	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountManageTokens, audit.ServiceAccountTokenRevoke)
 	if err != nil {
 		return err
 	}
-	return svc.tokens.DeleteOneFor(ctx, caller, accountPrincipal(sa), slug)
+	return svc.tokens.DeleteOneFor(ctx, caller, accountPrincipal(sa), slug, uid)
 }
 
 func accountPrincipal(sa store.ServiceAccount) model.Principal {
@@ -738,4 +768,40 @@ func (svc *service) OrphanedByChange(ctx context.Context, caller model.Principal
 		}
 	}
 	return out, nil
+}
+
+func (svc *service) RoleBindingRevision(ctx context.Context, caller model.Principal, name string) (string, error) {
+	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountGrant, "")
+	if err != nil {
+		return "", err
+	}
+	return svc.store.RoleBindingRevision(ctx, store.RoleBindingObjectServiceAccount, sa.ID)
+}
+
+func (svc *service) SetRoleBindings(ctx context.Context, caller model.Principal, name string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error) {
+	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountGrant, audit.ServiceAccountRoleGrant)
+	if err != nil {
+		return rolebinding.SetResult{}, nil, err
+	}
+	res, errs, err := rolebinding.Set(ctx, svc.audit, svc.store, bindingSet(caller, sa), in)
+	return res, errs, grantError(err)
+}
+
+func bindingSet(caller model.Principal, sa store.ServiceAccount) rolebinding.SetTarget {
+	return rolebinding.SetTarget{
+		Object:    store.RoleBindingObjectServiceAccount,
+		ObjectID:  sa.ID,
+		Slug:      sa.Username,
+		Authority: authority(caller, sa.ID),
+		What:      "service account",
+	}
+}
+
+func (svc *service) SetRoleBindingManager(ctx context.Context, caller model.Principal, name, uid, manager string) (rolebinding.Binding, error) {
+	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountGrant, audit.ServiceAccountRoleGrant)
+	if err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManager(ctx, svc.audit, svc.store, bindingSet(caller, sa), uid, manager)
+	return b, grantError(err)
 }

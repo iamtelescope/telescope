@@ -45,6 +45,10 @@ func (s *Service) SetActive(ctx context.Context, req *telescopev1.SetUserActiveR
 	return s.Srv.SetUserActive(ctx, req, opts...)
 }
 
+func (s *Service) SetManager(ctx context.Context, req *telescopev1.SetUserManagerRequest, opts ...grpc.CallOption) (*telescopev1.User, error) {
+	return s.Srv.SetUserManager(ctx, req, opts...)
+}
+
 func (s *Service) RegenerateInvite(ctx context.Context, req *telescopev1.RegenerateInviteRequest, opts ...grpc.CallOption) (*telescopev1.User, error) {
 	return s.Srv.RegenerateInvite(ctx, req, opts...)
 }

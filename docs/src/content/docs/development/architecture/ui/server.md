@@ -77,6 +77,25 @@ A refusal by a connection's or a source's guardrail has `data.limit.kind`
 `connection` or `source` and is not part of this: the explorer handles it,
 with `limitRefusal` from `api/guardrails.ts`.
 
+### An object that another tool manages
+
+A change or a delete of an object with a `manager` label, such as one that
+Terraform manages, is refused with `result: false` and
+`data.managed.manager`. It too is handled in one place:
+
+- `http.ts` reads the label (`managerOf`, `api/managed.ts`) from the answer to
+  a `POST`, `PATCH` or `DELETE` and waits for `managedGate.confirm`.
+  `ManagedConfirm`, mounted once in `main.tsx`, asks the person.
+- A yes sends the same request again with the header
+  `X-Telescope-Ignore-Manager: true`; the caller gets the answer of the second
+  request. A no gives the caller `aborted: true` and no errors: the person has
+  decided, so the caller shows nothing.
+- No page sends the header itself.
+- Every object shows its label before the person starts: `ManagedAlert` on the
+  page, form or dialog of one object, `ManagedLabel` in a table where each row
+  is an object of its own, such as a role binding, an override or a saved view.
+  One page has at most one `ManagedAlert` in view for one object.
+
 `validation.fields` is one message per field, not an array. `fields` and
 `columns` carry the same content; read `fields`.
 

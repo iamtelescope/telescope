@@ -29,6 +29,10 @@ service UserService {
   // CANNOT_ACT_ON_SELF for the caller's own account. Needs
   // `global_edit_user`.
   rpc SetUserActive(SetUserActiveRequest) returns (User);
+  // Sets or clears `manager` of a user and changes nothing else: the user
+  // is not activated, deactivated or sent a new invite. Needs
+  // `global_edit_user`, and every permission the user has.
+  rpc SetUserManager(SetUserManagerRequest) returns (User);
   // Replaces the invite code of a local user with a new one, returned in
   // `invite.code`. Whoever holds the code signs in as that user.
   // FAILED_PRECONDITION with reason NOT_LOCAL_USER for a user of GitHub or
@@ -68,6 +72,17 @@ message User {
   google.protobuf.Timestamp create_time = 9 [(google.api.field_behavior) = OUTPUT_ONLY];
   // When the user was last changed.
   google.protobuf.Timestamp update_time = 10 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Changes on every write of the stored user, from any interface, but not
+  // on a sign-in. Send it back in SetUserActive or RegenerateInvite to make
+  // the call fail with ABORTED when the user changed after it was read.
+  string etag = 11 [(google.api.field_behavior) = OUTPUT_ONLY];
+  // Who manages the object, such as `terraform`: a declarative tool sets it.
+  // Not set in a request: no change; empty: nobody. While it is set, a
+  // change or a delete from elsewhere fails with FAILED_PRECONDITION and
+  // reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+  // clear the value is such a change too. Up to 128 characters, no control
+  // characters.
+  optional string manager = 12 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // An invite that lets a person set their first password.
@@ -124,6 +139,9 @@ message CreateUserRequest {
   // The user: `username`, `first_name`, `last_name`. Output-only fields are
   // ignored.
   User user = 1 [(google.api.field_behavior) = REQUIRED];
+  // Whether the user can sign in from the start. Not set: true. With false,
+  // the invite code works only after SetUserActive activates the user.
+  optional bool active = 2 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for SetUserActive.
@@ -132,10 +150,34 @@ message SetUserActiveRequest {
   string username = 1 [(google.api.field_behavior) = REQUIRED];
   // true to activate, false to deactivate.
   bool active = 2 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the user as read. When set and the user changed after that,
+  // the call fails with ABORTED.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for RegenerateInvite.
 message RegenerateInviteRequest {
   // Username of the user.
   string username = 1 [(google.api.field_behavior) = REQUIRED];
+  // `etag` of the user as read. When set and the user changed after that,
+  // the call fails with ABORTED.
+  string etag = 2 [(google.api.field_behavior) = OPTIONAL];
+  // Make the change even when the object has a `manager`.
+  bool ignore_manager = 3 [(google.api.field_behavior) = OPTIONAL];
+}
+
+// Request for SetUserManager.
+message SetUserManagerRequest {
+  // Username of the user.
+  string username = 1 [(google.api.field_behavior) = REQUIRED];
+  // The new value: see User.manager. Empty clears it, and a value that is
+  // there is cleared only with `ignore_manager`.
+  string manager = 2 [(google.api.field_behavior) = OPTIONAL];
+  // `etag` of the user as read. When set and the user changed after that,
+  // the call fails with ABORTED.
+  string etag = 3 [(google.api.field_behavior) = OPTIONAL];
+  // Replace a value that names another manager.
+  bool ignore_manager = 4 [(google.api.field_behavior) = OPTIONAL];
 }

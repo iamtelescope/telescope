@@ -33,6 +33,8 @@ import { useNotify, useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
@@ -160,6 +162,7 @@ export function SystemGuardrails({ canEdit }: { canEdit: boolean }) {
                         )
                     }
                 >
+                    <ManagedAlert manager={limits.manager} what="set of guardrails" />
                     <DefinitionList responsive>
                         {SYSTEM_KEYS.map((key) => (
                             <DefinitionList.Item key={key} name={SYSTEM_LABELS[key]}>
@@ -267,6 +270,7 @@ function SystemForm({ limits, onCancel, onSaved }: SystemFormProps) {
                     </>
                 }
             >
+                <ManagedAlert manager={limits.manager} what="set of guardrails" />
                 <div className={panel.groups}>
                     {rateRow('api', 'api_rate_per_user')}
                     {draft.api.on && <Alert theme="warning" message={API_WARNING} qa="system-guardrails-api-warning" />}
@@ -323,6 +327,7 @@ function SystemOverrides({ base, canEdit }: { base: SystemLimits; canEdit: boole
                                 {o.subject.name}
                             </Link>
                             {o.subject.kind === 'service_account' && <Label size="xs">service account</Label>}
+                            <ManagedLabel manager={o.manager} />
                         </Flex>
                     )
                 },
@@ -596,6 +601,7 @@ export function SubjectSystemOverride({ kind, name, canEdit }: SubjectSystemOver
                     )
                 }
             >
+                <ManagedAlert manager={override?.manager} what="override" />
                 <DefinitionList responsive>
                     {SYSTEM_KEYS.map((key) => {
                         const own = override ? systemOverrideText(override, key) : null

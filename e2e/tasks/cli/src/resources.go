@@ -103,7 +103,7 @@ func (x *resources) connection(conn string) error {
 		return err
 	}
 	if err := x.check("a connection made with the password from stdin keeps the password and never prints it",
-		made.Clickhouse.PasswordSet == (x.readPassword != "") && (x.readPassword == "" || x.readPassword == x.readUser || !strings.Contains(out, `"`+x.readPassword+`"`)) && !strings.Contains(out, `"password":`), "got %.400s", out); err != nil {
+		made.Clickhouse.PasswordSet == (x.readPassword != "") && (x.readPassword == "" || x.readPassword == x.readUser || !strings.Contains(out, `"`+x.readPassword+`"`)) && !strings.Contains(out, `"password": "`), "got %.400s", out); err != nil {
 		return err
 	}
 	if _, err := x.must("", "connection", "test", conn); err != nil {

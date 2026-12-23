@@ -9,6 +9,7 @@ import (
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 )
 
@@ -21,7 +22,7 @@ type sourceService struct {
 var sourceErrors = errorTable{
 	{match: is(sourcesdomain.ErrNotFound), code: codes.NotFound, message: sourcesdomain.NotFoundMessage},
 	{match: is(sourcesdomain.ErrInsufficientPermissions), code: codes.PermissionDenied, message: "permission denied"},
-	{match: is(sourcesdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a source with this slug already exists"},
+	{match: is(sourcesdomain.ErrSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "a source with this slug already exists"},
 	{match: is(sourcesdomain.ErrUsedByScope), code: codes.FailedPrecondition, message: sourcesdomain.UsedByScopeMessage},
 	{match: as[*sourcesdomain.UnsupportedKindError](), code: codes.FailedPrecondition, errText: true},
 	{match: as[*sourcesdomain.DataSourceError](), code: codes.Unavailable, errText: true, reason: telescopev1.ErrorReason_DATA_SOURCE_ERROR},
@@ -94,6 +95,7 @@ func (s *sourceService) CreateSource(ctx context.Context, req *telescopev1.Creat
 		return nil, err
 	}
 	in := fromProtoSource(req.GetSource(), nil)
+	in.ManagedBy = managerSent(req.GetSource(), nil)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	src, fieldErrs, err := s.sources.Create(ctx, caller, in)
 	if err != nil {
@@ -120,7 +122,9 @@ func (s *sourceService) UpdateSource(ctx context.Context, req *telescopev1.Updat
 	}
 	in := fromProtoSource(withMaskedBranches(sent, m), nil)
 	in.Etag = sent.GetEtag()
+	in.ManagedBy = managerSent(sent, m.covers)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	src, fieldErrs, err := s.sources.Update(ctx, caller, sent.GetSlug(), in, sourcePatchMask(m))
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -137,6 +141,7 @@ func (s *sourceService) DeleteSource(ctx context.Context, req *telescopev1.Delet
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.sources.Delete(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}

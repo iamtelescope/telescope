@@ -25,6 +25,9 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "mcp_rate_per_user": {
           "description": "telescope.v1.RateLimit",
           "properties": {

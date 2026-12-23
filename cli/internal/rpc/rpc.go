@@ -103,6 +103,10 @@ func InputOnly(fd protoreflect.FieldDescriptor) bool {
 	return Has(fd, annotations.FieldBehavior_INPUT_ONLY)
 }
 
+const ManagerField = "manager"
+
+const IgnoreManagerField = "ignore_manager"
+
 func OutputOnly(fd protoreflect.FieldDescriptor) bool {
 	return Has(fd, annotations.FieldBehavior_OUTPUT_ONLY)
 }

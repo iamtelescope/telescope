@@ -60,7 +60,7 @@ type GRPC struct {
 	Conn   *grpc.ClientConn
 }
 
-func NewGRPC(t testing.TB, s store.Store) *GRPC {
+func NewGRPC(t testing.TB, s store.Store, mapped ...rbacdomain.MappedGroup) *GRPC {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	secrets := NewSecrets(t)
@@ -77,7 +77,7 @@ func NewGRPC(t testing.TB, s store.Store) *GRPC {
 		},
 		OAuthGrants: oauthdomain.NewService(s, oauthdomain.BuiltinClients(), tokensdomain.NewScopeResolver(s), AuditRecorder(), OAuthConfig()),
 		Users:       usersdomain.NewService(s, AuditRecorder()),
-		RBAC:        rbacdomain.NewService(s, AuditRecorder()),
+		RBAC:        rbacdomain.NewService(s, AuditRecorder(), mapped...),
 		Roles:       rolesdomain.NewService(s, AuditRecorder()),
 		Connections: connections.NewService(s, secrets, AuditRecorder()),
 		Sources:     sourcesSvc,

@@ -42,11 +42,17 @@
         "etag": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "member_count": {
           "type": "integer"
         },
         "name": {
           "type": "string"
+        },
+        "oidc_managed": {
+          "type": "boolean"
         },
         "slug": {
           "type": "string"

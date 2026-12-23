@@ -165,7 +165,9 @@ type OAuthGrant struct {
 	// Empty: every source the user can read.
 	Sources []string `protobuf:"bytes,7,rep,name=sources,proto3" json:"sources,omitempty"`
 	// When the access ends, whatever the tokens. Not set: never. Required for
-	// OAUTH_GRANT_SET_MANAGE. Must be in the future.
+	// OAUTH_GRANT_SET_MANAGE. Must be in the future. An update cannot move it
+	// past the end the grant was approved with: that fails with
+	// INVALID_ARGUMENT; not set on such a grant means that end.
 	ExpireTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=expire_time,json=expireTime,proto3" json:"expire_time,omitempty"`
 	// When the grant was made.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
@@ -173,8 +175,15 @@ type OAuthGrant struct {
 	LastUseTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=last_use_time,json=lastUseTime,proto3" json:"last_use_time,omitempty"`
 	// When the grant ends if the client does not refresh its tokens.
 	RefreshExpireTime *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=refresh_expire_time,json=refreshExpireTime,proto3" json:"refresh_expire_time,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// System identifier (UUID). A new grant with the same slug has another.
+	Uid string `protobuf:"bytes,12,opt,name=uid,proto3" json:"uid,omitempty"`
+	// Changes when the name, the set, the sources or the end of the grant
+	// changes, from any interface; the use of its tokens does not change it.
+	// Send it back in Update to make the write fail with ABORTED when the
+	// grant changed after it was read.
+	Etag          string `protobuf:"bytes,13,opt,name=etag,proto3" json:"etag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *OAuthGrant) Reset() {
@@ -282,6 +291,20 @@ func (x *OAuthGrant) GetRefreshExpireTime() *timestamppb.Timestamp {
 		return x.RefreshExpireTime
 	}
 	return nil
+}
+
+func (x *OAuthGrant) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
+func (x *OAuthGrant) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
 }
 
 // Request for ListOAuthGrants.
@@ -532,7 +555,10 @@ func (x *UpdateOAuthGrantRequest) GetUpdateMask() *fieldmaskpb.FieldMask {
 type DeleteOAuthGrantRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the grant.
-	Slug          string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	Slug string `protobuf:"bytes,1,opt,name=slug,proto3" json:"slug,omitempty"`
+	// `etag` of the grant as read. When set and the grant changed after that,
+	// the call fails with ABORTED.
+	Etag          string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -574,11 +600,18 @@ func (x *DeleteOAuthGrantRequest) GetSlug() string {
 	return ""
 }
 
+func (x *DeleteOAuthGrantRequest) GetEtag() string {
+	if x != nil {
+		return x.Etag
+	}
+	return ""
+}
+
 var File_telescope_v1_oauth_grant_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_oauth_grant_proto_rawDesc = "" +
 	"\n" +
-	"\x1etelescope/v1/oauth_grant.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xbf\x04\n" +
+	"\x1etelescope/v1/oauth_grant.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xf9\x04\n" +
 	"\n" +
 	"OAuthGrant\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x18\n" +
@@ -595,7 +628,9 @@ const file_telescope_v1_oauth_grant_proto_rawDesc = "" +
 	"createTime\x12D\n" +
 	"\rlast_use_time\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\vlastUseTime\x12P\n" +
-	"\x13refresh_expire_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x11refreshExpireTime\"\x9f\x01\n" +
+	"\x13refresh_expire_time\x18\v \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\x11refreshExpireTime\x12\x1e\n" +
+	"\x03uid\x18\f \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
+	"\x04etag\x18\r \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x9f\x01\n" +
 	"\x16ListOAuthGrantsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -613,9 +648,10 @@ const file_telescope_v1_oauth_grant_proto_rawDesc = "" +
 	"\voauth_grant\x18\x01 \x01(\v2\x18.telescope.v1.OAuthGrantB\x04\xe2A\x01\x02R\n" +
 	"oauthGrant\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
-	"updateMask\"3\n" +
+	"updateMask\"M\n" +
 	"\x17DeleteOAuthGrantRequest\x12\x18\n" +
-	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug*\x83\x01\n" +
+	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
+	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag*\x83\x01\n" +
 	"\rOAuthGrantSet\x12\x1f\n" +
 	"\x1bOAUTH_GRANT_SET_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17OAUTH_GRANT_SET_EXPLORE\x10\x01\x12\x1a\n" +

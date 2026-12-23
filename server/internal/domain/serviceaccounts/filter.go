@@ -11,6 +11,7 @@ var Filter = filtering.NewSet(
 	filtering.Field{Name: "token_count", Column: "(SELECT count(*) FROM api_tokens t WHERE t.user_id = u.id)", Type: "bigint"},
 	filtering.Field{Name: "last_use_time", Column: "(SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = u.id)", Type: "timestamptz"},
 	filtering.Field{Name: "create_time", Column: "u.created_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "u.managed_by", Type: "text"},
 )
 
 var NotFilterable = []string{"etag", "permissions"}

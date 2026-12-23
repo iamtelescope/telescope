@@ -45,7 +45,17 @@ type Group struct {
 	// Changes on every write of the stored object, from any interface. Send
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
-	Etag          string `protobuf:"bytes,7,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,7,opt,name=etag,proto3" json:"etag,omitempty"`
+	// The `group_mapping` of an OIDC provider names the group, so the
+	// provider sets at every sign-in which of its users are members.
+	OidcManaged bool `protobuf:"varint,8,opt,name=oidc_managed,json=oidcManaged,proto3" json:"oidc_managed,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,9,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -129,13 +139,30 @@ func (x *Group) GetEtag() string {
 	return ""
 }
 
+func (x *Group) GetOidcManaged() bool {
+	if x != nil {
+		return x.OidcManaged
+	}
+	return false
+}
+
+func (x *Group) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // A member of a group.
 type GroupMember struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The member: a user or a service account.
 	Subject *Subject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
 	// When the member was added.
-	CreateTime    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// System identifier of this membership (UUID). A member removed and
+	// added again gets a new one.
+	Uid           string `protobuf:"bytes,3,opt,name=uid,proto3" json:"uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -182,6 +209,13 @@ func (x *GroupMember) GetCreateTime() *timestamppb.Timestamp {
 		return x.CreateTime
 	}
 	return nil
+}
+
+func (x *GroupMember) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
 }
 
 // Request for ListGroups.
@@ -385,8 +419,9 @@ type CreateGroupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The group. Output-only fields are ignored.
 	Group *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
 	ValidateOnly  bool `protobuf:"varint,2,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -443,9 +478,12 @@ type UpdateGroupRequest struct {
 	Group *Group `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// Fields to change: only `name`. Empty: every field set in `group`.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -501,6 +539,13 @@ func (x *UpdateGroupRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateGroupRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Request for DeleteGroup.
 type DeleteGroupRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -509,9 +554,12 @@ type DeleteGroupRequest struct {
 	// `etag` of the object as read. When set and the object changed after
 	// that, the call fails with ABORTED.
 	Etag string `protobuf:"bytes,2,opt,name=etag,proto3" json:"etag,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -563,6 +611,13 @@ func (x *DeleteGroupRequest) GetEtag() string {
 func (x *DeleteGroupRequest) GetValidateOnly() bool {
 	if x != nil {
 		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *DeleteGroupRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
 	}
 	return false
 }
@@ -661,7 +716,10 @@ type ListGroupMembersResponse struct {
 	// Token of the next page; empty on the last one.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	// Number of members across all pages.
-	TotalSize     int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	TotalSize int32 `protobuf:"varint,3,opt,name=total_size,json=totalSize,proto3" json:"total_size,omitempty"`
+	// Revision of all the members, whatever the filter and the page: it
+	// changes when a member is added or removed. Send it to SetGroupMembers.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -717,13 +775,25 @@ func (x *ListGroupMembersResponse) GetTotalSize() int32 {
 	return 0
 }
 
+func (x *ListGroupMembersResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 // Request for AddGroupMembers.
 type AddGroupMembersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the group.
 	Group string `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// Users and service accounts to add.
-	Members       []*Subject `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	Members []*Subject `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	// Fail with ALREADY_EXISTS, reason ALREADY_EXISTS, and add nobody when
+	// one of `members` is already in the group.
+	RequireNew bool `protobuf:"varint,3,opt,name=require_new,json=requireNew,proto3" json:"require_new,omitempty"`
+	// Make the change even when the group has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -772,9 +842,25 @@ func (x *AddGroupMembersRequest) GetMembers() []*Subject {
 	return nil
 }
 
+func (x *AddGroupMembersRequest) GetRequireNew() bool {
+	if x != nil {
+		return x.RequireNew
+	}
+	return false
+}
+
+func (x *AddGroupMembersRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Response of AddGroupMembers.
 type AddGroupMembersResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The `members` of the request as they are in the group now.
+	GroupMembers  []*GroupMember `protobuf:"bytes,1,rep,name=group_members,json=groupMembers,proto3" json:"group_members,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -809,13 +895,25 @@ func (*AddGroupMembersResponse) Descriptor() ([]byte, []int) {
 	return file_telescope_v1_group_proto_rawDescGZIP(), []int{11}
 }
 
+func (x *AddGroupMembersResponse) GetGroupMembers() []*GroupMember {
+	if x != nil {
+		return x.GroupMembers
+	}
+	return nil
+}
+
 // Request for RemoveGroupMembers.
 type RemoveGroupMembersRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Slug of the group.
 	Group string `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
 	// Users and service accounts to remove.
-	Members       []*Subject `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	Members []*Subject `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	// Remove a member only when the `uid` of its membership is one of these.
+	// A member added again since has another `uid` and stays.
+	Uids []string `protobuf:"bytes,3,rep,name=uids,proto3" json:"uids,omitempty"`
+	// Make the change even when the group has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -864,6 +962,20 @@ func (x *RemoveGroupMembersRequest) GetMembers() []*Subject {
 	return nil
 }
 
+func (x *RemoveGroupMembersRequest) GetUids() []string {
+	if x != nil {
+		return x.Uids
+	}
+	return nil
+}
+
+func (x *RemoveGroupMembersRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 // Response of RemoveGroupMembers.
 type RemoveGroupMembersResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -901,11 +1013,172 @@ func (*RemoveGroupMembersResponse) Descriptor() ([]byte, []int) {
 	return file_telescope_v1_group_proto_rawDescGZIP(), []int{13}
 }
 
+// Request for SetGroupMembers.
+type SetGroupMembersRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Slug of the group.
+	Group string `protobuf:"bytes,1,opt,name=group,proto3" json:"group,omitempty"`
+	// All the users and service accounts the group is to have, at most 10000.
+	// Empty removes every member. A member given twice is an error.
+	Members []*Subject `protobuf:"bytes,2,rep,name=members,proto3" json:"members,omitempty"`
+	// `revision` of ListGroupMembers or of an earlier SetGroupMembers. When
+	// it is not the current one, the call fails with ABORTED, reason
+	// REVISION_MISMATCH, and changes nothing.
+	Revision string `protobuf:"bytes,3,opt,name=revision,proto3" json:"revision,omitempty"`
+	// Check the request and return what would change, but change nothing:
+	// no member added or removed, no audit event.
+	ValidateOnly bool `protobuf:"varint,4,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the group has a `manager`.
+	IgnoreManager bool `protobuf:"varint,5,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGroupMembersRequest) Reset() {
+	*x = SetGroupMembersRequest{}
+	mi := &file_telescope_v1_group_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGroupMembersRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGroupMembersRequest) ProtoMessage() {}
+
+func (x *SetGroupMembersRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_group_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGroupMembersRequest.ProtoReflect.Descriptor instead.
+func (*SetGroupMembersRequest) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_group_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SetGroupMembersRequest) GetGroup() string {
+	if x != nil {
+		return x.Group
+	}
+	return ""
+}
+
+func (x *SetGroupMembersRequest) GetMembers() []*Subject {
+	if x != nil {
+		return x.Members
+	}
+	return nil
+}
+
+func (x *SetGroupMembersRequest) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
+func (x *SetGroupMembersRequest) GetValidateOnly() bool {
+	if x != nil {
+		return x.ValidateOnly
+	}
+	return false
+}
+
+func (x *SetGroupMembersRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
+// Response of SetGroupMembers.
+type SetGroupMembersResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// All the members after the call. With `validate_only`, the members the
+	// group would have; the ones to add have no `uid` and no `create_time`.
+	GroupMembers []*GroupMember `protobuf:"bytes,1,rep,name=group_members,json=groupMembers,proto3" json:"group_members,omitempty"`
+	// The members added, or with `validate_only` to be added.
+	Added []*GroupMember `protobuf:"bytes,2,rep,name=added,proto3" json:"added,omitempty"`
+	// The members removed, or with `validate_only` to be removed.
+	Removed []*GroupMember `protobuf:"bytes,3,rep,name=removed,proto3" json:"removed,omitempty"`
+	// Revision of the members after the call. With `validate_only`, the
+	// current one.
+	Revision      string `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetGroupMembersResponse) Reset() {
+	*x = SetGroupMembersResponse{}
+	mi := &file_telescope_v1_group_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetGroupMembersResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetGroupMembersResponse) ProtoMessage() {}
+
+func (x *SetGroupMembersResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_telescope_v1_group_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetGroupMembersResponse.ProtoReflect.Descriptor instead.
+func (*SetGroupMembersResponse) Descriptor() ([]byte, []int) {
+	return file_telescope_v1_group_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *SetGroupMembersResponse) GetGroupMembers() []*GroupMember {
+	if x != nil {
+		return x.GroupMembers
+	}
+	return nil
+}
+
+func (x *SetGroupMembersResponse) GetAdded() []*GroupMember {
+	if x != nil {
+		return x.Added
+	}
+	return nil
+}
+
+func (x *SetGroupMembersResponse) GetRemoved() []*GroupMember {
+	if x != nil {
+		return x.Removed
+	}
+	return nil
+}
+
+func (x *SetGroupMembersResponse) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 var File_telescope_v1_group_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_group_proto_rawDesc = "" +
 	"\n" +
-	"\x18telescope/v1/group.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xa4\x02\n" +
+	"\x18telescope/v1/group.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/api/field_info.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19telescope/v1/common.proto\"\xfe\x02\n" +
 	"\x05Group\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x05R\x04slug\x12\x1e\n" +
 	"\x03uid\x18\x02 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\x12\x18\n" +
@@ -915,11 +1188,16 @@ const file_telescope_v1_group_proto_rawDesc = "" +
 	"createTime\x12A\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12\x18\n" +
-	"\x04etag\x18\a \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x87\x01\n" +
+	"\x04etag\x18\a \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12'\n" +
+	"\foidc_managed\x18\b \x01(\bB\x04\xe2A\x01\x03R\voidcManaged\x12#\n" +
+	"\amanager\x18\t \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\xa7\x01\n" +
 	"\vGroupMember\x125\n" +
 	"\asubject\x18\x01 \x01(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x03R\asubject\x12A\n" +
 	"\vcreate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
-	"createTime\"\xdc\x01\n" +
+	"createTime\x12\x1e\n" +
+	"\x03uid\x18\x03 \x01(\tB\f\xe2A\x01\x03\xe2\x8c\xcf\xd7\b\x02\b\x01R\x03uid\"\xdc\x01\n" +
 	"\x11ListGroupsRequest\x12!\n" +
 	"\tpage_size\x18\x01 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
@@ -936,36 +1214,56 @@ const file_telescope_v1_group_proto_rawDesc = "" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\"p\n" +
 	"\x12CreateGroupRequest\x12/\n" +
 	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.GroupB\x04\xe2A\x01\x02R\x05group\x12)\n" +
-	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xb3\x01\n" +
+	"\rvalidate_only\x18\x02 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xe0\x01\n" +
 	"\x12UpdateGroupRequest\x12/\n" +
 	"\x05group\x18\x01 \x01(\v2\x13.telescope.v1.GroupB\x04\xe2A\x01\x02R\x05group\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"s\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xa0\x01\n" +
 	"\x12DeleteGroupRequest\x12\x18\n" +
 	"\x04slug\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x04slug\x12\x18\n" +
 	"\x04etag\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\"\xc9\x01\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xc9\x01\n" +
 	"\x17ListGroupMembersRequest\x12\x1a\n" +
 	"\x05group\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x05group\x12!\n" +
 	"\tpage_size\x18\x02 \x01(\x05B\x04\xe2A\x01\x01R\bpageSize\x12#\n" +
 	"\n" +
 	"page_token\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\tpageToken\x12\x1c\n" +
 	"\x06filter\x18\x06 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12\x1f\n" +
-	"\border_by\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\aorderByJ\x04\b\x04\x10\x05R\x05query\"\xa1\x01\n" +
+	"\border_by\x18\x05 \x01(\tB\x04\xe2A\x01\x01R\aorderByJ\x04\b\x04\x10\x05R\x05query\"\xbd\x01\n" +
 	"\x18ListGroupMembersResponse\x12>\n" +
 	"\rgroup_members\x18\x01 \x03(\v2\x19.telescope.v1.GroupMemberR\fgroupMembers\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1d\n" +
 	"\n" +
-	"total_size\x18\x03 \x01(\x05R\ttotalSize\"k\n" +
+	"total_size\x18\x03 \x01(\x05R\ttotalSize\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\xbf\x01\n" +
 	"\x16AddGroupMembersRequest\x12\x1a\n" +
 	"\x05group\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x05group\x125\n" +
-	"\amembers\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\amembers\"\x19\n" +
-	"\x17AddGroupMembersResponse\"n\n" +
+	"\amembers\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\amembers\x12%\n" +
+	"\vrequire_new\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\n" +
+	"requireNew\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"Y\n" +
+	"\x17AddGroupMembersResponse\x12>\n" +
+	"\rgroup_members\x18\x01 \x03(\v2\x19.telescope.v1.GroupMemberR\fgroupMembers\"\xb5\x01\n" +
 	"\x19RemoveGroupMembersRequest\x12\x1a\n" +
 	"\x05group\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x05group\x125\n" +
-	"\amembers\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\amembers\"\x1c\n" +
-	"\x1aRemoveGroupMembersResponse2\xa0\x05\n" +
+	"\amembers\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x02R\amembers\x12\x18\n" +
+	"\x04uids\x18\x03 \x03(\tB\x04\xe2A\x01\x01R\x04uids\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\x1c\n" +
+	"\x1aRemoveGroupMembersResponse\"\xe5\x01\n" +
+	"\x16SetGroupMembersRequest\x12\x1a\n" +
+	"\x05group\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x05group\x125\n" +
+	"\amembers\x18\x02 \x03(\v2\x15.telescope.v1.SubjectB\x04\xe2A\x01\x01R\amembers\x12 \n" +
+	"\brevision\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\brevision\x12)\n" +
+	"\rvalidate_only\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x05 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager\"\xdb\x01\n" +
+	"\x17SetGroupMembersResponse\x12>\n" +
+	"\rgroup_members\x18\x01 \x03(\v2\x19.telescope.v1.GroupMemberR\fgroupMembers\x12/\n" +
+	"\x05added\x18\x02 \x03(\v2\x19.telescope.v1.GroupMemberR\x05added\x123\n" +
+	"\aremoved\x18\x03 \x03(\v2\x19.telescope.v1.GroupMemberR\aremoved\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision2\x80\x06\n" +
 	"\fGroupService\x12O\n" +
 	"\n" +
 	"ListGroups\x12\x1f.telescope.v1.ListGroupsRequest\x1a .telescope.v1.ListGroupsResponse\x12>\n" +
@@ -975,7 +1273,8 @@ const file_telescope_v1_group_proto_rawDesc = "" +
 	"\vDeleteGroup\x12 .telescope.v1.DeleteGroupRequest\x1a\x16.google.protobuf.Empty\x12a\n" +
 	"\x10ListGroupMembers\x12%.telescope.v1.ListGroupMembersRequest\x1a&.telescope.v1.ListGroupMembersResponse\x12^\n" +
 	"\x0fAddGroupMembers\x12$.telescope.v1.AddGroupMembersRequest\x1a%.telescope.v1.AddGroupMembersResponse\x12g\n" +
-	"\x12RemoveGroupMembers\x12'.telescope.v1.RemoveGroupMembersRequest\x1a(.telescope.v1.RemoveGroupMembersResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\x12RemoveGroupMembers\x12'.telescope.v1.RemoveGroupMembersRequest\x1a(.telescope.v1.RemoveGroupMembersResponse\x12^\n" +
+	"\x0fSetGroupMembers\x12$.telescope.v1.SetGroupMembersRequest\x1a%.telescope.v1.SetGroupMembersResponseBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_group_proto_rawDescOnce sync.Once
@@ -989,7 +1288,7 @@ func file_telescope_v1_group_proto_rawDescGZIP() []byte {
 	return file_telescope_v1_group_proto_rawDescData
 }
 
-var file_telescope_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_telescope_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_telescope_v1_group_proto_goTypes = []any{
 	(*Group)(nil),                      // 0: telescope.v1.Group
 	(*GroupMember)(nil),                // 1: telescope.v1.GroupMember
@@ -1005,45 +1304,54 @@ var file_telescope_v1_group_proto_goTypes = []any{
 	(*AddGroupMembersResponse)(nil),    // 11: telescope.v1.AddGroupMembersResponse
 	(*RemoveGroupMembersRequest)(nil),  // 12: telescope.v1.RemoveGroupMembersRequest
 	(*RemoveGroupMembersResponse)(nil), // 13: telescope.v1.RemoveGroupMembersResponse
-	(*timestamppb.Timestamp)(nil),      // 14: google.protobuf.Timestamp
-	(*Subject)(nil),                    // 15: telescope.v1.Subject
-	(*fieldmaskpb.FieldMask)(nil),      // 16: google.protobuf.FieldMask
-	(*emptypb.Empty)(nil),              // 17: google.protobuf.Empty
+	(*SetGroupMembersRequest)(nil),     // 14: telescope.v1.SetGroupMembersRequest
+	(*SetGroupMembersResponse)(nil),    // 15: telescope.v1.SetGroupMembersResponse
+	(*timestamppb.Timestamp)(nil),      // 16: google.protobuf.Timestamp
+	(*Subject)(nil),                    // 17: telescope.v1.Subject
+	(*fieldmaskpb.FieldMask)(nil),      // 18: google.protobuf.FieldMask
+	(*emptypb.Empty)(nil),              // 19: google.protobuf.Empty
 }
 var file_telescope_v1_group_proto_depIdxs = []int32{
-	14, // 0: telescope.v1.Group.create_time:type_name -> google.protobuf.Timestamp
-	14, // 1: telescope.v1.Group.update_time:type_name -> google.protobuf.Timestamp
-	15, // 2: telescope.v1.GroupMember.subject:type_name -> telescope.v1.Subject
-	14, // 3: telescope.v1.GroupMember.create_time:type_name -> google.protobuf.Timestamp
-	15, // 4: telescope.v1.ListGroupsRequest.member:type_name -> telescope.v1.Subject
+	16, // 0: telescope.v1.Group.create_time:type_name -> google.protobuf.Timestamp
+	16, // 1: telescope.v1.Group.update_time:type_name -> google.protobuf.Timestamp
+	17, // 2: telescope.v1.GroupMember.subject:type_name -> telescope.v1.Subject
+	16, // 3: telescope.v1.GroupMember.create_time:type_name -> google.protobuf.Timestamp
+	17, // 4: telescope.v1.ListGroupsRequest.member:type_name -> telescope.v1.Subject
 	0,  // 5: telescope.v1.ListGroupsResponse.groups:type_name -> telescope.v1.Group
 	0,  // 6: telescope.v1.CreateGroupRequest.group:type_name -> telescope.v1.Group
 	0,  // 7: telescope.v1.UpdateGroupRequest.group:type_name -> telescope.v1.Group
-	16, // 8: telescope.v1.UpdateGroupRequest.update_mask:type_name -> google.protobuf.FieldMask
+	18, // 8: telescope.v1.UpdateGroupRequest.update_mask:type_name -> google.protobuf.FieldMask
 	1,  // 9: telescope.v1.ListGroupMembersResponse.group_members:type_name -> telescope.v1.GroupMember
-	15, // 10: telescope.v1.AddGroupMembersRequest.members:type_name -> telescope.v1.Subject
-	15, // 11: telescope.v1.RemoveGroupMembersRequest.members:type_name -> telescope.v1.Subject
-	2,  // 12: telescope.v1.GroupService.ListGroups:input_type -> telescope.v1.ListGroupsRequest
-	4,  // 13: telescope.v1.GroupService.GetGroup:input_type -> telescope.v1.GetGroupRequest
-	5,  // 14: telescope.v1.GroupService.CreateGroup:input_type -> telescope.v1.CreateGroupRequest
-	6,  // 15: telescope.v1.GroupService.UpdateGroup:input_type -> telescope.v1.UpdateGroupRequest
-	7,  // 16: telescope.v1.GroupService.DeleteGroup:input_type -> telescope.v1.DeleteGroupRequest
-	8,  // 17: telescope.v1.GroupService.ListGroupMembers:input_type -> telescope.v1.ListGroupMembersRequest
-	10, // 18: telescope.v1.GroupService.AddGroupMembers:input_type -> telescope.v1.AddGroupMembersRequest
-	12, // 19: telescope.v1.GroupService.RemoveGroupMembers:input_type -> telescope.v1.RemoveGroupMembersRequest
-	3,  // 20: telescope.v1.GroupService.ListGroups:output_type -> telescope.v1.ListGroupsResponse
-	0,  // 21: telescope.v1.GroupService.GetGroup:output_type -> telescope.v1.Group
-	0,  // 22: telescope.v1.GroupService.CreateGroup:output_type -> telescope.v1.Group
-	0,  // 23: telescope.v1.GroupService.UpdateGroup:output_type -> telescope.v1.Group
-	17, // 24: telescope.v1.GroupService.DeleteGroup:output_type -> google.protobuf.Empty
-	9,  // 25: telescope.v1.GroupService.ListGroupMembers:output_type -> telescope.v1.ListGroupMembersResponse
-	11, // 26: telescope.v1.GroupService.AddGroupMembers:output_type -> telescope.v1.AddGroupMembersResponse
-	13, // 27: telescope.v1.GroupService.RemoveGroupMembers:output_type -> telescope.v1.RemoveGroupMembersResponse
-	20, // [20:28] is the sub-list for method output_type
-	12, // [12:20] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 10: telescope.v1.AddGroupMembersRequest.members:type_name -> telescope.v1.Subject
+	1,  // 11: telescope.v1.AddGroupMembersResponse.group_members:type_name -> telescope.v1.GroupMember
+	17, // 12: telescope.v1.RemoveGroupMembersRequest.members:type_name -> telescope.v1.Subject
+	17, // 13: telescope.v1.SetGroupMembersRequest.members:type_name -> telescope.v1.Subject
+	1,  // 14: telescope.v1.SetGroupMembersResponse.group_members:type_name -> telescope.v1.GroupMember
+	1,  // 15: telescope.v1.SetGroupMembersResponse.added:type_name -> telescope.v1.GroupMember
+	1,  // 16: telescope.v1.SetGroupMembersResponse.removed:type_name -> telescope.v1.GroupMember
+	2,  // 17: telescope.v1.GroupService.ListGroups:input_type -> telescope.v1.ListGroupsRequest
+	4,  // 18: telescope.v1.GroupService.GetGroup:input_type -> telescope.v1.GetGroupRequest
+	5,  // 19: telescope.v1.GroupService.CreateGroup:input_type -> telescope.v1.CreateGroupRequest
+	6,  // 20: telescope.v1.GroupService.UpdateGroup:input_type -> telescope.v1.UpdateGroupRequest
+	7,  // 21: telescope.v1.GroupService.DeleteGroup:input_type -> telescope.v1.DeleteGroupRequest
+	8,  // 22: telescope.v1.GroupService.ListGroupMembers:input_type -> telescope.v1.ListGroupMembersRequest
+	10, // 23: telescope.v1.GroupService.AddGroupMembers:input_type -> telescope.v1.AddGroupMembersRequest
+	12, // 24: telescope.v1.GroupService.RemoveGroupMembers:input_type -> telescope.v1.RemoveGroupMembersRequest
+	14, // 25: telescope.v1.GroupService.SetGroupMembers:input_type -> telescope.v1.SetGroupMembersRequest
+	3,  // 26: telescope.v1.GroupService.ListGroups:output_type -> telescope.v1.ListGroupsResponse
+	0,  // 27: telescope.v1.GroupService.GetGroup:output_type -> telescope.v1.Group
+	0,  // 28: telescope.v1.GroupService.CreateGroup:output_type -> telescope.v1.Group
+	0,  // 29: telescope.v1.GroupService.UpdateGroup:output_type -> telescope.v1.Group
+	19, // 30: telescope.v1.GroupService.DeleteGroup:output_type -> google.protobuf.Empty
+	9,  // 31: telescope.v1.GroupService.ListGroupMembers:output_type -> telescope.v1.ListGroupMembersResponse
+	11, // 32: telescope.v1.GroupService.AddGroupMembers:output_type -> telescope.v1.AddGroupMembersResponse
+	13, // 33: telescope.v1.GroupService.RemoveGroupMembers:output_type -> telescope.v1.RemoveGroupMembersResponse
+	15, // 34: telescope.v1.GroupService.SetGroupMembers:output_type -> telescope.v1.SetGroupMembersResponse
+	26, // [26:35] is the sub-list for method output_type
+	17, // [17:26] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_telescope_v1_group_proto_init() }
@@ -1052,13 +1360,14 @@ func file_telescope_v1_group_proto_init() {
 		return
 	}
 	file_telescope_v1_common_proto_init()
+	file_telescope_v1_group_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_telescope_v1_group_proto_rawDesc), len(file_telescope_v1_group_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

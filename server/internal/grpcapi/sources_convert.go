@@ -280,6 +280,7 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 		SupportRawQuery:    s.SupportRawQuery,
 		Permissions:        sortedPermissions(s.Permissions),
 		Etag:               s.Etag,
+		Manager:            managerOut(s.ManagedBy),
 	}
 	if s.Connection != nil {
 		out.Connection = s.Connection.Slug

@@ -13,6 +13,7 @@ import './explorer/highlight.css'
 import { systemLimitGate } from './api/systemLimit'
 import { BootstrapProvider } from './app/BootstrapProvider'
 import { ErrorBoundary } from './app/ErrorBoundary'
+import { ManagedConfirm } from './app/ManagedConfirm'
 import { AppThemeProvider } from './app/theme'
 import { router } from './app/routes'
 
@@ -46,6 +47,7 @@ createRoot(container).render(
                     </BootstrapProvider>
                 </ErrorBoundary>
                 <ToasterComponent />
+                <ManagedConfirm />
             </ToasterProvider>
         </AppThemeProvider>
     </StrictMode>,

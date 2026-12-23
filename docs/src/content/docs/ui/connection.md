@@ -112,6 +112,16 @@ The page of a connection has tabs:
 - **History** (needs `view_history`)
   - The changes made to the connection — see [Audit log](/concepts/audit-log)
 
+## Managed by another tool
+
+A connection that a tool such as Terraform manages has a **Managed by
+terraform** banner on its page. Change it in that tool: the next run of the
+tool can undo a change made here.
+
+Telescope does not stop the change. Before it saves an edit, a change of access
+or a delete, it asks **Change anyway?**. **Cancel** changes nothing. How a tool
+sets its label is in [Managed objects](/api#managed-objects).
+
 ## Deleting connections
 
 To delete a connection, open its page and click **Delete**.

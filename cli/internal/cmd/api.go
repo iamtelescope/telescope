@@ -11,6 +11,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/iamtelescope/telescope/api/client"
+	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
+
 	"github.com/iamtelescope/telescope/cli/internal/errs"
 	"github.com/iamtelescope/telescope/cli/internal/output"
 	"github.com/iamtelescope/telescope/cli/internal/rpc"
@@ -88,6 +91,9 @@ func newAPI(s *State) *cobra.Command {
 		}
 		defer cl.Close()
 		resp, err := rpc.Call(cmd.Context(), cl, md, req)
+		if client.IsReason(err, telescopev1.ErrorReason_MANAGED_ELSEWHERE) {
+			return output.Result{}, errs.From(err).WithHint("Another tool, such as Terraform, manages the object: change it there, or set \"ignore_manager\": true in the body to change it here anyway.")
+		}
 		if err != nil {
 			return output.Result{}, err
 		}

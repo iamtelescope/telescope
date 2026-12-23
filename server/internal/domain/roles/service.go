@@ -12,12 +12,15 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
 )
+
+const SlugTaken = "a role of this kind with this slug already exists"
 
 var (
 	ErrForbidden    = errors.New("roles: forbidden")
@@ -41,6 +44,7 @@ type Role struct {
 	Description  string
 	Permissions  []string
 	BindingCount int
+	ManagedBy    string
 	Etag         string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
@@ -52,6 +56,7 @@ type CreateInput struct {
 	Name        string
 	Description string
 	Permissions []string
+	ManagedBy   *string
 }
 
 type UpdateInput struct {
@@ -59,6 +64,7 @@ type UpdateInput struct {
 	Name        *string
 	Description *string
 	Permissions *[]string
+	ManagedBy   *string
 }
 
 type Service interface {
@@ -102,6 +108,7 @@ type roleSnapshot struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	Permissions map[string]bool `json:"permissions"`
+	Manager     *string         `json:"manager,omitempty"`
 }
 
 func project(r store.Role) roleSnapshot {
@@ -109,7 +116,7 @@ func project(r store.Role) roleSnapshot {
 	for _, p := range r.Permissions {
 		perms[p] = true
 	}
-	return roleSnapshot{Name: r.Name, Description: r.Description, Permissions: perms}
+	return roleSnapshot{Name: r.Name, Description: r.Description, Permissions: perms, Manager: managed.Audit(r.ManagedBy)}
 }
 
 func roleTarget(r store.Role) audit.Target {
@@ -118,7 +125,7 @@ func roleTarget(r store.Role) audit.Target {
 
 func fromStore(r store.Role) Role {
 	return Role{Kind: r.Kind, Slug: r.Slug, Name: r.Name, Description: r.Description,
-		Permissions: slices.Clone(r.Permissions), Etag: r.Etag, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		Permissions: slices.Clone(r.Permissions), ManagedBy: r.ManagedBy, Etag: r.Etag, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 }
 
 func (svc *service) mayChange(ctx context.Context, caller model.Principal, perm string, ev audit.Event) error {
@@ -240,6 +247,9 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 			errs["permissions"] = problem
 		}
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		errs[managed.Field] = err.Error()
+	}
 	if len(errs) > 0 {
 		return Role{}, errs, nil
 	}
@@ -273,7 +283,7 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 		if len(existing) >= MaxPerKind {
 			return ErrLimitReached
 		}
-		created, err = tx.CreateRole(ctx, store.CreateRoleParams{Kind: in.Kind, Slug: slug, Name: name, Description: description, Permissions: perms})
+		created, err = tx.CreateRole(ctx, store.CreateRoleParams{Kind: in.Kind, Slug: slug, Name: name, Description: description, Permissions: perms, ManagedBy: managed.Initial(in.ManagedBy)})
 		if err != nil {
 			return err
 		}
@@ -282,7 +292,7 @@ func (svc *service) Create(ctx context.Context, caller model.Principal, in Creat
 	})
 	switch {
 	case errors.Is(err, store.ErrRoleSlugTaken):
-		return Role{}, FieldErrors{"slug": "a role of this kind with this slug already exists"}, nil
+		return Role{}, FieldErrors{"slug": SlugTaken}, nil
 	case errors.Is(err, store.ErrRoleNameTaken):
 		return Role{}, FieldErrors{"name": "a role of this kind with this name already exists"}, nil
 	case err != nil:
@@ -329,6 +339,9 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, kind, sl
 			errs["permissions"] = problem
 		}
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		errs[managed.Field] = err.Error()
+	}
 	if len(errs) > 0 {
 		return Role{}, errs, nil
 	}
@@ -345,7 +358,11 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, kind, sl
 		if err := conditional.Check(in.Etag, before.Etag); err != nil {
 			return err
 		}
-		next := store.UpdateRoleParams{ID: before.ID, Name: before.Name, Description: before.Description, Permissions: before.Permissions}
+		label, err := managed.Next(ctx, before.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
+		next := store.UpdateRoleParams{ID: before.ID, Name: before.Name, Description: before.Description, Permissions: before.Permissions, ManagedBy: label}
 		if in.Name != nil {
 			next.Name = name
 		}
@@ -358,7 +375,7 @@ func (svc *service) Update(ctx context.Context, caller model.Principal, kind, sl
 		if err := rbac.RequireCoversRoleChange(ctx, tx, caller, kind, slug, touched(before.Permissions, next.Permissions)); err != nil {
 			return err
 		}
-		if next.Name == before.Name && next.Description == before.Description && slices.Equal(next.Permissions, before.Permissions) {
+		if next.Name == before.Name && next.Description == before.Description && slices.Equal(next.Permissions, before.Permissions) && next.ManagedBy == before.ManagedBy {
 			updated = before
 			return nil
 		}
@@ -401,6 +418,9 @@ func (svc *service) Delete(ctx context.Context, caller model.Principal, kind, sl
 		}
 		attempt.Target = roleTarget(role)
 		if err := conditional.Check(etag, role.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, role.ManagedBy); err != nil {
 			return err
 		}
 		if err := rbac.RequireCoversRoleChange(ctx, tx, caller, kind, slug, role.Permissions); err != nil {

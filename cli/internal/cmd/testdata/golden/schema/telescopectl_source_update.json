@@ -67,6 +67,12 @@
         "usage": "Window of one graph query [clickhouse, starrocks]: a duration such as 30s, 5m or 1h30m"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "max-streams",
         "type": "int",
         "usage": "Containers read at once [kubernetes]"
@@ -501,6 +507,9 @@
             }
           },
           "type": "object"
+        },
+        "manager": {
+          "type": "string"
         },
         "name": {
           "type": "string"

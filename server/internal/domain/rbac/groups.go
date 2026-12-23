@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -30,6 +32,9 @@ func (svc *service) CreateGroup(ctx context.Context, caller model.Principal, in 
 			errs["slug"] = err.Error()
 		}
 	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		errs[managed.Field] = err.Error()
+	}
 	if len(errs) > 0 {
 		return Group{}, errs, nil
 	}
@@ -46,6 +51,12 @@ func (svc *service) CreateGroup(ctx context.Context, caller model.Principal, in 
 		if err != nil {
 			return err
 		}
+		if label := managed.Initial(in.ManagedBy); label != "" {
+			if err := tx.SetGroupManagedBy(ctx, g.ID, label); err != nil {
+				return err
+			}
+			g.ManagedBy = label
+		}
 		if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupCreate, Actor: audit.ActorFrom(caller), Target: groupTarget(g)},
 			nil, projectGroup(g)); err != nil {
 			return err
@@ -59,16 +70,26 @@ func (svc *service) CreateGroup(ctx context.Context, caller model.Principal, in 
 	if err != nil {
 		return Group{}, nil, err
 	}
-	return created, nil, nil
+	return svc.withOIDC(created), nil, nil
 }
 
 func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal, slug, name, etag string) (Group, FieldErrors, error) {
+	return svc.UpdateGroup(ctx, caller, slug, UpdateGroupInput{Name: &name, Etag: etag})
+}
+
+func (svc *service) UpdateGroup(ctx context.Context, caller model.Principal, slug string, in UpdateGroupInput) (Group, FieldErrors, error) {
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalEditGroup, audit.GroupUpdate, svc.groupBySlug(ctx, slug)); err != nil {
 		return Group{}, nil, err
 	}
-	clean, problem := validateGroupName(name, groupNameMax)
-	if problem != "" {
-		return Group{}, FieldErrors{"name": problem}, nil
+	var clean string
+	if in.Name != nil {
+		var problem string
+		if clean, problem = validateGroupName(*in.Name, groupNameMax); problem != "" {
+			return Group{}, FieldErrors{"name": problem}, nil
+		}
+	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Group{}, FieldErrors{managed.Field: err.Error()}, nil
 	}
 	id, err := svc.groupID(ctx, slug)
 	if err != nil {
@@ -83,15 +104,29 @@ func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal,
 		if err != nil {
 			return err
 		}
-		if err := conditional.Check(etag, before.Etag); err != nil {
+		if err := conditional.Check(in.Etag, before.Etag); err != nil {
 			return err
 		}
-		if before.Name != clean {
-			if err := tx.UpdateGroupName(ctx, id, clean); err != nil {
+		label, err := managed.Next(ctx, before.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
+		after := before
+		if in.Name != nil {
+			after.Name = clean
+		}
+		after.ManagedBy = label
+		if after.Name != before.Name {
+			if err := tx.UpdateGroupName(ctx, id, after.Name); err != nil {
 				return err
 			}
-			after := before
-			after.Name = clean
+		}
+		if after.ManagedBy != before.ManagedBy {
+			if err := tx.SetGroupManagedBy(ctx, id, after.ManagedBy); err != nil {
+				return err
+			}
+		}
+		if after.Name != before.Name || after.ManagedBy != before.ManagedBy {
 			if err := svc.audit.Change(ctx, tx, audit.Event{Action: audit.GroupUpdate, Actor: audit.ActorFrom(caller), Target: groupTarget(before)},
 				projectGroup(before), projectGroup(after)); err != nil {
 				return err
@@ -106,14 +141,35 @@ func (svc *service) UpdateGroupName(ctx context.Context, caller model.Principal,
 	if err != nil {
 		return Group{}, nil, err
 	}
-	return g, nil, nil
+	return svc.withOIDC(g), nil, nil
 }
 
 func memberField(i int, part string) string {
 	return fmt.Sprintf("members[%d].%s", i, part)
 }
 
-func (svc *service) memberIDs(ctx context.Context, members []rolebinding.Subject, strict bool) ([]int64, FieldErrors, error) {
+func refIDs(refs []store.UserRef) []int64 {
+	out := make([]int64, len(refs))
+	for i, ref := range refs {
+		out[i] = ref.ID
+	}
+	return out
+}
+
+func (svc *service) changeableIDs(ctx context.Context, slug string, members []rolebinding.Subject, strict bool) ([]int64, FieldErrors, error) {
+	refs, errs, err := svc.memberRefs(ctx, members, strict)
+	if errs != nil || err != nil {
+		return nil, errs, err
+	}
+	for _, ref := range refs {
+		if ref.Provider != "" && slices.Contains(svc.oidcGroups[slug], ref.Provider) {
+			return nil, nil, ErrOIDCManagedGroup
+		}
+	}
+	return refIDs(refs), nil, nil
+}
+
+func (svc *service) memberRefs(ctx context.Context, members []rolebinding.Subject, strict bool) ([]store.UserRef, FieldErrors, error) {
 	errs := FieldErrors{}
 	if strict && len(members) == 0 {
 		errs["members"] = "at least one member is required"
@@ -144,7 +200,7 @@ func (svc *service) memberIDs(ctx context.Context, members []rolebinding.Subject
 	if err != nil {
 		return nil, nil, err
 	}
-	ids := make([]int64, 0, len(members))
+	found := make([]store.UserRef, 0, len(members))
 	for i, m := range members {
 		if _, bad := errs[memberField(i, "kind")]; bad {
 			continue
@@ -161,46 +217,49 @@ func (svc *service) memberIDs(ctx context.Context, members []rolebinding.Subject
 			errs[memberField(i, "name")] = fmt.Sprintf("%s %q not found", what, m.Name)
 			continue
 		}
-		ids = append(ids, ref.ID)
+		found = append(found, ref)
 	}
 	if len(errs) > 0 {
 		return nil, errs, nil
 	}
-	return ids, nil, nil
+	return found, nil, nil
 }
 
-func (svc *service) AddGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error) {
-	return svc.addMembers(ctx, caller, slug, members, true)
+func (svc *service) AddGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, requireNew bool) ([]GroupMember, FieldErrors, error) {
+	return svc.addMembers(ctx, caller, slug, members, true, requireNew)
 }
 
-func (svc *service) RemoveGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error) {
-	return svc.removeMembers(ctx, caller, slug, members, true)
+func (svc *service) RemoveGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, uids []string) (FieldErrors, error) {
+	return svc.removeMembers(ctx, caller, slug, members, true, uids)
 }
 
-func (svc *service) addMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, strict bool) (FieldErrors, error) {
+func (svc *service) addMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, strict, requireNew bool) ([]GroupMember, FieldErrors, error) {
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalManageMembersGroup, audit.GroupMemberAdd, svc.groupBySlug(ctx, slug)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	groupID, err := svc.groupID(ctx, slug)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	ids, errs, err := svc.memberIDs(ctx, members, strict)
+	ids, errs, err := svc.changeableIDs(ctx, slug, members, strict)
 	if errs != nil || err != nil {
-		return errs, err
+		return nil, errs, err
 	}
-	err = svc.changeMembers(ctx, caller, groupID, ids, true)
+	stored, err := svc.changeMembers(ctx, caller, groupID, ids, memberChange{add: true, requireNew: requireNew})
 	var cycle *store.ServiceAccountCycleError
 	if errors.As(err, &cycle) {
-		return nil, &CycleError{Message: rbac.CycleMessage(cycle.Actor, cycle.Target)}
+		return nil, nil, &CycleError{Message: rbac.CycleMessage(cycle.Actor, cycle.Target)}
 	}
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, ErrGroupNotFound
+		return nil, nil, ErrGroupNotFound
 	}
-	return nil, err
+	if err != nil {
+		return nil, nil, err
+	}
+	return stored, nil, nil
 }
 
-func (svc *service) removeMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, strict bool) (FieldErrors, error) {
+func (svc *service) removeMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, strict bool, uids []string) (FieldErrors, error) {
 	if err := svc.mayChange(ctx, caller, rbac.PermGlobalManageMembersGroup, audit.GroupMemberRemove, svc.groupBySlug(ctx, slug)); err != nil {
 		return nil, err
 	}
@@ -208,11 +267,11 @@ func (svc *service) removeMembers(ctx context.Context, caller model.Principal, s
 	if err != nil {
 		return nil, err
 	}
-	ids, errs, err := svc.memberIDs(ctx, members, strict)
+	ids, errs, err := svc.changeableIDs(ctx, slug, members, strict)
 	if errs != nil || err != nil {
 		return errs, err
 	}
-	err = svc.changeMembers(ctx, caller, groupID, ids, false)
+	_, err = svc.changeMembers(ctx, caller, groupID, ids, memberChange{uids: uids})
 	if errors.Is(err, store.ErrNotFound) {
 		return nil, ErrGroupNotFound
 	}
@@ -238,26 +297,45 @@ func legacyMemberError(errs FieldErrors, err error) error {
 }
 
 func (svc *service) AddUsersToGroup(ctx context.Context, caller model.Principal, slug string, usernames []string) error {
-	return legacyMemberError(svc.addMembers(ctx, caller, slug, usernamesAsMembers(usernames), false))
+	_, errs, err := svc.addMembers(ctx, caller, slug, usernamesAsMembers(usernames), false, false)
+	return legacyMemberError(errs, err)
 }
 
 func (svc *service) RemoveUsersFromGroup(ctx context.Context, caller model.Principal, slug string, usernames []string) error {
-	return legacyMemberError(svc.removeMembers(ctx, caller, slug, usernamesAsMembers(usernames), false))
+	return legacyMemberError(svc.removeMembers(ctx, caller, slug, usernamesAsMembers(usernames), false, nil))
 }
 
-func (svc *service) changeMembers(ctx context.Context, caller model.Principal, groupID int64, ids []int64, add bool) error {
+type memberChange struct {
+	add        bool
+	requireNew bool
+	uids       []string
+}
+
+func (svc *service) changeMembers(ctx context.Context, caller model.Principal, groupID int64, ids []int64, change memberChange) ([]GroupMember, error) {
 	attempt := audit.GroupMemberAdd
-	if !add {
+	if !change.add {
 		attempt = audit.GroupMemberRemove
 	}
 	var g store.Group
+	var stored []GroupMember
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		if change.add {
+			if err := tx.LockServiceAccountGraph(ctx); err != nil {
+				return err
+			}
+		}
 		if err := tx.LockGroup(ctx, groupID); err != nil {
 			return err
 		}
 		var err error
 		g, err = tx.GetGroupByID(ctx, groupID)
 		if err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, g.ManagedBy); err != nil {
+			return err
+		}
+		if err := rbac.RequireGlobalPermission(rbac.WithRoleBook(ctx), tx, caller, rbac.PermGlobalManageMembersGroup); err != nil {
 			return err
 		}
 		if err := requireCoversGroup(ctx, tx, caller, groupID); err != nil {
@@ -267,7 +345,17 @@ func (svc *service) changeMembers(ctx context.Context, caller model.Principal, g
 		if err != nil {
 			return err
 		}
-		if add {
+		if change.add && change.requireNew {
+			for _, m := range before {
+				if slices.Contains(ids, m.ID) {
+					return ErrAlreadyMember
+				}
+			}
+		}
+		if !change.add && change.uids != nil {
+			ids = memberIDsWithUID(before, ids, change.uids)
+		}
+		if change.add {
 			err = tx.AddUsersToGroup(ctx, groupID, ids)
 		} else {
 			err = tx.RemoveUsersFromGroup(ctx, groupID, ids)
@@ -280,21 +368,46 @@ func (svc *service) changeMembers(ctx context.Context, caller model.Principal, g
 			return err
 		}
 		action, changed := audit.GroupMemberAdd, missingFrom(after, before)
-		if !add {
+		if !change.add {
 			action, changed = audit.GroupMemberRemove, missingFrom(before, after)
 		}
-		actor, target := audit.ActorFrom(caller), groupTarget(g)
-		for _, m := range changed {
-			if _, err := svc.audit.Record(ctx, tx, audit.Event{
-				Action: action, Actor: actor, Target: target, Subject: audit.SubjectOf(m.Kind, m.ID, m.Username),
-			}); err != nil {
+		if err := svc.recordMembers(ctx, tx, caller, g, action, changed); err != nil {
+			return err
+		}
+		if change.add {
+			all, err := tx.ListAllGroupMembers(ctx, groupID)
+			if err != nil {
 				return err
+			}
+			for _, m := range all {
+				if slices.Contains(ids, m.ID) {
+					stored = append(stored, groupMemberFromStore(m))
+				}
 			}
 		}
 		return nil
 	})
-	svc.refuseUncovered(ctx, caller, err, attempt, groupTarget(g))
-	return err
+	svc.audit.Refuse(ctx, svc.store, err, caller, attempt, groupTarget(g))
+	return stored, permissionError(err, rbac.PermGlobalManageMembersGroup)
+}
+
+func (svc *service) recordMembers(ctx context.Context, tx store.Store, caller model.Principal, g store.Group, action audit.Action, changed []store.MemberRef) error {
+	actor, target := audit.ActorFrom(caller), groupTarget(g)
+	events := make([]audit.Event, len(changed))
+	for i, m := range changed {
+		events[i] = audit.Event{Action: action, Actor: actor, Target: target, Subject: audit.SubjectOf(m.Kind, m.ID, m.Username)}
+	}
+	return svc.audit.RecordAll(ctx, tx, events)
+}
+
+func memberIDsWithUID(members []store.MemberRef, ids []int64, uids []string) []int64 {
+	var out []int64
+	for _, m := range members {
+		if slices.Contains(ids, m.ID) && slices.ContainsFunc(uids, func(uid string) bool { return strings.EqualFold(uid, m.UID) }) {
+			out = append(out, m.ID)
+		}
+	}
+	return out
 }
 
 func requireCoversGroup(ctx context.Context, tx store.Store, caller model.Principal, groupID int64) error {
@@ -327,12 +440,13 @@ func missingFrom(all, known []store.MemberRef) []store.MemberRef {
 }
 
 type groupAudit struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug    string  `json:"slug"`
+	Name    string  `json:"name"`
+	Manager *string `json:"manager,omitempty"`
 }
 
 func projectGroup(g store.Group) groupAudit {
-	return groupAudit{Slug: g.Slug, Name: g.Name}
+	return groupAudit{Slug: g.Slug, Name: g.Name, Manager: managed.Audit(g.ManagedBy)}
 }
 
 func groupTarget(g store.Group) audit.Target {

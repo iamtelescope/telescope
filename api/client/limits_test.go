@@ -103,3 +103,41 @@ func TestRetryPolicyOnLimits(t *testing.T) {
 		t.Errorf("a bare RESOURCE_EXHAUSTED is not retried: %d calls", h.identity.calls)
 	}
 }
+
+func apiRateReached(retry time.Duration) error {
+	details := []protoadapt.MessageV1{&errdetails.QuotaFailure{Violations: []*errdetails.QuotaFailure_Violation{{
+		Subject: "system/api", Description: "api_rate_per_user = 600 per 1m",
+	}}}}
+	if retry > 0 {
+		details = append(details, &errdetails.RetryInfo{RetryDelay: durationpb.New(retry)})
+	}
+	st, _ := status.New(codes.ResourceExhausted, "API rate limit reached").WithDetails(details...)
+	return st.Err()
+}
+
+func TestRetryPolicyOnAMutationOverTheAPIRate(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		failure error
+		calls   int
+	}{
+		{"the API rate refuses a call before it starts", apiRateReached(20 * time.Millisecond), 2},
+		{"a long wait is for the caller to decide", apiRateReached(time.Minute), 1},
+		{"no time to wait", apiRateReached(0), 1},
+		{"a guardrail of a source", limitReached(20 * time.Millisecond), 1},
+		{"a bare RESOURCE_EXHAUSTED", status.Error(codes.ResourceExhausted, "message larger than max"), 1},
+		{"a lost reply", status.Error(codes.Unavailable, "connection reset"), 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.sources.failures = []error{c.failure}
+			_, err := h.client(t, client.WithRetryPolicy()).Sources.Create(context.Background(), &telescopev1.CreateSourceRequest{Source: &telescopev1.Source{Name: "x"}})
+			if h.sources.creates != c.calls {
+				t.Errorf("%d calls, want %d: %v", h.sources.creates, c.calls, err)
+			}
+			if retried := errors.Is(err, client.ErrInvalidArgument); retried != (c.calls == 2) {
+				t.Errorf("err = %v", err)
+			}
+		})
+	}
+}

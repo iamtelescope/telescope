@@ -9,6 +9,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
@@ -35,6 +36,7 @@ const CacheTTL = 5 * time.Second
 type Settings struct {
 	MCPAccess  MCPAccess
 	UpdateTime time.Time
+	ManagedBy  *string
 	Etag       string
 }
 
@@ -78,15 +80,17 @@ type service struct {
 var target = audit.Target{Kind: audit.TargetGlobal}
 
 type settingsAudit struct {
-	MCPAccess string `json:"mcp_access"`
+	MCPAccess string  `json:"mcp_access"`
+	Manager   *string `json:"manager,omitempty"`
 }
 
 func project(s Settings) settingsAudit {
-	return settingsAudit{MCPAccess: string(s.MCPAccess)}
+	return settingsAudit{MCPAccess: string(s.MCPAccess), Manager: managed.Audit(managed.Initial(s.ManagedBy))}
 }
 
 func fromStore(row store.SystemSettings) Settings {
-	return Settings{MCPAccess: MCPAccess(row.MCPAccess), UpdateTime: row.UpdatedAt, Etag: row.Etag}
+	label := row.ManagedBy
+	return Settings{MCPAccess: MCPAccess(row.MCPAccess), UpdateTime: row.UpdatedAt, ManagedBy: &label, Etag: row.Etag}
 }
 
 func (svc *service) require(ctx context.Context, u model.Principal, attempt bool) error {
@@ -130,13 +134,21 @@ func (svc *service) Update(ctx context.Context, u model.Principal, in Settings, 
 	if len(mask) == 0 {
 		mask = Fields
 	}
+	setAccess := false
 	for _, f := range mask {
-		if f != FieldMCPAccess {
+		switch f {
+		case FieldMCPAccess:
+			setAccess = true
+		case managed.Field:
+		default:
 			return Settings{}, FieldErrors{"update_mask": fmt.Sprintf("Unknown field %q; expected one of %v.", f, Fields)}, nil
 		}
 	}
-	if !validAccess(in.MCPAccess) {
+	if setAccess && !validAccess(in.MCPAccess) {
 		return Settings{}, FieldErrors{FieldMCPAccess: "Ensure this value is one of off, permission, everyone."}, nil
+	}
+	if err := managed.Clean(in.ManagedBy); err != nil {
+		return Settings{}, FieldErrors{managed.Field: err.Error()}, nil
 	}
 	var row store.SystemSettings
 	err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
@@ -150,11 +162,19 @@ func (svc *service) Update(ctx context.Context, u model.Principal, in Settings, 
 		if err := conditional.Check(in.Etag, cur.Etag); err != nil {
 			return err
 		}
-		if cur.MCPAccess == string(in.MCPAccess) {
+		label, err := managed.Next(ctx, cur.ManagedBy, in.ManagedBy)
+		if err != nil {
+			return err
+		}
+		access := cur.MCPAccess
+		if setAccess {
+			access = string(in.MCPAccess)
+		}
+		if cur.MCPAccess == access && cur.ManagedBy == label {
 			row = cur
 			return nil
 		}
-		if row, err = tx.UpdateSystemSettings(ctx, store.SystemSettings{MCPAccess: string(in.MCPAccess)}); err != nil {
+		if row, err = tx.UpdateSystemSettings(ctx, store.SystemSettings{MCPAccess: access, ManagedBy: label}); err != nil {
 			return err
 		}
 		return svc.audit.Change(ctx, tx, audit.Event{

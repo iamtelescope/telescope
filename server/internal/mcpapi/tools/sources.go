@@ -79,12 +79,13 @@ type sourceOut struct {
 	SeverityRules   *sourcesdomain.SeverityRules `json:"severity_rules,omitempty"`
 	CreateTime      string                       `json:"create_time,omitempty"`
 	UpdateTime      string                       `json:"update_time,omitempty"`
+	Manager         string                       `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func sourceSummary(s sourcesdomain.Source) sourceOut {
 	out := sourceOut{
 		Slug: s.Slug, Name: s.Name, Description: s.Description, Kind: s.Kind, Type: s.Type,
-		Permissions: s.Permissions, SupportRawQuery: s.SupportRawQuery,
+		Permissions: s.Permissions, SupportRawQuery: s.SupportRawQuery, Manager: s.ManagedBy,
 	}
 	if out.Permissions == nil {
 		out.Permissions = []string{}

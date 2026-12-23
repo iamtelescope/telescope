@@ -93,7 +93,14 @@ type SystemSettings struct {
 	// Changes on every write of the stored object, from any interface. Send
 	// it back in Update to make the write fail with ABORTED when the object
 	// changed after it was read.
-	Etag          string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	Etag string `protobuf:"bytes,3,opt,name=etag,proto3" json:"etag,omitempty"`
+	// Who manages the object, such as `terraform`: a declarative tool sets it.
+	// Not set in a request: no change; empty: nobody. While it is set, a
+	// change or a delete from elsewhere fails with FAILED_PRECONDITION and
+	// reason MANAGED_ELSEWHERE unless the request sets `ignore_manager`. To
+	// clear the value is such a change too. Up to 128 characters, no control
+	// characters.
+	Manager       *string `protobuf:"bytes,4,opt,name=manager,proto3,oneof" json:"manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -149,6 +156,13 @@ func (x *SystemSettings) GetEtag() string {
 	return ""
 }
 
+func (x *SystemSettings) GetManager() string {
+	if x != nil && x.Manager != nil {
+		return *x.Manager
+	}
+	return ""
+}
+
 // Request for GetSystemSettings.
 type GetSystemSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -193,9 +207,12 @@ type UpdateSystemSettingsRequest struct {
 	SystemSettings *SystemSettings `protobuf:"bytes,1,opt,name=system_settings,json=systemSettings,proto3" json:"system_settings,omitempty"`
 	// Settings to change: `mcp_access`. Empty: replace every setting.
 	UpdateMask *fieldmaskpb.FieldMask `protobuf:"bytes,2,opt,name=update_mask,json=updateMask,proto3" json:"update_mask,omitempty"`
-	// Run every check of the request, permissions included, and save
-	// nothing: no change, no audit event.
-	ValidateOnly  bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Run every check of the request, permissions included, and save nothing:
+	// no change, no audit event of one. A refused permission is in the audit
+	// log all the same.
+	ValidateOnly bool `protobuf:"varint,3,opt,name=validate_only,json=validateOnly,proto3" json:"validate_only,omitempty"`
+	// Make the change even when the object has a `manager`.
+	IgnoreManager bool `protobuf:"varint,4,opt,name=ignore_manager,json=ignoreManager,proto3" json:"ignore_manager,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -251,23 +268,34 @@ func (x *UpdateSystemSettingsRequest) GetValidateOnly() bool {
 	return false
 }
 
+func (x *UpdateSystemSettingsRequest) GetIgnoreManager() bool {
+	if x != nil {
+		return x.IgnoreManager
+	}
+	return false
+}
+
 var File_telescope_v1_system_settings_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_system_settings_proto_rawDesc = "" +
 	"\n" +
-	"\"telescope/v1/system_settings.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xab\x01\n" +
+	"\"telescope/v1/system_settings.proto\x12\ftelescope.v1\x1a\x1fgoogle/api/field_behavior.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xdc\x01\n" +
 	"\x0eSystemSettings\x12<\n" +
 	"\n" +
 	"mcp_access\x18\x01 \x01(\x0e2\x17.telescope.v1.McpAccessB\x04\xe2A\x01\x02R\tmcpAccess\x12A\n" +
 	"\vupdate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x04\xe2A\x01\x03R\n" +
 	"updateTime\x12\x18\n" +
-	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\"\x1a\n" +
-	"\x18GetSystemSettingsRequest\"\xd8\x01\n" +
+	"\x04etag\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x04etag\x12#\n" +
+	"\amanager\x18\x04 \x01(\tB\x04\xe2A\x01\x01H\x00R\amanager\x88\x01\x01B\n" +
+	"\n" +
+	"\b_manager\"\x1a\n" +
+	"\x18GetSystemSettingsRequest\"\x85\x02\n" +
 	"\x1bUpdateSystemSettingsRequest\x12K\n" +
 	"\x0fsystem_settings\x18\x01 \x01(\v2\x1c.telescope.v1.SystemSettingsB\x04\xe2A\x01\x02R\x0esystemSettings\x12A\n" +
 	"\vupdate_mask\x18\x02 \x01(\v2\x1a.google.protobuf.FieldMaskB\x04\xe2A\x01\x01R\n" +
 	"updateMask\x12)\n" +
-	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly*o\n" +
+	"\rvalidate_only\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\fvalidateOnly\x12+\n" +
+	"\x0eignore_manager\x18\x04 \x01(\bB\x04\xe2A\x01\x01R\rignoreManager*o\n" +
 	"\tMcpAccess\x12\x1a\n" +
 	"\x16MCP_ACCESS_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eMCP_ACCESS_OFF\x10\x01\x12\x19\n" +
@@ -320,6 +348,7 @@ func file_telescope_v1_system_settings_proto_init() {
 	if File_telescope_v1_system_settings_proto != nil {
 		return
 	}
+	file_telescope_v1_system_settings_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

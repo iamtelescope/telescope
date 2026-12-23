@@ -11,6 +11,7 @@ import { formatDateTime } from '@/app/datetime'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/service-accounts orders by. */
@@ -62,19 +63,22 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<ServiceA
             className: styles.shrink,
             meta: { sort: true, shrink: true },
             template: (account) => (
-                <Link
-                    qa={`service-account-link-${account.slug}`}
-                    href={`/service-accounts/${account.slug}`}
-                    onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                            return
-                        }
-                        event.preventDefault()
-                        navigate(`/service-accounts/${account.slug}`)
-                    }}
-                >
-                    {account.slug}
-                </Link>
+                <Flex gap="spacing-2" alignItems="center">
+                    <Link
+                        qa={`service-account-link-${account.slug}`}
+                        href={`/service-accounts/${account.slug}`}
+                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                return
+                            }
+                            event.preventDefault()
+                            navigate(`/service-accounts/${account.slug}`)
+                        }}
+                    >
+                        {account.slug}
+                    </Link>
+                    <ManagedLabel manager={account.manager} />
+                </Flex>
             ),
         },
         {

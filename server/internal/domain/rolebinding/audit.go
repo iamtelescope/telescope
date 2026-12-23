@@ -3,9 +3,10 @@ package rolebinding
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
-	"github.com/iamtelescope/telescope/internal/domain/model"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
 )
@@ -54,6 +55,7 @@ type Mutation struct {
 	Subject Subject
 	Actor   audit.Actor
 	Reason  string
+	Options Options
 }
 
 func (m Mutation) event(action audit.Action) audit.Event {
@@ -67,29 +69,16 @@ func (m Mutation) event(action audit.Action) audit.Event {
 	}
 }
 
-type CoverageStore interface {
-	audit.TxStore
-	rbac.GlobalRBACStore
-}
-
-func RequireCovers(ctx context.Context, rec *audit.Recorder, s CoverageStore, caller model.Principal, m Mutation, action audit.Action, held []string) error {
-	if m.Object != store.RoleBindingObjectGlobal {
-		var err error
-		if held, err = rbac.ObjectHeldForCoverage(ctx, s, caller, held); err != nil {
-			return err
-		}
-	}
-	err := rbac.RequireCoversRole(ctx, s, string(m.Object), m.Slug, held, m.Key.Role)
-	var denied *rbac.NotCoveredError
-	if errors.As(err, &denied) {
-		rec.Refused(ctx, s, err, m.event(action))
-	}
-	return err
-}
-
 var ErrRoleGone = errors.New("rolebinding: the role no longer exists")
 
+var ErrAlreadyHeld = errors.New("rolebinding: the subject already holds the role")
+
+var ErrNotFound = errors.New("rolebinding: role binding not found")
+
 func Grant(ctx context.Context, rec *audit.Recorder, tx store.Store, m Mutation) (store.RoleBindingRow, bool, error) {
+	if err := tx.LockRoleBindings(ctx, m.Object, m.Key.ObjectID); err != nil {
+		return store.RoleBindingRow{}, false, err
+	}
 	if !rbac.IsBuiltinRole(m.Key.Role) {
 		if _, err := tx.LockRole(ctx, string(m.Object), m.Key.Role); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
@@ -99,16 +88,47 @@ func Grant(ctx context.Context, rec *audit.Recorder, tx store.Store, m Mutation)
 		}
 	}
 	row, created, err := tx.GrantRoleBinding(ctx, m.Object, m.Key)
+	if err == nil && !created && m.Options.RequireNew {
+		return row, false, ErrAlreadyHeld
+	}
 	if err != nil || !created {
 		return row, created, err
 	}
+	if m.Options.ManagedBy != "" {
+		if err := tx.SetRoleBindingManagedBy(ctx, m.Object, row.UID, m.Options.ManagedBy); err != nil {
+			return row, created, err
+		}
+		row.ManagedBy = m.Options.ManagedBy
+	}
 	grant, _ := Actions(m.Object)
-	_, err = rec.Record(ctx, tx, m.event(grant))
+	ev := m.event(grant)
+	if row.ManagedBy != "" {
+		ev.Details["manager"] = row.ManagedBy
+	}
+	_, err = rec.Record(ctx, tx, ev)
 	return row, created, err
 }
 
 func Revoke(ctx context.Context, rec *audit.Recorder, tx store.Store, m Mutation) (bool, error) {
-	n, err := tx.RevokeRoleBinding(ctx, m.Object, m.Key)
+	key := m.Key
+	key.UID = strings.ToLower(m.Options.UID)
+	if err := tx.LockRoleBindings(ctx, m.Object, m.Key.ObjectID); err != nil {
+		return false, err
+	}
+	current, err := tx.GetRoleBinding(ctx, m.Object, m.Key)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if key.UID != "" && current.UID != key.UID {
+		return false, nil
+	}
+	if err := managed.Check(ctx, current.ManagedBy); err != nil {
+		return false, err
+	}
+	n, err := tx.RevokeRoleBinding(ctx, m.Object, key)
 	if err != nil || n == 0 {
 		return false, err
 	}
@@ -203,6 +223,9 @@ func JoinGroup(ctx context.Context, rec *audit.Recorder, tx store.Store, actor a
 }
 
 func JoinWithGlobalRole(ctx context.Context, rec *audit.Recorder, tx store.Store, actor audit.Actor, member *audit.Subject, slug, role, reason string) error {
+	if err := tx.LockServiceAccountGraph(ctx); err != nil {
+		return err
+	}
 	g, err := EnsureGroup(ctx, rec, tx, actor, slug, reason)
 	if err != nil {
 		return err

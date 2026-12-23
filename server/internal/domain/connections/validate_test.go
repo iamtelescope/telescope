@@ -119,13 +119,13 @@ func TestMergeSecrets_AbsentValueNull(t *testing.T) {
 }
 
 func TestPresenceMap_CoversEveryDefinedKey(t *testing.T) {
-	pm := presenceMap("clickhouse", []string{"password"})
+	pm := presenceMap("clickhouse", []string{"password"}, nil)
 	assert.Equal(t, PresenceMap{
-		"password":        {Set: true},
+		"password":        {Set: true, Revision: legacyRevision},
 		"client_cert_key": {Set: false},
 	}, pm)
 
-	assert.Equal(t, PresenceMap{}, presenceMap("docker", nil))
+	assert.Equal(t, PresenceMap{}, presenceMap("docker", nil, nil))
 }
 
 func TestValidateClickhouse_PortRange(t *testing.T) {
@@ -173,7 +173,7 @@ func TestValidateDocker(t *testing.T) {
 }
 
 func TestValidateKubernetes_Happy(t *testing.T) {
-	d := KubernetesData{AuthMode: KubernetesAuthKubeconfig, KubeconfigHash: "abc123"}
+	d := KubernetesData{AuthMode: KubernetesAuthKubeconfig}
 	assert.Empty(t, validateData("kubernetes", &d))
 }
 
@@ -184,14 +184,13 @@ func TestValidateKubernetes_MissingFields(t *testing.T) {
 
 	errs := validateData("kubernetes", &KubernetesData{AuthMode: KubernetesAuthKubeconfig})
 
-	assert.NotContains(t, errs, "kubeconfig_hash", "the server computes the hash")
 	assert.Empty(t, errs, "no path means pasted content")
 	assert.NotContains(t, errs, "kubeconfig",
 		"the kubeconfig itself is validated as a secret, not as data")
 }
 
 func TestValidateKubernetes_MaxConcurrentRequestsMin(t *testing.T) {
-	d := KubernetesData{AuthMode: KubernetesAuthKubeconfig, KubeconfigHash: "y", MaxConcurrentRequests: ptr(0)}
+	d := KubernetesData{AuthMode: KubernetesAuthKubeconfig, MaxConcurrentRequests: ptr(0)}
 	assert.Contains(t, validateData("kubernetes", &d)["max_concurrent_requests"], "greater than or equal to 1")
 }
 

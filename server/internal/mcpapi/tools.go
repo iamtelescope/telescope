@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -17,6 +18,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/rbac"
 )
@@ -36,6 +38,14 @@ var coverageErrors = []ErrorRule{
 	{Match: As[*rbac.BindingsNotCoveredError](), ErrText: true},
 	{Match: As[*rbac.RoleChangeNotCoveredError](), ErrText: true},
 }
+
+type ManagerArg struct {
+	IgnoreManager bool `json:"ignore_manager,omitempty" jsonschema:"true: change it although another tool manages it; only when the person asks"`
+}
+
+func (a ManagerArg) IgnoresManager() bool { return a.IgnoreManager }
+
+type ignoresManager interface{ IgnoresManager() bool }
 
 type UserError struct {
 	Message string
@@ -112,6 +122,9 @@ func NewTool[In any](spec ToolSpec, call func(ctx context.Context, caller model.
 			caller, ok := callerFrom(ctx)
 			if !ok {
 				return nil, nil, errors.New("no caller")
+			}
+			if arg, ok := any(in).(ignoresManager); ok {
+				ctx = managed.WithIgnore(ctx, arg.IgnoresManager())
 			}
 			text, err := call(ctx, caller, in)
 			if err == nil && !spec.OwnBudget && len(text) > r.maxBytes {
@@ -230,6 +243,10 @@ func (r *registry) explain(ctx context.Context, spec ToolSpec, err error) (strin
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Sprintf("The tool ran longer than %s and was stopped. Ask for less: a shorter time range, fewer rows or a narrower filter.", r.timeout), toolTimeout
+	}
+	var elsewhere *managed.ElsewhereError
+	if errors.As(err, &elsewhere) {
+		return fmt.Sprintf("Nothing was changed: the object is managed by %s, and its next run can undo a change made here. Tell the person; call again with ignore_manager set to true only if they ask to change it here anyway.", strconv.Quote(elsewhere.By)), toolRefused
 	}
 	var invalid *listing.InvalidError
 	if errors.As(err, &invalid) {

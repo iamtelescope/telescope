@@ -67,7 +67,6 @@ const FIELDS_BY_KIND: Record<string, FieldSpec[]> = {
         { label: 'TLS server name', key: 'tls_server_name', showWhen: whenCredentials },
         { label: 'Client certificate', key: 'client_cert_data', block: true, showWhen: whenCredentials },
         { label: 'Kubeconfig path', key: 'kubeconfig_path', showWhen: whenKubeconfig },
-        { label: 'Kubeconfig hash', key: 'kubeconfig_hash', showWhen: whenKubeconfig },
         { label: 'Context filter', key: 'context_filter', flyql: 'query', showWhen: whenKubeconfig },
         { label: 'Max concurrent requests', key: 'max_concurrent_requests' },
     ],

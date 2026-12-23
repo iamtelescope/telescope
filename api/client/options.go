@@ -85,6 +85,7 @@ func WithRetryPolicy() Option {
 const (
 	keepaliveTime    = 30 * time.Second
 	keepaliveTimeout = 10 * time.Second
+	maxResponseBytes = 32 << 20
 )
 
 func (c *config) dialOptions() []grpc.DialOption {
@@ -100,6 +101,7 @@ func (c *config) dialOptions() []grpc.DialOption {
 	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(creds),
 		grpc.WithUserAgent(userAgent(c.userAgent)),
+		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(maxResponseBytes)),
 	}
 	switch {
 	case c.source != nil:

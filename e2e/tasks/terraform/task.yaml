@@ -1,0 +1,3 @@
+name: terraform
+description: The Terraform provider against this server, in a Terraform container - apply, an empty plan, import, destroy - with the result checked on the gRPC API.
+revertable: false

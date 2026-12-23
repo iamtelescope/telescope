@@ -12,6 +12,7 @@ import (
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 )
 
 type guardrailService struct {
@@ -127,6 +128,7 @@ func guardrailsToProto(r guardrailsdomain.Resource, l guardrailsdomain.Limits) *
 		MaxStreamBytesPerMinute: optionalInt32(l.MaxStreamBytesPerMin),
 		MaxStreamTargets:        optionalInt32(l.MaxStreamTargets),
 		Etag:                    l.Etag,
+		Manager:                 managerOutOf(l.ManagedBy),
 	}
 	if !l.UpdateTime.IsZero() {
 		out.UpdateTime = timestamppb.New(l.UpdateTime)
@@ -162,7 +164,7 @@ func guardrailFieldPath(key string) string {
 	if key == "update_mask" {
 		return key
 	}
-	return "limits." + key
+	return "guardrails." + key
 }
 
 func (s *guardrailService) GetGuardrails(ctx context.Context, req *telescopev1.GetGuardrailsRequest) (*telescopev1.Guardrails, error) {
@@ -181,17 +183,31 @@ func (s *guardrailService) GetGuardrails(ctx context.Context, req *telescopev1.G
 	return guardrailsToProto(res, l), nil
 }
 
+func (s *guardrailService) GetDefaultGuardrails(ctx context.Context, req *telescopev1.GetDefaultGuardrailsRequest) (*telescopev1.Guardrails, error) {
+	if _, err := callerFrom(ctx); err != nil {
+		return nil, err
+	}
+	kind, msg := guardrailResourceKind(req.GetKind())
+	if msg != "" {
+		return nil, invalidArgument(map[string]string{"kind": msg})
+	}
+	return guardrailsToProto(guardrailsdomain.Resource{Kind: kind}, guardrailsdomain.DefaultLimits(kind)), nil
+}
+
 func (s *guardrailService) UpdateGuardrails(ctx context.Context, req *telescopev1.UpdateGuardrailsRequest) (*telescopev1.Guardrails, error) {
 	caller, err := callerFrom(ctx)
 	if err != nil {
 		return nil, err
 	}
-	res, err := guardrailResource(req.GetGuardrails().GetResource(), "limits.resource")
+	res, err := guardrailResource(req.GetGuardrails().GetResource(), "guardrails.resource")
 	if err != nil {
 		return nil, err
 	}
+	in := guardrailsFromProto(req.GetGuardrails())
+	in.ManagedBy = managerInMask(req.GetGuardrails(), req.GetUpdateMask().GetPaths())
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	l, fieldErrs, err := s.limits.Update(ctx, caller, res, guardrailsFromProto(req.GetGuardrails()), req.GetUpdateMask().GetPaths())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	l, fieldErrs, err := s.limits.Update(ctx, caller, res, in, req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}

@@ -99,6 +99,12 @@
         "usage": "Host name or address [clickhouse, starrocks]"
       },
       {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      },
+      {
         "name": "kubeconfig-file",
         "type": "string",
         "usage": "Read the kubeconfig from this file"
@@ -317,6 +323,9 @@
           },
           "type": "object"
         },
+        "manager": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },
@@ -325,6 +334,22 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "secret_states": {
+          "additionalProperties": {
+            "description": "telescope.v1.SecretState",
+            "properties": {
+              "change_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
         },
         "slug": {
           "type": "string"

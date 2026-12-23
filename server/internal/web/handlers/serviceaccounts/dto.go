@@ -19,6 +19,7 @@ type accountResponse struct {
 	OwnerAccounts   int        `json:"owner_accounts"`
 	HasActiveOwner  *bool      `json:"has_active_owner,omitempty"`
 	Permissions     []string   `json:"permissions"`
+	Manager         string     `json:"manager,omitempty"`
 }
 
 type createRequest struct {
@@ -32,9 +33,10 @@ type updateRequest struct {
 }
 
 type roleBindingResponse struct {
-	Role  string            `json:"role"`
-	User  *roleBindingUser  `json:"user"`
-	Group *roleBindingGroup `json:"group"`
+	Role    string            `json:"role"`
+	User    *roleBindingUser  `json:"user"`
+	Group   *roleBindingGroup `json:"group"`
+	Manager string            `json:"manager,omitempty"`
 }
 
 type roleBindingUser struct {
@@ -65,8 +67,9 @@ func (r roleMutationRequest) toDomain() sadomain.RoleMutationInput {
 }
 
 type grantResponse struct {
-	Kind string `json:"kind"`
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-	Role string `json:"role"`
+	Kind    string `json:"kind"`
+	Slug    string `json:"slug"`
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Manager string `json:"manager,omitempty"`
 }

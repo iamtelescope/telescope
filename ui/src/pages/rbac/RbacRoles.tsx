@@ -11,6 +11,7 @@ import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
 import { RoleKindLabel } from '@/components/rbac/RoleKindLabel'
+import { ManagedLabel } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/rbac/roles orders by. */
@@ -45,19 +46,22 @@ export function RbacRoles() {
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
                 template: (role) => (
-                    <Link
-                        qa={`role-link-${role.type}-${role.slug}`}
-                        href={roleHref(role.type, role.slug)}
-                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                return
-                            }
-                            event.preventDefault()
-                            navigate(roleHref(role.type, role.slug))
-                        }}
-                    >
-                        {role.name}
-                    </Link>
+                    <Flex gap="spacing-2" alignItems="center">
+                        <Link
+                            qa={`role-link-${role.type}-${role.slug}`}
+                            href={roleHref(role.type, role.slug)}
+                            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                    return
+                                }
+                                event.preventDefault()
+                                navigate(roleHref(role.type, role.slug))
+                            }}
+                        >
+                            {role.name}
+                        </Link>
+                        <ManagedLabel manager={role.manager} />
+                    </Flex>
                 ),
             },
             {

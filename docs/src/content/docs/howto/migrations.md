@@ -12,6 +12,10 @@ Migrations are never applied by the server on start-up. That is deliberate: a
 deployment with more than one replica would have them racing to migrate the same
 database, so applying the schema is its own step that runs once.
 
+A migration that adds a column to a table in use waits up to 10 seconds for
+its lock and then fails without changing anything, so that it does not block
+the running servers. Run `telescope migrate up` again.
+
 ## Commands
 
 ```sh

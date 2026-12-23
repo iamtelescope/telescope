@@ -4,7 +4,8 @@ Usage:
   telescopectl group member add <group> <subject>... [flags]
 
 Flags:
-  -h, --help   help for add
+  -h, --help             help for add
+      --ignore-manager   Change the object even when another tool, such as Terraform, manages it
 
 Global Flags:
       --agent            Format the output for an AI agent (JSON, no prompts)

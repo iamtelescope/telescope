@@ -63,11 +63,12 @@ const (
 	// of the role where it is bound, globally for a global role; then
 	// ErrorInfo.metadata carries `role` and `missing_permissions`, a
 	// comma-separated list, and the status message names them too.
-	// AddGroupMembers, RemoveGroupMembers, DeleteGroup, SetUserActive and
-	// RegenerateInvite need that for every role the group or the user holds,
-	// the user's groups included; the message names what is missing where
-	// the caller may grant roles and says only that more is missing
-	// elsewhere.
+	// SetRoleBindings needs that for each binding it grants or revokes.
+	// AddGroupMembers, RemoveGroupMembers, SetGroupMembers, DeleteGroup,
+	// SetUserActive and RegenerateInvite need that for every role the group
+	// or the user holds, the user's groups included; the message names what
+	// is missing where the caller may grant roles and says only that more is
+	// missing elsewhere.
 	ErrorReason_EXCEEDS_CALLER_ACCESS ErrorReason = 9
 	// Sent with FAILED_PRECONDITION: UpdateRole or DeleteRole on a built-in
 	// role, which only a new Telescope version changes.
@@ -76,6 +77,29 @@ const (
 	// current one; somebody changed the object after it was read. Read it
 	// again and repeat the change.
 	ErrorReason_ETAG_MISMATCH ErrorReason = 11
+	// The object, the grant or the membership the call would create is
+	// already there. Sent with ALREADY_EXISTS, and with INVALID_ARGUMENT
+	// where a create has always answered so: CreateRole, and the creates of
+	// guardrail overrides.
+	ErrorReason_ALREADY_EXISTS ErrorReason = 12
+	// Sent with ABORTED: the `revision` of SetRoleBindings or
+	// SetGroupMembers is not the current one; somebody changed the list after
+	// it was read. Read it again and repeat the change.
+	ErrorReason_REVISION_MISMATCH ErrorReason = 13
+	// Sent with FAILED_PRECONDITION: after SetRoleBindings or SetGroupMembers
+	// the caller would no longer be allowed to change that list.
+	ErrorReason_LOSES_ACCESS ErrorReason = 14
+	// Sent with FAILED_PRECONDITION: the members of the group come from the
+	// `group_mapping` of an OIDC provider, which sets them at every sign-in.
+	// SetGroupMembers refuses such a group; AddGroupMembers and
+	// RemoveGroupMembers refuse only the users of that provider.
+	ErrorReason_OIDC_MANAGED_GROUP ErrorReason = 15
+	// Sent with FAILED_PRECONDITION: the object has a `manager`, such as
+	// `terraform`, and the request neither is from that manager nor sets
+	// `ignore_manager`. The metadata key `manager` holds the value. Repeat the
+	// call with `ignore_manager` to make the change anyway; the manager may
+	// undo it.
+	ErrorReason_MANAGED_ELSEWHERE ErrorReason = 16
 )
 
 // Enum value maps for ErrorReason.
@@ -93,6 +117,11 @@ var (
 		9:  "EXCEEDS_CALLER_ACCESS",
 		10: "BUILTIN_ROLE",
 		11: "ETAG_MISMATCH",
+		12: "ALREADY_EXISTS",
+		13: "REVISION_MISMATCH",
+		14: "LOSES_ACCESS",
+		15: "OIDC_MANAGED_GROUP",
+		16: "MANAGED_ELSEWHERE",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED": 0,
@@ -107,6 +136,11 @@ var (
 		"EXCEEDS_CALLER_ACCESS":    9,
 		"BUILTIN_ROLE":             10,
 		"ETAG_MISMATCH":            11,
+		"ALREADY_EXISTS":           12,
+		"REVISION_MISMATCH":        13,
+		"LOSES_ACCESS":             14,
+		"OIDC_MANAGED_GROUP":       15,
+		"MANAGED_ELSEWHERE":        16,
 	}
 )
 
@@ -141,7 +175,7 @@ var File_telescope_v1_errors_proto protoreflect.FileDescriptor
 
 const file_telescope_v1_errors_proto_rawDesc = "" +
 	"\n" +
-	"\x19telescope/v1/errors.proto\x12\ftelescope.v1*\xa0\x02\n" +
+	"\x19telescope/v1/errors.proto\x12\ftelescope.v1*\x8c\x03\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11CONNECTION_IN_USE\x10\x01\x12\x17\n" +
@@ -156,7 +190,12 @@ const file_telescope_v1_errors_proto_rawDesc = "" +
 	"\x15EXCEEDS_CALLER_ACCESS\x10\t\x12\x10\n" +
 	"\fBUILTIN_ROLE\x10\n" +
 	"\x12\x11\n" +
-	"\rETAG_MISMATCH\x10\vBGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
+	"\rETAG_MISMATCH\x10\v\x12\x12\n" +
+	"\x0eALREADY_EXISTS\x10\f\x12\x15\n" +
+	"\x11REVISION_MISMATCH\x10\r\x12\x10\n" +
+	"\fLOSES_ACCESS\x10\x0e\x12\x16\n" +
+	"\x12OIDC_MANAGED_GROUP\x10\x0f\x12\x15\n" +
+	"\x11MANAGED_ELSEWHERE\x10\x10BGZEgithub.com/iamtelescope/telescope/api/gen/go/telescope/v1;telescopev1b\x06proto3"
 
 var (
 	file_telescope_v1_errors_proto_rawDescOnce sync.Once

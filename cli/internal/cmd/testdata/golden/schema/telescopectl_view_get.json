@@ -39,6 +39,9 @@
         "limit": {
           "type": "integer"
         },
+        "manager": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

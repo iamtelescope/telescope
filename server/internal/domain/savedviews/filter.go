@@ -16,6 +16,7 @@ var Filter = filtering.NewSet(
 	filtering.Field{Name: "updater", Column: "(SELECT o.username FROM users o WHERE o.id = v.updated_by_id)", Type: "text", Nullable: true},
 	filtering.Field{Name: "create_time", Column: "v.created_at", Type: "timestamptz"},
 	filtering.Field{Name: "update_time", Column: "v.updated_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "v.managed_by", Type: "text"},
 )
 
 var NotFilterable = []string{"etag", "start", "end", "time_zone", "limit", "graph_group_column", "show_graph", "context_columns", "permissions"}

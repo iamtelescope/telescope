@@ -2,12 +2,15 @@ package connections
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/iamtelescope/telescope/internal/crypto"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
@@ -17,8 +20,53 @@ import (
 var ErrSecretsUnavailable = errors.New("connections: connection secrets are unavailable")
 
 type SecretPresence struct {
-	Set        bool `json:"set"`
-	Unreadable bool `json:"unreadable,omitempty"`
+	Set        bool       `json:"set"`
+	Unreadable bool       `json:"unreadable,omitempty"`
+	Revision   string     `json:"revision,omitempty"`
+	ChangedAt  *time.Time `json:"changed_at,omitempty"`
+}
+
+const legacyRevision = "0"
+
+type secretRevision struct {
+	ID        string    `json:"id"`
+	ChangedAt time.Time `json:"changed_at"`
+}
+
+type secretRevisions map[string]secretRevision
+
+func newSecretRevision(now time.Time) secretRevision {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return secretRevision{ID: hex.EncodeToString(b), ChangedAt: now.UTC()}
+}
+
+func nextRevisions(prev secretRevisions, before secretBag, beforeKnown bool, after secretBag, now time.Time) secretRevisions {
+	out := make(secretRevisions, len(after))
+	for k, v := range after {
+		old, had := before[k]
+		if beforeKnown && had && old == v {
+			if rev, ok := prev[k]; ok {
+				out[k] = rev
+			}
+			continue
+		}
+		out[k] = newSecretRevision(now)
+	}
+	return out
+}
+
+func secretsBefore(ctx context.Context, before secretBag, sent SecretInput) secretBag {
+	if !conditional.ValidateOnly(ctx) {
+		return before
+	}
+	out := maps.Clone(before)
+	for k, v := range sent {
+		if v != nil && !v.IsEmpty() {
+			delete(out, k)
+		}
+	}
+	return out
 }
 
 type PresenceMap map[string]SecretPresence
@@ -95,11 +143,20 @@ func mergeSecrets(kind string, d Data, stored secretBag, in SecretInput) secretB
 	return out
 }
 
-func presenceMap(kind string, present []string) PresenceMap {
+func presenceMap(kind string, present []string, revs secretRevisions) PresenceMap {
 	keys := secretKeysByKind[kind]
 	out := make(PresenceMap, len(keys))
 	for _, k := range keys {
-		out[k] = SecretPresence{Set: slices.Contains(present, k)}
+		p := SecretPresence{Set: slices.Contains(present, k)}
+		if p.Set {
+			p.Revision = legacyRevision
+			if rev, ok := revs[k]; ok {
+				p.Revision = rev.ID
+				changed := rev.ChangedAt
+				p.ChangedAt = &changed
+			}
+		}
+		out[k] = p
 	}
 	return out
 }
@@ -126,19 +183,25 @@ func patchCoversEverySecret(kind string, d Data, in SecretInput) bool {
 }
 
 type secretsColumn struct {
-	Keys     []string        `json:"keys"`
-	Envelope json.RawMessage `json:"envelope"`
+	Keys      []string        `json:"keys"`
+	Envelope  json.RawMessage `json:"envelope"`
+	Revisions secretRevisions `json:"revisions,omitempty"`
 }
 
 func storedSecretKeys(raw []byte) ([]string, error) {
+	keys, _, err := storedSecretState(raw)
+	return keys, err
+}
+
+func storedSecretState(raw []byte) ([]string, secretRevisions, error) {
 	if len(raw) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var col secretsColumn
 	if err := json.Unmarshal(raw, &col); err != nil {
-		return nil, secretsFailure(fmt.Errorf("malformed secrets column: %w", err))
+		return nil, nil, secretsFailure(fmt.Errorf("malformed secrets column: %w", err))
 	}
-	return col.Keys, nil
+	return col.Keys, col.Revisions, nil
 }
 
 type SecretResolver interface {
@@ -157,7 +220,7 @@ func secretsAAD(id int64, kind string, keys []string) []byte {
 	return fmt.Appendf(nil, "connection:%d:%s:%s", id, kind, strings.Join(keys, ","))
 }
 
-func (s *Secrets) seal(ctx context.Context, id int64, kind string, bag secretBag) ([]byte, error) {
+func (s *Secrets) seal(ctx context.Context, id int64, kind string, bag secretBag, revs secretRevisions) ([]byte, error) {
 	if len(bag) == 0 {
 		return nil, nil
 	}
@@ -179,7 +242,7 @@ func (s *Secrets) seal(ctx context.Context, id int64, kind string, bag secretBag
 	if err != nil {
 		return nil, err
 	}
-	column, err := json.Marshal(secretsColumn{Keys: keys, Envelope: raw})
+	column, err := json.Marshal(secretsColumn{Keys: keys, Envelope: raw, Revisions: revs})
 	if err != nil {
 		return nil, fmt.Errorf("connections: marshal secrets column: %w", err)
 	}
@@ -277,7 +340,8 @@ func (s *Secrets) Rewrap(ctx context.Context, conn store.Connection, from *Secre
 	if err != nil {
 		return nil, false, err
 	}
-	column, err := s.seal(ctx, conn.ID, conn.Kind, bag)
+	_, revs, _ := storedSecretState(conn.Secrets)
+	column, err := s.seal(ctx, conn.ID, conn.Kind, bag, revs)
 	clear(bag)
 	if err != nil {
 		return nil, false, err

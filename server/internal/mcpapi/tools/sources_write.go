@@ -155,6 +155,7 @@ type updateSourceIn struct {
 	DefaultColumns     []string                     `json:"default_columns,omitempty" jsonschema:"the whole new list"`
 	Scope              []scopeFieldIO               `json:"scope,omitempty" jsonschema:"clickhouse and starrocks: the whole new list of scope fields; an empty list removes them"`
 	SeverityRules      *sourcesdomain.SeverityRules `json:"severity_rules,omitempty" jsonschema:"the whole new set of rules"`
+	mcpapi.ManagerArg
 }
 
 type sourceSlugIn struct {
@@ -276,11 +277,16 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			Needs:       needs(rbac.RoleKindSource, rbac.PermSourceDelete),
 			Visible:     holds(rbac.RoleKindSource, rbac.PermSourceDelete),
 			Errors:      sourceWriteErrors,
-		}, func(ctx context.Context, caller model.Principal, in sourceSlugIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedSourceSlugIn) (string, error) {
 			if err := d.Sources.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
 			return asJSON(deletedOut{Deleted: in.Slug})
 		}),
 	}
+}
+
+type managedSourceSlugIn struct {
+	sourceSlugIn
+	mcpapi.ManagerArg
 }

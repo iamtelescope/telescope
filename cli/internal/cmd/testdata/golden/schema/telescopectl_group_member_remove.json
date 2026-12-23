@@ -1,7 +1,14 @@
 {
   "data": {
     "command": "telescopectl group member remove",
-    "flags": [],
+    "flags": [
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      }
+    ],
     "output": {
       "description": "telescope.v1.RemoveGroupMembersResponse",
       "properties": {},
@@ -11,7 +18,7 @@
       "telescope.v1.GroupService/RemoveGroupMembers"
     ],
     "short": "Remove members",
-    "usage": "telescopectl group member remove <group> <subject>..."
+    "usage": "telescopectl group member remove <group> <subject>... [flags]"
   },
   "next": []
 }

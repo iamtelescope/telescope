@@ -4,6 +4,7 @@ import "github.com/iamtelescope/telescope/internal/domain/filtering"
 
 var GrantFilter = filtering.NewSet(
 	filtering.Field{Name: "slug", Type: "text"},
+	filtering.Field{Name: "uid", Type: "text"},
 	filtering.Field{Name: "name", Type: "text"},
 	filtering.Field{Name: "client_id", Type: "text"},
 	filtering.Field{Name: "client_kind", Type: "text", Values: filtering.Same(
@@ -17,3 +18,5 @@ var GrantFilter = filtering.NewSet(
 	filtering.Field{Name: "last_use_time", Type: "timestamptz"},
 	filtering.Field{Name: "refresh_expire_time", Type: "timestamptz"},
 )
+
+var GrantNotFilterable = []string{"etag"}

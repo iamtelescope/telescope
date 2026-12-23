@@ -80,26 +80,47 @@ func (s *Store) RevokeGlobalRoleFromUser(ctx context.Context, userID int64, role
 	return mapErr(err)
 }
 
-func selectUserGlobalRoles(ctx context.Context, q querier, userIDs []int64) (map[int64][]string, error) {
-	if len(userIDs) == 0 {
-		return map[int64][]string{}, nil
+type globalRoles struct {
+	slugs    []string
+	managers map[string]string
+}
+
+func orNoRoles(slugs []string) []string {
+	if slugs == nil {
+		return []string{}
+	}
+	return slugs
+}
+
+func selectGlobalRoles(ctx context.Context, q querier, subjectColumn string, ids []int64) (map[int64]globalRoles, error) {
+	if len(ids) == 0 {
+		return map[int64]globalRoles{}, nil
 	}
 	var rows []struct {
-		UserID int64  `db:"user_id"`
-		Role   string `db:"role"`
+		SubjectID int64  `db:"subject_id"`
+		Role      string `db:"role"`
+		ManagedBy string `db:"managed_by"`
 	}
 	err := pgxscan.Select(ctx, q, &rows, `
-		SELECT user_id, role
+		SELECT `+subjectColumn+` AS subject_id, role, managed_by
 		FROM global_role_bindings
-		WHERE user_id = ANY($1)
-		ORDER BY user_id, role
-	`, userIDs)
+		WHERE `+subjectColumn+` = ANY($1)
+		ORDER BY 1, 2
+	`, ids)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	out := make(map[int64][]string, len(userIDs))
+	out := make(map[int64]globalRoles, len(ids))
 	for _, r := range rows {
-		out[r.UserID] = append(out[r.UserID], r.Role)
+		held := out[r.SubjectID]
+		held.slugs = append(held.slugs, r.Role)
+		if r.ManagedBy != "" {
+			if held.managers == nil {
+				held.managers = map[string]string{}
+			}
+			held.managers[r.Role] = r.ManagedBy
+		}
+		out[r.SubjectID] = held
 	}
 	return out, nil
 }

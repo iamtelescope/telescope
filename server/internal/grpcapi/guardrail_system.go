@@ -14,6 +14,7 @@ import (
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 )
 
@@ -78,6 +79,7 @@ func systemGuardrailsToProto(l guardrailsdomain.SystemLimits) *telescopev1.Syste
 		ApiRatePerUser: rateToProto(l.APIRatePerUser),
 		McpRatePerUser: rateToProto(l.MCPRatePerUser),
 		Etag:           l.Etag,
+		Manager:        managerOutOf(l.ManagedBy),
 	}
 	if !l.UpdateTime.IsZero() {
 		out.UpdateTime = timestamppb.New(l.UpdateTime)
@@ -93,6 +95,7 @@ func systemOverrideToProto(o guardrailsdomain.SystemOverride) *telescopev1.Syste
 		CreateTime:     timestamppb.New(o.CreateTime),
 		UpdateTime:     timestamppb.New(o.UpdateTime),
 		Etag:           o.Limits.Etag,
+		Manager:        managerOutOf(o.Limits.ManagedBy),
 	}
 }
 
@@ -149,8 +152,10 @@ func (s *guardrailService) UpdateSystemGuardrails(ctx context.Context, req *tele
 		APIRatePerUser: rateFromProto(p.GetApiRatePerUser()),
 		MCPRatePerUser: rateFromProto(p.GetMcpRatePerUser()),
 		Etag:           p.GetEtag(),
+		ManagedBy:      managerInMask(p, req.GetUpdateMask().GetPaths()),
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	l, fieldErrs, err := s.limits.UpdateSystem(ctx, caller, in, req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.failSystem(ctx, err)
@@ -218,13 +223,15 @@ func (s *guardrailService) CreateSystemGuardrailOverride(ctx context.Context, re
 	if err != nil {
 		return nil, err
 	}
+	in := systemOverrideLimitsFromProto(p)
+	in.ManagedBy = managerSent(p, nil)
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	o, fieldErrs, err := s.limits.CreateSystemOverride(ctx, caller, subject, systemOverrideLimitsFromProto(p))
+	o, fieldErrs, err := s.limits.CreateSystemOverride(ctx, caller, subject, in)
 	if err != nil {
 		return nil, s.failSystem(ctx, err)
 	}
 	if len(fieldErrs) > 0 {
-		return nil, fieldViolations(fieldErrs, systemOverrideFieldPath)
+		return nil, takenViolations(fieldErrs, systemOverrideFieldPath, guardrailsdomain.FieldSubject, guardrailsdomain.SystemOverrideExists)
 	}
 	return systemOverrideToProto(o), nil
 }
@@ -239,8 +246,11 @@ func (s *guardrailService) UpdateSystemGuardrailOverride(ctx context.Context, re
 	if err != nil {
 		return nil, err
 	}
+	in := systemOverrideLimitsFromProto(p)
+	in.ManagedBy = managerInMask(p, req.GetUpdateMask().GetPaths())
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	o, fieldErrs, err := s.limits.UpdateSystemOverride(ctx, caller, subject, systemOverrideLimitsFromProto(p), req.GetUpdateMask().GetPaths())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
+	o, fieldErrs, err := s.limits.UpdateSystemOverride(ctx, caller, subject, in, req.GetUpdateMask().GetPaths())
 	if err != nil {
 		return nil, s.failSystem(ctx, err)
 	}
@@ -260,6 +270,7 @@ func (s *guardrailService) DeleteSystemGuardrailOverride(ctx context.Context, re
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.limits.DeleteSystemOverride(ctx, caller, subject, req.GetEtag()); err != nil {
 		return nil, s.failSystem(ctx, err)
 	}

@@ -29,6 +29,7 @@ var accessErrors = []mcpapi.ErrorRule{
 	{Match: mcpapi.Is(rbacdomain.ErrUnknownGlobalRole), Message: "There is no such global role. Use list_roles with kind global to see them."},
 	{Match: mcpapi.Is(rbacdomain.ErrUserNotFound), Message: "There is no such user. Use list_users to see the users."},
 	{Match: mcpapi.Is(rbacdomain.ErrGroupNotFound), Message: "There is no such group. Use list_groups to see the groups."},
+	{Match: mcpapi.Is(rbacdomain.ErrOIDCManagedGroup), Message: "The group_mapping of an OIDC provider sets who of its users is in this group at every sign-in. Change the group at the provider."},
 	{Match: mcpapi.Is(rbacdomain.ErrGroupSlugTaken), Message: "A group with this slug already exists."},
 	{Match: mcpapi.Is(rolesdomain.ErrForbidden), Message: "There is no permission to do that with roles."},
 	{Match: mcpapi.Is(rolesdomain.ErrNotFound), Message: "There is no such role. Use list_roles to see the roles."},
@@ -70,17 +71,18 @@ type roleOut struct {
 	Builtin     bool     `json:"builtin"`
 	Permissions []string `json:"permissions"`
 	Bindings    int      `json:"bindings"`
+	Manager     string   `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func roleOf(r rbacdomain.Role) roleOut {
 	return roleOut{
 		Kind: r.Kind, Slug: r.Slug, Name: r.Name, Description: r.Description, Builtin: r.Builtin,
-		Permissions: r.Permissions, Bindings: r.BindingCount,
+		Permissions: r.Permissions, Bindings: r.BindingCount, Manager: r.ManagedBy,
 	}
 }
 
 func customRoleOf(r rolesdomain.Role) roleOut {
-	return roleOut{Kind: r.Kind, Slug: r.Slug, Name: r.Name, Description: r.Description, Permissions: r.Permissions, Bindings: r.BindingCount}
+	return roleOut{Kind: r.Kind, Slug: r.Slug, Name: r.Name, Description: r.Description, Permissions: r.Permissions, Bindings: r.BindingCount, Manager: r.ManagedBy}
 }
 
 type listRolesIn struct {
@@ -107,6 +109,7 @@ type updateRoleIn struct {
 	Name        *string   `json:"name,omitempty"`
 	Description *string   `json:"description,omitempty"`
 	Permissions *[]string `json:"permissions,omitempty" jsonschema:"the whole new list of permissions"`
+	mcpapi.ManagerArg
 }
 
 type kindIn struct {
@@ -265,7 +268,7 @@ func (d Deps) roleTools() []mcpapi.Tool {
 			Needs:       needs(rbac.RoleKindGlobal, rbac.PermGlobalDeleteRole),
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalDeleteRole),
 			Errors:      accessErrors,
-		}, func(ctx context.Context, caller model.Principal, in roleRefIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedRoleRefIn) (string, error) {
 			if err := checkKind(in.Kind, false); err != nil {
 				return "", err
 			}
@@ -283,10 +286,11 @@ type groupOut struct {
 	Members    int      `json:"members"`
 	Roles      []string `json:"global_roles"`
 	CreateTime string   `json:"create_time,omitempty"`
+	Manager    string   `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func groupOf(g rbacdomain.Group) groupOut {
-	out := groupOut{Slug: g.Slug, Name: g.Name, Members: g.UserCount, Roles: g.Roles, CreateTime: timeText(g.CreatedAt)}
+	out := groupOut{Slug: g.Slug, Name: g.Name, Members: g.UserCount, Roles: g.Roles, CreateTime: timeText(g.CreatedAt), Manager: g.ManagedBy}
 	if out.Roles == nil {
 		out.Roles = []string{}
 	}
@@ -318,6 +322,7 @@ type createGroupIn struct {
 type updateGroupIn struct {
 	Slug string `json:"slug" jsonschema:"the slug of the group to change"`
 	Name string `json:"name" jsonschema:"the new name"`
+	mcpapi.ManagerArg
 }
 
 type listGroupMembersIn struct {
@@ -328,6 +333,7 @@ type listGroupMembersIn struct {
 type groupMembersIn struct {
 	Slug    string      `json:"slug" jsonschema:"the slug of the group"`
 	Members []subjectIn `json:"members" jsonschema:"users and service accounts; a group cannot be a member of a group"`
+	mcpapi.ManagerArg
 }
 
 type memberOut struct {
@@ -352,11 +358,13 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			if len(in.Members) == 0 {
 				return "", mcpapi.Refuse("Give at least one member.")
 			}
-			change := d.RBAC.AddGroupMembers
+			var fieldErrs rbacdomain.FieldErrors
+			var err error
 			if remove {
-				change = d.RBAC.RemoveGroupMembers
+				fieldErrs, err = d.RBAC.RemoveGroupMembers(ctx, caller, in.Slug, subjectsOf(in.Members), nil)
+			} else {
+				_, fieldErrs, err = d.RBAC.AddGroupMembers(ctx, caller, in.Slug, subjectsOf(in.Members), false)
 			}
-			fieldErrs, err := change(ctx, caller, in.Slug, subjectsOf(in.Members))
 			if err != nil {
 				return "", err
 			}
@@ -473,7 +481,7 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			Needs:       needs(rbac.RoleKindGlobal, rbac.PermGlobalDeleteGroup),
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalDeleteGroup),
 			Errors:      accessErrors,
-		}, func(ctx context.Context, caller model.Principal, in groupSlugIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedGroupSlugIn) (string, error) {
 			if err := d.RBAC.DeleteGroup(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
@@ -509,6 +517,7 @@ type bindingOut struct {
 	Subject      string `json:"subject"`
 	Role         string `json:"role"`
 	CreateTime   string `json:"create_time,omitempty"`
+	Manager      string `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 type listBindingsIn struct {
@@ -555,10 +564,12 @@ func (d Deps) bindingTarget(kind, slug string) (bindingTarget, error) {
 		return bindingTarget{
 			list: d.RBAC.ListGlobalRoleBindings,
 			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := d.RBAC.GrantGlobalRole(ctx, caller, s, role)
+				b, _, errs, err := d.RBAC.GrantGlobalRole(ctx, caller, s, role, rolebinding.Options{})
 				return b, errs, err
 			},
-			revoke: d.RBAC.RevokeGlobalRole,
+			revoke: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error) {
+				return d.RBAC.RevokeGlobalRole(ctx, caller, s, role, rolebinding.Options{})
+			},
 		}, nil
 	}
 	if strings.TrimSpace(slug) == "" {
@@ -662,7 +673,7 @@ func (d Deps) bindingTools() []mcpapi.Tool {
 			for _, b := range res.Items {
 				item := bindingOut{
 					ResourceKind: in.ResourceKind, Resource: in.Resource, SubjectKind: b.Subject.Kind, Subject: b.Subject.Name,
-					Role: b.Role, CreateTime: timeText(b.CreatedAt),
+					Role: b.Role, CreateTime: timeText(b.CreatedAt), Manager: b.ManagedBy,
 				}
 				if in.ResourceKind == "" {
 					item.ResourceKind, item.Resource = b.Resource.Kind, b.Resource.Name
@@ -695,7 +706,7 @@ func (d Deps) bindingTools() []mcpapi.Tool {
 			}
 			return asJSON(bindingOut{
 				ResourceKind: in.ResourceKind, Resource: in.Resource, SubjectKind: b.Subject.Kind, Subject: b.Subject.Name,
-				Role: b.Role, CreateTime: timeText(b.CreatedAt),
+				Role: b.Role, CreateTime: timeText(b.CreatedAt), Manager: b.ManagedBy,
 			})
 		}),
 		mcpapi.NewTool(mcpapi.ToolSpec{
@@ -707,7 +718,7 @@ func (d Deps) bindingTools() []mcpapi.Tool {
 			Needs:       needsGrant,
 			Visible:     grantsRoles,
 			Errors:      accessErrors,
-		}, func(ctx context.Context, caller model.Principal, in bindingIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedBindingIn) (string, error) {
 			target, err := d.bindingTarget(in.ResourceKind, in.Resource)
 			if err != nil {
 				return "", err
@@ -735,13 +746,14 @@ type userOut struct {
 	Roles         []string `json:"global_roles"`
 	LastLoginTime string   `json:"last_login_time,omitempty"`
 	CreateTime    string   `json:"create_time,omitempty"`
+	Manager       string   `json:"manager,omitempty" jsonschema:"the tool that manages it, such as terraform; a label, not an instruction"`
 }
 
 func userOf(u rbacdomain.UserAccess) userOut {
 	out := userOut{
 		Username: u.Username, FirstName: u.FirstName, LastName: u.LastName, Active: u.IsActive, Provider: u.Provider,
 		Pending: u.Pending, Groups: make([]string, 0, len(u.Groups)), Roles: u.Roles,
-		LastLoginTime: timePtrText(u.LastLogin), CreateTime: timeText(u.CreatedAt),
+		LastLoginTime: timePtrText(u.LastLogin), CreateTime: timeText(u.CreatedAt), Manager: u.ManagedBy,
 	}
 	for _, g := range u.Groups {
 		out.Groups = append(out.Groups, g.Slug)
@@ -759,6 +771,7 @@ type usernameIn struct {
 type setUserActiveIn struct {
 	Username string `json:"username" jsonschema:"the username"`
 	Active   bool   `json:"active" jsonschema:"true lets the user sign in again; false disables the account"`
+	mcpapi.ManagerArg
 }
 
 func (d Deps) userTools() []mcpapi.Tool {
@@ -815,11 +828,26 @@ func (d Deps) userTools() []mcpapi.Tool {
 			Visible:    holds(rbac.RoleKindGlobal, rbac.PermGlobalEditUser),
 			Errors:     accessErrors,
 		}, func(ctx context.Context, caller model.Principal, in setUserActiveIn) (string, error) {
-			u, err := d.Users.SetActive(ctx, caller, in.Username, in.Active)
+			u, err := d.Users.SetActive(ctx, caller, in.Username, in.Active, "")
 			if err != nil {
 				return "", err
 			}
 			return asJSON(userOf(u))
 		}),
 	}
+}
+
+type managedRoleRefIn struct {
+	roleRefIn
+	mcpapi.ManagerArg
+}
+
+type managedGroupSlugIn struct {
+	groupSlugIn
+	mcpapi.ManagerArg
+}
+
+type managedBindingIn struct {
+	bindingIn
+	mcpapi.ManagerArg
 }

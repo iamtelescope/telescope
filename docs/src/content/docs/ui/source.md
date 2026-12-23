@@ -297,6 +297,13 @@ Creating a source requires two permissions:
 `use` on a connection alone is not sufficient to create sources.
 :::
 
+## Managed by another tool
+
+A source that a tool such as Terraform manages has a **Managed by terraform**
+banner on its page, and Telescope asks **Change anyway?** before it saves a
+change to it. It works as for a
+[connection](/ui/connection#managed-by-another-tool).
+
 ## Deleting sources
 
 To delete a source, open its page and click **Delete**.

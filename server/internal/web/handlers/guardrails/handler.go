@@ -11,6 +11,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/web/weblist"
@@ -79,6 +80,7 @@ type limitsJSON struct {
 	MaxStreamBytesPerMin *int       `json:"max_stream_bytes_per_minute"`
 	MaxStreamTargets     *int       `json:"max_stream_targets"`
 	UpdateTime           *time.Time `json:"update_time,omitempty"`
+	Manager              string     `json:"manager,omitempty"`
 }
 
 type resourceJSON struct {
@@ -224,6 +226,7 @@ func limitsOut(l guardrailsdomain.Limits) limitsJSON {
 		MaxStreamsPerUser:    l.MaxStreamsPerUser,
 		MaxStreamBytesPerMin: l.MaxStreamBytesPerMin,
 		MaxStreamTargets:     l.MaxStreamTargets,
+		Manager:              managed.Initial(l.ManagedBy),
 	}
 	if !l.UpdateTime.IsZero() {
 		t := l.UpdateTime

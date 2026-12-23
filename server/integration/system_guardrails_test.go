@@ -658,8 +658,8 @@ func TestGRPCLimits_MCPLogCeilings(t *testing.T) {
 		UpdateMask: mask("mcp_logs_max_rows", "mcp_logs_max_bytes"),
 	})
 	assert.Equal(t, codes.InvalidArgument, status.Code(err))
-	assert.NotEmpty(t, fieldsOf(err)["limits.mcp_logs_max_rows"], "a resource cannot raise the server's maximum")
-	assert.NotEmpty(t, fieldsOf(err)["limits.mcp_logs_max_bytes"])
+	assert.NotEmpty(t, fieldsOf(err)["guardrails.mcp_logs_max_rows"], "a resource cannot raise the server's maximum")
+	assert.NotEmpty(t, fieldsOf(err)["guardrails.mcp_logs_max_bytes"])
 
 	updated, err := g.c.Guardrails.Update(g.adminCtx, &telescopev1.UpdateGuardrailsRequest{
 		Guardrails: &telescopev1.Guardrails{Resource: g.source(), McpLogsMaxRows: proto.Int32(100)},

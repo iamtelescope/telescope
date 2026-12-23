@@ -30,8 +30,11 @@ func UserAccessFromStore(r store.UserWithGroups) UserAccess {
 		InviteExpiresAt: r.User.InviteExpiresAt,
 		InviteExpired:   pending && r.User.InviteExpiresAt != nil && r.User.InviteExpiresAt.Before(time.Now()),
 		Roles:           orEmpty(r.Roles),
+		RoleManagers:    r.RoleManagers,
 		CreatedAt:       r.User.CreatedAt,
 		UpdatedAt:       r.User.UpdatedAt,
+		ManagedBy:       r.User.ManagedBy,
+		Etag:            r.User.Etag,
 	}
 }
 
@@ -44,7 +47,7 @@ func GlobalRolesVisible(ctx context.Context, s rbac.GlobalRBACStore, caller mode
 }
 
 func (u UserAccess) WithoutGlobalRoles() UserAccess {
-	u.Roles = []string{}
+	u.Roles, u.RoleManagers = []string{}, nil
 	groups := make([]GroupRef, len(u.Groups))
 	for i, g := range u.Groups {
 		g.Roles = []string{}
@@ -60,15 +63,17 @@ func simpleUserFromStore(u store.User) SimpleUser {
 
 func groupFromStore(r store.GroupWithDetails) Group {
 	return Group{
-		ID:        r.Group.ID,
-		UID:       r.Group.UID,
-		Slug:      r.Group.Slug,
-		Name:      r.Group.Name,
-		UserCount: r.UserCount,
-		Roles:     orEmpty(r.Roles),
-		Etag:      r.Group.Etag,
-		CreatedAt: r.Group.CreatedAt,
-		UpdatedAt: r.Group.UpdatedAt,
+		ID:           r.Group.ID,
+		UID:          r.Group.UID,
+		Slug:         r.Group.Slug,
+		Name:         r.Group.Name,
+		UserCount:    r.UserCount,
+		Roles:        orEmpty(r.Roles),
+		RoleManagers: r.RoleManagers,
+		ManagedBy:    r.Group.ManagedBy,
+		Etag:         r.Group.Etag,
+		CreatedAt:    r.Group.CreatedAt,
+		UpdatedAt:    r.Group.UpdatedAt,
 	}
 }
 
@@ -82,6 +87,7 @@ func groupMemberFromStore(m store.GroupMember) GroupMember {
 		LastName:  m.LastName,
 		IsActive:  m.IsActive,
 		LastLogin: m.LastLoginAt,
+		UID:       m.UID,
 	}
 }
 
@@ -100,6 +106,7 @@ func roleFrom(kind string, r rbac.Role, counts map[string]store.GlobalRoleBindin
 		Builtin:      rbac.IsBuiltinRole(r.Slug),
 		Permissions:  append(append([]string{}, r.Permissions...), r.Unknown...),
 		BindingCount: bindings[r.Slug],
+		ManagedBy:    r.ManagedBy,
 		Etag:         r.Etag,
 		CreatedAt:    r.CreatedAt,
 		UpdatedAt:    r.UpdatedAt,

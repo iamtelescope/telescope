@@ -9,6 +9,7 @@ import (
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	settingsdomain "github.com/iamtelescope/telescope/internal/domain/settings"
 )
 
@@ -38,7 +39,7 @@ func mcpAccessFromProto(a telescopev1.McpAccess) settingsdomain.MCPAccess {
 }
 
 func systemSettingsToProto(s settingsdomain.Settings) *telescopev1.SystemSettings {
-	out := &telescopev1.SystemSettings{McpAccess: mcpAccessToProto[s.MCPAccess], Etag: s.Etag}
+	out := &telescopev1.SystemSettings{McpAccess: mcpAccessToProto[s.MCPAccess], Etag: s.Etag, Manager: managerOutOf(s.ManagedBy)}
 	if !s.UpdateTime.IsZero() {
 		out.UpdateTime = timestamppb.New(s.UpdateTime)
 	}
@@ -69,7 +70,12 @@ func (s *systemSettingsService) UpdateSystemSettings(ctx context.Context, req *t
 	if err != nil {
 		return nil, err
 	}
-	in := settingsdomain.Settings{MCPAccess: mcpAccessFromProto(req.GetSystemSettings().GetMcpAccess()), Etag: req.GetSystemSettings().GetEtag()}
+	in := settingsdomain.Settings{
+		MCPAccess: mcpAccessFromProto(req.GetSystemSettings().GetMcpAccess()),
+		Etag:      req.GetSystemSettings().GetEtag(),
+		ManagedBy: managerInMask(req.GetSystemSettings(), req.GetUpdateMask().GetPaths()),
+	}
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
 	out, fieldErrs, err := s.settings.Update(ctx, caller, in, req.GetUpdateMask().GetPaths())
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	sadomain "github.com/iamtelescope/telescope/internal/domain/serviceaccounts"
 )
 
@@ -22,7 +23,7 @@ type serviceAccountService struct {
 
 var serviceAccountServiceErrors = append(append(errorTable{
 	{match: is(sadomain.ErrNoOwner), code: codes.NotFound, message: "user or group not found"},
-	{match: is(sadomain.ErrSlugTaken), code: codes.AlreadyExists, message: "a user or service account with this slug already exists"},
+	{match: is(sadomain.ErrSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "a user or service account with this slug already exists"},
 	{match: is(sadomain.ErrDisabled), code: codes.FailedPrecondition, reason: telescopev1.ErrorReason_ACCOUNT_DISABLED, message: "the service account is inactive: activate it before issuing tokens"},
 }, serviceAccountErrors...), tokenErrors...)
 
@@ -49,6 +50,7 @@ func toProtoServiceAccount(a sadomain.ServiceAccount) *telescopev1.ServiceAccoun
 		CreateTime:  timestamppb.New(a.CreatedAt),
 		Permissions: sortedPermissions(a.Permissions),
 		Etag:        a.Etag,
+		Manager:     managerOut(a.ManagedBy),
 	}
 	if a.TokenLastUsedAt != nil {
 		out.LastUseTime = timestamppb.New(*a.TokenLastUsedAt)
@@ -101,8 +103,14 @@ func (s *serviceAccountService) CreateServiceAccount(ctx context.Context, req *t
 		return nil, err
 	}
 	in := req.GetServiceAccount()
+	if in == nil {
+		return nil, invalidArgumentWith(map[string]string{"service_account": "is required"})
+	}
+	if in.Active != nil && !in.GetActive() {
+		return nil, invalidArgumentWith(map[string]string{"service_account.active": "a service account is created active; make it inactive with UpdateServiceAccount"})
+	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
-	a, fieldErrs, err := s.accounts.Create(ctx, caller, sadomain.CreateInput{Slug: in.GetSlug(), Description: in.GetDescription()})
+	a, fieldErrs, err := s.accounts.Create(ctx, caller, sadomain.CreateInput{Slug: in.GetSlug(), Description: in.GetDescription(), ManagedBy: managerSent(in, nil)})
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
@@ -122,7 +130,7 @@ func (s *serviceAccountService) UpdateServiceAccount(ctx context.Context, req *t
 	if err != nil {
 		return nil, err
 	}
-	in := sadomain.UpdateInput{Etag: sent.GetEtag()}
+	in := sadomain.UpdateInput{Etag: sent.GetEtag(), ManagedBy: managerSent(sent, m.covers)}
 	if m.covers("description") {
 		description := sent.GetDescription()
 		in.Description = &description
@@ -132,6 +140,7 @@ func (s *serviceAccountService) UpdateServiceAccount(ctx context.Context, req *t
 		in.IsActive = &active
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	a, fieldErrs, err := s.accounts.Update(ctx, caller, sent.GetSlug(), in)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -148,6 +157,7 @@ func (s *serviceAccountService) DeleteServiceAccount(ctx context.Context, req *t
 		return nil, err
 	}
 	ctx = conditional.WithValidateOnly(ctx, req.GetValidateOnly())
+	ctx = managed.WithIgnore(ctx, req.GetIgnoreManager())
 	if err := s.accounts.Delete(ctx, caller, req.GetSlug(), req.GetEtag()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
@@ -195,7 +205,7 @@ func (s *serviceAccountService) DeleteServiceAccountToken(ctx context.Context, r
 	if err != nil {
 		return nil, err
 	}
-	if err := s.accounts.DeleteToken(ctx, caller, req.GetServiceAccount(), req.GetSlug()); err != nil {
+	if err := s.accounts.DeleteToken(ctx, caller, req.GetServiceAccount(), req.GetSlug(), req.GetUid()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

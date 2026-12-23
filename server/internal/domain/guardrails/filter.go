@@ -23,6 +23,7 @@ var OverrideFilter = filtering.NewSet(
 	filtering.Field{Name: "max_stream_targets", Column: "x.max_stream_targets", Type: "integer"},
 	filtering.Field{Name: "create_time", Column: "x.created_at", Type: "timestamptz"},
 	filtering.Field{Name: "update_time", Column: "x.updated_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "x.managed_by", Type: "text"},
 )
 
 var OverrideNotFilterable = []string{"etag", "timeout", "max_time_range"}
@@ -56,6 +57,7 @@ var LimitsFilter = filtering.NewSet(
 	filtering.Field{Name: "max_stream_bytes_per_minute", Column: "l.max_stream_bytes_per_minute", Type: "integer", Nullable: true},
 	filtering.Field{Name: "max_stream_targets", Column: "l.max_stream_targets", Type: "integer", Nullable: true},
 	filtering.Field{Name: "update_time", Column: "l.updated_at", Type: "timestamptz"},
+	filtering.Field{Name: "manager", Column: "l.managed_by", Type: "text"},
 )
 
 var LimitsNotFilterable = []string{"etag", "timeout", "max_time_range"}

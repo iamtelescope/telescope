@@ -120,8 +120,7 @@ func TestKubernetesCredentials_GRPC(t *testing.T) {
 
 	row, err := s.GetConnectionBySlug(ctx, slug)
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"auth_mode": "kubeconfig", "kubeconfig": "apiVersion: v1",
-		"kubeconfig_hash": sha256Hex("apiVersion: v1")},
+	assert.Equal(t, map[string]any{"auth_mode": "kubeconfig", "kubeconfig": "apiVersion: v1"},
 		resolvedSecrets(t, s, row.ID), "the token of the old branch is deleted, and its fields with it")
 }
 

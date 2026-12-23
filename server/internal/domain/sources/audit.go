@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/iamtelescope/telescope/internal/domain/audit"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -26,6 +27,7 @@ type sourceAudit struct {
 	QueryMode            string         `json:"query_mode"`
 	Data                 Data           `json:"data"`
 	Scope                []ScopeField   `json:"scope" audit:"key=column"`
+	Manager              *string        `json:"manager,omitempty"`
 }
 
 type columnAudit struct {
@@ -88,6 +90,7 @@ func projectSource(ctx context.Context, tx connectionGetter, row store.Source) (
 		QueryMode:            src.QueryMode,
 		Data:                 src.Data,
 		Scope:                src.Scope,
+		Manager:              managed.Audit(src.ManagedBy),
 	}, nil
 }
 

@@ -5,6 +5,7 @@ Usage:
 
 Flags:
   -h, --help                help for delete
+      --ignore-manager      Change the object even when another tool, such as Terraform, manages it
       --resource resource   The object: kind/name: source/NAME, connection/NAME, service-account/NAME, or global
       --role string         Slug of the role
       --subject subject     Who holds the role: kind/name: user/NAME, group/NAME or service-account/NAME

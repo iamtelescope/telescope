@@ -14,7 +14,7 @@ import (
 const savedViewAdvisoryLockClass int32 = 0x73_76_77_73
 
 const savedViewColumns = `id, uid, slug, name, description, source_id, user_id, scope, shared,
-	data, created_at, updated_at, updated_by_id, version`
+	data, created_at, updated_at, updated_by_id, version, managed_by`
 
 var savedViewVolatile = []string{"updated_by_id", "version"}
 
@@ -164,11 +164,11 @@ func (s *Store) CreateSavedView(ctx context.Context, in store.CreateSavedViewPar
 	err := pgxscan.Get(ctx, s.q, &out, `
 		INSERT INTO saved_views (
 			slug, name, description, source_id, user_id, scope, shared,
-			data, updated_by_id
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
+			data, updated_by_id, managed_by
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
 		RETURNING `+savedViewSelect,
 		in.Slug, in.Name, in.Description, in.SourceID, in.UserID,
-		in.Scope, in.Shared, string(in.Data), in.UpdatedByID)
+		in.Scope, in.Shared, string(in.Data), in.UpdatedByID, in.ManagedBy)
 	if err != nil {
 		return store.SavedView{}, mapErr(err)
 	}
@@ -180,10 +180,10 @@ func (s *Store) UpdateSavedView(ctx context.Context, in store.UpdateSavedViewPar
 		UPDATE saved_views SET
 			name = $2, description = $3, scope = $4,
 			shared = $5, data = $6::jsonb, updated_at = now(),
-			updated_by_id = $7, version = version + 1
+			updated_by_id = $7, version = version + 1, managed_by = $8
 		WHERE id = $1
 	`, in.ID, in.Name, in.Description, in.Scope,
-		in.Shared, string(in.Data), in.UpdatedByID)
+		in.Shared, string(in.Data), in.UpdatedByID, in.ManagedBy)
 	if err != nil {
 		return mapErr(err)
 	}

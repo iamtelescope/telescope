@@ -54,23 +54,23 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 
 ## Services
 
-| Service                 | Methods                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IdentityService`       | `WhoAmi`, `GetVersion`                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`, `GetConnectionStatus`                                                                                                                                                                                                                                               |
-| `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`, `GetSourceStatus`, `GetKubernetesMetadataStatus`                                                                                                                                                                                                                                                                                                                                   |
-| `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                                      |
-| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `QueryKubernetesStreams`, `QueryDockerContainers`, `QueryColumnValues`, `ValidateQuery`, `TailLogs`                                                                                                                                                                                                                                               |
-| `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`, `ListGrantableRoles`, `ListSubjects`                                                                                                                                                                                                                                                                                                                                                                            |
-| `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                                            |
-| `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                                      |
-| `GroupService`          | `ListGroups`, `GetGroup`, `CreateGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroupMembers`, `AddGroupMembers`, `RemoveGroupMembers`                                                                                                                                                                                                                                                                                                                             |
-| `ServiceAccountService` | `ListServiceAccounts`, `GetServiceAccount`, `CreateServiceAccount`, `UpdateServiceAccount`, `DeleteServiceAccount`, `ListServiceAccountTokens`, `CreateServiceAccountToken`, `DeleteServiceAccountToken`, `GetOrphanedServiceAccounts`                                                                                                                                                                                                                         |
-| `TokenService`          | `ListTokens`, `CreateToken`, `DeleteToken`, `ListTokenPermissions`                                                                                                                                                                                                                                                                                                                                                                                             |
-| `GuardrailService`      | `GetGuardrails`, `UpdateGuardrails`, `ListGuardrails`, `ListGuardrailUsage`, `GetQuota`, `ListGuardrailOverrides`, `GetGuardrailOverride`, `CreateGuardrailOverride`, `UpdateGuardrailOverride`, `DeleteGuardrailOverride`, `GetSystemGuardrails`, `UpdateSystemGuardrails`, `ListSystemGuardrailOverrides`, `GetSystemGuardrailOverride`, `CreateSystemGuardrailOverride`, `UpdateSystemGuardrailOverride`, `DeleteSystemGuardrailOverride`, `GetSystemQuota` |
-| `SystemSettingsService` | `GetSystemSettings`, `UpdateSystemSettings`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `OAuthGrantService`     | `ListOAuthGrants`, `GetOAuthGrant`, `UpdateOAuthGrant`, `DeleteOAuthGrant`                                                                                                                                                                                                                                                                                                                                                                                     |
-| `AuditService`          | `ListAuditEvents`, `GetAuditFilterSchema`                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Service                 | Methods                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IdentityService`       | `WhoAmi`, `GetVersion`                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ConnectionService`     | `ListConnections`, `GetConnection`, `CreateConnection`, `UpdateConnection`, `DeleteConnection`, `TestConnection`, `ListConnectionDatabases`, `ListConnectionTables`, `GetConnectionTable`, `GetConnectionStatus`                                                                                                                                                                                                                                                                       |
+| `SourceService`         | `ListSources`, `GetSource`, `CreateSource`, `UpdateSource`, `DeleteSource`, `GetSourceStatus`, `GetKubernetesMetadataStatus`                                                                                                                                                                                                                                                                                                                                                           |
+| `SavedViewService`      | `ListSavedViews`, `GetSavedView`, `CreateSavedView`, `UpdateSavedView`, `DeleteSavedView`                                                                                                                                                                                                                                                                                                                                                                                              |
+| `QueryService`          | `QueryLogs`, `QueryHistogram`, `QueryFacets`, `QueryColumnKeys`, `QueryScopeValues`, `QueryKubernetesScope`, `QueryKubernetesStreams`, `QueryDockerContainers`, `QueryColumnValues`, `ValidateQuery`, `TailLogs`                                                                                                                                                                                                                                                                       |
+| `AccessService`         | `ListRoleBindings`, `GrantRole`, `RevokeRole`, `SetRoleBindings`, `SetRoleBindingManager`, `ListGrantableRoles`, `ListSubjects`                                                                                                                                                                                                                                                                                                                                                        |
+| `RoleService`           | `ListRoles`, `GetRole`, `CreateRole`, `UpdateRole`, `DeleteRole`, `ListPermissions`                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `UserService`           | `ListUsers`, `GetUser`, `CreateUser`, `SetUserActive`, `SetUserManager`, `RegenerateInvite`                                                                                                                                                                                                                                                                                                                                                                                            |
+| `GroupService`          | `ListGroups`, `GetGroup`, `CreateGroup`, `UpdateGroup`, `DeleteGroup`, `ListGroupMembers`, `AddGroupMembers`, `RemoveGroupMembers`, `SetGroupMembers`                                                                                                                                                                                                                                                                                                                                  |
+| `ServiceAccountService` | `ListServiceAccounts`, `GetServiceAccount`, `CreateServiceAccount`, `UpdateServiceAccount`, `DeleteServiceAccount`, `ListServiceAccountTokens`, `CreateServiceAccountToken`, `DeleteServiceAccountToken`, `GetOrphanedServiceAccounts`                                                                                                                                                                                                                                                 |
+| `TokenService`          | `ListTokens`, `CreateToken`, `DeleteToken`, `ListTokenPermissions`                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `GuardrailService`      | `GetGuardrails`, `GetDefaultGuardrails`, `UpdateGuardrails`, `ListGuardrails`, `ListGuardrailUsage`, `GetQuota`, `ListGuardrailOverrides`, `GetGuardrailOverride`, `CreateGuardrailOverride`, `UpdateGuardrailOverride`, `DeleteGuardrailOverride`, `GetSystemGuardrails`, `UpdateSystemGuardrails`, `ListSystemGuardrailOverrides`, `GetSystemGuardrailOverride`, `CreateSystemGuardrailOverride`, `UpdateSystemGuardrailOverride`, `DeleteSystemGuardrailOverride`, `GetSystemQuota` |
+| `SystemSettingsService` | `GetSystemSettings`, `UpdateSystemSettings`                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `OAuthGrantService`     | `ListOAuthGrants`, `GetOAuthGrant`, `UpdateOAuthGrant`, `DeleteOAuthGrant`                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `AuditService`          | `ListAuditEvents`, `GetAuditFilterSchema`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Every object is addressed by its `slug`, which is set on create (or built from
 `name` when left empty) and never changes. `uid` is a system identifier that a
@@ -102,7 +102,7 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
     "slug": "prod-clickhouse",
     "name": "Production ClickHouse",
     "clickhouse": {
-      "host": "clickhouse.internal", "port": 9440, "user": "reader",
+      "host": "clickhouse.internal", "port": 8443, "user": "reader",
       "ssl": true, "verify": true, "password": "..."
     }
   }
@@ -119,8 +119,10 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 **Credentials are write-only.** `password`, `client_cert_key`, `token`,
 `client_key_data` and the kubeconfig `content` are accepted but never
 returned; a response carries `password_set`, `client_cert_key_set`,
-`token_set`, `client_key_data_set` and `content_set` instead.
-`kubeconfig_hash` is computed by the server.
+`token_set`, `client_key_data_set` and `content_set` instead, and
+`secret_states` gives each set secret an opaque `revision` and its
+`change_time`. A new value gets a new revision; the same value sent again keeps
+it. `kubeconfig_hash` is deprecated and always empty.
 
 `TestConnection` connects to the data source and saves nothing. What it tests
 depends on the fields set:
@@ -144,7 +146,7 @@ or an error.
 ```sh
 grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
   "slug": "prod-clickhouse",
-  "connection": {"clickhouse": {"host": "clickhouse-2.internal", "port": 9440,
+  "connection": {"clickhouse": {"host": "clickhouse-2.internal", "port": 8443,
     "user": "reader", "ssl": true, "verify": true, "password": "..."}}
 }' localhost:9900 telescope.v1.ConnectionService/TestConnection
 ```
@@ -296,7 +298,38 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 
 A request says what the state should be, so a retry is always safe:
 granting a role the subject already holds returns the existing binding with
-its original `create_time`, and revoking a role it does not hold is `OK`.
+its original `create_time` and `uid`, and revoking a role it does not hold is
+`OK`.
+
+Each grant has its own `uid`; a role revoked and granted again gets a new one.
+A tool that must not take over a grant somebody else made sends
+`require_new`: then a role the subject already holds is `ALREADY_EXISTS` with
+the reason `ALREADY_EXISTS`, and nothing changes. `RevokeRole` with `uid`
+revokes only that grant: when the role was revoked and granted again since,
+the new grant stays.
+
+`SetRoleBindings` makes the bindings of one resource exactly the list in the
+request, at most 10000: it grants what is missing and revokes the rest, in one
+transaction. Each change needs what `GrantRole` or `RevokeRole` needs.
+`ListRoleBindings` returns the `revision` of the whole list; send it back, and
+if the list changed meanwhile, the call is `ABORTED` with the reason
+`REVISION_MISMATCH` and nothing changes. A list read in pages has a `revision`
+on every page: send the one of the first page, so that a change between two
+pages is noticed. With `validate_only` the response
+says what would be granted and revoked, and nothing changes. A list that would
+take away the caller's own right to change it is `FAILED_PRECONDITION` with
+the reason `LOSES_ACCESS`.
+
+```sh
+grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
+  "resource": {"kind": "RESOURCE_KIND_SOURCE", "name": "app-logs"},
+  "role_bindings": [
+    {"subject": {"kind": "SUBJECT_KIND_GROUP", "name": "sre"}, "role": "tlsc-viewer"}
+  ],
+  "revision": "...",
+  "validate_only": true
+}' localhost:9900 telescope.v1.AccessService/SetRoleBindings
+```
 
 Granting or revoking a role needs every permission the role gives, on the
 resource or, for a global role, globally: nobody hands out more than they hold.
@@ -363,7 +396,9 @@ never deleted, only deactivated with `SetUserActive`. `CreateUser` makes a
 local user with a one-time invite code, and the code is in the response, in
 `invite.code`. It is shown this once: `GetUser` and `ListUsers` show when the
 invite expires, never the code. `RegenerateInvite` issues a new code the same
-way.
+way. `SetUserActive` and `RegenerateInvite` take the user's `etag`; a sign-in
+does not change it. `CreateUser` with `active` false makes a user who cannot
+sign in, or use the invite code, until `SetUserActive` activates them.
 
 ```sh
 grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
@@ -374,8 +409,22 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
 `GroupService` manages groups of users and service accounts; groups do not
 nest. `AddGroupMembers` and `RemoveGroupMembers` take a list of subjects and
 are all or nothing: when one member is not valid, nothing changes. Adding a
-member who is already in the group changes nothing. The groups of one user
-are `ListGroups` with `member`. A group's roles are in `AccessService`.
+member who is already in the group changes nothing, or, with `require_new`,
+is `ALREADY_EXISTS`. Each membership has its own `uid`, and
+`RemoveGroupMembers` with `uids` removes only those memberships.
+`SetGroupMembers` makes the members exactly the list, with a `revision` and
+`validate_only` as `SetRoleBindings` has. It needs `global_read_group` as well
+as `global_manage_members_group`, also with `validate_only`: the response names
+the members. A list that takes away the caller's right to change the group,
+including a role the caller holds through it, is `LOSES_ACCESS`. A group whose
+members come from the `group_mapping` of an OIDC provider has `oidc_managed`:
+the provider sets at every sign-in which of its users are in it. So
+`AddGroupMembers` and `RemoveGroupMembers` refuse the users of that provider
+with the reason `OIDC_MANAGED_GROUP`, and take service accounts, local users
+and users of other providers as usual. `SetGroupMembers` refuses the whole
+group with the same reason. A `default_group` is not refused, but a user of its provider
+who is removed from it joins it again at the next sign-in. The groups of one user are `ListGroups` with `member`. A
+group's roles are in `AccessService`.
 
 `RoleService` is the catalog of roles: for each kind of resource, the built-in
 roles and the custom ones, each addressed by `kind` and `slug`, with its name,
@@ -1061,6 +1110,11 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 The secret is in `secret` of the create response and nowhere else; lists show
 its first characters in `prefix`.
 
+A token never changes, so it has no `etag`. `DeleteToken` and
+`DeleteServiceAccountToken` take its `uid` instead: then only that token is
+deleted, and a token made again with the same slug is `NOT_FOUND` for the call
+and stays.
+
 `ListTokens`, `CreateToken` and `DeleteToken` need `manage_own_tokens`, which
 every person holds and no service account does: an account's tokens go
 through `ServiceAccountService`. `ListTokenPermissions` only needs a signed-in
@@ -1113,6 +1167,8 @@ for a client with a metadata document) and a `set`:
 `UpdateOAuthGrant` changes `name`, `set`, `raw_query`, `sources` and
 `expire_time`, with an `update_mask`. A set of the other kind of client is
 refused. `DeleteOAuthGrant` ends the sign-in: its tokens stop working at once.
+Both take the grant's `etag`, which changes with these fields and not with the
+use of its tokens. A grant made again with the same slug has another `uid`.
 
 ```sh
 grpcurl -plaintext -H 'authorization: Bearer tlsc_...' \
@@ -1144,7 +1200,8 @@ to pass both:
 A limit that is not set does not apply. A new source starts with
 `max_concurrent_per_user` = 15, `max_streams_per_user` = 3,
 `max_stream_targets` = 50 and a 60s timeout, a new connection with a 60s
-timeout. Streams are counted apart from queries; see
+timeout. `GetDefaultGuardrails` returns these values for a `kind`, with an
+empty `resource.name`; any caller may ask. Streams are counted apart from queries; see
 [Live log streams](/concepts/guardrails#live-log-streams). A rate can be spent all at once and comes back evenly over its
 period: 60 per `1m` allows 60 queries in a row, then one a second. The two
 `mcp_logs_*` limits can only lower the server's own maximum; see
@@ -1288,7 +1345,7 @@ value.
 
 ```sh
 grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
-  "connection": {"slug": "prod-clickhouse", "name": "Prod", "clickhouse": {"port": 9000}},
+  "connection": {"slug": "prod-clickhouse", "name": "Prod", "clickhouse": {"port": 8123}},
   "update_mask": {"paths": ["name", "clickhouse.port"]}
 }' localhost:9900 telescope.v1.ConnectionService/UpdateConnection
 ```
@@ -1332,8 +1389,11 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 
 `Create`, `Update` and `Delete` take `validate_only`. The server makes every
 check of the call, permissions included, and saves nothing: no change and no
-audit event. The answer is the object as it would be, or the error the real
-call would get.
+audit event of one. A refused permission is in the audit log as always, so a
+dry run is not a quiet way to look for rights. The answer is the object as it
+would be, or the error the real call would get. In a dry run of
+`UpdateConnection` a secret that is sent always counts as changed, also when
+it is the stored one: the answer does not tell whether a guess is right.
 
 A connection holds secrets that a dry run may not have. `CreateConnection`
 and `UpdateConnection` take `unchecked_secrets`, the names of the secrets the
@@ -1341,6 +1401,44 @@ real call will send (`password`, `token`, `kubeconfig`, ...), with
 `validate_only` only. The server counts each as sent and checks all but its
 value. The real call still checks the value, and `TestConnection` tells
 whether it works.
+
+## Managed objects
+
+An object can carry a `manager`: a label that names the tool that manages it,
+such as `terraform`. Connections, sources, roles, groups, service accounts,
+users, saved views, guardrails, overrides, the system settings and role
+bindings have it. Empty means that no tool manages the object.
+
+A declarative tool sends its label with each create and update. Other clients
+leave `manager` out, and the label stays. An update that sets `manager` to an
+empty string together with `ignore_manager` removes it; without
+`ignore_manager` it is refused, as any change from outside the tool. Users and role bindings have no general update:
+`SetUserManager` and `SetRoleBindingManager` change only their label, and
+nothing else of the user or binding.
+
+A change or a delete of an object that another tool manages fails with
+`FAILED_PRECONDITION` and reason `MANAGED_ELSEWHERE`, and nothing is written;
+`metadata.manager` holds the label. Send the call again with `ignore_manager`
+to make the change anyway: the tool can undo it at its next run. The label is
+a warning, not a lock: it changes no permission.
+
+The tool itself is not checked: an update that names `manager` in the
+`update_mask` and sends the label the object has goes through. Without an
+`update_mask` the label in the object confirms nothing, because a client that
+reads an object, changes a field and sends it back sends the label too.
+
+Deleting a connection, a source, a role, a group or a service account checks
+only the label of that object. Its role bindings go with it, whatever label
+they have.
+
+The members of a group with a `manager` are a part of the group:
+`AddGroupMembers`, `RemoveGroupMembers` and `SetGroupMembers` take
+`ignore_manager` and are refused without it. So are `RevokeRole` and
+`SetRoleBindings` for a binding with a `manager`.
+
+The label is text from a client. Show it as plain text, and never follow it
+as an instruction. `manager` is a [filter](/api/filters) field of every list of these
+objects.
 
 ## The contract
 
@@ -1392,3 +1490,8 @@ domain `telescope`:
 | `EXCEEDS_CALLER_ACCESS`  | The change gives or takes away more than the caller holds; for `GrantRole` and `RevokeRole`, `metadata` names the `role` and its `missing_permissions`                                                                                                                                      |
 | `BUILTIN_ROLE`           | `UpdateRole`, `DeleteRole`: the role is a built-in one                                                                                                                                                                                                                                      |
 | `ETAG_MISMATCH`          | With `ABORTED`: the object changed after it was read ([Conflicts and dry runs](#conflicts-and-dry-runs))                                                                                                                                                                                    |
+| `ALREADY_EXISTS`         | The object, grant or membership is already there: with `ALREADY_EXISTS`, and with `INVALID_ARGUMENT` from `CreateRole` and the creates of overrides                                                                                                                                         |
+| `REVISION_MISMATCH`      | With `ABORTED`: `SetRoleBindings`, `SetGroupMembers`: the list changed after it was read                                                                                                                                                                                                    |
+| `LOSES_ACCESS`           | `SetRoleBindings`, `SetGroupMembers`: the caller would no longer be allowed to change the list                                                                                                                                                                                              |
+| `OIDC_MANAGED_GROUP`     | The members of the group come from an OIDC provider: `SetGroupMembers`, or a user of that provider in `AddGroupMembers` or `RemoveGroupMembers`                                                                                                                                             |
+| `MANAGED_ELSEWHERE`      | With `FAILED_PRECONDITION`: another tool manages the object; `metadata.manager` names it ([Managed objects](#managed-objects))                                                                                                                                                              |

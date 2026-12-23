@@ -36,6 +36,14 @@ type Binding struct {
 	Subject   Subject
 	Role      string
 	CreatedAt time.Time
+	UID       string
+	ManagedBy string
+}
+
+type Options struct {
+	UID        string
+	RequireNew bool
+	ManagedBy  string
 }
 
 var sortKeys = []store.RoleBindingSort{store.RoleBindingSortName, store.RoleBindingSortRole, store.RoleBindingSortCreatedAt}
@@ -85,6 +93,8 @@ func FromRow(r store.RoleBindingRow) Binding {
 		Subject:   Subject{Kind: r.SubjectKind, Name: r.SubjectName},
 		Role:      r.Role,
 		CreatedAt: r.CreatedAt,
+		UID:       r.UID,
+		ManagedBy: r.ManagedBy,
 	}
 }
 

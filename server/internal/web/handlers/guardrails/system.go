@@ -12,6 +12,7 @@ import (
 
 	"github.com/iamtelescope/telescope/internal/common"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/web/weblist"
@@ -76,6 +77,7 @@ type systemLimitsJSON struct {
 	APIRatePerUser *rateJSON  `json:"api_rate_per_user"`
 	MCPRatePerUser *rateJSON  `json:"mcp_rate_per_user"`
 	UpdateTime     *time.Time `json:"update_time,omitempty"`
+	Manager        string     `json:"manager,omitempty"`
 }
 
 type systemOverrideJSON struct {
@@ -84,6 +86,7 @@ type systemOverrideJSON struct {
 	MCPRatePerUser *rateJSON   `json:"mcp_rate_per_user"`
 	CreateTime     time.Time   `json:"create_time"`
 	UpdateTime     time.Time   `json:"update_time"`
+	Manager        string      `json:"manager,omitempty"`
 }
 
 type systemOverrideBody struct {
@@ -107,7 +110,7 @@ type systemQuotaJSON struct {
 }
 
 func systemLimitsOut(l guardrailsdomain.SystemLimits) systemLimitsJSON {
-	out := systemLimitsJSON{APIRatePerUser: rateOut(l.APIRatePerUser), MCPRatePerUser: rateOut(l.MCPRatePerUser)}
+	out := systemLimitsJSON{APIRatePerUser: rateOut(l.APIRatePerUser), MCPRatePerUser: rateOut(l.MCPRatePerUser), Manager: managed.Initial(l.ManagedBy)}
 	if !l.UpdateTime.IsZero() {
 		t := l.UpdateTime
 		out.UpdateTime = &t
@@ -122,6 +125,7 @@ func systemOverrideOut(o guardrailsdomain.SystemOverride) systemOverrideJSON {
 		MCPRatePerUser: rateOut(o.Limits.MCPRatePerUser),
 		CreateTime:     o.CreateTime,
 		UpdateTime:     o.UpdateTime,
+		Manager:        managed.Initial(o.Limits.ManagedBy),
 	}
 }
 

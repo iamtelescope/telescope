@@ -18,6 +18,7 @@ import { useAppConfig } from '@/app/BootstrapProvider'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useNotify, useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
+import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { FormField } from '@/components/form/FormField'
 import { Section } from '@/components/layout/Section'
@@ -309,6 +310,7 @@ function GuardrailsSummary({ kind, limits, effective, onEdit }: SummaryProps) {
                 )
             }
         >
+            <ManagedAlert manager={limits.manager} what="set of guardrails" />
             <div className={styles.groups}>
                 <Group title="Concurrent queries" note={concurrentNote(kind)}>
                     <DefinitionList responsive>
@@ -502,6 +504,7 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
                     </>
                 }
             >
+                <ManagedAlert manager={limits.manager} what="set of guardrails" />
                 <div className={styles.groups}>
                     <Group title="Concurrent queries" note={concurrentNote(kind)}>
                         <div className={styles.fields}>

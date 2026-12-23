@@ -130,6 +130,7 @@ type updateConnectionIn struct {
 	Name        *string             `json:"name,omitempty" jsonschema:"a new name"`
 	Description *string             `json:"description,omitempty" jsonschema:"a new description"`
 	Config      *connectionConfigIn `json:"config,omitempty" jsonschema:"only the settings to change; the others stay"`
+	mcpapi.ManagerArg
 }
 
 type connectionSlugIn struct {
@@ -227,7 +228,7 @@ func (d Deps) connectionWriteTools() []mcpapi.Tool {
 			Needs:       needs(rbac.RoleKindConnection, rbac.PermConnectionDelete),
 			Visible:     holds(rbac.RoleKindConnection, rbac.PermConnectionDelete),
 			Errors:      connectionWriteErrors,
-		}, func(ctx context.Context, caller model.Principal, in connectionSlugIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in managedConnectionSlugIn) (string, error) {
 			if _, err := d.Connections.Delete(ctx, caller, in.Slug, ""); err != nil {
 				return "", err
 			}
@@ -351,4 +352,9 @@ func (d Deps) connectionBrowseTools() []mcpapi.Tool {
 			return asJSON(out)
 		}),
 	}
+}
+
+type managedConnectionSlugIn struct {
+	connectionSlugIn
+	mcpapi.ManagerArg
 }

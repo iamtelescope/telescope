@@ -12,6 +12,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/conditional"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -29,6 +30,10 @@ var ErrUserNotFound = errors.New("rbac: user not found")
 var ErrGroupNotFound = errors.New("rbac: group not found")
 
 var ErrGroupSlugTaken = errors.New("rbac: group slug already taken")
+
+var ErrAlreadyMember = errors.New("rbac: already a member of the group")
+
+var ErrOIDCManagedGroup = errors.New("rbac: the members of the group come from OIDC")
 
 type ForbiddenError struct {
 	base       error
@@ -68,9 +73,12 @@ type Service interface {
 	ListGroupMembers(ctx context.Context, caller model.Principal, slug string, q ListQuery) (listing.Result[GroupMember], error)
 	CreateGroup(ctx context.Context, caller model.Principal, in CreateGroupInput) (Group, FieldErrors, error)
 	UpdateGroupName(ctx context.Context, caller model.Principal, slug, name, etag string) (Group, FieldErrors, error)
+	UpdateGroup(ctx context.Context, caller model.Principal, slug string, in UpdateGroupInput) (Group, FieldErrors, error)
 	DeleteGroup(ctx context.Context, caller model.Principal, slug, etag string) error
-	AddGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error)
-	RemoveGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject) (FieldErrors, error)
+	AddGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, requireNew bool) ([]GroupMember, FieldErrors, error)
+	RemoveGroupMembers(ctx context.Context, caller model.Principal, slug string, members []rolebinding.Subject, uids []string) (FieldErrors, error)
+	SetGroupMembers(ctx context.Context, caller model.Principal, slug string, in MemberSetInput) (MemberSetResult, FieldErrors, error)
+	GroupMembersRevision(ctx context.Context, caller model.Principal, slug string) (string, error)
 	AddUsersToGroup(ctx context.Context, caller model.Principal, slug string, usernames []string) error
 	RemoveUsersFromGroup(ctx context.Context, caller model.Principal, slug string, usernames []string) error
 
@@ -80,8 +88,11 @@ type Service interface {
 	GetRole(ctx context.Context, caller model.Principal, kind, slug string) (Role, error)
 	ListGlobalRoleBindings(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
 	ListSubjectRoleBindings(ctx context.Context, caller model.Principal, s rolebinding.Subject, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
-	GrantGlobalRole(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, bool, FieldErrors, error)
-	RevokeGlobalRole(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (FieldErrors, error)
+	GrantGlobalRole(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, bool, FieldErrors, error)
+	RevokeGlobalRole(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (FieldErrors, error)
+	SetGlobalRoleBindings(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
+	SetGlobalRoleBindingManager(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error)
+	GlobalRoleBindingRevision(ctx context.Context, caller model.Principal) (string, error)
 	GrantGlobalRoleToGroup(ctx context.Context, caller model.Principal, slug string, role string) error
 	RevokeGlobalRoleFromGroup(ctx context.Context, caller model.Principal, slug string, role string) error
 	GrantGlobalRoleToUser(ctx context.Context, caller model.Principal, username string, role string) error
@@ -102,8 +113,11 @@ type Store interface {
 	GetGroupBySlug(ctx context.Context, slug string) (store.Group, error)
 	GroupSlugExists(ctx context.Context, slug string) (bool, error)
 	ListGroupMembersPage(ctx context.Context, in store.GroupMemberListParams) ([]store.GroupMember, int, error)
+	ListAllGroupMembers(ctx context.Context, groupID int64) ([]store.GroupMember, error)
+	GroupMembersRevision(ctx context.Context, groupID int64) (string, error)
 	CreateGroup(ctx context.Context, slug, name string) (store.Group, error)
 	UpdateGroupName(ctx context.Context, id int64, name string) error
+	SetGroupManagedBy(ctx context.Context, id int64, managedBy string) error
 	DeleteGroup(ctx context.Context, id int64) error
 	AddUsersToGroup(ctx context.Context, groupID int64, userIDs []int64) error
 	RemoveUsersFromGroup(ctx context.Context, groupID int64, userIDs []int64) error
@@ -114,19 +128,35 @@ type Store interface {
 	GrantGlobalRoleToUser(ctx context.Context, userID int64, role string) error
 	RevokeGlobalRoleFromUser(ctx context.Context, userID int64, role string) error
 	ListGlobalRoleBindingsPage(ctx context.Context, in store.RoleBindingListParams) ([]store.RoleBindingRow, int, error)
+	RoleBindingRevision(ctx context.Context, object store.RoleBindingObject, objectID int64) (string, error)
 	GrantRoleBinding(ctx context.Context, object store.RoleBindingObject, key store.RoleBindingKey) (store.RoleBindingRow, bool, error)
 	ListSubjectRoleBindingsPage(ctx context.Context, in store.SubjectRoleBindingListParams) ([]store.SubjectRoleBindingRow, int, error)
 	AnyVisible(ctx context.Context, kind store.VisibleKind, v store.Visibility) (bool, error)
 	WithTx(ctx context.Context, fn func(tx store.Store) error) error
 }
 
-func NewService(s Store, rec *audit.Recorder) Service {
-	return &service{store: s, audit: rec}
+type MappedGroup struct {
+	Slug     string
+	Provider string
+}
+
+func NewService(s Store, rec *audit.Recorder, mapped ...MappedGroup) Service {
+	providers := make(map[string][]string, len(mapped))
+	for _, m := range mapped {
+		providers[m.Slug] = append(providers[m.Slug], m.Provider)
+	}
+	return &service{store: s, audit: rec, oidcGroups: providers}
 }
 
 type service struct {
-	store Store
-	audit *audit.Recorder
+	store      Store
+	audit      *audit.Recorder
+	oidcGroups map[string][]string
+}
+
+func (svc *service) withOIDC(g Group) Group {
+	g.OIDCManaged = len(svc.oidcGroups[g.Slug]) > 0
+	return g
 }
 
 var (
@@ -477,7 +507,7 @@ func (svc *service) ListGroups(ctx context.Context, caller model.Principal, q Gr
 	}
 	out := make([]Group, 0, len(rows))
 	for _, g := range rows {
-		out = append(out, Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, UserCount: g.UserCount, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt})
+		out = append(out, svc.withOIDC(Group{ID: g.ID, UID: g.UID, Slug: g.Slug, Name: g.Name, UserCount: g.UserCount, ManagedBy: g.ManagedBy, Etag: g.Etag, CreatedAt: g.CreatedAt, UpdatedAt: g.UpdatedAt}))
 	}
 	return listing.Result[Group]{Items: out, Total: total}, nil
 }
@@ -499,7 +529,8 @@ type groupReader interface {
 }
 
 func (svc *service) group(ctx context.Context, caller model.Principal, id int64) (Group, error) {
-	return loadGroup(ctx, svc.store, caller, id)
+	g, err := loadGroup(ctx, svc.store, caller, id)
+	return svc.withOIDC(g), err
 }
 
 func loadGroup(ctx context.Context, s groupReader, caller model.Principal, id int64) (Group, error) {
@@ -516,7 +547,7 @@ func loadGroup(ctx context.Context, s groupReader, caller model.Principal, id in
 		return Group{}, err
 	}
 	if !visible {
-		g.Roles = []string{}
+		g.Roles, g.RoleManagers = []string{}, nil
 	}
 	return g, nil
 }
@@ -596,6 +627,9 @@ func (svc *service) DeleteGroup(ctx context.Context, caller model.Principal, slu
 			return err
 		}
 		if err := conditional.Check(etag, current.Etag); err != nil {
+			return err
+		}
+		if err := managed.Check(ctx, current.ManagedBy); err != nil {
 			return err
 		}
 		if err := requireCoversGroup(ctx, tx, caller, g.ID); err != nil {

@@ -22,7 +22,7 @@ type tokenService struct {
 
 var tokenErrors = errorTable{
 	{match: is(tokensdomain.ErrForbidden), code: codes.PermissionDenied, message: "manage_own_tokens is needed: a service account manages its tokens through ServiceAccountService, a scoped token needs it in its scope"},
-	{match: is(tokensdomain.ErrSlugTaken), code: codes.AlreadyExists, message: "the owner already has a token with this slug"},
+	{match: is(tokensdomain.ErrSlugTaken), code: codes.AlreadyExists, reason: telescopev1.ErrorReason_ALREADY_EXISTS, message: "the owner already has a token with this slug"},
 	{match: is(tokensdomain.ErrNotFound), code: codes.NotFound, message: "token not found"},
 }
 
@@ -160,7 +160,7 @@ func (s *tokenService) DeleteToken(ctx context.Context, req *telescopev1.DeleteT
 	if err != nil {
 		return nil, err
 	}
-	if err := s.tokens.DeleteOneForUser(ctx, caller, req.GetSlug()); err != nil {
+	if err := s.tokens.DeleteOneForUser(ctx, caller, req.GetSlug(), req.GetUid()); err != nil {
 		return nil, s.fail(ctx, err)
 	}
 	return &emptypb.Empty{}, nil

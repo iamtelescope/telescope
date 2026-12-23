@@ -58,10 +58,15 @@ type UserAccess struct {
 	InviteExpiresAt *time.Time
 	InviteExpired   bool
 
-	Roles []string
+	Roles        []string
+	RoleManagers map[string]string
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+
+	ManagedBy string
+
+	Etag string
 }
 
 type GroupRef struct {
@@ -72,15 +77,18 @@ type GroupRef struct {
 }
 
 type Group struct {
-	ID        int64
-	UID       string
-	Slug      string
-	Name      string
-	UserCount int
-	Roles     []string
-	Etag      string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID           int64
+	UID          string
+	Slug         string
+	Name         string
+	UserCount    int
+	Roles        []string
+	RoleManagers map[string]string
+	ManagedBy    string
+	Etag         string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	OIDCManaged  bool
 }
 
 type GroupMember struct {
@@ -92,6 +100,19 @@ type GroupMember struct {
 	LastName  string
 	IsActive  bool
 	LastLogin *time.Time
+	UID       string
+}
+
+type MemberSetInput struct {
+	Members  []rolebinding.Subject
+	Revision string
+}
+
+type MemberSetResult struct {
+	Members  []GroupMember
+	Added    []GroupMember
+	Removed  []GroupMember
+	Revision string
 }
 
 type SimpleUser struct {
@@ -106,8 +127,15 @@ type SimpleGroup struct {
 }
 
 type CreateGroupInput struct {
-	Slug string
-	Name string
+	Slug      string
+	Name      string
+	ManagedBy *string
+}
+
+type UpdateGroupInput struct {
+	Name      *string
+	ManagedBy *string
+	Etag      string
 }
 
 type Role struct {
@@ -118,6 +146,7 @@ type Role struct {
 	Builtin      bool
 	Permissions  []string
 	BindingCount int
+	ManagedBy    string
 	Etag         string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time

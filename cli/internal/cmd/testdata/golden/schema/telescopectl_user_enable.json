@@ -1,7 +1,14 @@
 {
   "data": {
     "command": "telescopectl user enable",
-    "flags": [],
+    "flags": [
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      }
+    ],
     "output": {
       "description": "telescope.v1.User",
       "properties": {
@@ -10,6 +17,9 @@
         },
         "create_time": {
           "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
           "type": "string"
         },
         "first_name": {
@@ -38,6 +48,9 @@
         "last_name": {
           "type": "string"
         },
+        "manager": {
+          "type": "string"
+        },
         "provider": {
           "type": "string"
         },
@@ -58,7 +71,7 @@
       "telescope.v1.UserService/SetUserActive"
     ],
     "short": "Let a user sign in again",
-    "usage": "telescopectl user enable <username>"
+    "usage": "telescopectl user enable <username> [flags]"
   },
   "next": []
 }

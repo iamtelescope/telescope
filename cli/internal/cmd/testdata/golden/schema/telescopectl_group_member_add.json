@@ -1,17 +1,59 @@
 {
   "data": {
     "command": "telescopectl group member add",
-    "flags": [],
+    "flags": [
+      {
+        "default": "false",
+        "name": "ignore-manager",
+        "type": "bool",
+        "usage": "Change the object even when another tool, such as Terraform, manages it"
+      }
+    ],
     "output": {
       "description": "telescope.v1.AddGroupMembersResponse",
-      "properties": {},
+      "properties": {
+        "group_members": {
+          "items": {
+            "description": "telescope.v1.GroupMember",
+            "properties": {
+              "create_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "subject": {
+                "description": "telescope.v1.Subject",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "SUBJECT_KIND_UNSPECIFIED",
+                      "SUBJECT_KIND_USER",
+                      "SUBJECT_KIND_GROUP",
+                      "SUBJECT_KIND_SERVICE_ACCOUNT"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "uid": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
       "type": "object"
     },
     "rpc": [
       "telescope.v1.GroupService/AddGroupMembers"
     ],
     "short": "Add members (user/NAME, service-account/NAME)",
-    "usage": "telescopectl group member add <group> <subject>..."
+    "usage": "telescopectl group member add <group> <subject>... [flags]"
   },
   "next": []
 }
