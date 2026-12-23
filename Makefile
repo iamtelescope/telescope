@@ -139,7 +139,7 @@ update-docs-screenshots:
 
 # The end-to-end suite: real containers driven by the axon runner, so it builds
 # the server image first and takes minutes rather than seconds. Runs every
-# pipeline (full, ui-journey, shutdown, oidc-mapping); WORKFLOW=workflows/<one>.yaml runs
+# pipeline (full, ui-journey, shutdown, oidc-mapping, terraform); WORKFLOW=workflows/<one>.yaml runs
 # just that one. Pass runner flags via FLAGS. SKIP_SERVER_BUILD=1 reuses the
 # image you already built.
 #

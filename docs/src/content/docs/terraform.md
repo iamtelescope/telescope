@@ -1,7 +1,6 @@
 ---
 title: Terraform provider
 description: 'Manage Telescope with Terraform or OpenTofu: connections, sources, access, accounts, guardrails and saved views.'
-draft: true
 ---
 
 The Terraform provider `iamtelescope/telescope` keeps the configuration of a
@@ -47,7 +46,8 @@ terraform {
 }
 ```
 
-OpenTofu takes the same block from its own registry.
+OpenTofu takes the same block, but looks in its own registry, where the
+provider is still [waiting for approval](https://github.com/opentofu/registry/pull/7492).
 
 ## The first token
 
@@ -173,7 +173,7 @@ resource "telescope_role_binding" "oncall_reads_app" {
   resource_name = telescope_source.app.slug
   subject_kind  = "group"
   subject_name  = telescope_group.oncall.slug
-  role          = "tlsc-viewer"
+  role          = "tlsc-user"
 }
 ```
 

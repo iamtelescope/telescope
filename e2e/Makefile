@@ -19,8 +19,9 @@ build-tasks:
 # Build the task binaries, then run the pipelines with the axon runner, one
 # after another: full.yaml is the suite, ui-journey.yaml the journey spec, which
 # needs a server nobody has signed up to yet and so cannot share full.yaml's,
-# shutdown.yaml sends the server SIGTERM and watches it drain and exit, and
-# oidc-mapping.yaml restarts the server on a changed group_mapping.
+# shutdown.yaml sends the server SIGTERM and watches it drain and exit,
+# oidc-mapping.yaml restarts the server on a changed group_mapping, and
+# terraform.yaml runs the released Terraform provider against the server.
 # All use the same container names and tear them down, so they run in series,
 # and the first failure stops the run. Pick one with
 # WORKFLOW=workflows/clickhouse.yaml and pass extra flags via FLAGS, e.g.
@@ -28,7 +29,7 @@ build-tasks:
 # -workdir . keeps each task's per-run work dir under the repo (i.e. under $HOME),
 # so the config file telescope_container writes there is on a path Docker Desktop
 # shares for the bind-mount. The dirs are removed when the run finishes.
-WORKFLOWS ?= workflows/full.yaml workflows/ui-journey.yaml workflows/shutdown.yaml workflows/oidc-mapping.yaml
+WORKFLOWS ?= workflows/full.yaml workflows/ui-journey.yaml workflows/shutdown.yaml workflows/oidc-mapping.yaml workflows/terraform.yaml
 ifdef WORKFLOW
 WORKFLOWS := $(WORKFLOW)
 endif

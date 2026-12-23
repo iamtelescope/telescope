@@ -1,10 +1,8 @@
 # The Terraform provider against a fresh build of the server: apply, an empty
 # plan, import, destroy, checked on the gRPC API. The provider comes from the
 # registry; TELESCOPE_E2E_PROVIDER_DIR=<checkout of terraform-provider-telescope>
-# builds it from source instead. Not a part of full.yaml until the provider has
-# a release in the registry.
-#
-# Own ports, so it can run next to full.yaml.
+# builds it from source instead. Not a part of full.yaml: it changes the system
+# settings, which the specs there read.
 name: terraform
 nodes:
   - name: network
