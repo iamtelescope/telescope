@@ -61,7 +61,9 @@ rows arrive in order; without it the table sorts what it holds. `selectedIds`
 adds the column of checkboxes. A column without a `width` takes what the
 others leave. `DataTableCard` draws the loading and empty states from the same
 `columns`, so its skeleton has the metrics of `DataTable` - change the two
-together. Do not import a table from `@gravity-ui/uikit/legacy`.
+together. A table wider than its place scrolls sideways in a frame of its own;
+the page around it never does. For a table that also scrolls down in place, give
+that frame a `max-height` through `scrollClassName` and set `stickyHeader`. Do not import a table from `@gravity-ui/uikit/legacy`.
 
 - **`table`** names the table. Its remembered page size is stored under it, so
   it must be unique and stable - renaming it forgets what people picked.
@@ -104,7 +106,7 @@ Existing table names: `sources`, `logs`, `connections`, `users`, `groups`,
 `role-bindings-group`, `api-tokens`, `service-accounts`,
 `service-account-tokens`, `service-account-grants`, `guardrails`, `guardrail-usage`,
 `guardrail-usage-entity`, `guardrail-overrides`, `subject-guardrail-overrides`,
-`roles`.
+`roles`, `collected-pods`.
 
 ## The audit log: paged within a fixed window
 
@@ -120,7 +122,8 @@ explorer's `DatetimePicker` with day-sized presets, and a FlyQL filter below.
 As in the explorer, the controls are edited locally and nothing runs until
 **Execute** (or Enter in the filter), which applies them and writes them to
 the URL; until then Execute shows the controls have drifted from the rows on
-screen. Every field of a record is its own column;
+screen. The order is the exception: a click on a header applies at once, like a
+page, and is in the URL as `sort` and `order`. Every field of a record is its own column;
 **Columns** (Gravity's `TableColumnSetup`) shows and hides them. The page size
 and the columns are preferences in `localStorage`
 (`telescope-audit-page-size`, `telescope-audit-columns`); the filter and the

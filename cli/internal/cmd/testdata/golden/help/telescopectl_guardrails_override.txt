@@ -8,6 +8,7 @@ Available Commands:
   delete      Delete an override
   get         Show an override; -o yaml gives a manifest
   list        List overrides
+  unmanage    Remove the label of the tool that manages the override of
   update      Change an override
 
 Flags:

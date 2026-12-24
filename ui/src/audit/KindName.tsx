@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react'
 import { Flex, Label, Text } from '@gravity-ui/uikit'
 
 const kindLabel = (kind: string) => kind.replace('_', ' ')
 
 /** A kind as a tag before the name: `source` nginx, `service account` shipper. */
-export function KindName({ kind, name, extra }: { kind: string | null; name?: string | null; extra?: string }) {
+export function KindName({ kind, name, extra }: { kind: string | null; name?: ReactNode; extra?: string }) {
     if (!kind) {
         return null
     }

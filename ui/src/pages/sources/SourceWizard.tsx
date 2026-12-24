@@ -13,9 +13,11 @@ import { ConnectionStep, type ConnectionChoice } from './steps/ConnectionStep'
 import { SettingsStep } from './steps/SettingsStep'
 import { NamingStep } from './steps/NamingStep'
 import type { StepErrors } from './steps/types'
+import { NamespacesPanel } from './NamespacesPanel'
 import { SourceSummary } from './SourceSummary'
 import { draftFromSource, emptyDraft, toPayload, type SourceDraft } from './sourceDraft'
 import { fieldOfDraftKey, stepOfErrors, validateStep, withoutImpossibleFacets, type StepId } from './sourceValidation'
+import { useNamespacePreview } from './useNamespacePreview'
 import styles from './SourceWizard.module.css'
 
 const STEPS: { id: StepId; title: string }[] = [
@@ -52,6 +54,10 @@ export function SourceWizard({ source }: SourceWizardProps) {
     )
     const connectionHidden = Boolean(source) && !source?.connection
     const [saving, setSaving] = useState(false)
+
+    // Here and not in the step, which unmounts between the steps.
+    const namespaces = useNamespacePreview(draft)
+    const beside = step === 'connection' && draft.kind === 'kubernetes' && namespaces.preview !== null
 
     const stepIndex = STEPS.findIndex((s) => s.id === step)
     const editing = Boolean(source)
@@ -157,7 +163,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
         }
     }
 
-    return (
+    const form = (
         <Card view="outlined" className={styles.card} qa="source-wizard">
             <Flex direction="column" gap="spacing-6">
                 <div className={styles.steps}>
@@ -250,6 +256,7 @@ export function SourceWizard({ source }: SourceWizardProps) {
                         errors={errors}
                         editing={editing}
                         hidden={connectionHidden}
+                        namespaces={namespaces}
                     />
                 )}
                 {step === 'columns' && (
@@ -266,5 +273,17 @@ export function SourceWizard({ source }: SourceWizardProps) {
                 {step === 'review' && <SourceSummary draft={draft} connectionName={connectionName} />}
             </Flex>
         </Card>
+    )
+
+    // One tree for both layouts: the form must not remount when the panel opens.
+    return (
+        <div className={beside ? styles.layoutWithAside : undefined}>
+            {form}
+            {beside && (
+                <aside className={styles.aside}>
+                    <NamespacesPanel source={namespaces} />
+                </aside>
+            )}
+        </div>
     )
 }

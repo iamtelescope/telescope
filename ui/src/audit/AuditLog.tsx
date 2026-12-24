@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState, type Ref } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Drawer, Flex, Label, Select, Spin, Text } from '@gravity-ui/uikit'
 import { Gear, PlayFill } from '@gravity-ui/icons'
-import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
+import { DataTable, type DataTableColumn, type SortEntry } from '@/components/table/DataTable'
 
 import {
     filterColumns,
@@ -11,16 +11,20 @@ import {
     type AuditFilterField,
     type AuditLoader,
 } from '@/api/audit'
-import { formatDateTime } from '@/app/datetime'
-import { readStorage, writeStorage } from '@/app/storage'
+import { Timestamp } from '@/components/common/Timestamp'
+import { readStorage, removeStorage, writeStorage } from '@/app/storage'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { DataTableCard } from '@/components/common/DataTableCard'
+import drawer from '@/components/common/drawer.module.css'
 import type { SkeletonColumn } from '@/components/common/TableSkeleton'
 import { FlyqlFilterField } from '@/components/form/FlyqlFilterField'
 import { DatetimePicker } from '@/explorer/DatetimePicker'
 import controls from '@/explorer/ExplorerControls.module.css'
 import { localTimeZone, resolveBound, type RelativeRange } from '@/sdk/datetimeRanges'
 import { AuditEventDetails } from './AuditEventDetails'
+import { PartyName } from './PartyName'
+import { partyOf, type AuditParty } from './objectHref'
+import { ViaLabel } from './ViaLabel'
 import styles from './AuditLog.module.css'
 
 /** Days rather than the explorer's minutes: the log is read over weeks. */
@@ -44,11 +48,15 @@ const COLUMNS_KEY = 'telescope-audit-columns'
 const dash = <Text color="hint">–</Text>
 const text = (value: string | number | null | undefined) =>
     value === null || value === undefined || value === '' ? dash : String(value)
+const party = (event: AuditEvent, which: AuditParty, onNavigate?: () => void) =>
+    partyOf(event, which).name ? <PartyName event={event} party={which} onNavigate={onNavigate} /> : dash
 const kind = (value: string | null) => (value ? value.replace('_', ' ') : dash)
 
+type AuditColumn = DataTableColumn<AuditEvent> & { name: string; shown: boolean }
+
 /** Every field a separate column, in the order of the record; the rest hidden until asked for. */
-const ALL_COLUMNS: (DataTableColumn<AuditEvent> & { name: string; shown: boolean })[] = [
-    { id: 'time', name: 'Time', width: 180, shown: true, template: (e) => formatDateTime(e.time) },
+const ALL_COLUMNS: AuditColumn[] = [
+    { id: 'time', name: 'Time', width: 180, shown: true, template: (e) => <Timestamp value={e.time} /> },
     { id: 'action', name: 'Action', shown: true, template: (e) => <Text variant="code-inline-2">{e.action}</Text> },
     {
         id: 'outcome',
@@ -68,23 +76,40 @@ const ALL_COLUMNS: (DataTableColumn<AuditEvent> & { name: string; shown: boolean
     { id: 'reason', name: 'Reason', shown: true, template: (e) => text(e.reason) },
     { id: 'category', name: 'Category', shown: false, template: (e) => e.category },
     { id: 'actor_kind', name: 'Actor type', shown: true, template: (e) => kind(e.actor_kind) },
-    { id: 'actor_name', name: 'Actor', shown: true, template: (e) => text(e.actor_name) },
+    { id: 'actor_name', name: 'Actor', shown: true },
     { id: 'actor_id', name: 'Actor id', shown: false, template: (e) => text(e.actor_id) },
     { id: 'token_slug', name: 'Token', shown: false, template: (e) => text(e.token_slug) },
     { id: 'token_prefix', name: 'Token prefix', shown: false, template: (e) => text(e.token_prefix) },
     { id: 'target_kind', name: 'Target type', shown: true, template: (e) => kind(e.target_kind) },
-    { id: 'target_slug', name: 'Target', shown: true, template: (e) => text(e.target_slug) },
+    { id: 'target_slug', name: 'Target', shown: true },
     { id: 'target_id', name: 'Target id', shown: false, template: (e) => text(e.target_id) },
     { id: 'subject_kind', name: 'Subject type', shown: true, template: (e) => kind(e.subject_kind) },
-    { id: 'subject_name', name: 'Subject', shown: true, template: (e) => text(e.subject_name) },
+    { id: 'subject_name', name: 'Subject', shown: true },
     { id: 'subject_id', name: 'Subject id', shown: false, template: (e) => text(e.subject_id) },
-    { id: 'via', name: 'Via', shown: true, template: (e) => e.via },
+    { id: 'via', name: 'Via', shown: true, template: (e) => <ViaLabel event={e} /> },
     { id: 'ip', name: 'Address', shown: false, template: (e) => text(e.ip) },
     { id: 'user_agent', name: 'User-Agent', shown: false, template: (e) => text(e.user_agent) },
     { id: 'request_id', name: 'Request id', shown: false, template: (e) => text(e.request_id) },
 ]
 
+/** The columns whose name may lead to a page of its own. */
+const PARTY_COLUMNS: Record<string, AuditParty> = {
+    actor_name: 'actor',
+    target_slug: 'target',
+    subject_name: 'subject',
+}
+
+/** What the endpoint calls a column: its fields are named as in the filter. */
+const sortField = (id: string) => (id === 'time' ? 'create_time' : id)
+
+/** Shown only with view_audit_log and in one's own history, so not to be ordered by without them. */
+const CLIENT_COLUMNS = ['ip', 'user_agent']
+
+const canSort = (id: string, showsClient: boolean) => showsClient || !CLIENT_COLUMNS.includes(id)
+
 const COLUMN_OPTIONS = ALL_COLUMNS.map((c) => ({ value: c.id, content: c.name, disabled: c.id === 'time' }))
+
+const DEFAULT_COLUMNS = ALL_COLUMNS.filter((c) => c.shown).map((c) => c.id)
 
 /** Which columns are on; the reader's choice, remembered across pages. */
 function readShown(): Set<string> {
@@ -99,13 +124,15 @@ function readShown(): Set<string> {
             // fall through to the defaults
         }
     }
-    return new Set(ALL_COLUMNS.filter((c) => c.shown).map((c) => c.id))
+    return new Set(DEFAULT_COLUMNS)
 }
 
 function readPageSize(): number {
     const saved = Number(readStorage(PAGE_SIZE_KEY))
     return PAGE_SIZES.includes(saved) ? saved : DEFAULT_PAGE_SIZE
 }
+
+const NEWEST_FIRST: SortEntry = { column: 'time', order: 'desc' }
 
 /** The skeleton's columns: the ones on now, so nothing moves when the rows land. */
 export function auditSkeletonColumns(): SkeletonColumn[] {
@@ -138,6 +165,10 @@ interface AuditLogProps {
      * opens over another one - so the filter and window stay in the component.
      */
     inUrl?: boolean
+    /** False when the server hides the client's address and User-Agent from this reader. */
+    showsClient?: boolean
+    /** A link in a record was followed: what stands over the page should close. */
+    onNavigate?: () => void
 }
 
 /**
@@ -154,9 +185,16 @@ interface Controls {
     pageSize: number
 }
 
-export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProps) {
+export function AuditLog({ loader, qa, urlKey = '', inUrl = true, showsClient = true, onNavigate }: AuditLogProps) {
     const [searchParams, setSearchParams] = useSearchParams()
-    const keys = { filter: `${urlKey}filter`, from: `${urlKey}from`, to: `${urlKey}to`, tz: `${urlKey}tz` }
+    const keys = {
+        filter: `${urlKey}filter`,
+        from: `${urlKey}from`,
+        to: `${urlKey}to`,
+        tz: `${urlKey}tz`,
+        sort: `${urlKey}sort`,
+        order: `${urlKey}order`,
+    }
 
     // As in the explorer: the controls are edited locally, seeded once from
     // the URL, and only Execute applies them - to the results and to the URL.
@@ -172,6 +210,14 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
     })
     const [applied, setApplied] = useState<Controls>(controlsState)
     const [run, setRun] = useState(0)
+    // Unlike the controls, an order applies at once, like a page.
+    const [sort, setSort] = useState<SortEntry>(() => {
+        const column = inUrl ? searchParams.get(keys.sort) : null
+        const sortable = ALL_COLUMNS.some((c) => c.id === column && canSort(c.id, showsClient))
+        return column && sortable
+            ? { column, order: searchParams.get(keys.order) === 'desc' ? 'desc' : 'asc' }
+            : NEWEST_FIRST
+    })
     const [shown, setShown] = useState(readShown)
     const [items, setItems] = useState<AuditEvent[]>([])
     const [total, setTotal] = useState(0)
@@ -221,6 +267,8 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                     end: window.end,
                     pageSize: applied.pageSize,
                     offset: pageIndex * applied.pageSize,
+                    sort: sortField(sort.column),
+                    order: sort.order,
                 },
                 signal,
             ).then((response) => {
@@ -239,7 +287,7 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                 setTotal(response.data.total)
             })
         },
-        [loader, applied, run, pageIndex],
+        [loader, applied, run, pageIndex, sort],
     )
 
     const execute = () => {
@@ -248,6 +296,7 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
         setApplied(next)
         setRun((n) => n + 1)
         setPageIndex(0)
+        setSelected(null)
         writeStorage(PAGE_SIZE_KEY, String(next.pageSize))
         if (!inUrl) {
             return
@@ -264,8 +313,54 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
         })
     }
 
-    const columns = useMemo(() => ALL_COLUMNS.filter((c) => shown.has(c.id)), [shown])
+    const changeSort = (to: SortEntry) => {
+        setSort(to)
+        setPageIndex(0)
+        setSelected(null)
+        if (!inUrl) {
+            return
+        }
+        setSearchParams((current) => {
+            const out = new URLSearchParams(current)
+            const plain = to.column === NEWEST_FIRST.column && to.order === NEWEST_FIRST.order
+            if (plain) {
+                out.delete(keys.sort)
+                out.delete(keys.order)
+            } else {
+                out.set(keys.sort, to.column)
+                out.set(keys.order, to.order)
+            }
+            return out
+        })
+    }
+
+    // The page under the link can be this very one, for another object.
+    const follow = useCallback(() => {
+        setSelected(null)
+        onNavigate?.()
+    }, [onNavigate])
+
+    const sortState = useMemo(() => [sort], [sort])
+    const columns = useMemo(
+        () =>
+            ALL_COLUMNS.filter((c) => shown.has(c.id)).map((c): AuditColumn => {
+                const which = PARTY_COLUMNS[c.id]
+                return {
+                    ...c,
+                    template: which ? (e) => party(e, which, follow) : c.template,
+                    meta: { sort: canSort(c.id, showsClient) },
+                }
+            }),
+        [shown, showsClient, follow],
+    )
     const shownIds = useMemo(() => ALL_COLUMNS.filter((c) => shown.has(c.id)).map((c) => c.id), [shown])
+    const defaultColumns = shownIds.join() === DEFAULT_COLUMNS.join()
+    // The key goes away instead of being written with today's set, so a later
+    // change of the defaults reaches this reader.
+    const resetColumns = () => {
+        removeStorage(COLUMNS_KEY)
+        setShown(new Set(DEFAULT_COLUMNS))
+    }
     const dirty = JSON.stringify({ ...controlsState, filter: controlsState.filter.trim() }) !== JSON.stringify(applied)
 
     return (
@@ -306,6 +401,22 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                         setShown(new Set(next))
                         writeStorage(COLUMNS_KEY, JSON.stringify(next))
                     }}
+                    renderPopup={({ renderList }) => (
+                        <>
+                            {renderList()}
+                            <div className={styles.resetColumns}>
+                                <Button
+                                    view="flat"
+                                    width="max"
+                                    disabled={defaultColumns}
+                                    onClick={resetColumns}
+                                    qa={`${qa}-columns-reset`}
+                                >
+                                    Reset to default
+                                </Button>
+                            </div>
+                        </>
+                    )}
                     renderControl={({ open, ref, triggerProps }) => (
                         <Button
                             ref={ref as Ref<HTMLButtonElement>}
@@ -351,12 +462,16 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                     pageSize: applied.pageSize,
                     pageSizeOptions: PAGE_SIZES,
                     total,
-                    onPageChange: (page) => setPageIndex(page - 1),
+                    onPageChange: (page) => {
+                        setPageIndex(page - 1)
+                        setSelected(null)
+                    },
                     onPageSizeChange: (size) => {
                         writeStorage(PAGE_SIZE_KEY, String(size))
                         setControls((current) => ({ ...current, pageSize: size }))
                         setApplied((current) => ({ ...current, pageSize: size }))
                         setPageIndex(0)
+                        setSelected(null)
                     },
                 }}
             >
@@ -364,8 +479,12 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                     data={items}
                     columns={columns}
                     getRowId={(e) => String(e.id)}
-                    rowClassName={styles.row}
+                    rowClassName={(e) => (e.id === selected?.id ? `${styles.row} ${styles.selected}` : styles.row)}
                     onRowClick={(e) => setSelected(e)}
+                    sortState={sortState}
+                    onSortStateChange={(next) => changeSort(next[0])}
+                    disableDataSorting
+                    alwaysSorted
                 />
             </DataTableCard>
             <Drawer
@@ -373,10 +492,12 @@ export function AuditLog({ loader, qa, urlKey = '', inUrl = true }: AuditLogProp
                 onOpenChange={(open) => !open && setSelected(null)}
                 placement="right"
                 hideVeil
-                className={styles.drawerRoot}
-                contentClassName={styles.drawer}
+                className={drawer.root}
+                contentClassName={`${drawer.sheet} ${drawer.wide}`}
             >
-                {selected && <AuditEventDetails event={selected} onClose={() => setSelected(null)} />}
+                {selected && (
+                    <AuditEventDetails event={selected} onClose={() => setSelected(null)} onNavigate={follow} />
+                )}
             </Drawer>
         </Flex>
     )

@@ -31,8 +31,10 @@ func NewHandler(svc guardrailsdomain.Service) *Handler {
 func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/connections/:slug/guardrails", h.getConnection)
 	r.PATCH("/ui/v1/connections/:slug/guardrails", h.patchConnection)
+	r.POST("/ui/v1/connections/:slug/guardrails/unmanage", h.unmanage(guardrailsdomain.ResourceConnection))
 	r.GET("/ui/v1/sources/:slug/guardrails", h.getSource)
 	r.PATCH("/ui/v1/sources/:slug/guardrails", h.patchSource)
+	r.POST("/ui/v1/sources/:slug/guardrails/unmanage", h.unmanage(guardrailsdomain.ResourceSource))
 	r.GET("/ui/v1/sources/:slug/quota", h.getQuota)
 	r.GET("/ui/v1/guardrails/usage", h.getUsage)
 	r.GET("/ui/v1/guardrails", h.getConfigured)

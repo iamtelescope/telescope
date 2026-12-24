@@ -62,6 +62,16 @@ func parseQuery(c *gin.Context) (auditlog.Query, error) {
 		Settled:     c.Query("settled") == "true",
 		OldestFirst: c.Query("order") == "oldest",
 		Counted:     true,
+		OrderBy:     c.Query("sort"),
+	}
+	if q.OrderBy != "" {
+		switch c.Query("order") {
+		case "", "asc":
+		case "desc":
+			q.OrderBy += " desc"
+		default:
+			return q, listing.Invalid("order", "must be asc or desc")
+		}
 	}
 	var err error
 	if q.From, err = timeParam(c, "start_time"); err != nil {
@@ -134,8 +144,10 @@ func (h *Handler) respond(c *gin.Context, run func(model.Principal, auditlog.Que
 		return
 	}
 	items := make([]eventJSON, 0, len(page.Events))
-	for _, e := range page.Events {
-		items = append(items, eventOut(e))
+	for i, e := range page.Events {
+		item := eventOut(e)
+		item.ActorLink, item.TargetLink, item.SubjectLink = page.Links[i].Actor, page.Links[i].Target, page.Links[i].Subject
+		items = append(items, item)
 	}
 	c.JSON(http.StatusOK, response.New().WithData(pageJSON{Items: items, Total: page.Total}))
 }
@@ -169,6 +181,9 @@ type eventJSON struct {
 	SubjectName *string         `json:"subject_name"`
 	Changes     json.RawMessage `json:"changes"`
 	Details     json.RawMessage `json:"details"`
+	ActorLink   bool            `json:"actor_link"`
+	TargetLink  bool            `json:"target_link"`
+	SubjectLink bool            `json:"subject_link"`
 }
 
 func rawOrNull(raw json.RawMessage) json.RawMessage {

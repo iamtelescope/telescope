@@ -105,6 +105,7 @@ func Start(callLog string, opts Options) (*Server, error) {
 	telescopev1.RegisterTokenServiceServer(s.grpc, tokens{})
 	telescopev1.RegisterServiceAccountServiceServer(s.grpc, serviceAccounts{})
 	telescopev1.RegisterUserServiceServer(s.grpc, users{})
+	telescopev1.RegisterGuardrailServiceServer(s.grpc, guardrails{})
 	telescopev1.RegisterQueryServiceServer(s.grpc, queries{s: s})
 	go func() { _ = s.grpc.Serve(glis) }()
 	mux := http.NewServeMux()

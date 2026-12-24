@@ -149,9 +149,11 @@ export function LogRowDrawer({ source, row, timeZone, onAddExpression, selectedC
                     columns={columns}
                     getRowId={(entry) => pathForDisplay(entry.path)}
                     className={styles.table}
+                    scrollClassName={styles.body}
+                    stickyHeader
                 />
             ) : (
-                <pre className={styles.json}>{JSON.stringify(row, null, 2)}</pre>
+                <pre className={`${styles.body} ${styles.json}`}>{JSON.stringify(row, null, 2)}</pre>
             )}
         </div>
     )

@@ -49,6 +49,25 @@ reimplementation.
   has some out of necessity and they are the most fragile CSS in the app; do not
   add more.
 
+- A side panel is a Gravity `Drawer` without a veil, and takes its edge and
+  width from `components/common/drawer.module.css`: `root` on `className`,
+  `sheet` (and `wide`) on `contentClassName`. Without the edge the panel and the
+  page run together in the dark theme.
+
+## Shared parts
+
+Use these instead of a new copy of the same markup:
+
+| Component                                        | For                                                                                                                                                             |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Timestamp`                                      | every moment outside the explorer: one format, the reader's zone, a tooltip with the distance, UTC and the zone. `relative` adds the distance beside it         |
+| `ObjectLink`                                     | the icon of a kind and the name of an object, as a link to its page                                                                                             |
+| `PermissionLabels`                               | a list of permissions, folded when it is long                                                                                                                   |
+| `ProviderLabel`                                  | where an account signs in                                                                                                                                       |
+| `managedColumn`                                  | the **Managed by** column of a list, there also when no row has a label                                                                                         |
+| `ManagedAlert`, with `unmanage` for who may edit | the banner of an object with a label, and the button that removes the label                                                                                     |
+| `RepeatableBlock`, `RepeatableCard`              | a part of a form with several of the same thing: a heading with the add button at its end, a card for each, the remove button in the top right corner of a card |
+
 ## Charts
 
 Never import a charting library directly. `components/chart/` holds the two
@@ -158,7 +177,9 @@ lists drawn by hand. The text stays the page's own.
   `messages` as success toasts, `errors` as danger toasts.
 - A validation failure is shown **on the field**, from `validation.fields`,
   and as a toast only when the form has no such field. See [Talking to the server](/development/architecture/ui/server).
-- Anything destructive goes through `ConfirmDialog`.
+- Anything destructive goes through `ConfirmDialog`. A question before something
+  that only costs time or load, such as a test of every cluster, uses it with
+  `danger={false}`.
 - Do not add fields nobody asked for; an optional field is still surface to
   maintain.
 

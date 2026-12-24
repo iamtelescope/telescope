@@ -8,16 +8,11 @@
     cursor: pointer;
 }
 
-/* The same frame as the explorer's row drawer: two thirds of the viewport. */
-.drawerRoot {
-    overflow: hidden !important;
-}
-
-.drawer {
-    width: 66.667vw !important;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
+/* The record open in the drawer. The second selector outweighs the hover of a
+   table row, or the mark would go while the cursor is on it. */
+.row.selected,
+.row.selected:hover {
+    background-color: var(--g-color-base-selection);
 }
 
 .details {
@@ -48,4 +43,10 @@
     white-space: pre-wrap;
     word-break: break-word;
     font-family: var(--g-font-family-monospace);
+}
+
+/* The last item of the Columns menu, apart from the columns above it. */
+.resetColumns {
+    padding: var(--g-spacing-1);
+    border-block-start: 1px solid var(--g-color-line-generic);
 }

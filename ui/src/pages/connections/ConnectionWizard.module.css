@@ -28,13 +28,13 @@
 
 /*
  * With results, the two are laid out side by side so a context filter and the
- * contexts it matched are visible at once. The form keeps its fixed reading
- * width and the aside takes ALL the remaining space -- no max-width, since the
- * table is what the extra room is for. Below the breakpoint the aside becomes a
+ * contexts it matched are visible at once. The form keeps its reading width when
+ * the window has room for it, and the aside takes ALL the remaining space -- no
+ * max-width, since the table is what the extra room is for. Below the breakpoint the aside becomes a
  * full-width block underneath; narrow columns would make it unreadable.
  *
- * min-width:0 on both tracks is what stops the table forcing the grid wider
- * than the viewport.
+ * The tracks name their least width, so the table cannot force the grid wider
+ * than the viewport; the breakpoint is where both of them fit.
  */
 .layoutWithAside {
     display: grid;
@@ -44,9 +44,9 @@
     max-width: 780px;
 }
 
-@media (min-width: 1240px) {
+@media (min-width: 1280px) {
     .layoutWithAside {
-        grid-template-columns: 780px minmax(0, 1fr);
+        grid-template-columns: minmax(520px, 780px) minmax(520px, 1fr);
         max-width: none;
     }
 }

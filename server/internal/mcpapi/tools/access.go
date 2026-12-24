@@ -7,6 +7,7 @@ import (
 
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
@@ -38,6 +39,7 @@ var accessErrors = []mcpapi.ErrorRule{
 	{Match: mcpapi.Is(usersdomain.ErrForbidden), Message: "There is no permission to do that with users."},
 	{Match: mcpapi.Is(usersdomain.ErrNotFound), Message: "There is no such user. Use list_users to see the users."},
 	{Match: mcpapi.Is(usersdomain.ErrCannotActOnSelf), Message: "The owner of this connection cannot do that to their own account."},
+	{Match: mcpapi.Is(rolebinding.ErrNotFound), Message: "The subject does not hold this role there. Use list_role_bindings to see the roles."},
 	{Match: mcpapi.Is(sadomain.ErrNotFound), Message: "There is no such service account, or it is not in reach. Use list_service_accounts to see the ones in reach."},
 	{Match: mcpapi.Is(sadomain.ErrForbidden), Message: "There is no permission to do that on this service account."},
 	{Match: mcpapi.Is(sourcesdomain.ErrNotFound), Message: "There is no source with this slug, or it is not in reach."},
@@ -101,6 +103,7 @@ type createRoleIn struct {
 	Slug        string   `json:"slug,omitempty" jsonschema:"the identifier; made from the name when it is not given. It cannot start with tlsc-."`
 	Description string   `json:"description,omitempty"`
 	Permissions []string `json:"permissions" jsonschema:"the permissions of the role, as list_permissions names them for this kind"`
+	managerIn
 }
 
 type updateRoleIn struct {
@@ -109,7 +112,7 @@ type updateRoleIn struct {
 	Name        *string   `json:"name,omitempty"`
 	Description *string   `json:"description,omitempty"`
 	Permissions *[]string `json:"permissions,omitempty" jsonschema:"the whole new list of permissions"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type kindIn struct {
@@ -223,7 +226,7 @@ func (d Deps) roleTools() []mcpapi.Tool {
 				return "", err
 			}
 			r, fieldErrs, err := d.Roles.Create(ctx, caller, rolesdomain.CreateInput{
-				Kind: in.Kind, Slug: in.Slug, Name: in.Name, Description: in.Description, Permissions: in.Permissions,
+				Kind: in.Kind, Slug: in.Slug, Name: in.Name, Description: in.Description, Permissions: in.Permissions, ManagedBy: in.Manager,
 			})
 			if err != nil {
 				return "", err
@@ -246,11 +249,11 @@ func (d Deps) roleTools() []mcpapi.Tool {
 			if err := checkKind(in.Kind, false); err != nil {
 				return "", err
 			}
-			if in.Name == nil && in.Description == nil && in.Permissions == nil {
+			if in.Name == nil && in.Description == nil && in.Permissions == nil && in.Manager == nil {
 				return "", mcpapi.Refuse(nothingToChange)
 			}
 			r, fieldErrs, err := d.Roles.Update(ctx, caller, in.Kind, in.Slug, rolesdomain.UpdateInput{
-				Name: in.Name, Description: in.Description, Permissions: in.Permissions,
+				Name: in.Name, Description: in.Description, Permissions: in.Permissions, ManagedBy: in.Manager,
 			})
 			if err != nil {
 				return "", err
@@ -317,12 +320,13 @@ type groupSlugIn struct {
 type createGroupIn struct {
 	Name string `json:"name" jsonschema:"the name people see"`
 	Slug string `json:"slug,omitempty" jsonschema:"the identifier; made from the name when it is not given"`
+	managerIn
 }
 
 type updateGroupIn struct {
-	Slug string `json:"slug" jsonschema:"the slug of the group to change"`
-	Name string `json:"name" jsonschema:"the new name"`
-	mcpapi.ManagerArg
+	Slug string  `json:"slug" jsonschema:"the slug of the group to change"`
+	Name *string `json:"name,omitempty" jsonschema:"the new name"`
+	managerChangeIn
 }
 
 type listGroupMembersIn struct {
@@ -446,7 +450,7 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalCreateGroup),
 			Errors:      accessErrors,
 		}, func(ctx context.Context, caller model.Principal, in createGroupIn) (string, error) {
-			g, fieldErrs, err := d.RBAC.CreateGroup(ctx, caller, rbacdomain.CreateGroupInput{Slug: in.Slug, Name: in.Name})
+			g, fieldErrs, err := d.RBAC.CreateGroup(ctx, caller, rbacdomain.CreateGroupInput{Slug: in.Slug, Name: in.Name, ManagedBy: in.Manager})
 			if err != nil {
 				return "", err
 			}
@@ -464,7 +468,10 @@ func (d Deps) groupTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindGlobal, rbac.PermGlobalEditGroup),
 			Errors:      accessErrors,
 		}, func(ctx context.Context, caller model.Principal, in updateGroupIn) (string, error) {
-			g, fieldErrs, err := d.RBAC.UpdateGroupName(ctx, caller, in.Slug, in.Name, "")
+			if in.Name == nil && in.Manager == nil {
+				return "", mcpapi.Refuse(nothingToChange)
+			}
+			g, fieldErrs, err := d.RBAC.UpdateGroup(ctx, caller, in.Slug, rbacdomain.UpdateGroupInput{Name: in.Name, ManagedBy: in.Manager})
 			if err != nil {
 				return "", err
 			}
@@ -538,8 +545,9 @@ type bindingIn struct {
 
 type bindingTarget struct {
 	list   func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error)
-	grant  func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error)
+	grant  func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error)
 	revoke func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error)
+	manage func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error)
 }
 
 func plainBindings[T any](res listing.Result[T], err error, of func(T) rolebinding.Binding) (listing.Result[rolebinding.Binding], error) {
@@ -563,13 +571,14 @@ func (d Deps) bindingTarget(kind, slug string) (bindingTarget, error) {
 		}
 		return bindingTarget{
 			list: d.RBAC.ListGlobalRoleBindings,
-			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := d.RBAC.GrantGlobalRole(ctx, caller, s, role, rolebinding.Options{})
+			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := d.RBAC.GrantGlobalRole(ctx, caller, s, role, opts)
 				return b, errs, err
 			},
 			revoke: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error) {
 				return d.RBAC.RevokeGlobalRole(ctx, caller, s, role, rolebinding.Options{})
 			},
+			manage: d.RBAC.SetGlobalRoleManager,
 		}, nil
 	}
 	if strings.TrimSpace(slug) == "" {
@@ -578,56 +587,65 @@ func (d Deps) bindingTarget(kind, slug string) (bindingTarget, error) {
 	switch kind {
 	case rbac.RoleKindSource:
 		of := func(b sourcesdomain.RoleBinding) rolebinding.Binding {
-			return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+			return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, ManagedBy: b.ManagedBy}
 		}
 		return bindingTarget{
 			list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 				res, err := d.Sources.ListRoleBindings(ctx, caller, slug, q)
 				return plainBindings(res, err, of)
 			},
-			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := d.Sources.GrantRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: s, Role: role})
+			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := d.Sources.GrantRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: s, Role: role, Options: opts})
 				return of(b), errs, err
 			},
 			revoke: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error) {
 				_, errs, err := d.Sources.RevokeRole(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: s, Role: role})
 				return errs, err
 			},
+			manage: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error) {
+				return d.Sources.SetRoleManager(ctx, caller, slug, sourcesdomain.RoleMutationInput{Subject: s, Role: role}, manager)
+			},
 		}, nil
 	case rbac.RoleKindConnection:
 		of := func(b connsdomain.RoleBinding) rolebinding.Binding {
-			return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+			return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, ManagedBy: b.ManagedBy}
 		}
 		return bindingTarget{
 			list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 				res, err := d.Connections.ListRoleBindings(ctx, caller, slug, q)
 				return plainBindings(res, err, of)
 			},
-			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-				b, _, errs, err := d.Connections.GrantRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: s, Role: role})
+			grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+				b, _, errs, err := d.Connections.GrantRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: s, Role: role, Options: opts})
 				return of(b), errs, err
 			},
 			revoke: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error) {
 				_, errs, err := d.Connections.RevokeRole(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: s, Role: role})
 				return errs, err
 			},
+			manage: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error) {
+				return d.Connections.SetRoleManager(ctx, caller, slug, connsdomain.RoleMutationInput{Subject: s, Role: role}, manager)
+			},
 		}, nil
 	}
 	of := func(b sadomain.RoleBinding) rolebinding.Binding {
-		return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt}
+		return rolebinding.Binding{Subject: b.Subject, Role: b.Role, CreatedAt: b.CreatedAt, ManagedBy: b.ManagedBy}
 	}
 	return bindingTarget{
 		list: func(ctx context.Context, caller model.Principal, q rolebinding.Query) (listing.Result[rolebinding.Binding], error) {
 			res, err := d.Accounts.ListRoleBindings(ctx, caller, slug, q)
 			return plainBindings(res, err, of)
 		},
-		grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (rolebinding.Binding, map[string]string, error) {
-			b, _, errs, err := d.Accounts.GrantRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: s, Role: role})
+		grant: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (rolebinding.Binding, map[string]string, error) {
+			b, _, errs, err := d.Accounts.GrantRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: s, Role: role, Options: opts})
 			return of(b), errs, err
 		},
 		revoke: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string) (map[string]string, error) {
 			_, errs, err := d.Accounts.RevokeRole(ctx, caller, slug, sadomain.RoleMutationInput{Subject: s, Role: role})
 			return errs, err
+		},
+		manage: func(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error) {
+			return d.Accounts.SetRoleManager(ctx, caller, slug, sadomain.RoleMutationInput{Subject: s, Role: role}, manager)
 		},
 	}, nil
 }
@@ -692,12 +710,15 @@ func (d Deps) bindingTools() []mcpapi.Tool {
 			Needs:      needsGrant,
 			Visible:    grantsRoles,
 			Errors:     accessErrors,
-		}, func(ctx context.Context, caller model.Principal, in bindingIn) (string, error) {
+		}, func(ctx context.Context, caller model.Principal, in grantRoleIn) (string, error) {
 			target, err := d.bindingTarget(in.ResourceKind, in.Resource)
 			if err != nil {
 				return "", err
 			}
-			b, fieldErrs, err := target.grant(ctx, caller, rolebinding.Subject{Kind: in.SubjectKind, Name: in.Subject}, in.Role)
+			if err := managed.Clean(in.Manager); err != nil {
+				return "", mcpapi.Refuse("manager: %s", err.Error())
+			}
+			b, fieldErrs, err := target.grant(ctx, caller, rolebinding.Subject{Kind: in.SubjectKind, Name: in.Subject}, in.Role, rolebinding.Options{ManagedBy: managed.Initial(in.Manager)})
 			if err != nil {
 				return "", err
 			}
@@ -731,6 +752,32 @@ func (d Deps) bindingTools() []mcpapi.Tool {
 				return "", refuseFields(fieldErrs, nil)
 			}
 			return asJSON(bindingOut{ResourceKind: in.ResourceKind, Resource: in.Resource, SubjectKind: in.SubjectKind, Subject: in.Subject, Role: in.Role})
+		}),
+		mcpapi.NewTool(mcpapi.ToolSpec{
+			Name:  "set_role_binding_manager",
+			Title: "Set who manages a role binding",
+			Description: "Sets, changes or removes the label that says which tool manages one role binding, for example " +
+				"terraform. The role stays. " + managerStaysInCode,
+			Idempotent: true,
+			Needs:      needsGrant,
+			Visible:    grantsRoles,
+			Errors:     accessErrors,
+		}, func(ctx context.Context, caller model.Principal, in setBindingManagerIn) (string, error) {
+			target, err := d.bindingTarget(in.ResourceKind, in.Resource)
+			if err != nil {
+				return "", err
+			}
+			if err := managed.Clean(&in.Manager); err != nil {
+				return "", mcpapi.Refuse("manager: %s", err.Error())
+			}
+			b, err := target.manage(ctx, caller, rolebinding.Subject{Kind: in.SubjectKind, Name: in.Subject}, in.Role, in.Manager)
+			if err != nil {
+				return "", err
+			}
+			return asJSON(bindingOut{
+				ResourceKind: in.ResourceKind, Resource: in.Resource, SubjectKind: b.Subject.Kind, Subject: b.Subject.Name,
+				Role: b.Role, CreateTime: timeText(b.CreatedAt), Manager: b.ManagedBy,
+			})
 		}),
 	}
 }
@@ -834,7 +881,46 @@ func (d Deps) userTools() []mcpapi.Tool {
 			}
 			return asJSON(userOf(u))
 		}),
+		mcpapi.NewTool(mcpapi.ToolSpec{
+			Name:  "set_user_manager",
+			Title: "Set who manages a user",
+			Description: "Sets, changes or removes the label that says which tool manages a user, for example terraform. " +
+				"Nothing else about the user changes. " + managerStaysInCode,
+			Idempotent: true,
+			Needs:      needs(rbac.RoleKindGlobal, rbac.PermGlobalEditUser),
+			Visible:    holds(rbac.RoleKindGlobal, rbac.PermGlobalEditUser),
+			Errors:     accessErrors,
+		}, func(ctx context.Context, caller model.Principal, in setUserManagerIn) (string, error) {
+			u, fieldErrs, err := d.Users.SetManager(ctx, caller, in.Username, in.Manager, "")
+			if err != nil {
+				return "", err
+			}
+			if len(fieldErrs) > 0 {
+				return "", refuseFields(fieldErrs, nil)
+			}
+			return asJSON(userOf(u))
+		}),
 	}
+}
+
+const managerStaysInCode = "To take an object away from Terraform, a person must also remove it from the Terraform code and state: " +
+	"otherwise the next run puts the label back."
+
+type setUserManagerIn struct {
+	Username string `json:"username" jsonschema:"the username"`
+	Manager  string `json:"manager" jsonschema:"the new label, for example terraform; an empty text removes it"`
+	mcpapi.ManagerArg
+}
+
+type grantRoleIn struct {
+	bindingIn
+	managerIn
+}
+
+type setBindingManagerIn struct {
+	bindingIn
+	Manager string `json:"manager" jsonschema:"the new label, for example terraform; an empty text removes it"`
+	mcpapi.ManagerArg
 }
 
 type managedRoleRefIn struct {

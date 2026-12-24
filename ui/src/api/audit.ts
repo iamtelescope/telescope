@@ -27,6 +27,10 @@ export interface AuditEvent {
     subject_name: string | null
     changes: Record<string, unknown> | null
     details: Record<string, unknown> | null
+    /** The object still exists under this name and the reader may open its page. */
+    actor_link: boolean
+    target_link: boolean
+    subject_link: boolean
 }
 
 export type AuditObjectKind = 'connection' | 'source' | 'service_account' | 'group' | 'user'
@@ -43,6 +47,9 @@ export interface AuditQuery {
     end: Date
     offset?: number
     pageSize?: number
+    /** A field of the filter; without one the newest record is first. */
+    sort?: string
+    order?: 'asc' | 'desc'
 }
 
 /** The fields a filter may name (domain/audit/filter.go); `changes` and `details` take a path. */
@@ -84,6 +91,10 @@ function auditPath(path: string, q: AuditQuery): string {
     }
     if (q.pageSize) {
         params.set('page_size', String(q.pageSize))
+    }
+    if (q.sort) {
+        params.set('sort', q.sort)
+        params.set('order', q.order ?? 'asc')
     }
     return `${path}?${params.toString()}`
 }

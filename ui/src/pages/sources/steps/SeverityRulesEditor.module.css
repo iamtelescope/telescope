@@ -1,20 +1,5 @@
-.note {
-    display: block;
-    margin-top: var(--g-spacing-1);
-}
-
 .empty {
-    display: block;
-    margin-top: var(--g-spacing-3);
     font-style: italic;
-}
-
-.list {
-    margin-top: var(--g-spacing-3);
-}
-
-.rule {
-    padding: var(--g-spacing-4);
 }
 
 .arrow {

@@ -1,0 +1,17 @@
+.on {
+    --g-button-text-color: var(--g-color-text-brand);
+    --g-button-text-color-hover: var(--g-color-text-brand);
+    --g-button-background-color: var(--g-color-base-selection);
+    --g-button-background-color-hover: var(--g-color-base-selection-hover);
+}
+
+.off {
+    --g-button-text-color: var(--g-color-text-hint);
+    --g-button-text-color-hover: var(--g-color-text-secondary);
+}
+
+/* As wide as the button of size s that is not there. */
+.empty {
+    width: 24px;
+    flex: none;
+}

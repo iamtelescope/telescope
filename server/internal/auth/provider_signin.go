@@ -18,6 +18,7 @@ type ProviderIdentity struct {
 	Provider        string
 	Subject         string
 	Username        string
+	Login           string
 	FirstName       string
 	LastName        string
 	AvatarURL       string
@@ -153,7 +154,7 @@ func signInExisting(ctx context.Context, s store.Store, rec *audit.Recorder, log
 		if err != nil {
 			return err
 		}
-		if err := tx.UpdateUserProviderProfile(ctx, u.ID, id.Provider, id.FirstName, id.LastName, id.AvatarURL, time.Now().UTC()); err != nil {
+		if err := tx.UpdateUserProviderProfile(ctx, u.ID, id.Provider, id.Login, id.FirstName, id.LastName, id.AvatarURL, time.Now().UTC()); err != nil {
 			return err
 		}
 		if err := rec.Change(ctx, tx, audit.Event{
@@ -190,6 +191,7 @@ func createAndSignIn(ctx context.Context, s store.Store, rec *audit.Recorder, lo
 			LastName:       id.LastName,
 			Provider:       id.Provider,
 			ProviderUserID: &subject,
+			ProviderLogin:  id.Login,
 			IsActive:       true,
 			AvatarURL:      id.AvatarURL,
 		})

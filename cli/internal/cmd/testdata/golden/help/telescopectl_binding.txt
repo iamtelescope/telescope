@@ -9,6 +9,7 @@ Available Commands:
   list        List role bindings
   roles       List the roles you may grant on an object
   subjects    Find users, groups or service accounts to grant a role to
+  unmanage    Remove the label of the tool that manages a role binding
 
 Flags:
   -h, --help   help for binding

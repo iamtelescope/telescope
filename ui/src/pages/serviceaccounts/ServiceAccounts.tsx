@@ -7,11 +7,11 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 import type { ListParams } from '@/api/listing'
 import { listServiceAccounts, type ServiceAccount } from '@/api/serviceAccounts'
 import { useCurrentUser } from '@/app/BootstrapProvider'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/service-accounts orders by. */
@@ -63,22 +63,19 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<ServiceA
             className: styles.shrink,
             meta: { sort: true, shrink: true },
             template: (account) => (
-                <Flex gap="spacing-2" alignItems="center">
-                    <Link
-                        qa={`service-account-link-${account.slug}`}
-                        href={`/service-accounts/${account.slug}`}
-                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                return
-                            }
-                            event.preventDefault()
-                            navigate(`/service-accounts/${account.slug}`)
-                        }}
-                    >
-                        {account.slug}
-                    </Link>
-                    <ManagedLabel manager={account.manager} />
-                </Flex>
+                <Link
+                    qa={`service-account-link-${account.slug}`}
+                    href={`/service-accounts/${account.slug}`}
+                    onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                            return
+                        }
+                        event.preventDefault()
+                        navigate(`/service-accounts/${account.slug}`)
+                    }}
+                >
+                    {account.slug}
+                </Link>
             ),
         },
         {
@@ -97,13 +94,15 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<ServiceA
             meta: { shrink: true },
             template: (account) => account.token_count,
         },
+        managedColumn((account) => account.manager),
         {
             id: 'last_used',
             name: 'Last used',
             width: 175,
             className: styles.shrink,
             meta: { sort: true, shrink: true },
-            template: (account) => (account.token_last_used_at ? formatDateTime(account.token_last_used_at) : DASH),
+            template: (account) =>
+                account.token_last_used_at ? <Timestamp value={account.token_last_used_at} /> : DASH,
         },
         {
             id: 'created',
@@ -111,7 +110,7 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<ServiceA
             width: 175,
             className: styles.shrink,
             meta: { sort: true, shrink: true },
-            template: (account) => formatDateTime(account.created_at),
+            template: (account) => <Timestamp value={account.created_at} />,
         },
     ]
 }

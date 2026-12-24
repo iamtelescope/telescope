@@ -6,6 +6,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/iamtelescope/telescope/internal/domain/listing"
 )
 
 const InspectTimeout = 3 * time.Second
@@ -117,6 +119,49 @@ const (
 type ContextIssue struct {
 	Context string `json:"context"`
 	Error   string `json:"error"`
+}
+
+const ContextPending = "pending"
+
+type CollectionStatus struct {
+	Collector string              `json:"collector"`
+	Lease     *CollectorLease     `json:"lease"`
+	Contexts  []CollectionContext `json:"contexts"`
+}
+
+type CollectorLease struct {
+	Owner     string    `json:"owner"`
+	RenewedAt time.Time `json:"renewed_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+type CollectionContext struct {
+	Context       string     `json:"context"`
+	State         string     `json:"state"`
+	SyncedAt      *time.Time `json:"synced_at"`
+	Error         string     `json:"error,omitempty"`
+	Namespaces    int        `json:"namespaces"`
+	Pods          int        `json:"pods"`
+	Containers    int        `json:"containers"`
+	WatchFailures int64      `json:"watch_failures"`
+	WriteFailures int64      `json:"write_failures"`
+	LastEventAt   *time.Time `json:"last_event_at"`
+}
+
+type CollectedPodsQuery struct {
+	Search string
+	Sort   listing.Sort
+	Page   listing.Page
+}
+
+type CollectedPod struct {
+	Context      string `json:"context"`
+	Namespace    string `json:"namespace"`
+	Pod          string `json:"pod"`
+	Phase        string `json:"phase"`
+	Node         string `json:"node"`
+	WorkloadKind string `json:"workload_kind"`
+	Workload     string `json:"workload"`
 }
 
 type MetadataStatus struct {

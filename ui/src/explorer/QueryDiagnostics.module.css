@@ -11,12 +11,14 @@
     margin-inline-start: auto;
 }
 
-/* The table and the SQL scroll apart, so the SQL stays in sight in a long list. */
+/*
+ * The table and the SQL scroll apart, so the SQL stays in sight in a long list.
+ * On the frame of the table, so its sideways scroll is in sight too.
+ */
 .queries {
     flex: 0 1 auto;
     min-height: 120px;
     max-height: 45%;
-    overflow: auto;
 }
 
 .selected {

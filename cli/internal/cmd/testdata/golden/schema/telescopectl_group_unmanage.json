@@ -1,0 +1,55 @@
+{
+  "data": {
+    "command": "telescopectl group unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.Group",
+      "properties": {
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "member_count": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "oidc_managed": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GroupService/UpdateGroup"
+    ],
+    "short": "Remove the label of the tool that manages group",
+    "usage": "telescopectl group unmanage <slug> [flags]"
+  },
+  "next": []
+}

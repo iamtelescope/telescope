@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Button, Card, Flex, NumberInput, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
-import { ArrowRight, Plus, TrashBin } from '@gravity-ui/icons'
+import { Button, Flex, NumberInput, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
+import { ArrowRight, ListCheck, Plus } from '@gravity-ui/icons'
 
 import { SEVERITY_LEVELS, type SeverityExtractRule, type SeverityRemapRule, type SeverityRules } from '@/api/sources'
 import { FormField } from '@/components/form/FormField'
+import { RepeatableBlock, RepeatableCard } from '@/components/form/RepeatableBlock'
 import { severityColor } from '../severityColors'
+import { missingSeverityDefaults } from '../severityDefaults'
 import styles from './SeverityRulesEditor.module.css'
 
 const EMPTY: SeverityRules = { extract: [], remap: [] }
@@ -62,6 +64,7 @@ interface SeverityRulesEditorProps {
  */
 export function SeverityRulesEditor({ value, onChange }: SeverityRulesEditorProps) {
     const rules = value ?? EMPTY
+    const missingDefaults = missingSeverityDefaults(rules.remap)
 
     const setExtract = (extract: SeverityExtractRule[]) => onChange({ ...rules, extract })
     const setRemap = (remap: SeverityRemapRule[]) => onChange({ ...rules, remap })
@@ -85,43 +88,32 @@ export function SeverityRulesEditor({ value, onChange }: SeverityRulesEditorProp
 
     return (
         <Flex direction="column" gap="spacing-5">
-            <section>
-                <Flex justifyContent="space-between" alignItems="center" gap="spacing-2">
-                    <Text variant="subheader-2" as="h3">
-                        Severity extraction
-                    </Text>
+            <RepeatableBlock
+                title="Severity extraction"
+                note="Pulls a level out of the body, before JSON parsing. Rules are tried in order."
+                actions={
                     <Button view="outlined" onClick={() => setExtract([...rules.extract, { type: 'json', path: [] }])}>
                         <Button.Icon>
                             <Plus />
                         </Button.Icon>
                         Add rule
                     </Button>
-                </Flex>
-                <Text variant="body-1" color="secondary" className={styles.note}>
-                    Pulls a level out of the body, before JSON parsing. Rules are tried in order.
-                </Text>
-
+                }
+            >
                 {rules.extract.length === 0 ? (
                     <Text variant="body-1" color="secondary" className={styles.empty}>
-                        No extraction rules — the severity column stays empty.
+                        No extraction rules — no severity is read from the log lines.
                     </Text>
                 ) : (
-                    <Flex direction="column" gap="spacing-2" className={styles.list}>
+                    <Flex direction="column" gap="spacing-2">
                         {rules.extract.map((rule, index) => (
-                            <Card key={index} view="outlined" className={styles.rule}>
+                            <RepeatableCard
+                                key={index}
+                                removeLabel={`Remove rule ${index + 1}`}
+                                onRemove={() => setExtract(rules.extract.filter((_, i) => i !== index))}
+                            >
                                 <Flex direction="column" gap="spacing-4">
-                                    <Flex justifyContent="space-between" alignItems="center">
-                                        <Text variant="subheader-1">Rule {index + 1}</Text>
-                                        <Button
-                                            view="flat"
-                                            onClick={() => setExtract(rules.extract.filter((_, i) => i !== index))}
-                                            aria-label={`Remove rule ${index + 1}`}
-                                        >
-                                            <Button.Icon>
-                                                <TrashBin />
-                                            </Button.Icon>
-                                        </Button>
-                                    </Flex>
+                                    <Text variant="subheader-1">Rule {index + 1}</Text>
 
                                     <FormField label="Rule type" required>
                                         {() => (
@@ -200,39 +192,62 @@ export function SeverityRulesEditor({ value, onChange }: SeverityRulesEditorProp
                                         </>
                                     )}
                                 </Flex>
-                            </Card>
+                            </RepeatableCard>
                         ))}
                     </Flex>
                 )}
-            </section>
+            </RepeatableBlock>
 
-            <section>
-                <Flex justifyContent="space-between" alignItems="center" gap="spacing-2">
-                    <Text variant="subheader-2" as="h3">
-                        Severity remapping
+            <RepeatableBlock
+                title="Severity remapping"
+                note="Optional. Maps whatever was extracted onto a known level."
+                actions={
+                    <>
+                        <Button
+                            view="outlined"
+                            disabled={missingDefaults.length === 0}
+                            onClick={() => setRemap([...rules.remap, ...missingDefaults])}
+                            qa="severity-remap-defaults"
+                        >
+                            <Button.Icon>
+                                <ListCheck />
+                            </Button.Icon>
+                            Add defaults
+                        </Button>
+                        <Button
+                            view="outlined"
+                            onClick={() =>
+                                setRemap([...rules.remap, { pattern: '', value: '', case_insensitive: false }])
+                            }
+                            qa="severity-remap-add"
+                        >
+                            <Button.Icon>
+                                <Plus />
+                            </Button.Icon>
+                            Add mapping
+                        </Button>
+                    </>
+                }
+            >
+                {rules.extract.length === 0 && rules.remap.length > 0 && (
+                    <Text variant="body-1" color="warning" qa="severity-remap-no-extract">
+                        Mappings need an extraction rule: without one there is nothing to map.
                     </Text>
-                    <Button
-                        view="outlined"
-                        onClick={() => setRemap([...rules.remap, { pattern: '', value: '', case_insensitive: false }])}
-                    >
-                        <Button.Icon>
-                            <Plus />
-                        </Button.Icon>
-                        Add mapping
-                    </Button>
-                </Flex>
-                <Text variant="body-1" color="secondary" className={styles.note}>
-                    Optional. Maps whatever was extracted onto a known level.
-                </Text>
+                )}
 
                 {rules.remap.length === 0 ? (
                     <Text variant="body-1" color="secondary" className={styles.empty}>
                         No remappings — extracted values are used as-is.
                     </Text>
                 ) : (
-                    <Flex direction="column" gap="spacing-2" className={styles.list}>
+                    <Flex direction="column" gap="spacing-2">
                         {rules.remap.map((rule, index) => (
-                            <Card key={index} view="outlined" className={styles.rule}>
+                            <RepeatableCard
+                                key={index}
+                                removeLabel={`Remove mapping ${index + 1}`}
+                                onRemove={() => setRemap(rules.remap.filter((_, i) => i !== index))}
+                                qa="severity-remap-rule"
+                            >
                                 <Flex direction="column" gap="spacing-3">
                                     <Flex gap="spacing-2" alignItems="center">
                                         <TextInput
@@ -271,15 +286,6 @@ export function SeverityRulesEditor({ value, onChange }: SeverityRulesEditorProp
                                                 )
                                             }
                                         />
-                                        <Button
-                                            view="flat"
-                                            onClick={() => setRemap(rules.remap.filter((_, i) => i !== index))}
-                                            aria-label={`Remove mapping ${index + 1}`}
-                                        >
-                                            <Button.Icon>
-                                                <TrashBin />
-                                            </Button.Icon>
-                                        </Button>
                                     </Flex>
                                     <Switch
                                         checked={rule.case_insensitive}
@@ -288,11 +294,11 @@ export function SeverityRulesEditor({ value, onChange }: SeverityRulesEditorProp
                                         Case-insensitive
                                     </Switch>
                                 </Flex>
-                            </Card>
+                            </RepeatableCard>
                         ))}
                     </Flex>
                 )}
-            </section>
+            </RepeatableBlock>
         </Flex>
     )
 }

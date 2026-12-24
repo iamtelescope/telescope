@@ -83,4 +83,13 @@ declare module 'flyql/matcher' {
 
     /** Throws when the comparison needs more than `maxSteps` steps. */
     export function matchLike(compiled: CompiledLike, value: string, maxSteps?: number): boolean
+
+    export class Record {
+        constructor(data: globalThis.Record<string, unknown>)
+    }
+
+    export class Evaluator {
+        /** Throws on `~` and `!~` when no regex engine is given. */
+        evaluate(node: unknown, record: Record): boolean
+    }
 }

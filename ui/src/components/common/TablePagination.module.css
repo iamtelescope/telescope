@@ -1,10 +1,10 @@
 /*
  * Pagination, inside the frame: it describes these rows, so it sits with them.
- * Inline padding matches the edge inset of DataTable (--g-spacing-3), so the range
+ * Inline padding matches the edge inset of DataTable (--g-spacing-4), so the range
  * label lines up with the first column's text.
  */
 .footer {
-    padding: var(--g-spacing-2) var(--g-spacing-3);
+    padding: var(--g-spacing-2) var(--g-spacing-4);
     border-block-start: 1px solid var(--telescope-color-line-table);
 }
 

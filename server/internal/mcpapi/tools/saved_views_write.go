@@ -37,6 +37,7 @@ type createSavedViewIn struct {
 	TimeZone    string `json:"time_zone,omitempty" jsonschema:"an IANA time zone name, for example Europe/Berlin"`
 	Limit       int    `json:"limit,omitempty" jsonschema:"how many rows a run of the view asks for"`
 	GroupBy     string `json:"group_by,omitempty" jsonschema:"a column to group the histogram by"`
+	managerIn
 }
 
 type updateSavedViewIn struct {
@@ -54,7 +55,7 @@ type updateSavedViewIn struct {
 	TimeZone    *string `json:"time_zone,omitempty"`
 	Limit       *int    `json:"limit,omitempty"`
 	GroupBy     *string `json:"group_by,omitempty"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 func (d Deps) savedViewWriteTools() []mcpapi.Tool {
@@ -94,7 +95,7 @@ func (d Deps) savedViewWriteTools() []mcpapi.Tool {
 				data.To = timePointIn(in.To)
 			}
 			v, fieldErrs, err := d.SavedViews.Create(ctx, caller, in.Source, savedviewsdomain.CreateInput{
-				Scope: scope, Name: in.Name, Description: in.Description, Shared: in.Shared, Data: data,
+				Scope: scope, Name: in.Name, Description: in.Description, Shared: in.Shared, Data: data, ManagedBy: in.Manager,
 			})
 			if err != nil {
 				return "", err
@@ -113,7 +114,7 @@ func (d Deps) savedViewWriteTools() []mcpapi.Tool {
 			Visible:     visible,
 			Errors:      savedViewErrors,
 		}, func(ctx context.Context, caller model.Principal, in updateSavedViewIn) (string, error) {
-			change := savedviewsdomain.UpdateInput{}
+			change := savedviewsdomain.UpdateInput{ManagedBy: in.Manager}
 			var paths []string
 			text := func(path string, dst *string, src *string) {
 				if src != nil {
@@ -151,7 +152,7 @@ func (d Deps) savedViewWriteTools() []mcpapi.Tool {
 				change.Data.To = timePointIn(*in.To)
 				paths = append(paths, "data.to")
 			}
-			if len(paths) == 0 {
+			if len(paths) == 0 && in.Manager == nil {
 				return "", mcpapi.Refuse(nothingToChange)
 			}
 			v, fieldErrs, err := d.SavedViews.Update(ctx, caller, in.Source, in.Slug, change, patch.Of(paths...))

@@ -33,8 +33,10 @@ import { useNotify, useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
+import { unmanageSystemGuardrails, unmanageSystemOverride } from '@/api/unmanage'
+import type { Unmanage } from '@/components/common/Unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { MANAGED_COLUMN, managedColumn } from '@/components/common/ManagedLabel'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
@@ -75,6 +77,7 @@ const OVERRIDE_COLUMNS = [
         className: columnStyles.shrink,
         meta: { shrink: true },
     })),
+    MANAGED_COLUMN,
 ]
 
 /** Both cards before their data: the real headings, labels and column headings. */
@@ -135,11 +138,17 @@ export function SystemGuardrails({ canEdit }: { canEdit: boolean }) {
         return <SystemGuardrailsSkeleton />
     }
 
+    const unmanage: Unmanage = {
+        call: unmanageSystemGuardrails,
+        done: () => setLimits({ ...limits, manager: undefined }),
+    }
+
     return (
         <div className={panel.columns}>
             {editing ? (
                 <SystemForm
                     limits={limits}
+                    unmanage={unmanage}
                     onCancel={() => setEditing(false)}
                     onSaved={(saved) => {
                         setLimits(saved)
@@ -162,7 +171,11 @@ export function SystemGuardrails({ canEdit }: { canEdit: boolean }) {
                         )
                     }
                 >
-                    <ManagedAlert manager={limits.manager} what="set of guardrails" />
+                    <ManagedAlert
+                        manager={limits.manager}
+                        what="set of guardrails"
+                        unmanage={canEdit ? unmanage : undefined}
+                    />
                     <DefinitionList responsive>
                         {SYSTEM_KEYS.map((key) => (
                             <DefinitionList.Item key={key} name={SYSTEM_LABELS[key]}>
@@ -181,11 +194,12 @@ export function SystemGuardrails({ canEdit }: { canEdit: boolean }) {
 
 interface SystemFormProps {
     limits: SystemLimits
+    unmanage: Unmanage
     onCancel: () => void
     onSaved: (limits: SystemLimits) => void
 }
 
-function SystemForm({ limits, onCancel, onSaved }: SystemFormProps) {
+function SystemForm({ limits, unmanage, onCancel, onSaved }: SystemFormProps) {
     const toast = useResponseToast()
     const notify = useNotify()
     const [draft, setDraft] = useState<SystemDraft>(() => draftFromSystem(limits))
@@ -270,7 +284,7 @@ function SystemForm({ limits, onCancel, onSaved }: SystemFormProps) {
                     </>
                 }
             >
-                <ManagedAlert manager={limits.manager} what="set of guardrails" />
+                <ManagedAlert manager={limits.manager} what="set of guardrails" unmanage={unmanage} />
                 <div className={panel.groups}>
                     {rateRow('api', 'api_rate_per_user')}
                     {draft.api.on && <Alert theme="warning" message={API_WARNING} qa="system-guardrails-api-warning" />}
@@ -327,7 +341,6 @@ function SystemOverrides({ base, canEdit }: { base: SystemLimits; canEdit: boole
                                 {o.subject.name}
                             </Link>
                             {o.subject.kind === 'service_account' && <Label size="xs">service account</Label>}
-                            <ManagedLabel manager={o.manager} />
                         </Flex>
                     )
                 },
@@ -341,6 +354,7 @@ function SystemOverrides({ base, canEdit }: { base: SystemLimits; canEdit: boole
                     template: (o) => systemOverrideText(o, key) ?? <Text color="hint">as for everyone</Text>,
                 }),
             ),
+            managedColumn((o) => o.manager),
             ...(canEdit
                 ? [
                       {
@@ -462,6 +476,10 @@ function SystemOverrides({ base, canEdit }: { base: SystemLimits; canEdit: boole
                 <SystemOverrideDialog
                     base={base}
                     editing={dialog.editing}
+                    onUnmanaged={(editing) => {
+                        setDialog({ editing })
+                        list.reload()
+                    }}
                     onClose={() => setDialog(null)}
                     onSaved={() => {
                         notify(dialog.editing ? 'Override saved' : 'Override added')
@@ -601,7 +619,18 @@ export function SubjectSystemOverride({ kind, name, canEdit }: SubjectSystemOver
                     )
                 }
             >
-                <ManagedAlert manager={override?.manager} what="override" />
+                <ManagedAlert
+                    manager={override?.manager}
+                    what="override"
+                    unmanage={
+                        canEdit && override
+                            ? {
+                                  call: () => unmanageSystemOverride(override.subject),
+                                  done: () => setOverride({ ...override, manager: undefined }),
+                              }
+                            : undefined
+                    }
+                />
                 <DefinitionList responsive>
                     {SYSTEM_KEYS.map((key) => {
                         const own = override ? systemOverrideText(override, key) : null
@@ -629,6 +658,7 @@ export function SubjectSystemOverride({ kind, name, canEdit }: SubjectSystemOver
                     base={base}
                     editing={override}
                     subject={{ kind, name }}
+                    onUnmanaged={setOverride}
                     onClose={() => setDialog(false)}
                     onSaved={() => {
                         notify(override ? 'Override saved' : 'Override added')

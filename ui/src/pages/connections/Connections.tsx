@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Flex, Link } from '@gravity-ui/uikit'
+import { Button, Link } from '@gravity-ui/uikit'
 import { PlugConnection, Plus } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
@@ -8,11 +8,11 @@ import { listConnections, type ConnectionListEntry } from '@/api/connections'
 import { canCreateConnection } from '@/api/types'
 import { KindBadge } from './KindIcon'
 import { useCurrentUser } from '@/app/BootstrapProvider'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/connections orders by. */
@@ -40,22 +40,19 @@ export function Connections() {
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
                 template: (c) => (
-                    <Flex gap="spacing-2" alignItems="center">
-                        <Link
-                            qa={`connection-link-${c.slug}`}
-                            href={`/connections/${c.slug}`}
-                            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                    return
-                                }
-                                event.preventDefault()
-                                navigate(`/connections/${c.slug}`)
-                            }}
-                        >
-                            {c.name}
-                        </Link>
-                        <ManagedLabel manager={c.manager} />
-                    </Flex>
+                    <Link
+                        qa={`connection-link-${c.slug}`}
+                        href={`/connections/${c.slug}`}
+                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                return
+                            }
+                            event.preventDefault()
+                            navigate(`/connections/${c.slug}`)
+                        }}
+                    >
+                        {c.name}
+                    </Link>
                 ),
             },
             { id: 'slug', name: 'Slug', width: 200, className: styles.shrink, meta: { sort: true, shrink: true } },
@@ -68,13 +65,14 @@ export function Connections() {
                 template: (c) => <KindBadge kind={c.kind} />,
             },
             { id: 'description', name: 'Description', meta: { sort: true }, template: (c) => c.description || '—' },
+            managedColumn((c) => c.manager),
             {
                 id: 'created_at',
                 name: 'Created',
                 width: 175,
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
-                template: (c) => formatDateTime(c.created_at),
+                template: (c) => <Timestamp value={c.created_at} />,
             },
             {
                 id: 'updated_at',
@@ -82,7 +80,7 @@ export function Connections() {
                 width: 175,
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
-                template: (c) => formatDateTime(c.updated_at),
+                template: (c) => <Timestamp value={c.updated_at} />,
             },
         ],
         [navigate],

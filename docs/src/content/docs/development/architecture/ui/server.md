@@ -95,6 +95,11 @@ Terraform manages, is refused with `result: false` and
   page, form or dialog of one object, `ManagedLabel` in a table where each row
   is an object of its own, such as a role binding, an override or a saved view.
   One page has at most one `ManagedAlert` in view for one object.
+- Removing the label is a call of its own, `POST .../unmanage` or
+  `.../unmanage-role` (`api/unmanage.ts`), with no gate: its own dialog has
+  asked. The server changes the label and nothing else, with the right that an
+  edit of the object needs. `UnmanageControl` holds the dialog, and the form
+  under it keeps what was typed.
 
 `validation.fields` is one message per field, not an array. `fields` and
 `columns` carry the same content; read `fields`.

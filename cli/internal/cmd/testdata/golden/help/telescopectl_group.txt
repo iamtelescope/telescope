@@ -9,6 +9,7 @@ Available Commands:
   get         Show a group; -o yaml gives a manifest
   list        List groups
   member      The members of a group
+  unmanage    Remove the label of the tool that manages group
   update      Rename a group
 
 Flags:

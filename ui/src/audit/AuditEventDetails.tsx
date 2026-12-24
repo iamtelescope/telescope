@@ -4,14 +4,18 @@ import { Xmark } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import type { AuditEvent } from '@/api/audit'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { KindName } from './KindName'
+import { PartyName } from './PartyName'
+import type { AuditParty } from './objectHref'
+import { ViaLabel } from './ViaLabel'
 import { displayValue, flattenChanges, type ChangeRow } from './changes'
 import styles from './AuditLog.module.css'
 
 interface AuditEventDetailsProps {
     event: AuditEvent
     onClose: () => void
+    onNavigate?: () => void
 }
 
 function Value({ value }: { value: unknown }) {
@@ -22,7 +26,7 @@ function Value({ value }: { value: unknown }) {
 }
 
 /** Everything a record holds, and what changed - one row per field, old beside new. */
-export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
+export function AuditEventDetails({ event, onClose, onNavigate }: AuditEventDetailsProps) {
     const changes = useMemo(() => flattenChanges(event.changes), [event])
     const details = useMemo(() => Object.entries(event.details ?? {}), [event])
 
@@ -45,6 +49,7 @@ export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
         [],
     )
 
+    const partyName = (party: AuditParty) => <PartyName event={event} party={party} onNavigate={onNavigate} />
     const row = (name: string, value: string | number | null | undefined) =>
         value === null || value === undefined || value === '' ? null : (
             <DefinitionList.Item name={name}>{String(value)}</DefinitionList.Item>
@@ -55,7 +60,9 @@ export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
             <Flex gap="spacing-3" alignItems="center" className={styles.header}>
                 <Text variant="subheader-2">{event.action}</Text>
                 {event.outcome === 'denied' && <Label theme="danger">denied</Label>}
-                <Text color="secondary">{formatDateTime(event.time)}</Text>
+                <Text color="secondary">
+                    <Timestamp value={event.time} />
+                </Text>
                 <Button view="flat" onClick={onClose} className={styles.close} qa="audit-event-close">
                     <Button.Icon>
                         <Xmark />
@@ -71,7 +78,7 @@ export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
                             name={
                                 event.actor_kind === 'system' || event.actor_kind === 'anonymous'
                                     ? null
-                                    : event.actor_name
+                                    : partyName('actor')
                             }
                             extra={event.actor_id !== null ? `id ${event.actor_id}` : undefined}
                         />
@@ -80,7 +87,7 @@ export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
                     <DefinitionList.Item name="Target">
                         <KindName
                             kind={event.target_kind}
-                            name={event.target_slug}
+                            name={partyName('target')}
                             extra={event.target_id !== null ? `id ${event.target_id}` : undefined}
                         />
                     </DefinitionList.Item>
@@ -88,13 +95,15 @@ export function AuditEventDetails({ event, onClose }: AuditEventDetailsProps) {
                         <DefinitionList.Item name="Subject">
                             <KindName
                                 kind={event.subject_kind}
-                                name={event.subject_name}
+                                name={partyName('subject')}
                                 extra={event.subject_id !== null ? `id ${event.subject_id}` : undefined}
                             />
                         </DefinitionList.Item>
                     )}
                     {row('Category', event.category)}
-                    {row('Via', event.via)}
+                    <DefinitionList.Item name="Via">
+                        <ViaLabel event={event} />
+                    </DefinitionList.Item>
                     {row('Address', event.ip)}
                     {row('User-Agent', event.user_agent)}
                     {row('Request id', event.request_id)}

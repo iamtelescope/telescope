@@ -35,11 +35,12 @@ import {
     type RbacUser,
     userHref,
 } from '@/api/rbac'
-import { canDeleteGroup, canEditGroup, canGrantGlobalRole, canManageGroupMembers } from '@/api/types'
+import { canDeleteGroup, canEditGroup, canGrantGlobalRole, canManageGroupMembers, canReadUsers } from '@/api/types'
 import { useCurrentUser } from '@/app/BootstrapProvider'
 import { listGrantableRoles, type GrantableRole } from '@/api/roles'
 import { RoleNameLabel, RoleOptionLabel } from '@/components/rbac/AccessControl'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
+import { ProviderLabel } from '@/components/rbac/ProviderLabel'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { useBatchReport, useResponseToast } from '@/app/useResponseToast'
@@ -51,11 +52,14 @@ import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
 import { Page } from '@/components/layout/Page'
 import { OrphanWarning } from '@/components/rbac/OrphanWarning'
+import { PermissionLabels } from '@/components/rbac/PermissionLabels'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
 import { optionText } from '@/components/form/optionText'
+import { unmanageGlobalRole, unmanageGroup } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import type { Unmanage } from '@/components/common/Unmanage'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from './RbacGroupDetail.module.css'
 
 /** The member columns marked `sort: true` -- what the members endpoint orders by. */
@@ -70,36 +74,24 @@ interface RoleRow {
     permissions: string[]
     manager?: string
 }
-const roleColumns: DataTableColumn<RoleRow>[] = [
+const makeRoleColumns = (unmanage?: (role: string) => Unmanage): DataTableColumn<RoleRow>[] => [
     {
         id: 'name',
         name: 'Role',
-        template: (role) => (
-            <Flex gap="spacing-2" alignItems="center" wrap>
-                <RoleNameLabel name={role.name} slug={role.slug} />
-                <ManagedLabel manager={role.manager} />
-            </Flex>
-        ),
+        template: (role) => <RoleNameLabel name={role.name} slug={role.slug} />,
     },
+    managedColumn((role) => role.manager, { what: 'role binding', of: (role) => unmanage?.(role.slug) }),
     {
         id: 'permissions',
         name: 'Permissions',
-        template: (role) =>
-            role.permissions.length > 0 ? (
-                <Flex gap="spacing-1" wrap>
-                    {role.permissions.map((permission) => (
-                        <Label key={permission} theme="normal">
-                            {permission}
-                        </Label>
-                    ))}
-                </Flex>
-            ) : (
-                DASH
-            ),
+        template: (role) => <PermissionLabels permissions={role.permissions} />,
     },
 ]
 
-const makeMemberColumns = (navigate: (path: string) => void): DataTableColumn<RbacGroupMember>[] => [
+const makeMemberColumns = (
+    navigate: (path: string) => void,
+    showProvider: boolean,
+): DataTableColumn<RbacGroupMember>[] => [
     {
         id: 'username',
         name: 'Username',
@@ -130,11 +122,20 @@ const makeMemberColumns = (navigate: (path: string) => void): DataTableColumn<Rb
             <Label theme={u.is_active ? 'success' : 'unknown'}>{u.is_active ? 'Active' : 'Inactive'}</Label>
         ),
     },
+    ...(showProvider
+        ? [
+              {
+                  id: 'provider',
+                  name: 'Provider',
+                  template: (u: RbacGroupMember) => <ProviderLabel provider={u.provider} login={u.provider_login} />,
+              },
+          ]
+        : []),
     {
         id: 'last_login',
         name: 'Last login',
         meta: { sort: true },
-        template: (u) => (u.last_login ? formatDateTime(u.last_login) : DASH),
+        template: (u) => (u.last_login ? <Timestamp value={u.last_login} relative /> : DASH),
     },
 ]
 
@@ -179,6 +180,7 @@ export function RbacGroupDetail() {
     const mayDelete = canDeleteGroup(caller)
     const mayGrant = canGrantGlobalRole(caller)
     const mayManageMembers = canManageGroupMembers(caller)
+    const mayReadUsers = canReadUsers(caller)
     const { groupSlug: slug = '' } = useParams()
     const [searchParams, setSearchParams] = useSearchParams()
     const tab: GroupTab = searchParams.get('tab') === 'history' ? 'history' : 'overview'
@@ -228,7 +230,7 @@ export function RbacGroupDetail() {
     const [confirmRemove, setConfirmRemove] = useState(false)
     const [confirmRevokeRoles, setConfirmRevokeRoles] = useState(false)
 
-    const memberColumns = useMemo(() => makeMemberColumns(navigate), [navigate])
+    const memberColumns = useMemo(() => makeMemberColumns(navigate, mayReadUsers), [navigate, mayReadUsers])
 
     const loadGroup = useCallback(
         async (signal?: AbortSignal) => {
@@ -319,6 +321,14 @@ export function RbacGroupDetail() {
                 }
             }),
         [group, allRoles],
+    )
+    const roleColumns = useMemo(
+        () =>
+            makeRoleColumns((role) => ({
+                call: () => unmanageGlobalRole('groups', slug, role),
+                done: () => void loadGroup(),
+            })),
+        [slug, loadGroup],
     )
     const rolesToRevoke = useMemo(
         () => (group?.roles ?? []).filter((role) => selectedRoles.includes(role)),
@@ -432,7 +442,15 @@ export function RbacGroupDetail() {
                 </Flex>
             }
         >
-            <ManagedAlert manager={group.manager} what="group" />
+            <ManagedAlert
+                manager={group.manager}
+                what="group"
+                unmanage={
+                    mayEdit
+                        ? { call: () => unmanageGroup(slug), done: () => setGroup({ ...group, manager: undefined }) }
+                        : undefined
+                }
+            />
             <div className={tab === 'overview' ? styles.grid : styles.hidden}>
                 <Flex direction="column" gap="spacing-2">
                     <Section title="Common">

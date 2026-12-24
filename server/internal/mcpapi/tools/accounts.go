@@ -82,13 +82,14 @@ type accountSlugIn struct {
 type createAccountIn struct {
 	Slug        string `json:"slug" jsonschema:"the identifier of the service account"`
 	Description string `json:"description,omitempty" jsonschema:"what the service account is for"`
+	managerIn
 }
 
 type updateAccountIn struct {
 	Slug        string  `json:"slug" jsonschema:"the slug of the service account to change"`
 	Description *string `json:"description,omitempty"`
 	Active      *bool   `json:"active,omitempty" jsonschema:"false disables the account: its keys stop working. true enables it again."`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type listAccountKeysIn struct {
@@ -163,7 +164,7 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Visible: holds(rbac.RoleKindGlobal, rbac.PermGlobalCreateServiceAccount),
 			Errors:  accountErrors,
 		}, func(ctx context.Context, caller model.Principal, in createAccountIn) (string, error) {
-			a, fieldErrs, err := d.Accounts.Create(ctx, caller, sadomain.CreateInput{Slug: in.Slug, Description: in.Description})
+			a, fieldErrs, err := d.Accounts.Create(ctx, caller, sadomain.CreateInput{Slug: in.Slug, Description: in.Description, ManagedBy: in.Manager})
 			if err != nil {
 				return "", err
 			}
@@ -181,10 +182,10 @@ func (d Deps) accountTools() []mcpapi.Tool {
 			Visible:     holds(rbac.RoleKindServiceAccount, rbac.PermServiceAccountEdit),
 			Errors:      accountErrors,
 		}, func(ctx context.Context, caller model.Principal, in updateAccountIn) (string, error) {
-			if in.Description == nil && in.Active == nil {
+			if in.Description == nil && in.Active == nil && in.Manager == nil {
 				return "", mcpapi.Refuse(nothingToChange)
 			}
-			a, fieldErrs, err := d.Accounts.Update(ctx, caller, in.Slug, sadomain.UpdateInput{Description: in.Description, IsActive: in.Active})
+			a, fieldErrs, err := d.Accounts.Update(ctx, caller, in.Slug, sadomain.UpdateInput{Description: in.Description, IsActive: in.Active, ManagedBy: in.Manager})
 			if err != nil {
 				return "", err
 			}

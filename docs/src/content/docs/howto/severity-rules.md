@@ -168,6 +168,10 @@ Numeric priorities are extracted as strings (e.g., "3") and matched using regex 
 
 ### Remapping rules
 
+For the usual names of the levels, start with **Add defaults** in the form of the
+source: it adds [case-insensitive mappings](/ui/source#severity-remapping) for
+them, and you change or delete what does not fit.
+
 1. **Case handling**: Enable case-insensitive matching when log sources vary in capitalization
 2. **Pattern order**: More specific patterns should come first (e.g., `error` before `err.*`)
 3. **Regex patterns**: Use patterns like `warn.*` to match variations ("warn", "warning", "WARN")

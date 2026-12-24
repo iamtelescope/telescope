@@ -135,7 +135,7 @@ VALUES ('kubernetes-poller', 'source:%d', %s, now(), now(), now() + interval '1 
 ON CONFLICT (kind, scope) DO UPDATE
 SET owner = EXCLUDED.owner, renewed_at = EXCLUDED.renewed_at, expires_at = EXCLUDED.expires_at;
 `, id, quote(fixtureLeaseOwner))
-	fmt.Fprintf(&b, "UPDATE k8s_context_state SET state = 'ready', error = '', synced_at = now() WHERE source_id = %d;\n", id)
+	fmt.Fprintf(&b, "UPDATE k8s_context_state SET state = 'ready', error = '', synced_at = now(), watch_failures = 0, write_failures = 0, last_event_at = now() WHERE source_id = %d;\n", id)
 	fmt.Fprintf(&b, "DELETE FROM k8s_pod WHERE source_id = %d;\nDELETE FROM k8s_namespace WHERE source_id = %d;\n", id, id)
 
 	for ci, kctx := range kubeContexts {

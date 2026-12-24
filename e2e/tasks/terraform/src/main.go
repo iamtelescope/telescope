@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/iamtelescope/axon/sdk"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"github.com/iamtelescope/telescope/api/client"
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
@@ -182,6 +184,9 @@ func (terraformTask) Execute(ctx context.Context, in *terraformpb.Input) (*terra
 	if err := r.applyAndPlan(); err != nil {
 		return nil, err
 	}
+	if err := r.labelRemovedOutside(); err != nil {
+		return nil, err
+	}
 	if err := r.importAndPlan(); err != nil {
 		return nil, err
 	}
@@ -243,6 +248,31 @@ func (r *run) applyAndPlan() error {
 		return fmt.Errorf("the token Terraform made: %w", err)
 	}
 	return r.check("the token Terraform made works", who == "tf-ci", "whoami %q", who)
+}
+
+func (r *run) labelRemovedOutside() error {
+	if _, err := r.api.Groups.Update(r.ctx, &telescopev1.UpdateGroupRequest{
+		Group:         &telescopev1.Group{Slug: "tf-ops", Manager: proto.String("")},
+		UpdateMask:    &fieldmaskpb.FieldMask{Paths: []string{"manager"}},
+		IgnoreManager: true,
+	}); err != nil {
+		return fmt.Errorf("remove the label of the group: %w", err)
+	}
+	code, out, err := r.terraform("main", "plan", "-detailed-exitcode")
+	if err != nil {
+		return err
+	}
+	if err := r.check("a label removed outside Terraform is a change in the plan", code == 2 && strings.Contains(out, "managed_by"), "plan exit %d, want 2:\n%s", code, out); err != nil {
+		return err
+	}
+	if _, err := r.must("main", "apply", "-auto-approve"); err != nil {
+		return err
+	}
+	g, err := r.api.Groups.Get(r.ctx, &telescopev1.GetGroupRequest{Slug: "tf-ops"})
+	if err != nil {
+		return fmt.Errorf("get the group: %w", err)
+	}
+	return r.check("the next apply puts the label back", g.GetManager() == label, "manager %q", g.GetManager())
 }
 
 func (r *run) importAndPlan() error {

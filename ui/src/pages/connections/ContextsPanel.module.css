@@ -1,0 +1,43 @@
+.card {
+    padding: var(--g-spacing-5);
+}
+
+/* The list scrolls in the panel, so the form beside it stays where it is. */
+.scroll {
+    max-height: calc(100vh - 320px);
+}
+
+/* The sum of the columns: a narrow panel scrolls instead of squeezing them. */
+.table {
+    min-width: 936px;
+}
+
+/* An ARN would push the result of the test out of the panel: the title has it whole. */
+.name {
+    display: block;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: var(--g-font-family-monospace);
+    font-size: var(--g-text-code-1-font-size);
+}
+
+.leftOut {
+    color: var(--g-color-text-hint);
+}
+
+/*
+ * An error is read in the row, to its end. The width is on the content: a
+ * wrapping cell alone gives its room away to the columns that do not wrap.
+ */
+.result {
+    width: 180px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Gravity leaves startContent almost no room of its own. */
+.searchIcon {
+    color: var(--g-color-text-hint);
+    margin-inline: var(--g-spacing-2);
+}

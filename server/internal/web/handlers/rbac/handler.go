@@ -35,6 +35,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/rbac/users/:username", h.getUser)
 	r.POST("/ui/v1/rbac/users/:username/grant-role", h.postUserGrantRole)
 	r.POST("/ui/v1/rbac/users/:username/revoke-role", h.postUserRevokeRole)
+	r.POST("/ui/v1/rbac/users/:username/unmanage-role", h.unmanageRole(store.RoleBindingSubjectUser, "username"))
 
 	r.GET("/ui/v1/rbac/simple-groups", h.getSimpleGroups)
 	r.GET("/ui/v1/rbac/groups", h.getGroups)
@@ -43,18 +44,22 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/rbac/groups/:slug/members", h.getGroupMembers)
 	r.PATCH("/ui/v1/rbac/groups/:slug", h.patchGroup)
 	r.DELETE("/ui/v1/rbac/groups/:slug", h.deleteGroup)
+	r.POST("/ui/v1/rbac/groups/:slug/unmanage", h.postUnmanageGroup)
 	r.POST("/ui/v1/rbac/groups/:slug/add-users", h.postGroupAddUsers)
 	r.POST("/ui/v1/rbac/groups/:slug/remove-users", h.postGroupRemoveUsers)
 	r.POST("/ui/v1/rbac/groups/:slug/grant-role", h.postGroupGrantRole)
 	r.POST("/ui/v1/rbac/groups/:slug/revoke-role", h.postGroupRevokeRole)
+	r.POST("/ui/v1/rbac/groups/:slug/unmanage-role", h.unmanageRole(store.RoleBindingSubjectGroup, "slug"))
 	r.POST("/ui/v1/rbac/service-accounts/:slug/grant-role", h.postServiceAccountGrantRole)
 	r.POST("/ui/v1/rbac/service-accounts/:slug/revoke-role", h.postServiceAccountRevokeRole)
+	r.POST("/ui/v1/rbac/service-accounts/:slug/unmanage-role", h.unmanageRole(store.RoleBindingSubjectServiceAccount, "slug"))
 
 	r.GET("/ui/v1/rbac/roles", h.getRoles)
 	r.POST("/ui/v1/rbac/roles", h.postRole)
 	r.GET("/ui/v1/rbac/roles/:kind/:slug", h.getRoleByKindSlug)
 	r.PATCH("/ui/v1/rbac/roles/:kind/:slug", h.patchRole)
 	r.DELETE("/ui/v1/rbac/roles/:kind/:slug", h.deleteRole)
+	r.POST("/ui/v1/rbac/roles/:kind/:slug/unmanage", h.postUnmanageRole)
 	r.GET("/ui/v1/rbac/role-permissions/:kind", h.getRolePermissions)
 	r.GET("/ui/v1/rbac/grantable-roles", h.getGrantableGlobalRoles)
 }
@@ -78,6 +83,8 @@ func failed(c *gin.Context, err error, notFound string) bool {
 	case webresp.NotCovered(c, err):
 	case errors.As(err, &cycle):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage(cycle.Error()))
+	case errors.Is(err, rolebinding.ErrNotFound):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("Grant does not exist"))
 	case errors.Is(err, rbacdomain.ErrUserNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("user not found"))
 	case errors.Is(err, rbacdomain.ErrGroupNotFound):
@@ -280,6 +287,36 @@ func (h *Handler) patchGroup(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().AddMessage("group updated"))
+}
+
+func (h *Handler) postUnmanageGroup(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	_, _, err := h.svc.UpdateGroup(webresp.Unmanaging(c), u, c.Param("slug"), rbacdomain.UpdateGroupInput{ManagedBy: webresp.NoManager()})
+	if failed(c, err, "group not found") {
+		return
+	}
+	webresp.Unmanaged(c)
+}
+
+func (h *Handler) unmanageRole(kind store.RoleBindingSubject, param string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		u, ok := h.caller(c)
+		if !ok {
+			return
+		}
+		var body groupRoleRequest
+		if !bindJSON(c, &body) {
+			return
+		}
+		subject := rolebinding.Subject{Kind: string(kind), Name: c.Param(param)}
+		if _, err := h.svc.SetGlobalRoleManager(webresp.Unmanaging(c), u, subject, body.Role, ""); failed(c, err, "Grant does not exist") {
+			return
+		}
+		webresp.Unmanaged(c)
+	}
 }
 
 func (h *Handler) deleteGroup(c *gin.Context) {

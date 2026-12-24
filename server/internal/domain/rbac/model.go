@@ -51,7 +51,8 @@ type UserAccess struct {
 	Groups    []GroupRef
 	IsActive  bool
 
-	Provider string
+	Provider      string
+	ProviderLogin string
 
 	Pending bool
 
@@ -92,15 +93,17 @@ type Group struct {
 }
 
 type GroupMember struct {
-	ID        int64
-	Username  string
-	Kind      string
-	JoinedAt  time.Time
-	FirstName string
-	LastName  string
-	IsActive  bool
-	LastLogin *time.Time
-	UID       string
+	ID            int64
+	Username      string
+	Kind          string
+	JoinedAt      time.Time
+	FirstName     string
+	LastName      string
+	IsActive      bool
+	LastLogin     *time.Time
+	UID           string
+	Provider      string
+	ProviderLogin string
 }
 
 type MemberSetInput struct {

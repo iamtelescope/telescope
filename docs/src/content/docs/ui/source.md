@@ -61,6 +61,23 @@ Extraction rules are evaluated top-to-bottom. The first rule that successfully e
 
 Map extracted values to normalized severity levels. Click **Add mapping** to create a new remapping rule.
 
+**Add defaults** adds mappings for the common names of the levels, all
+case-insensitive. A default whose pattern is already in the list is not added
+again, and your own mappings stay as they are, above the new ones:
+
+| Pattern             | Severity   |
+| ------------------- | ---------- |
+| `trace`             | `TRACE`    |
+| `debug`             | `DEBUG`    |
+| `info\|information` | `INFO`     |
+| `warn\|warning`     | `WARN`     |
+| `error\|err`        | `ERROR`    |
+| `crit\|critical`    | `CRITICAL` |
+| `fatal`             | `FATAL`    |
+
+Mappings change what an extraction rule found. Without an extraction rule there
+is nothing to map, and the form says so.
+
 For each mapping, configure:
 
 - The pattern (left box) – Regex pattern that must match the whole extracted
@@ -95,6 +112,17 @@ This configuration:
 - Normalizes "warn", "warning", "WARN" to "WARN"
 
 For detailed examples and patterns, see [Severity rules by example](/howto/severity-rules).
+
+### Columns
+
+The **Columns** step has a card for each column. A closed card shows five settings
+as icons: **Autocomplete**, **Suggest**, **Treat as JSON string**, **Allow in GROUP
+BY** and **Allow in Facets**. Click an icon to change its setting, or the header to
+open the card with all the settings of the column. A column that cannot be a facet
+has no icon for it.
+
+The search above the list looks in the names of the columns. A column with an error,
+or one that you changed, stays in the list, whatever you search for.
 
 ### Setting up a scope
 
@@ -173,7 +201,7 @@ In the **Sources** list, click the name of a source. Its page has the buttons
 - **Guardrails**
   - The query limits of the source — see [Guardrails](/concepts/guardrails)
 
-- **Status** – see below
+- **Status**, and for Kubernetes **Collected** and **Collector** – see below
 
 - **History** (needs `view_history`)
   - The changes made to the source — see [Audit log](/concepts/audit-log)
@@ -258,12 +286,44 @@ Next to it is when the collector last reported, rounded to something honest
 anyone notices stale pods in the explorer.
 
 **Contexts** shows how many of the source's contexts have been collected, with
-counts of those still pending and those unreachable. Each unreachable context is
-then listed with its actual error — a bad kubeconfig entry, an expired token, a
-cluster that is not routable — because the reason is the part you can act on.
+counts of those still pending and those unreachable. **Collected by** is the
+server process that holds the lease, and **Lease renewed** is when it last did
+so.
+
+The table under it has a row for each context:
+
+- **State** – **Ready**, **Syncing**, **Not started**, **Error** (never collected),
+  **Degraded** (collected before and failing now, so its data gets old), or
+  **Pending** (nothing collected yet under the present configuration).
+- **Synced** – when the context was last listed in full. Changes after that come
+  as events and do not move this time.
+- **Namespaces**, **Pods**, **Containers** – how many are stored. Zero until the
+  context is **Ready** or **Degraded**: what is stored before that can be older
+  than the filters of the source.
+- **Error** – the reason: an expired token, a certificate that is not accepted, a
+  cluster that refuses the connection. The address of the cluster and the files
+  of the server are not in it; the server log has them.
 
 See [Metadata collection](/concepts/metadata-collection) for what the collector
 does and how to run it as its own process.
+
+### Collected and Collector
+
+A Kubernetes source has two more tabs, for anyone with `read` on it. Both read
+the database of Telescope and ask no cluster. **Refresh** on these tabs, and on
+the table of contexts of the **Status** tab, reads it again.
+
+- **Collected** – the pods that the collector holds, with the context, namespace,
+  phase, node and workload of each. The filter above the table searches all of
+  these. Only contexts that are **Ready** or **Degraded** are here. A pod that is
+  missing here cannot be found in the explorer either: look
+  at the state of its context, and at the namespace settings and pod selectors of
+  the source.
+- **Collector** – for each context, how many times a watch failed (**Watch
+  failures**), how many times a write to the database failed (**Write failures**),
+  and when the cluster last sent something (**Last event**). The counters start
+  from zero when the configuration of the source changes. A few failures are
+  normal, because a watch that fails is opened again; a number that grows is not.
 
 ## Source permissions
 
@@ -273,17 +333,18 @@ permission.
 
 ### Permission requirements
 
-| What you want to do            | Required permissions                               |
-| ------------------------------ | -------------------------------------------------- |
-| See the source in the list     | `read` on the source                               |
-| Create a new source            | `global_create_source` AND `use` on the connection |
-| Edit source configuration      | `edit` on the source                               |
-| See the Status tab             | `edit` on the source                               |
-| Query logs from the source     | `read` AND `use` on the source                     |
-| Use raw SQL conditions         | `raw_query` on the source                          |
-| Save views for all its readers | `manage_saved_views` on the source                 |
-| Delete the source              | `delete` on the source                             |
-| Grant access to others         | `grant` on the source                              |
+| What you want to do            | Required permissions                                                    |
+| ------------------------------ | ----------------------------------------------------------------------- |
+| See the source in the list     | `read` on the source                                                    |
+| Create a new source            | `global_create_source` AND `use` on the connection                      |
+| Edit source configuration      | `edit` on the source                                                    |
+| See the Status tab             | `edit` on the source; for the collection of a Kubernetes source, `read` |
+| See Collected and Collector    | `read` on the source                                                    |
+| Query logs from the source     | `read` AND `use` on the source                                          |
+| Use raw SQL conditions         | `raw_query` on the source                                               |
+| Save views for all its readers | `manage_saved_views` on the source                                      |
+| Delete the source              | `delete` on the source                                                  |
+| Grant access to others         | `grant` on the source                                                   |
 
 A global permission stands for the same permission on every source:
 `global_edit_source` is `edit` on each of them.
@@ -302,7 +363,8 @@ Creating a source requires two permissions:
 A source that a tool such as Terraform manages has a **Managed by terraform**
 banner on its page, and Telescope asks **Change anyway?** before it saves a
 change to it. It works as for a
-[connection](/ui/connection#managed-by-another-tool).
+[connection](/ui/connection#managed-by-another-tool), **Remove from terraform
+management** included.
 
 ## Deleting sources
 

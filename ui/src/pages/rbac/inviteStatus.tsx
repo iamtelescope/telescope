@@ -1,9 +1,9 @@
-import { Label } from '@gravity-ui/uikit'
+import { Label, Text } from '@gravity-ui/uikit'
 
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import type { RbacUser } from '@/api/rbac'
 
-type InviteUser = Pick<RbacUser, 'pending' | 'invite_expired' | 'invite_expires_at'>
+type InviteUser = Pick<RbacUser, 'pending' | 'invite_expired'>
 
 /**
  * Whether the invite is still redeemable is the server's call, not the
@@ -20,10 +20,10 @@ export function InviteLabel({ user }: { user: InviteUser }) {
     return <Label theme="info">Invite pending</Label>
 }
 
-export function inviteExpiryText(user: InviteUser): string | null {
-    if (!user.pending || !user.invite_expires_at) {
-        return null
-    }
-    const when = formatDateTime(user.invite_expires_at)
-    return user.invite_expired ? `Expired ${when}` : `Expires ${when}`
+export function InviteExpiry({ at, expired }: { at: string; expired: boolean }) {
+    return (
+        <Text color={expired ? 'danger' : 'primary'}>
+            {expired ? 'Expired' : 'Expires'} <Timestamp value={at} />
+        </Text>
+    )
 }

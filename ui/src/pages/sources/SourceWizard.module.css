@@ -21,3 +21,25 @@
     padding-inline-start: 0;
     margin-block: 0;
 }
+
+/*
+ * With the namespaces of a Kubernetes source beside it, the form keeps its
+ * width and the panel takes the rest; below the breakpoint the panel stands
+ * under the form. As in the connection form.
+ */
+.layoutWithAside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--g-spacing-5);
+    align-items: start;
+}
+
+@media (min-width: 1280px) {
+    .layoutWithAside {
+        grid-template-columns: minmax(520px, 780px) minmax(520px, 1fr);
+    }
+}
+
+.aside {
+    min-width: 0;
+}

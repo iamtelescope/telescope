@@ -26,6 +26,7 @@ func UserAccessFromStore(r store.UserWithGroups) UserAccess {
 		Groups:          groups,
 		IsActive:        r.User.IsActive,
 		Provider:        r.User.ProviderName(),
+		ProviderLogin:   r.User.ProviderLogin,
 		Pending:         pending,
 		InviteExpiresAt: r.User.InviteExpiresAt,
 		InviteExpired:   pending && r.User.InviteExpiresAt != nil && r.User.InviteExpiresAt.Before(time.Now()),
@@ -79,15 +80,17 @@ func groupFromStore(r store.GroupWithDetails) Group {
 
 func groupMemberFromStore(m store.GroupMember) GroupMember {
 	return GroupMember{
-		ID:        m.ID,
-		Username:  m.Username,
-		Kind:      m.Kind,
-		JoinedAt:  m.JoinedAt,
-		FirstName: m.FirstName,
-		LastName:  m.LastName,
-		IsActive:  m.IsActive,
-		LastLogin: m.LastLoginAt,
-		UID:       m.UID,
+		ID:            m.ID,
+		Username:      m.Username,
+		Kind:          m.Kind,
+		JoinedAt:      m.JoinedAt,
+		FirstName:     m.FirstName,
+		LastName:      m.LastName,
+		IsActive:      m.IsActive,
+		LastLogin:     m.LastLoginAt,
+		UID:           m.UID,
+		Provider:      m.Provider,
+		ProviderLogin: m.ProviderLogin,
 	}
 }
 

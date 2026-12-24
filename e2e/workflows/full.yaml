@@ -113,7 +113,9 @@ nodes:
     description: login page + SPA + explorer + inviting a user in
     # After query_source: it flushes the query log of ClickHouse, which the
     # charts of the status spec are drawn from.
-    after: [keycloak, query_source]
+    # After create_demo_sources: the collection and namespaces-preview specs
+    # read the Kubernetes source that it makes.
+    after: [keycloak, query_source, create_demo_sources]
     raw_input:
       # Not the journey spec: it signs up as the first user, and this workflow's
       # prepare_telescope already did. That one runs in ui-journey.yaml.
@@ -153,6 +155,21 @@ nodes:
       # deletes the connection and turns the editor off after. Nothing dials:
       # the editor is refused before, and the admin only saves.
       #
+      # kube-contexts fills in a new connection with clusters under .invalid
+      # and saves nothing. Its one real dial stops at DNS.
+      #
+      # namespaces-preview and collection read the Kubernetes source of
+      # create_demo_sources and save nothing. The server dials its clusters for
+      # one test; they are under .invalid too.
+      #
+      # source-form makes a Docker connection on a host under .invalid and a
+      # source on it, both with one run-unique name, and deletes both after.
+      # Nothing dials.
+      #
+      # source-menu makes its own reader with a run-unique name, with a role on
+      # the seeded source; it takes the role back and turns the reader off
+      # after.
+      #
       # system-guardrails sets a limit for everyone on MCP only: a limit on
       # the API would refuse the admin the other specs sign in as. Its low API
       # limit is an override on a user it makes itself; it puts the system
@@ -186,11 +203,18 @@ nodes:
           audit,
           raw-query-link,
           source-form,
+          source-menu,
+          roles,
           connection-form,
           facets,
           status,
           connection-retarget,
           connection-auth-mode,
+          kube-contexts,
+          namespaces-preview,
+          collection,
+          provider,
+          timestamp,
           system-guardrails,
           oauth-consent,
           oauth-flow,

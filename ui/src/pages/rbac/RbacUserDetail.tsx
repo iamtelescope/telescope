@@ -49,7 +49,8 @@ import { effectiveRoles, type EffectiveRole } from '@/api/roleForm'
 import { RoleNameLabel, RoleOptionLabel } from '@/components/rbac/AccessControl'
 import { SubjectOverrides, SubjectOverridesSkeleton } from '@/guardrails/SubjectOverrides'
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
+import { ProviderLabel } from '@/components/rbac/ProviderLabel'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
@@ -60,12 +61,15 @@ import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Page } from '@/components/layout/Page'
 import { OrphanWarning } from '@/components/rbac/OrphanWarning'
+import { PermissionLabels } from '@/components/rbac/PermissionLabels'
 import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
 import { optionText } from '@/components/form/optionText'
+import { unmanageGlobalRole, unmanageUser } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
-import { InviteLabel, inviteExpiryText } from './inviteStatus'
+import type { Unmanage } from '@/components/common/Unmanage'
+import { managedColumn } from '@/components/common/ManagedLabel'
+import { InviteExpiry, InviteLabel } from './inviteStatus'
 import styles from './RbacUserDetail.module.css'
 
 const DASH = '—'
@@ -76,21 +80,17 @@ interface RoleRow {
     permissions: string[]
     manager?: string
 }
-const roleColumns: DataTableColumn<RoleRow>[] = [
+const makeRoleColumns = (unmanage?: (role: string) => Unmanage): DataTableColumn<RoleRow>[] => [
     {
         id: 'name',
         name: 'Role',
-        template: (role) => (
-            <Flex gap="spacing-2" alignItems="center" wrap>
-                <RoleNameLabel name={role.name} slug={role.slug} />
-                <ManagedLabel manager={role.manager} />
-            </Flex>
-        ),
+        template: (role) => <RoleNameLabel name={role.name} slug={role.slug} />,
     },
+    managedColumn((role) => role.manager, { what: 'role binding', of: (role) => unmanage?.(role.slug) }),
     {
         id: 'permissions',
         name: 'Permissions',
-        template: (role) => roleLabels(role.permissions),
+        template: (role) => <PermissionLabels permissions={role.permissions} />,
     },
 ]
 
@@ -191,19 +191,6 @@ function ControlsSkeleton() {
 
 function displayName(user: RbacUser): string {
     return [user.first_name, user.last_name].filter(Boolean).join(' ') || DASH
-}
-
-function providerLabel(provider: string): string {
-    switch (provider) {
-        case 'local':
-            return 'Local'
-        case 'github':
-            return 'GitHub'
-        default:
-            // An OIDC provider is `oidc:<slug>`, the slug of its entry in the
-            // server config.
-            return provider.startsWith('oidc:') ? `OIDC (${provider.slice('oidc:'.length)})` : provider
-    }
 }
 
 export function RbacUserDetail() {
@@ -314,6 +301,14 @@ export function RbacUserDetail() {
         [user, allRoles],
     )
     const effectiveColumns = useMemo(() => makeEffectiveColumns(navigate), [navigate])
+    const roleColumns = useMemo(
+        () =>
+            makeRoleColumns((role) => ({
+                call: () => unmanageGlobalRole('users', username, role),
+                done: () => void loadUser(),
+            })),
+        [username, loadUser],
+    )
     const rolesToRevoke = useMemo(
         () => (user?.roles ?? []).filter((role) => selectedRoles.includes(role)),
         [user, selectedRoles],
@@ -494,7 +489,6 @@ export function RbacUserDetail() {
     }
 
     const canRegenerateInvite = mayReset && user.provider === 'local'
-    const inviteExpiry = inviteExpiryText(user)
 
     return (
         <Page
@@ -519,7 +513,15 @@ export function RbacUserDetail() {
                 </Flex>
             }
         >
-            <ManagedAlert manager={user.manager} what="user" />
+            <ManagedAlert
+                manager={user.manager}
+                what="user"
+                unmanage={
+                    mayEdit
+                        ? { call: () => unmanageUser(username), done: () => setUser({ ...user, manager: undefined }) }
+                        : undefined
+                }
+            />
             <div className={tab === 'overview' ? styles.grid : styles.hidden}>
                 <Flex direction="column" gap="spacing-2">
                     {newInviteCode && (
@@ -550,7 +552,9 @@ export function RbacUserDetail() {
                         <DefinitionList responsive>
                             <DefinitionList.Item name="Username">{user.username}</DefinitionList.Item>
                             <DefinitionList.Item name="Name">{displayName(user)}</DefinitionList.Item>
-                            <DefinitionList.Item name="Provider">{providerLabel(user.provider)}</DefinitionList.Item>
+                            <DefinitionList.Item name="Provider">
+                                <ProviderLabel provider={user.provider} login={user.provider_login} />
+                            </DefinitionList.Item>
                             <DefinitionList.Item name="Status">
                                 <Flex gap="spacing-2" alignItems="center">
                                     <Label theme={user.is_active ? 'success' : 'unknown'}>
@@ -559,13 +563,13 @@ export function RbacUserDetail() {
                                     <InviteLabel user={user} />
                                 </Flex>
                             </DefinitionList.Item>
-                            {!!inviteExpiry && (
+                            {user.pending && !!user.invite_expires_at && (
                                 <DefinitionList.Item name="Invite">
-                                    <Text color={user.invite_expired ? 'danger' : 'primary'}>{inviteExpiry}</Text>
+                                    <InviteExpiry at={user.invite_expires_at} expired={user.invite_expired} />
                                 </DefinitionList.Item>
                             )}
                             <DefinitionList.Item name="Last login">
-                                {user.last_login ? formatDateTime(user.last_login) : DASH}
+                                {user.last_login ? <Timestamp value={user.last_login} relative /> : DASH}
                             </DefinitionList.Item>
                         </DefinitionList>
                     </Section>

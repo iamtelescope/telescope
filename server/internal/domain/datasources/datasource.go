@@ -87,6 +87,42 @@ type TestConnectionResult struct {
 	TotalContexts   int              `json:"total_contexts,omitempty"`
 }
 
+type ContextInspector interface {
+	ListContexts(ctx context.Context, connData json.RawMessage) (ContextList, FieldErrors, error)
+
+	TestContext(ctx context.Context, connData json.RawMessage, name string) (ContextTestResult, FieldErrors, error)
+}
+
+type ContextList struct {
+	Contexts []ListedContext `json:"contexts"`
+	Error    string          `json:"error,omitempty"`
+}
+
+type ListedContext struct {
+	MatchedContext
+	Matched bool `json:"matched"`
+}
+
+type ContextTestResult struct {
+	Result bool   `json:"result"`
+	Error  string `json:"error,omitempty"`
+}
+
+type NamespacePreviewer interface {
+	PreviewNamespaces(ctx context.Context, connData json.RawMessage, body json.RawMessage) (NamespacePreview, FieldErrors, error)
+}
+
+type NamespacePreview struct {
+	Contexts []ContextNamespaces `json:"contexts"`
+	Error    string              `json:"error,omitempty"`
+}
+
+type ContextNamespaces struct {
+	Context    string   `json:"context"`
+	Namespaces []string `json:"namespaces"`
+	Error      string   `json:"error,omitempty"`
+}
+
 type MatchedContext struct {
 	Name      string `json:"name"`
 	Cluster   string `json:"cluster"`

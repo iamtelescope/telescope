@@ -69,6 +69,13 @@ have no invite or password of their own.
 
 ## A user's page
 
+**Provider** says where the account signs in: **Local**, **GitHub** or an OIDC
+provider by its slug. The members of a group have the same column, for a reader
+who may see users (`global_read_user`). A GitHub
+account has a link to its profile, under its GitHub login, which can differ from
+the username here. Telescope learns the login when the person signs in, so an
+account that has not signed in since the upgrade has no link yet.
+
 ### Status
 
 **Deactivate** takes effect at once, not at next login: existing sessions and
@@ -238,6 +245,10 @@ A role granted by such a tool asks the same before it is revoked. When several
 rows are revoked or removed at once, Telescope does them one by one and stops
 at the first **Cancel**: the rows before it are already changed, and a message
 says how many, such as **Revoked 1 of 2 roles**.
+
+Whoever may edit the object can remove the label with **Remove from terraform
+management** in the banner. For a role binding, the button is beside the label in
+the **Managed by** column, for whoever may grant the role.
 
 ## API tokens
 

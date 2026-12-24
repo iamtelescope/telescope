@@ -20,3 +20,11 @@ export function writeStorage(key: string, value: string): void {
         // persist; it must not break the interaction that set it.
     }
 }
+
+export function removeStorage(key: string): void {
+    try {
+        localStorage.removeItem(key)
+    } catch {
+        // Storage denied: there was nothing to remove.
+    }
+}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Button, Card, Flex, Icon, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
-import { Plus, TrashBin } from '@gravity-ui/icons'
+import { Button, Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
+import { Plus } from '@gravity-ui/icons'
 
 import {
     getSource,
@@ -15,6 +15,7 @@ import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
 import { FlyqlFilterField } from '@/components/form/FlyqlFilterField'
 import { FormField } from '@/components/form/FormField'
+import { RepeatableBlock, RepeatableCard } from '@/components/form/RepeatableBlock'
 import { splitColumnList, type SourceDraft } from '../sourceDraft'
 import styles from './SettingsStep.module.css'
 
@@ -62,25 +63,10 @@ export function ScopeEditor({ draft, onChange, error }: ScopeEditorProps) {
     }
 
     return (
-        <Flex direction="column" gap="spacing-3" qa="source-scope">
-            <Flex direction="column" gap="spacing-1">
-                <Text variant="subheader-2">Scope</Text>
-                <Text variant="body-1" color="secondary">
-                    Columns the reader chooses above the query. Each read of the table gets their values as a filter.
-                </Text>
-                {error && <Text color="danger">{error}</Text>}
-            </Flex>
-            {draft.scope.map((field, index) => (
-                <ScopeFieldCard
-                    key={index}
-                    index={index}
-                    field={field}
-                    draft={draft}
-                    onUpdate={(patch) => update(index, patch)}
-                    onRemove={() => remove(index)}
-                />
-            ))}
-            <div>
+        <RepeatableBlock
+            title="Scope"
+            note="Columns the reader chooses above the query. Each read of the table gets their values as a filter."
+            actions={
                 <Button
                     view="outlined"
                     qa="source-scope-add"
@@ -93,8 +79,21 @@ export function ScopeEditor({ draft, onChange, error }: ScopeEditorProps) {
                     </Button.Icon>
                     Add field
                 </Button>
-            </div>
-        </Flex>
+            }
+            qa="source-scope"
+        >
+            {error && <Text color="danger">{error}</Text>}
+            {draft.scope.map((field, index) => (
+                <ScopeFieldCard
+                    key={index}
+                    index={index}
+                    field={field}
+                    draft={draft}
+                    onUpdate={(patch) => update(index, patch)}
+                    onRemove={() => remove(index)}
+                />
+            ))}
+        </RepeatableBlock>
     )
 }
 
@@ -155,7 +154,12 @@ function ScopeFieldCard({ index, field, draft, onUpdate, onRemove }: ScopeFieldC
     const toOptions = (names: string[]) => names.map((name) => ({ value: name, content: name }))
 
     return (
-        <Card view="outlined" className={styles.scopeField} qa={`source-scope-field-${index}`}>
+        <RepeatableCard
+            removeLabel={`Remove ${field.column || 'field'}`}
+            onRemove={onRemove}
+            removeQa="scope-remove"
+            qa={`source-scope-field-${index}`}
+        >
             <Flex direction="column" gap="spacing-4">
                 <div className={styles.grid}>
                     <FormField label="Column" required>
@@ -278,32 +282,22 @@ function ScopeFieldCard({ index, field, draft, onUpdate, onRemove }: ScopeFieldC
                     </>
                 )}
 
-                <Flex justifyContent="space-between" alignItems="center">
-                    <Flex gap="spacing-5" alignItems="center">
+                <Flex gap="spacing-5" alignItems="center">
+                    <Switch checked={field.required} onUpdate={(v) => onUpdate({ required: v })} qa="scope-required">
+                        Required
+                    </Switch>
+                    {field.values !== 'any' && (
                         <Switch
-                            checked={field.required}
-                            onUpdate={(v) => onUpdate({ required: v })}
-                            qa="scope-required"
+                            checked={field.allow_other === true}
+                            onUpdate={(v) => onUpdate({ allow_other: v || undefined })}
+                            qa="scope-allow-other"
                         >
-                            Required
+                            Allow other values
                         </Switch>
-                        {field.values !== 'any' && (
-                            <Switch
-                                checked={field.allow_other === true}
-                                onUpdate={(v) => onUpdate({ allow_other: v || undefined })}
-                                qa="scope-allow-other"
-                            >
-                                Allow other values
-                            </Switch>
-                        )}
-                    </Flex>
-                    <Button view="flat-danger" size="s" onClick={onRemove} qa="scope-remove">
-                        <Icon data={TrashBin} size={14} />
-                        Remove
-                    </Button>
+                    )}
                 </Flex>
             </Flex>
-        </Card>
+        </RepeatableCard>
     )
 }
 

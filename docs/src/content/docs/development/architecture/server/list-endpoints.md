@@ -113,6 +113,14 @@ The rest:
   bindings and group membership, paged as one list. Gated on `read`. `sort`
   takes `kind`, `object` or `role`; `q` matches the object's name and slug and
   the role.
+- **The audit log** (`/ui/v1/audit`, `/audit/mine`, `/audit/history/:kind/:name`) takes `sort`, the name of a field of
+  its filter, and `order`. Each order ends with the time, newest first, and the
+  `id`. A field that the caller is not shown (`ip`, `user_agent`) is refused as a
+  sort key, like an unknown one: the order of the rows would tell its value.
+- **Collected pods** (`/ui/v1/sources/:slug/collected-pods`) are what the
+  collector of a Kubernetes source holds. Gated on `read` on the source. `sort`
+  takes `context`, `namespace`, `pod`, `phase`, `node` or `workload`; `q` matches
+  all six.
 - `simple-users` takes `kind=service_account` for the picker that grants a role
   to an account; without it, it lists people only.
 

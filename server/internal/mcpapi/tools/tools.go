@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	guardrailsdomain "github.com/iamtelescope/telescope/internal/domain/guardrails"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
+	"github.com/iamtelescope/telescope/internal/domain/managed"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
@@ -144,6 +146,22 @@ func allOf(checks ...visible) visible {
 		}
 		return true, nil
 	}
+}
+
+type managerIn struct {
+	Manager *string `json:"manager,omitempty" jsonschema:"who manages the object, for example terraform; an empty text removes the label. Only when the person asks."`
+}
+
+func (in managerIn) named(given []string) []string {
+	if in.Manager == nil {
+		return given
+	}
+	return append(slices.Clone(given), managed.Field)
+}
+
+type managerChangeIn struct {
+	managerIn
+	mcpapi.ManagerArg
 }
 
 const nothingToChange = "Give at least one thing to change."

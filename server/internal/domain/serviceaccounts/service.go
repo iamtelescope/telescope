@@ -45,6 +45,7 @@ type Service interface {
 	RevokeRole(ctx context.Context, caller model.Principal, name string, in RoleMutationInput) (bool, FieldErrors, error)
 	SetRoleBindings(ctx context.Context, caller model.Principal, name string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
 	SetRoleBindingManager(ctx context.Context, caller model.Principal, name, uid, manager string) (rolebinding.Binding, error)
+	SetRoleManager(ctx context.Context, caller model.Principal, name string, in RoleMutationInput, manager string) (rolebinding.Binding, error)
 	RoleBindingRevision(ctx context.Context, caller model.Principal, name string) (string, error)
 
 	ListGrants(ctx context.Context, caller model.Principal, name string, q GrantQuery) (listing.Result[Grant], error)
@@ -795,6 +796,15 @@ func bindingSet(caller model.Principal, sa store.ServiceAccount) rolebinding.Set
 		Authority: authority(caller, sa.ID),
 		What:      "service account",
 	}
+}
+
+func (svc *service) SetRoleManager(ctx context.Context, caller model.Principal, name string, in RoleMutationInput, manager string) (rolebinding.Binding, error) {
+	sa, err := svc.require(ctx, caller, name, rbac.PermServiceAccountGrant, audit.ServiceAccountRoleGrant)
+	if err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManagerOf(ctx, svc.audit, svc.store, bindingSet(caller, sa), in.Subject, in.Role, manager)
+	return b, grantError(err)
 }
 
 func (svc *service) SetRoleBindingManager(ctx context.Context, caller model.Principal, name, uid, manager string) (rolebinding.Binding, error) {

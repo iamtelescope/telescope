@@ -1,0 +1,242 @@
+{
+  "data": {
+    "command": "telescopectl connection unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.Connection",
+      "properties": {
+        "clickhouse": {
+          "description": "telescope.v1.ClickHouseConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "docker": {
+          "description": "telescope.v1.DockerConnection",
+          "properties": {
+            "address": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "CONNECTION_KIND_UNSPECIFIED",
+            "CONNECTION_KIND_CLICKHOUSE",
+            "CONNECTION_KIND_STARROCKS",
+            "CONNECTION_KIND_DOCKER",
+            "CONNECTION_KIND_KUBERNETES"
+          ],
+          "type": "string"
+        },
+        "kubernetes": {
+          "description": "telescope.v1.KubernetesConnection",
+          "properties": {
+            "credentials": {
+              "description": "telescope.v1.KubernetesCredentials",
+              "properties": {
+                "ca_data": {
+                  "type": "string"
+                },
+                "client_cert_data": {
+                  "type": "string"
+                },
+                "client_key_data": {
+                  "type": "string"
+                },
+                "client_key_data_set": {
+                  "type": "boolean"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "tls_server_name": {
+                  "type": "string"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "token_set": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "in_cluster": {
+              "description": "telescope.v1.KubernetesInCluster",
+              "properties": {},
+              "type": "object"
+            },
+            "kubeconfig": {
+              "description": "telescope.v1.KubernetesKubeconfig",
+              "properties": {
+                "content": {
+                  "type": "string"
+                },
+                "content_set": {
+                  "type": "boolean"
+                },
+                "context_filter": {
+                  "type": "string"
+                },
+                "kubeconfig_hash": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "max_concurrent_requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "secret_states": {
+          "additionalProperties": {
+            "description": "telescope.v1.SecretState",
+            "properties": {
+              "change_time": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "revision": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "starrocks": {
+          "description": "telescope.v1.StarRocksConnection",
+          "properties": {
+            "ca_cert": {
+              "type": "string"
+            },
+            "client_cert": {
+              "type": "string"
+            },
+            "client_cert_key": {
+              "type": "string"
+            },
+            "client_cert_key_set": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "password_set": {
+              "type": "boolean"
+            },
+            "port": {
+              "type": "integer"
+            },
+            "server_host_name": {
+              "type": "string"
+            },
+            "ssl": {
+              "type": "boolean"
+            },
+            "user": {
+              "type": "string"
+            },
+            "verify": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.ConnectionService/UpdateConnection"
+    ],
+    "short": "Remove the label of the tool that manages connection",
+    "usage": "telescopectl connection unmanage <slug> [flags]"
+  },
+  "next": []
+}

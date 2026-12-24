@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { Button, Flex, Skeleton } from '@gravity-ui/uikit'
 import { Calendar, Gear, PlayFill } from '@gravity-ui/icons'
 
-import { historyLoader, type AuditObjectKind } from '@/api/audit'
+import { canViewAuditLog, historyLoader, type AuditObjectKind } from '@/api/audit'
+import { useCurrentUser } from '@/app/BootstrapProvider'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import controls from '@/explorer/ExplorerControls.module.css'
 import { AuditLog, auditSkeletonColumns } from './AuditLog'
@@ -11,7 +12,8 @@ import styles from './AuditLog.module.css'
 /** The History tab of a connection, source, service account, group or person. */
 export function HistoryPanel({ kind, name }: { kind: AuditObjectKind; name: string }) {
     const loader = useMemo(() => historyLoader(kind, name), [kind, name])
-    return <AuditLog loader={loader} qa="history" urlKey="h" />
+    const user = useCurrentUser()
+    return <AuditLog loader={loader} qa="history" urlKey="h" showsClient={canViewAuditLog(user)} />
 }
 
 /** The tab before its object has loaded: the same bar, disabled, over the columns the reader has on. */

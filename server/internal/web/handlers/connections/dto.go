@@ -84,6 +84,7 @@ type subject struct {
 }
 
 type connectionTestRequest struct {
+	Context string          `json:"context"`
 	Data    json.RawMessage `json:"data"`
 	Secrets json.RawMessage `json:"secrets"`
 }

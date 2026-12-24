@@ -130,6 +130,13 @@ The `metadata-status` response of a Kubernetes source carries the state of the c
 
 `collector_seen_at` is the `renewed_at` of the lease.
 
+`GET /ui/v1/sources/:slug/collection` has the detail behind it: the lease, and for
+each context its state, error, row counts and counters. The counters
+(`watch_failures`, `write_failures`, `last_event_at` in `k8s_context_state`) are
+kept in memory by `pollStats` and added to the row by the next flush of the pods,
+under the same lease; a flush that fails puts them back. `DeleteK8sSourceData`
+removes the row, so a change of the configuration starts them from zero.
+
 On `stale` and `absent` the explorer serves what is in the database and shows a banner that says how long collection has been down (`CollectorStalled`). It does not block: one background process that fails must not become a full outage of the logs, and a pod list that is five minutes old is mostly correct. The explorer blocks (`MetadataNotReady`) only for a source that has no collected metadata at all.
 
 ## The audit cleaner

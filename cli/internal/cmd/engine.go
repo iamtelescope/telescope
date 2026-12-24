@@ -61,6 +61,7 @@ type op struct {
 	Prepare func(cmd *cobra.Command, req protoreflect.Message) error
 	Pin     func(req protoreflect.Message) (drop []string, add []string)
 	Shape   func(resp proto.Message) (any, error)
+	Settled bool
 }
 
 type flagValue struct {
@@ -205,7 +206,7 @@ func (s *State) command(o op) *cobra.Command {
 	if md.Input().Fields().ByName("validate_only") != nil {
 		fs.BoolVar(&b.dryRun, "dry-run", false, "Run every check on the server and change nothing")
 	}
-	if md.Input().Fields().ByName(rpc.IgnoreManagerField) != nil {
+	if md.Input().Fields().ByName(rpc.IgnoreManagerField) != nil && !o.Settled {
 		fs.BoolVar(&b.ignoreManager, ignoreManagerFlag, false, ignoreManagerUsage)
 	}
 	if o.Secret {

@@ -40,6 +40,8 @@ export function MatchedContextsPanel({ contexts }: MatchedContextsPanelProps) {
                         defaultSortState={[{ column: 'name', order: 'asc' }]}
                         // Fill the aside; the panel exists to give this room.
                         className={styles.table}
+                        scrollClassName={styles.scroll}
+                        stickyHeader
                     />
                 )}
             </Flex>

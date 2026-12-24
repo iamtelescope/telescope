@@ -103,22 +103,20 @@ export function DataTableCard({
 
             <Card view="outlined" className={styles.card} qa={qa}>
                 {refreshing && !loading && <TopProgress qa={qa && `${qa}-progress`} />}
-                <div className={styles.scroll}>
-                    {loading ? (
-                        <TableSkeleton columns={columns} rows={skeletonRows} />
-                    ) : isEmpty ? (
-                        <div data-qa={qa && `${qa}-empty`}>
-                            <TableEmptyState
-                                columns={columns}
-                                reason={emptyReason({ failed, filtered: filtered || Boolean(search) })}
-                                text={emptyText}
-                                description={emptyDescription}
-                            />
-                        </div>
-                    ) : (
-                        children
-                    )}
-                </div>
+                {loading ? (
+                    <TableSkeleton columns={columns} rows={skeletonRows} />
+                ) : isEmpty ? (
+                    <div data-qa={qa && `${qa}-empty`}>
+                        <TableEmptyState
+                            columns={columns}
+                            reason={emptyReason({ failed, filtered: filtered || Boolean(search) })}
+                            text={emptyText}
+                            description={emptyDescription}
+                        />
+                    </div>
+                ) : (
+                    children
+                )}
 
                 {pagination && <TablePagination qa={qa} loading={loading} {...pagination} />}
             </Card>

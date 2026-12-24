@@ -111,6 +111,10 @@ func (f *fakeSvc) ListRoleBindings(_ context.Context, _ model.Principal, _ strin
 func (f *fakeSvc) GrantRole(context.Context, model.Principal, string, sourcesdomain.RoleMutationInput) (sourcesdomain.RoleBinding, bool, sourcesdomain.FieldErrors, error) {
 	return sourcesdomain.RoleBinding{}, f.grantChg, f.grantFE, f.grantErr
 }
+func (f *fakeSvc) SetRoleManager(context.Context, model.Principal, string, sourcesdomain.RoleMutationInput, string) (rolebinding.Binding, error) {
+	return rolebinding.Binding{}, nil
+}
+
 func (f *fakeSvc) SetRoleBindingManager(context.Context, model.Principal, string, string, string) (rolebinding.Binding, error) {
 	return rolebinding.Binding{}, nil
 }
@@ -196,6 +200,14 @@ func (f *fakeSvc) GetStatus(context.Context, model.Principal, string) (datasourc
 
 func (f *fakeSvc) GetMetadataStatus(context.Context, model.Principal, string) (*datasources.MetadataStatus, error) {
 	return nil, f.ctxAllErr
+}
+
+func (f *fakeSvc) GetCollectionStatus(context.Context, model.Principal, string) (datasources.CollectionStatus, error) {
+	return datasources.CollectionStatus{}, f.ctxAllErr
+}
+
+func (f *fakeSvc) ListCollectedPods(context.Context, model.Principal, string, datasources.CollectedPodsQuery) (listing.Result[datasources.CollectedPod], error) {
+	return listing.Result[datasources.CollectedPod]{}, f.ctxAllErr
 }
 
 func (f *fakeSvc) GetAllContextColumnsData(context.Context, model.Principal, string) (any, error) {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Icon, Select, Switch, Tab, TabList, TabProvider } from '@gravity-ui/uikit'
-import { ArrowsRotateRight, Gear, ListUl, Speedometer, Pulse } from '@gravity-ui/icons'
+import { Button, Flex, Icon, Select, Switch, Tab, TabList, TabProvider, type IconData } from '@gravity-ui/uikit'
+import { ArrowsRotateRight, Database, Gear, ListUl, PlugConnection, Speedometer, Pulse } from '@gravity-ui/icons'
 
 import { listGuardrails, listGuardrailUsage, type GuardrailResourceKind } from '@/api/guardrails'
 import type { ListParams } from '@/api/listing'
@@ -24,10 +24,19 @@ import styles from './GuardrailsPage.module.css'
 const AUTO_REFRESH_MS = 5000
 const AUTO_REFRESH_KEY = 'telescope-guardrail-usage-auto-refresh'
 
+function KindOption({ icon, text }: { icon: IconData; text: string }) {
+    return (
+        <Flex as="span" inline gap="spacing-2" alignItems="center">
+            <Icon data={icon} size={14} />
+            {text}
+        </Flex>
+    )
+}
+
 const KIND_OPTIONS = [
     { value: '', content: 'Any' },
-    { value: 'connection', content: 'Connections' },
-    { value: 'source', content: 'Sources' },
+    { value: 'connection', content: <KindOption icon={PlugConnection} text="Connections" /> },
+    { value: 'source', content: <KindOption icon={Database} text="Sources" /> },
 ]
 
 type GuardrailsTab = 'configured' | 'usage' | 'system'

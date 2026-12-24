@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Flex, Link } from '@gravity-ui/uikit'
+import { Button, Link } from '@gravity-ui/uikit'
 import { Database, Plus } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
@@ -10,7 +10,7 @@ import { useCurrentUser } from '@/app/BootstrapProvider'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 import { KindBadge } from '@/pages/connections/KindIcon'
 import { SourceTypeBadge } from './SourceTypeBadge'
@@ -35,19 +35,16 @@ export function Sources() {
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
                 template: (source) => (
-                    <Flex gap="spacing-2" alignItems="center">
-                        <Link
-                            qa={`source-link-${source.slug}`}
-                            href={`/sources/${source.slug}`}
-                            onClick={(event: MouseEvent) => {
-                                event.preventDefault()
-                                navigate(`/sources/${source.slug}`)
-                            }}
-                        >
-                            {source.name}
-                        </Link>
-                        <ManagedLabel manager={source.manager} />
-                    </Flex>
+                    <Link
+                        qa={`source-link-${source.slug}`}
+                        href={`/sources/${source.slug}`}
+                        onClick={(event: MouseEvent) => {
+                            event.preventDefault()
+                            navigate(`/sources/${source.slug}`)
+                        }}
+                    >
+                        {source.name}
+                    </Link>
                 ),
             },
             { id: 'slug', name: 'Slug', width: 200, className: styles.shrink, meta: { sort: true, shrink: true } },
@@ -96,6 +93,7 @@ export function Sources() {
                     )
                 },
             },
+            managedColumn((source) => source.manager),
             {
                 id: 'description',
                 name: 'Description',

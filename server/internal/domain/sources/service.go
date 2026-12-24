@@ -49,6 +49,7 @@ type Service interface {
 	RevokeRole(ctx context.Context, u model.Principal, slug string, in RoleMutationInput) (deleted bool, fieldErrs FieldErrors, err error)
 	SetRoleBindings(ctx context.Context, u model.Principal, slug string, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
 	SetRoleBindingManager(ctx context.Context, u model.Principal, slug, uid, manager string) (rolebinding.Binding, error)
+	SetRoleManager(ctx context.Context, u model.Principal, slug string, in RoleMutationInput, manager string) (rolebinding.Binding, error)
 	RoleBindingRevision(ctx context.Context, u model.Principal, slug string) (string, error)
 
 	ResolveForFetch(ctx context.Context, u model.Principal, slug string) (raw store.Source, conn store.Connection, perms []string, err error)
@@ -72,6 +73,8 @@ type Service interface {
 	GetContextColumnData(ctx context.Context, u model.Principal, slug string, body []byte) (data any, fieldErrs map[string]string, err error)
 	GetAllContextColumnsData(ctx context.Context, u model.Principal, slug string) (data any, err error)
 	GetMetadataStatus(ctx context.Context, u model.Principal, slug string) (*datasources.MetadataStatus, error)
+	GetCollectionStatus(ctx context.Context, u model.Principal, slug string) (datasources.CollectionStatus, error)
+	ListCollectedPods(ctx context.Context, u model.Principal, slug string, q datasources.CollectedPodsQuery) (listing.Result[datasources.CollectedPod], error)
 	GetStatus(ctx context.Context, u model.Principal, slug string) (datasources.Status, error)
 }
 
@@ -883,5 +886,14 @@ func (svc *service) SetRoleBindingManager(ctx context.Context, u model.Principal
 		return rolebinding.Binding{}, err
 	}
 	b, err := rolebinding.SetManager(ctx, svc.audit, svc.store, svc.bindingSet(u, row), uid, manager)
+	return b, grantError(err)
+}
+
+func (svc *service) SetRoleManager(ctx context.Context, u model.Principal, slug string, in RoleMutationInput, manager string) (rolebinding.Binding, error) {
+	row, err := svc.requireGrant(ctx, u, slug, audit.SourceRoleGrant)
+	if err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManagerOf(ctx, svc.audit, svc.store, svc.bindingSet(u, row), in.Subject, in.Role, manager)
 	return b, grantError(err)
 }

@@ -5,7 +5,7 @@ import { ArrowRight, Check, Xmark } from '@gravity-ui/icons'
 import { approveDevice, denyDevice, lookupDeviceCode, type DeviceConsent } from '@/api/oauth'
 import type { UIResponse } from '@/api/http'
 import { unshownRefusals } from '@/api/refusal'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useDocumentTitle } from '@/app/useDocumentTitle'
 import { useResponseToast } from '@/app/useResponseToast'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -258,7 +258,7 @@ function DeviceForm({ consent, onDone, onClosed }: DeviceFormProps) {
                             {consent.client_addr}
                         </Text>
                         <Text variant="body-1" color="secondary" qa="device-requested-at">
-                            at {formatDateTime(consent.requested_at)}
+                            at <Timestamp value={consent.requested_at} />
                         </Text>
                     </Flex>
                     <Alert

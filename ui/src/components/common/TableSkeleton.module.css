@@ -34,12 +34,12 @@
 
 .head:first-child,
 .cell:first-child {
-    padding-inline-start: var(--g-spacing-3);
+    padding-inline-start: var(--g-spacing-4);
 }
 
 .head:last-child,
 .cell:last-child {
-    padding-inline-end: var(--g-spacing-3);
+    padding-inline-end: var(--g-spacing-4);
 }
 
 .table tbody tr + tr .cell {

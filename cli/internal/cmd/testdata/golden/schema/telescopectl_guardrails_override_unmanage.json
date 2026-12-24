@@ -1,0 +1,119 @@
+{
+  "data": {
+    "command": "telescopectl guardrails override unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.GuardrailOverride",
+      "properties": {
+        "bypass_shared": {
+          "type": "boolean"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "max_concurrent_per_user": {
+          "type": "integer"
+        },
+        "max_stream_bytes_per_minute": {
+          "type": "integer"
+        },
+        "max_stream_targets": {
+          "type": "integer"
+        },
+        "max_streams_per_user": {
+          "type": "integer"
+        },
+        "max_time_range": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "mcp_logs_max_bytes": {
+          "type": "integer"
+        },
+        "mcp_logs_max_rows": {
+          "type": "integer"
+        },
+        "rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "resource": {
+          "description": "telescope.v1.Resource",
+          "properties": {
+            "kind": {
+              "enum": [
+                "RESOURCE_KIND_UNSPECIFIED",
+                "RESOURCE_KIND_GLOBAL",
+                "RESOURCE_KIND_SOURCE",
+                "RESOURCE_KIND_CONNECTION",
+                "RESOURCE_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "timeout": {
+          "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/UpdateGuardrailOverride"
+    ],
+    "short": "Remove the label of the tool that manages the override of",
+    "usage": "telescopectl guardrails override unmanage <resource> <subject> [flags]"
+  },
+  "next": []
+}

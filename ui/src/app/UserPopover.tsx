@@ -1,8 +1,10 @@
 import type { RefObject } from 'react'
-import { Button, Flex, Label, Popup, Text, User as GravityUser } from '@gravity-ui/uikit'
+import { Button, Flex, Popup, Text, User as GravityUser } from '@gravity-ui/uikit'
 import { ArrowRightFromSquare, Person } from '@gravity-ui/icons'
 
 import type { User } from '@/api/types'
+import { PermissionLabels } from '@/components/rbac/PermissionLabels'
+import { ProviderLabel } from '@/components/rbac/ProviderLabel'
 import { withBase } from './basePath'
 import styles from './UserPopover.module.css'
 
@@ -54,24 +56,17 @@ export function UserPopover({ user, open, anchor, onOpenChange }: UserPopoverPro
                     <Text variant="body-1" color="secondary">
                         Signed in via
                     </Text>
-                    <Label theme="normal">{user.type}</Label>
+                    <ProviderLabel provider={user.type} />
                 </Flex>
 
                 <Flex direction="column" gap="spacing-2" className={styles.meta}>
                     <Text variant="body-1" color="secondary">
                         Permissions
                     </Text>
-                    {user.permissions.length > 0 ? (
-                        <Flex gap="spacing-1" wrap>
-                            {user.permissions.map((permission) => (
-                                <Label key={permission} theme="normal">
-                                    {permission}
-                                </Label>
-                            ))}
-                        </Flex>
-                    ) : (
-                        <Text variant="body-1">No global permissions</Text>
-                    )}
+                    <PermissionLabels
+                        permissions={user.permissions}
+                        empty={<Text variant="body-1">No global permissions</Text>}
+                    />
                 </Flex>
             </div>
         </Popup>

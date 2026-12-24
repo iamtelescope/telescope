@@ -81,6 +81,10 @@ The sign-ins are in the audit log as `user.cli_login.*`.
   the change without a question. `--force` of `apply` and `edit` is something
   else: it writes over a change made after the object was read. A manifest has
   no `manager`: the label belongs to the tool that manages the object.
+- `unmanage` takes an object from that tool: it removes the label and changes
+  nothing else, after a confirmation (`--yes`). For example
+  `telescopectl source unmanage SLUG`. If the object stays in the code of the
+  tool, the next run puts the label back.
 
 ## Resources
 

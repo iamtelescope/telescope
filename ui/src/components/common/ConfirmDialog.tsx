@@ -9,6 +9,8 @@ interface ConfirmDialogProps {
     /** Consequence of confirming, stated plainly. */
     children: ReactNode
     confirmText?: string
+    /** Off for an action that takes nothing away: the button is then a usual one. */
+    danger?: boolean
     loading?: boolean
     onConfirm: () => void
     onClose: () => void
@@ -25,7 +27,7 @@ const qa = {
     cancel: 'confirm-dialog-cancel',
 }
 
-// Destructive confirmation. Gravity's Dialog.Footer `preset="danger"` is a
+// Destructive confirmation, unless `danger` is off. Gravity's Dialog.Footer `preset="danger"` is a
 // visual no-op (getButtonView returns 'action' for every preset and no CSS
 // ships for the preset class), so the apply button is reddened via a token
 // override scoped from the dialog's own className -- see ConfirmDialog.module.css.
@@ -34,6 +36,7 @@ export function ConfirmDialog({
     caption,
     children,
     confirmText = 'Delete',
+    danger = true,
     loading,
     onConfirm,
     onClose,
@@ -44,13 +47,13 @@ export function ConfirmDialog({
             onOpenChange={(next) => !next && onClose()}
             maxWidth="s"
             fullWidth
-            className={styles.dangerDialog}
+            className={danger ? styles.dangerDialog : undefined}
             qa={qa.dialog}
         >
             <Dialog.Header caption={caption} />
             <Dialog.Body>{children}</Dialog.Body>
             <Dialog.Footer
-                preset="danger"
+                preset={danger ? 'danger' : 'default'}
                 loading={loading}
                 textButtonApply={confirmText}
                 textButtonCancel="Cancel"

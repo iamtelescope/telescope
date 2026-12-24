@@ -39,6 +39,8 @@ func newRole(s *State) *cobra.Command {
 			Object: "role", Kind: "Role", Update: true, View: roleView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a custom role", Method: "RoleService/DeleteRole",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}, kind}, Confirm: confirmDelete("role", "kind", "slug")}),
+		s.unmanage("role", "role", op{Use: "unmanage <slug>", Method: "RoleService/UpdateRole", View: roleView,
+			Fields: []field{{Flag: "slug", Path: "role.slug", Arg: true}, {Flag: "kind", Path: "role.kind", Usage: "The kind of object the role is for", Required: true}}}, "role.kind", "role.slug"),
 		s.command(op{Use: "permissions", Short: "List the permissions a role or a token can hold", Method: "RoleService/ListPermissions", List: true,
 			View: &output.View{Columns: []output.Column{{Header: "Kind", Path: "kind", Enum: "RESOURCE_KIND_"}, {Header: "Name", Path: "name"}, {Header: "Description", Path: "description"}}, Name: "name"}}),
 	)
@@ -53,6 +55,8 @@ var bindingView = &output.View{
 		{Header: "Who", Path: "subject.name"},
 		{Header: "Role", Path: "role"},
 		{Header: "Created", Path: "create_time", Wide: true},
+		{Header: "Managed by", Path: "manager", Wide: true},
+		{Header: "UID", Path: "uid", Wide: true},
 	},
 	Name: "role",
 }
@@ -72,6 +76,10 @@ func newBinding(s *State) *cobra.Command {
 			Confirm: func(m protoreflect.Message) string {
 				return "Revoke role " + valueAt(m, "role") + " of " + valueAt(m, "subject") + " on " + valueAt(m, "resource") + "?"
 			}}),
+		s.unmanage("a role binding", "", op{Method: "AccessService/SetRoleBindingManager", View: bindingView, Fields: []field{
+			{Flag: "resource", Path: "resource", Usage: "The object", Required: true},
+			{Flag: "uid", Path: "uid", Usage: "The uid of the binding (see binding list -o wide)", Required: true},
+		}}, "uid", "resource"),
 		s.command(op{Use: "roles", Short: "List the roles you may grant on an object", Method: "AccessService/ListGrantableRoles", List: true,
 			Fields: []field{{Flag: "resource", Path: "resource", Usage: "The object", Required: true}},
 			View:   &output.View{Columns: []output.Column{{Header: "Slug", Path: "slug"}, {Header: "Name", Path: "name"}}, Name: "slug"}}),
@@ -116,6 +124,8 @@ func newGroup(s *State) *cobra.Command {
 			Fields: append([]field{{Flag: "slug", Path: "group.slug", Arg: true}}, withoutRequired(settings)...), Object: "group", Kind: "Group", Update: true, View: groupView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a group", Method: "GroupService/DeleteGroup",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}}, Confirm: confirmDelete("group", "slug")}),
+		s.unmanage("group", "group", op{Use: "unmanage <slug>", Method: "GroupService/UpdateGroup", View: groupView,
+			Fields: []field{{Flag: "slug", Path: "group.slug", Arg: true}}}, "group.slug"),
 		member,
 	)
 	return c
@@ -155,6 +165,7 @@ func newUser(s *State) *cobra.Command {
 			Prepare: setBool("active", true), View: userView}),
 		s.command(op{Use: "disable <username>", Short: "Stop a user from signing in; their sign-ins and keys stop working", Method: "UserService/SetUserActive", Fields: []field{username},
 			Prepare: setBool("active", false), View: userView}),
+		s.unmanage("user", "", op{Use: "unmanage <username>", Method: "UserService/SetUserManager", Fields: []field{username}, View: userView}, "username"),
 		s.command(op{Use: "invite <username>", Short: "Issue a new invite code for a local user who has not set a password", Method: "UserService/RegenerateInvite",
 			Fields: []field{username}, Secret: true, View: userView}),
 	)
@@ -238,6 +249,8 @@ func newServiceAccount(s *State) *cobra.Command {
 			Fields: append([]field{{Flag: "slug", Path: "service_account.slug", Arg: true}}, settings...), Object: "service_account", Kind: "ServiceAccount", Update: true, View: serviceAccountView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a service account and its keys", Method: "ServiceAccountService/DeleteServiceAccount",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}}, Confirm: confirmDelete("service account", "slug")}),
+		s.unmanage("service account", "service_account", op{Use: "unmanage <slug>", Method: "ServiceAccountService/UpdateServiceAccount", View: serviceAccountView,
+			Fields: []field{{Flag: "slug", Path: "service_account.slug", Arg: true}}}, "service_account.slug"),
 		s.command(op{Use: "orphans", Short: "Show which service accounts would lose their last owner after a change",
 			Long:   "Give one change: --disabled-user, --deleted-group, --disabled-serviceaccount, or --revoked-owners-of with --owner.",
 			Method: "ServiceAccountService/GetOrphanedServiceAccounts",

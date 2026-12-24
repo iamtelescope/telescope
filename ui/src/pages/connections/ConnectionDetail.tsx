@@ -25,7 +25,7 @@ import {
 import { canViewHistory } from '@/api/audit'
 import { canViewGuardrailUsage } from '@/api/types'
 import { useCurrentUser } from '@/app/BootstrapProvider'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useResponseToast } from '@/app/useResponseToast'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -39,6 +39,7 @@ import { AccessControlSkeleton } from '@/components/rbac/AccessControl'
 import { GuardrailsPanel, GuardrailsPanelSkeleton } from '@/guardrails/GuardrailsPanel'
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
 import { StatusPanel, StatusPanelSkeleton } from '@/status/StatusPanel'
+import { unmanageConnection } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { ConnectionSummary, type SecretState } from './ConnectionSummary'
 import { secretsForKind } from './fieldSpecs'
@@ -55,7 +56,7 @@ function detailSecretStates(connection: Connection): Record<string, SecretState>
             out[key] = {
                 theme: 'success',
                 text: 'configured',
-                changedAt: entry.changed_at ? formatDateTime(entry.changed_at) : undefined,
+                changedAt: entry.changed_at ? <Timestamp value={entry.changed_at} /> : undefined,
             }
         } else {
             out[key] = { theme: 'unknown', text: 'not set' }
@@ -341,7 +342,18 @@ export function ConnectionDetail() {
                 </Flex>
             }
         >
-            <ManagedAlert manager={connection.manager} what="connection" />
+            <ManagedAlert
+                manager={connection.manager}
+                what="connection"
+                unmanage={
+                    canEdit(connection)
+                        ? {
+                              call: () => unmanageConnection(connection.slug),
+                              done: () => setConnection({ ...connection, manager: undefined }),
+                          }
+                        : undefined
+                }
+            />
             <div className={tab === 'overview' ? styles.body : styles.bodyWide}>
                 {/*
                  * Both panels stay MOUNTED once opened, and the inactive one is
@@ -390,8 +402,8 @@ export function ConnectionDetail() {
                         secretsNote="Stored write-only — only whether one is set, and when it last changed, can be shown."
                         commonExtras={[
                             { name: 'Slug', value: connection.slug },
-                            { name: 'Created', value: formatDateTime(connection.created_at) },
-                            { name: 'Updated', value: formatDateTime(connection.updated_at) },
+                            { name: 'Created', value: <Timestamp value={connection.created_at} /> },
+                            { name: 'Updated', value: <Timestamp value={connection.updated_at} /> },
                         ]}
                     />
                 </div>

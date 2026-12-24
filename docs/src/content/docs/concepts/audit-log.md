@@ -120,9 +120,20 @@ See [Roles and permissions](/concepts/roles) for the roles, and
 
 Each works like the explorer: a FlyQL filter, a time window, **Execute**.
 Records come newest first, a page at a time, with the usual pager under the
-table. Every field is a column; **Columns** chooses which are shown.
+table. Click the header of a column to sort by it. Every field is a column;
+**Columns** chooses which are shown, and **Reset to default** there brings the
+first set back.
+
+The name of an actor, a target or a subject is a link to its page when you may
+open that page and the object still has the name of the record. The client
+address and User-Agent can be sorted by only where they are shown.
 Clicking a record opens it: who, from where, and what changed, field by field,
-before and after.
+before and after. The open record stays marked in the table.
+
+**Via** shows `api` as **CLI** for telescopectl and as **Terraform** for the
+Terraform provider. This is based on the User-Agent, which a client can set to
+anything, so read it as a hint, not as proof. Filters and sorting use the stored
+value, `api`.
 
 ## Filters
 

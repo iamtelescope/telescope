@@ -126,6 +126,7 @@ func (h *Handler) getCallback(c *gin.Context) {
 		Provider:        ProviderName,
 		Subject:         providerUserID,
 		Username:        common.SanitizeProviderUsername(profile.Login, ProviderName+"-"+providerUserID),
+		Login:           profile.Login,
 		FirstName:       displayName,
 		AvatarURL:       common.SafeAvatarURL(profile.AvatarURL),
 		CollisionSuffix: usernameCollisionSuffix,

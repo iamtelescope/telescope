@@ -1,0 +1,11 @@
+.card {
+    display: flex;
+    gap: var(--g-spacing-2);
+    align-items: flex-start;
+    padding: var(--g-spacing-4);
+}
+
+.content {
+    flex: 1;
+    min-width: 0;
+}

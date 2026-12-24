@@ -46,7 +46,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 <Settings.Page id="security-log" title="Security log" icon={{ data: ClockArrowRotateLeft }}>
                     <Settings.Section title="Security log">
                         <Settings.Item title="" renderTitleComponent={() => null}>
-                            <SecurityLogSettings />
+                            <SecurityLogSettings onNavigate={onClose} />
                         </Settings.Item>
                     </Settings.Section>
                 </Settings.Page>

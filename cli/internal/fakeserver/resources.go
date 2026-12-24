@@ -261,3 +261,30 @@ func (users) CreateUser(_ context.Context, req *telescopev1.CreateUserRequest) (
 func (users) GetUser(_ context.Context, req *telescopev1.GetUserRequest) (*telescopev1.User, error) {
 	return invited(req.GetUsername()), nil
 }
+
+func (users) SetUserManager(_ context.Context, req *telescopev1.SetUserManagerRequest) (*telescopev1.User, error) {
+	if err := managedElsewhere("terraform", req.GetIgnoreManager()); err != nil {
+		return nil, err
+	}
+	out := invited(req.GetUsername())
+	out.Invite, out.Manager = nil, &req.Manager
+	return out, nil
+}
+
+type guardrails struct {
+	telescopev1.UnimplementedGuardrailServiceServer
+}
+
+func (guardrails) UpdateGuardrails(_ context.Context, req *telescopev1.UpdateGuardrailsRequest) (*telescopev1.Guardrails, error) {
+	if err := managedElsewhere("terraform", req.GetIgnoreManager()); err != nil {
+		return nil, err
+	}
+	limit, manager := int32(7), "terraform"
+	out := &telescopev1.Guardrails{Resource: req.GetGuardrails().GetResource(), MaxConcurrent: &limit, Manager: &manager}
+	for _, p := range req.GetUpdateMask().GetPaths() {
+		if err := copyPath(out.ProtoReflect(), req.GetGuardrails().ProtoReflect(), p); err != nil {
+			return nil, fieldError("update_mask", p+": unknown field path")
+		}
+	}
+	return out, nil
+}

@@ -1,6 +1,7 @@
 package webresp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -66,6 +67,18 @@ func managedElsewhere(err error) (*response.UIResponse, bool) {
 	}
 	data := map[string]managedRefusal{"managed": {Manager: elsewhere.By}}
 	return response.New().WithData(data).MarkFailedMessage(elsewhere.Error()), true
+}
+
+func Unmanaging(c *gin.Context) context.Context {
+	return managed.WithIgnore(c.Request.Context(), true)
+}
+
+func NoManager() *string {
+	return new(string)
+}
+
+func Unmanaged(c *gin.Context) {
+	c.JSON(http.StatusOK, response.New().AddMessage("the object has no manager now"))
 }
 
 func IgnoreManager() gin.HandlerFunc {

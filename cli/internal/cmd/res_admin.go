@@ -106,6 +106,9 @@ func newGuardrails(s *State) *cobra.Command {
 			Object: "guardrail_override", Kind: "GuardrailOverride", Update: true, View: overrideView}),
 		s.command(op{Use: "delete <resource> <subject>", Short: "Delete an override", Method: "GuardrailService/DeleteGuardrailOverride",
 			Fields: []field{resource, subject}, Confirm: confirmDelete("the override of", "subject", "resource")}),
+		s.unmanage("the override of", "guardrail_override", op{Use: "unmanage <resource> <subject>", Method: "GuardrailService/UpdateGuardrailOverride", View: overrideView,
+			Fields: []field{{Flag: "resource", Path: "guardrail_override.resource", Arg: true}, {Flag: "subject", Path: "guardrail_override.subject", Arg: true}}},
+			"guardrail_override.subject", "guardrail_override.resource"),
 	)
 	systemOverride := &cobra.Command{Use: "override", Short: "System guardrails of one subject"}
 	systemOverride.AddCommand(
@@ -120,6 +123,8 @@ func newGuardrails(s *State) *cobra.Command {
 			Object: "system_guardrail_override", Kind: "SystemGuardrailOverride", Update: true, View: systemOverrideView}),
 		s.command(op{Use: "delete <subject>", Short: "Delete a system override", Method: "GuardrailService/DeleteSystemGuardrailOverride",
 			Fields: []field{subject}, Confirm: confirmDelete("the system override of", "subject")}),
+		s.unmanage("the system override of", "system_guardrail_override", op{Use: "unmanage <subject>", Method: "GuardrailService/UpdateSystemGuardrailOverride", View: systemOverrideView,
+			Fields: []field{{Flag: "subject", Path: "system_guardrail_override.subject", Arg: true}}}, "system_guardrail_override.subject"),
 	)
 	system := &cobra.Command{Use: "system", Short: "Limits of gRPC and MCP calls per user"}
 	system.AddCommand(
@@ -127,6 +132,7 @@ func newGuardrails(s *State) *cobra.Command {
 			View: &output.View{Columns: []output.Column{{Header: "API rate per user", Path: "api_rate_per_user"}, {Header: "MCP rate per user", Path: "mcp_rate_per_user"}}}}),
 		s.command(op{Use: "update", Short: "Change the system guardrails", Method: "GuardrailService/UpdateSystemGuardrails",
 			Fields: systemSettings("system_guardrails"), Object: "system_guardrails", Kind: "SystemGuardrails", Update: true}),
+		s.unmanage("the system guardrails", "system_guardrails", op{Method: "GuardrailService/UpdateSystemGuardrails"}),
 		systemOverride,
 	)
 	c.AddCommand(
@@ -136,6 +142,8 @@ func newGuardrails(s *State) *cobra.Command {
 		s.command(op{Use: "update <resource>", Short: "Change the guardrails of connection/SLUG or source/SLUG", Method: "GuardrailService/UpdateGuardrails",
 			Fields: append([]field{{Flag: "resource", Path: "guardrails.resource", Arg: true}}, guardrailSettings("guardrails")...),
 			Object: "guardrails", Kind: "Guardrails", Update: true, View: guardrailsView}),
+		s.unmanage("the guardrails of", "guardrails", op{Use: "unmanage <resource>", Method: "GuardrailService/UpdateGuardrails", View: guardrailsView,
+			Fields: []field{{Flag: "resource", Path: "guardrails.resource", Arg: true}}}, "guardrails.resource"),
 		s.command(op{Use: "usage", Short: "Show what the guardrails count now", Method: "GuardrailService/ListGuardrailUsage", List: true,
 			View: &output.View{Columns: []output.Column{
 				{Header: "Kind", Path: "resource.kind", Enum: "RESOURCE_KIND_"}, {Header: "Name", Path: "resource.name"},
@@ -156,6 +164,7 @@ func newSettings(s *State) *cobra.Command {
 		s.command(op{Use: "update", Short: "Change the system settings", Method: "SystemSettingsService/UpdateSystemSettings",
 			Fields: []field{{Flag: "mcp-access", Path: "system_settings.mcp_access", Usage: "Who may use MCP"}},
 			Object: "system_settings", Kind: "SystemSettings", Update: true, View: view}),
+		s.unmanage("the system settings", "system_settings", op{Method: "SystemSettingsService/UpdateSystemSettings", View: view}),
 	)
 	return c
 }

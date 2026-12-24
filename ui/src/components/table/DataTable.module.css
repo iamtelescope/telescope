@@ -8,6 +8,16 @@
     width: 100%;
 }
 
+/*
+ * The one place a table scrolls sideways. Size containment keeps the width of
+ * the table out of the layout around it: a parent that grows with its content,
+ * like the grid of the settings window, stays as wide as it was.
+ */
+.scroll {
+    overflow-x: auto;
+    contain: inline-size;
+}
+
 .row:hover {
     background-color: var(--telescope-color-table-row-hover);
 }
@@ -28,16 +38,16 @@
 /*
  * The first and the last cell stand a step further from the edge, so the text
  * of a table that runs edge to edge in a card lines up with the pagination
- * footer and the card's own inset.
+ * footer and the heading of the section above it.
  */
 .table .cell:first-child,
 .table .headCell:first-child {
-    padding-inline-start: var(--g-spacing-3);
+    padding-inline-start: var(--g-spacing-4);
 }
 
 .table .cell:last-child,
 .table .headCell:last-child {
-    padding-inline-end: var(--g-spacing-3);
+    padding-inline-end: var(--g-spacing-4);
 }
 
 /*

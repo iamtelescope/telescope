@@ -295,6 +295,120 @@ func TestAuditRead_TheUIPagesWithATotal(t *testing.T) {
 	assert.Len(t, seen, 5, "every record once across the pages")
 }
 
+type uiAuditPage struct {
+	Items []struct {
+		ID          int64   `json:"id"`
+		Action      string  `json:"action"`
+		ActorName   string  `json:"actor_name"`
+		SubjectName *string `json:"subject_name"`
+		ActorLink   bool    `json:"actor_link"`
+		TargetLink  bool    `json:"target_link"`
+		SubjectLink bool    `json:"subject_link"`
+	} `json:"items"`
+}
+
+func (r auditReader) uiWindow() string {
+	return "start_time=" + url.QueryEscape(r.from.Format(time.RFC3339)) +
+		"&end_time=" + url.QueryEscape(time.Now().Add(time.Minute).Format(time.RFC3339))
+}
+
+func TestAuditRead_TheUILinksOnlyWhatTheReaderMayOpen(t *testing.T) {
+	r := newAuditReader(t)
+	ctx := context.Background()
+	connID, conn := r.connection(t)
+	owner := r.user(t)
+	_, err := telescopev1.NewAccessServiceClient(r.conn).GrantRole(r.ctx, &telescopev1.GrantRoleRequest{
+		Resource: &telescopev1.Resource{Kind: telescopev1.ResourceKind_RESOURCE_KIND_CONNECTION, Name: conn},
+		Subject:  &telescopev1.Subject{Kind: telescopev1.SubjectKind_SUBJECT_KIND_USER, Name: owner.Username},
+		Role:     rbac.RoleConnectionOwner,
+	})
+	require.NoError(t, err)
+	auditor := r.user(t)
+	require.NoError(t, r.s.GrantGlobalRoleToUser(ctx, auditor.ID, rbac.RoleGlobalAuditor))
+	srv, _ := testutil.NewServer(t, testutil.NewRouter(t, r.s))
+
+	links := func(u store.User, path string) (actor, target, subject bool) {
+		t.Helper()
+		code, env := uiCall(t, srv, sessionFor(t, srv, u), http.MethodGet, path+"?"+r.uiWindow()+
+			"&filter="+url.QueryEscape(`target_slug = "`+conn+`" and action = "connection.role.grant" and subject_name = "`+owner.Username+`"`), nil)
+		require.Equal(t, http.StatusOK, code)
+		require.True(t, env.Result, "%v", env.Errors)
+		items := decodeData[uiAuditPage](t, env).Items
+		require.Len(t, items, 1)
+		return items[0].ActorLink, items[0].TargetLink, items[0].SubjectLink
+	}
+	check := func(who string, u store.User, path string, actor, target, subject bool) {
+		t.Helper()
+		a, g, s := links(u, path)
+		assert.Equal(t, [3]bool{actor, target, subject}, [3]bool{a, g, s}, who)
+	}
+	check("admin", r.admin, "/ui/v1/audit", true, true, true)
+	check("auditor", auditor, "/ui/v1/audit", false, false, false)
+	check("owner", owner, "/ui/v1/audit/history/connection/"+conn, false, true, false)
+
+	require.NoError(t, r.s.DeleteUser(ctx, owner.ID))
+	again := testutil.CreateLocalUser(t, r.s, owner.Username, "p@ssword12")
+	require.NotEqual(t, owner.ID, again.ID)
+	check("a new user under an old name", r.admin, "/ui/v1/audit", true, true, false)
+
+	_, err = r.conns.DeleteConnection(r.ctx, &telescopev1.DeleteConnectionRequest{Slug: conn})
+	require.NoError(t, err)
+	check("a deleted connection", r.admin, "/ui/v1/audit", true, false, false)
+	_ = connID
+}
+
+func TestAuditRead_TheUISortsByAColumn(t *testing.T) {
+	r := newAuditReader(t)
+	connID, conn := r.connection(t)
+	owner := r.user(t)
+	require.NoError(t, r.s.GrantConnectionRoleToUser(context.Background(), connID, owner.ID, rbac.RoleConnectionOwner))
+	for i := range 2 {
+		_, err := r.conns.UpdateConnection(r.ctx, &telescopev1.UpdateConnectionRequest{
+			Connection: clickhouseConnection(conn, "Name "+strconv.Itoa(i)), UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"name"}},
+		})
+		require.NoError(t, err)
+	}
+	srv, _ := testutil.NewServer(t, testutil.NewRouter(t, r.s))
+	read := func(u store.User, sort string) (uiAuditPage, rbacResponseEnvelope) {
+		t.Helper()
+		code, env := uiCall(t, srv, sessionFor(t, srv, u), http.MethodGet, "/ui/v1/audit/history/connection/"+conn+"?"+r.uiWindow()+sort, nil)
+		require.Equal(t, http.StatusOK, code)
+		if !env.Result {
+			return uiAuditPage{}, env
+		}
+		return decodeData[uiAuditPage](t, env), env
+	}
+	names := func(p uiAuditPage) []string {
+		out := []string{}
+		for _, it := range p.Items {
+			out = append(out, it.Action)
+		}
+		return out
+	}
+
+	plain, _ := read(r.admin, "")
+	assert.Equal(t, []string{"connection.update", "connection.update", "connection.role.grant", "connection.create"}, names(plain))
+	sorted, _ := read(r.admin, "&sort=action")
+	assert.Equal(t, []string{"connection.create", "connection.role.grant", "connection.update", "connection.update"}, names(sorted))
+	assert.Greater(t, sorted.Items[2].ID, sorted.Items[3].ID, "equal values stay newest first")
+	back, _ := read(r.admin, "&sort=action&order=desc")
+	assert.Equal(t, []string{"connection.update", "connection.update", "connection.role.grant", "connection.create"}, names(back))
+	oldest, _ := read(r.admin, "&sort=create_time&order=asc")
+	assert.Equal(t, "connection.create", oldest.Items[0].Action)
+
+	for _, bad := range []string{"&sort=changes", "&sort=nope", "&sort=" + url.QueryEscape("id; drop"), "&sort=action&order=up"} {
+		_, env := read(r.admin, bad)
+		assert.False(t, env.Result, bad)
+	}
+	for _, field := range []string{"ip", "user_agent"} {
+		_, env := read(r.admin, "&sort="+field)
+		assert.True(t, env.Result, field)
+		_, env = read(owner, "&sort="+field)
+		assert.False(t, env.Result, "the order would tell what is hidden: %s", field)
+		assert.NotContains(t, env.Errors[0], "known: id, create_time, action, category, outcome, reason, actor_kind, actor_id, actor_name, token_slug, token_prefix, via, ip")
+	}
+}
+
 func TestAuditRead_FindsARecordByEveryField(t *testing.T) {
 	r := newAuditReader(t)
 	_, conn := r.connection(t)

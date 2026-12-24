@@ -5,6 +5,7 @@ Usage:
 
 Available Commands:
   get         Show the system settings; -o yaml gives a manifest
+  unmanage    Remove the label of the tool that manages the system settings
   update      Change the system settings
 
 Flags:

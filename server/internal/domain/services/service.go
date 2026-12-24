@@ -31,6 +31,9 @@ type Service interface {
 	TestConnection(ctx context.Context, caller model.Principal, kind string, payload json.RawMessage) (any, datasources.FieldErrors, error)
 	TestExistingConnection(ctx context.Context, caller model.Principal, slug string, in ConnectionOverrides, rt connections.Retarget) (datasources.TestConnectionResult, datasources.FieldErrors, error)
 	TestDraftConnection(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (datasources.TestConnectionResult, datasources.FieldErrors, error)
+	ListContexts(ctx context.Context, caller model.Principal, target ContextTarget) (datasources.ContextList, datasources.FieldErrors, error)
+	TestContext(ctx context.Context, caller model.Principal, target ContextTarget, name string) (datasources.ContextTestResult, datasources.FieldErrors, error)
+	PreviewNamespaces(ctx context.Context, caller model.Principal, kind string, in NamespacePreviewInput) (datasources.NamespacePreview, datasources.FieldErrors, error)
 	GetSchema(ctx context.Context, caller model.Principal, kind string, in SchemaInput) (any, datasources.FieldErrors, error)
 	ListDatabases(ctx context.Context, caller model.Principal, in BrowseInput) ([]string, datasources.FieldErrors, error)
 	ListTables(ctx context.Context, caller model.Principal, in BrowseInput) ([]string, datasources.FieldErrors, error)
@@ -80,52 +83,25 @@ func (svc *service) TestConnection(ctx context.Context, caller model.Principal, 
 }
 
 func (svc *service) TestExistingConnection(ctx context.Context, caller model.Principal, slug string, in ConnectionOverrides, rt connections.Retarget) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
-	conn, err := svc.store.GetConnectionBySlug(ctx, slug)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return datasources.TestConnectionResult{}, nil, ErrConnectionNotFound
-		}
+	target, fieldErrs, err := svc.existingTarget(ctx, caller, slug, in, rt)
+	if err != nil || len(fieldErrs) > 0 {
+		return datasources.TestConnectionResult{}, fieldErrs, err
+	}
+	if err := svc.recordRetarget(ctx, caller, target); err != nil {
 		return datasources.TestConnectionResult{}, nil, err
 	}
-	if err := rbac.RequireConnectionPermission(ctx, svc.store, caller, conn.ID, rbac.PermConnectionEdit); err != nil {
-		if errors.Is(err, rbac.ErrHidden) {
-			return datasources.TestConnectionResult{}, nil, ErrConnectionNotFound
-		}
-		if errors.Is(err, rbac.ErrForbidden) {
-			return datasources.TestConnectionResult{}, nil, ErrInsufficientPermissions
-		}
-		return datasources.TestConnectionResult{}, nil, err
+	return testTarget(ctx, target.ds, target.connData)
+}
+
+func (svc *service) TestDraftConnection(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
+	target, fieldErrs, err := svc.draftTarget(ctx, caller, kind, in)
+	if err != nil || len(fieldErrs) > 0 {
+		return datasources.TestConnectionResult{}, fieldErrs, err
 	}
-	ds, err := datasources.Get(conn.Kind)
-	if err != nil {
-		return datasources.TestConnectionResult{}, nil, mapKindErr(err)
-	}
-	permitted := false
-	if in.Data != nil {
-		if errs, err := connections.CheckAuthModeSwitch(ctx, svc.store, caller, conn, in.Data); err != nil {
-			return datasources.TestConnectionResult{}, nil, err
-		} else if len(errs) > 0 {
-			return datasources.TestConnectionResult{}, errs, nil
-		}
-		if permitted, err = connections.MayRetarget(ctx, svc.store, caller, conn.ID, rt); err != nil {
-			return datasources.TestConnectionResult{}, nil, err
-		}
-	}
-	connData, retargeted, mergeErrs, err := svc.secrets.ResolveSecretsWithOverrides(ctx, conn, in.Data, in.Secrets, permitted)
-	if err != nil {
-		return datasources.TestConnectionResult{}, nil, err
-	}
-	if len(mergeErrs) > 0 {
-		return datasources.TestConnectionResult{}, mergeErrs, nil
-	}
-	if retargeted != nil {
-		err := audit.InTx(ctx, svc.store, func(tx store.Store) error {
-			return connections.RecordRetarget(ctx, svc.audit, tx, caller, conn, connections.RetargetOnTest, retargeted)
-		})
-		if err != nil {
-			return datasources.TestConnectionResult{}, nil, err
-		}
-	}
+	return testTarget(ctx, target.ds, target.connData)
+}
+
+func testTarget(ctx context.Context, ds datasources.DataSource, connData json.RawMessage) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
 	res, fieldErrs, err := ds.TestConnection(ctx, connData)
 	if err != nil {
 		return datasources.TestConnectionResult{}, nil, &DataSourceError{Err: err}
@@ -136,26 +112,74 @@ func (svc *service) TestExistingConnection(ctx context.Context, caller model.Pri
 	return res, nil, nil
 }
 
-func (svc *service) TestDraftConnection(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
+type testedConnection struct {
+	ds         datasources.DataSource
+	connData   json.RawMessage
+	conn       store.Connection
+	retargeted *connections.Retargeted
+}
+
+func (svc *service) existingTarget(ctx context.Context, caller model.Principal, slug string, in ConnectionOverrides, rt connections.Retarget) (testedConnection, datasources.FieldErrors, error) {
+	none := testedConnection{}
+	conn, err := svc.store.GetConnectionBySlug(ctx, slug)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return none, nil, ErrConnectionNotFound
+		}
+		return none, nil, err
+	}
+	if err := rbac.RequireConnectionPermission(ctx, svc.store, caller, conn.ID, rbac.PermConnectionEdit); err != nil {
+		if errors.Is(err, rbac.ErrHidden) {
+			return none, nil, ErrConnectionNotFound
+		}
+		if errors.Is(err, rbac.ErrForbidden) {
+			return none, nil, ErrInsufficientPermissions
+		}
+		return none, nil, err
+	}
+	ds, err := datasources.Get(conn.Kind)
+	if err != nil {
+		return none, nil, mapKindErr(err)
+	}
+	permitted := false
+	if in.Data != nil {
+		if errs, err := connections.CheckAuthModeSwitch(ctx, svc.store, caller, conn, in.Data); err != nil || len(errs) > 0 {
+			return none, errs, err
+		}
+		if permitted, err = connections.MayRetarget(ctx, svc.store, caller, conn.ID, rt); err != nil {
+			return none, nil, err
+		}
+	}
+	connData, retargeted, mergeErrs, err := svc.secrets.ResolveSecretsWithOverrides(ctx, conn, in.Data, in.Secrets, permitted)
+	if err != nil || len(mergeErrs) > 0 {
+		return none, mergeErrs, err
+	}
+	return testedConnection{ds: ds, connData: connData, conn: conn, retargeted: retargeted}, nil, nil
+}
+
+func (svc *service) recordRetarget(ctx context.Context, caller model.Principal, target testedConnection) error {
+	if target.retargeted == nil {
+		return nil
+	}
+	return audit.InTx(ctx, svc.store, func(tx store.Store) error {
+		return connections.RecordRetarget(ctx, svc.audit, tx, caller, target.conn, connections.RetargetOnTest, target.retargeted)
+	})
+}
+
+func (svc *service) draftTarget(ctx context.Context, caller model.Principal, kind string, in ConnectionOverrides) (testedConnection, datasources.FieldErrors, error) {
+	none := testedConnection{}
 	if err := svc.requireGlobal(ctx, caller, rbac.PermGlobalCreateConnection); err != nil {
-		return datasources.TestConnectionResult{}, nil, err
+		return none, nil, err
 	}
 	ds, err := datasources.Get(kind)
 	if err != nil {
-		return datasources.TestConnectionResult{}, nil, mapKindErr(err)
+		return none, nil, mapKindErr(err)
 	}
 	connData, fieldErrs, err := connections.DraftData(kind, in.Data, in.Secrets)
 	if err != nil || len(fieldErrs) > 0 {
-		return datasources.TestConnectionResult{}, fieldErrs, err
+		return none, fieldErrs, err
 	}
-	res, fieldErrs, err := ds.TestConnection(ctx, connData)
-	if err != nil {
-		return datasources.TestConnectionResult{}, nil, &DataSourceError{Err: err}
-	}
-	if len(fieldErrs) > 0 {
-		return datasources.TestConnectionResult{}, fieldErrs, nil
-	}
-	return res, nil, nil
+	return testedConnection{ds: ds, connData: connData}, nil, nil
 }
 
 func (svc *service) GetSchema(ctx context.Context, caller model.Principal, kind string, in SchemaInput) (any, datasources.FieldErrors, error) {

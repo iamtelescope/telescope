@@ -1,0 +1,10 @@
+/* Sentences, not identifiers: they wrap where every other table cuts a line.
+   Doubled to outweigh the table's own rule for a cell. */
+.wrap.wrap.wrap {
+    white-space: normal;
+}
+
+.operations {
+    margin: 0;
+    padding-inline-start: var(--g-spacing-4);
+}

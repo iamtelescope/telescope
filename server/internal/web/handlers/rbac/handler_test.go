@@ -222,6 +222,10 @@ func (f *fakeSvc) GroupMembersRevision(context.Context, model.Principal, string)
 	return "", nil
 }
 
+func (f *fakeSvc) SetGlobalRoleManager(context.Context, model.Principal, rolebinding.Subject, string, string) (rolebinding.Binding, error) {
+	return rolebinding.Binding{}, nil
+}
+
 func (f *fakeSvc) SetGlobalRoleBindingManager(context.Context, model.Principal, string, string) (rolebinding.Binding, error) {
 	return rolebinding.Binding{}, nil
 }

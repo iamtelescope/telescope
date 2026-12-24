@@ -102,6 +102,13 @@ stays on the server, such as the guardrails of a source or a user, it removes
 only its label. How the label works in the API is in
 [Managed objects](/api#managed-objects).
 
+To stop managing an object with Terraform and keep it, remove it from the code
+and from the state, with `terraform state rm` or a `removed` block with
+`destroy = false`. Then remove its label: **Remove from terraform management** on
+its page, `telescopectl source unmanage SLUG`, or an MCP tool with an empty
+`manager`. While the object is in the code, the next `terraform apply` puts the
+label back.
+
 ## Secrets
 
 The secrets of a connection, such as a ClickHouse password or a Kubernetes

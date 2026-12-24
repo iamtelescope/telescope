@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Flex, Label, Link, Text } from '@gravity-ui/uikit'
+import { Button, Label, Link, Text } from '@gravity-ui/uikit'
 import { Key, Plus } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
@@ -10,27 +10,13 @@ import { useCurrentUser } from '@/app/BootstrapProvider'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
+import { PermissionLabels } from '@/components/rbac/PermissionLabels'
 import { RoleKindLabel } from '@/components/rbac/RoleKindLabel'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/rbac/roles orders by. */
 const SORT_KEYS = ['name', 'slug', 'type', 'binding_count'] as const
-
-export function PermissionLabels({ permissions, unknown = [] }: { permissions: string[]; unknown?: string[] }) {
-    if (permissions.length === 0) {
-        return <>—</>
-    }
-    return (
-        <Flex gap="spacing-1" wrap>
-            {permissions.map((permission) => (
-                <Label key={permission} theme={unknown.includes(permission) ? 'warning' : 'normal'}>
-                    {permission}
-                </Label>
-            ))}
-        </Flex>
-    )
-}
 
 export function RbacRoles() {
     const navigate = useNavigate()
@@ -46,22 +32,19 @@ export function RbacRoles() {
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
                 template: (role) => (
-                    <Flex gap="spacing-2" alignItems="center">
-                        <Link
-                            qa={`role-link-${role.type}-${role.slug}`}
-                            href={roleHref(role.type, role.slug)}
-                            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                    return
-                                }
-                                event.preventDefault()
-                                navigate(roleHref(role.type, role.slug))
-                            }}
-                        >
-                            {role.name}
-                        </Link>
-                        <ManagedLabel manager={role.manager} />
-                    </Flex>
+                    <Link
+                        qa={`role-link-${role.type}-${role.slug}`}
+                        href={roleHref(role.type, role.slug)}
+                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                return
+                            }
+                            event.preventDefault()
+                            navigate(roleHref(role.type, role.slug))
+                        }}
+                    >
+                        {role.name}
+                    </Link>
                 ),
             },
             {
@@ -89,6 +72,7 @@ export function RbacRoles() {
                 template: (role) =>
                     role.builtin ? <Label theme="info">Built-in</Label> : <Label theme="normal">Custom</Label>,
             },
+            managedColumn((role) => role.manager),
             {
                 id: 'permissions',
                 name: 'Permissions',

@@ -5,6 +5,7 @@ import { Check } from '@gravity-ui/icons'
 import { getSystemSettings, updateSystemSettings, type McpAccess, type SystemSettings } from '@/api/systemSettings'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useNotify, useResponseToast } from '@/app/useResponseToast'
+import { unmanageSystemSettings } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { Section } from '@/components/layout/Section'
@@ -116,7 +117,14 @@ export function McpAccessCard() {
                 </SubmitButton>
             }
         >
-            <ManagedAlert manager={settings.manager} what="setting" />
+            <ManagedAlert
+                manager={settings.manager}
+                what="setting"
+                unmanage={{
+                    call: unmanageSystemSettings,
+                    done: () => setSettings({ ...settings, manager: undefined }),
+                }}
+            />
             <Flex direction="column" gap="spacing-2">
                 <RadioGroup
                     direction="vertical"

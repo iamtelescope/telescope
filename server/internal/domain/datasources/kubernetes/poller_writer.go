@@ -17,6 +17,7 @@ type podWriter struct {
 	sourceID int64
 	kctx     string
 	onSynced func()
+	stats    *pollStats
 
 	writeMu sync.Mutex
 
@@ -46,6 +47,7 @@ func (w *podWriter) stage(obj any, deleted bool) error {
 	if !ok {
 		return nil
 	}
+	w.stats.event()
 	key := store.K8sPodKey{Namespace: pod.Namespace, Name: pod.Name}
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -59,6 +61,7 @@ func (w *podWriter) stage(obj any, deleted bool) error {
 }
 
 func (w *podWriter) Replace(list []any, _ string) error {
+	w.stats.event()
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 
@@ -88,8 +91,9 @@ func (w *podWriter) flush() error {
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 
+	counters, counted := w.stats.take()
 	w.mu.Lock()
-	if len(w.pending) == 0 {
+	if len(w.pending) == 0 && !counted {
 		w.mu.Unlock()
 		return nil
 	}
@@ -111,8 +115,15 @@ func (w *podWriter) flush() error {
 		if err := tx.UpsertK8sPods(w.ctx, w.sourceID, w.kctx, upserts); err != nil {
 			return err
 		}
-		return tx.DeleteK8sPods(w.ctx, w.sourceID, w.kctx, deletes)
+		if err := tx.DeleteK8sPods(w.ctx, w.sourceID, w.kctx, deletes); err != nil {
+			return err
+		}
+		if !counted {
+			return nil
+		}
+		return tx.AddK8sContextCounters(w.ctx, w.sourceID, w.kctx, counters)
 	}); err != nil {
+		w.stats.putBack(counters)
 		w.requeue(pending)
 		return err
 	}
@@ -161,6 +172,7 @@ type namespaceWriter struct {
 	sourceID int64
 	kctx     string
 	keep     func(*corev1.Namespace) bool
+	stats    *pollStats
 
 	writeMu sync.Mutex
 
@@ -190,6 +202,7 @@ func (w *namespaceWriter) stage(obj any, deleted bool) error {
 	if !ok {
 		return nil
 	}
+	w.stats.event()
 	present := !deleted && (w.keep == nil || w.keep(ns))
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -198,6 +211,7 @@ func (w *namespaceWriter) stage(obj any, deleted bool) error {
 }
 
 func (w *namespaceWriter) Replace(list []any, _ string) error {
+	w.stats.event()
 	w.writeMu.Lock()
 	defer w.writeMu.Unlock()
 

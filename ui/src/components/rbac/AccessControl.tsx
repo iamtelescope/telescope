@@ -17,7 +17,7 @@ import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { MANAGED_COLUMN, managedColumn } from '@/components/common/ManagedLabel'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
@@ -153,6 +153,8 @@ interface AccessControlProps {
     list: (params: RoleBindingListParams, signal?: AbortSignal) => Promise<UIResponse<ListPage<BindingLike>>>
     grant: Mutation
     revoke: Mutation
+    /** Takes the label of a managing tool off one binding. */
+    unmanage: Mutation
     /** Extra content for the revoke confirmation, given what is about to go and whether it is open. */
     revokeWarning?: (revocations: Revocation[], open: boolean) => ReactNode
 }
@@ -174,6 +176,7 @@ export function AccessControl({
     list,
     grant,
     revoke,
+    unmanage,
     revokeWarning,
 }: AccessControlProps) {
     /*
@@ -211,6 +214,7 @@ export function AccessControl({
                     setBusyAction={setBusyAction}
                     grant={grant}
                     revoke={revoke}
+                    unmanage={unmanage}
                     revokeWarning={revokeWarning}
                 />
             ))}
@@ -241,6 +245,7 @@ export function AccessControlSkeleton({ subjects = ALL_SUBJECTS }: { subjects?: 
 const skeletonColumns = (kind: SubjectKind) => [
     { id: 'name', name: SUBJECTS[kind].label },
     { id: 'role', name: 'Role' },
+    MANAGED_COLUMN,
 ]
 
 interface BindingsCardProps {
@@ -253,6 +258,7 @@ interface BindingsCardProps {
     setBusyAction: (id: string | null) => void
     grant: Mutation
     revoke: Mutation
+    unmanage: Mutation
     revokeWarning?: AccessControlProps['revokeWarning']
 }
 
@@ -267,6 +273,7 @@ function BindingsCard({
     setBusyAction,
     grant,
     revoke,
+    unmanage,
     revokeWarning,
 }: BindingsCardProps) {
     const toast = useResponseToast()
@@ -342,13 +349,15 @@ function BindingsCard({
             id: 'role',
             name: 'Role',
             meta: { sort: true },
-            template: (row) => (
-                <Flex gap="spacing-2" alignItems="center" wrap>
-                    <RoleNameLabel name={roleName(roles, row.role)} slug={row.role} />
-                    <ManagedLabel manager={row.manager} />
-                </Flex>
-            ),
+            template: (row) => <RoleNameLabel name={roleName(roles, row.role)} slug={row.role} />,
         },
+        managedColumn((row) => row.manager, {
+            what: 'role binding',
+            of: (row) =>
+                editable
+                    ? { call: () => unmanage({ kind, name: row.name }, row.role), done: bindings.reload }
+                    : undefined,
+        }),
     ]
 
     const rows = useMemo(() => bindingRows(bindings.items), [bindings.items])

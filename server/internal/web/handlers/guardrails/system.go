@@ -65,12 +65,14 @@ func (h *Handler) APIRateLimit() gin.HandlerFunc {
 func (h *Handler) registerSystemRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/guardrails/system", h.getSystem)
 	r.PATCH("/ui/v1/guardrails/system", h.patchSystem)
+	r.POST("/ui/v1/guardrails/system/unmanage", h.unmanageSystem)
 	r.GET("/ui/v1/guardrails/system/quota", h.getSystemQuota)
 	r.GET("/ui/v1/guardrails/system/overrides", h.listSystemOverrides)
 	r.POST("/ui/v1/guardrails/system/overrides", h.createSystemOverride)
 	r.GET("/ui/v1/guardrails/system/overrides/:kind/:name", h.getSystemOverride)
 	r.PATCH("/ui/v1/guardrails/system/overrides/:kind/:name", h.updateSystemOverride)
 	r.DELETE("/ui/v1/guardrails/system/overrides/:kind/:name", h.deleteSystemOverride)
+	r.POST("/ui/v1/guardrails/system/overrides/:kind/:name/unmanage", h.unmanageSystemOverride)
 }
 
 type systemLimitsJSON struct {

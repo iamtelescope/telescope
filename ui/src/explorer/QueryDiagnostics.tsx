@@ -375,16 +375,16 @@ function RunDetails({
             <Text color="secondary">
                 {done} of {rows.length} queries, {formatTook(run.elapsedMs)}, {formatCount(run.rows)} rows
             </Text>
-            <div className={styles.queries}>
-                <DataTable
-                    data={rows}
-                    columns={columns}
-                    getRowId={(q) => String(q.number)}
-                    onRowClick={expandable ? (q) => onSelect(q.number) : undefined}
-                    rowClassName={(q) => (q.number === details?.number ? styles.selected : undefined)}
-                    qa="query-diagnostics-queries"
-                />
-            </div>
+            <DataTable
+                data={rows}
+                columns={columns}
+                getRowId={(q) => String(q.number)}
+                onRowClick={expandable ? (q) => onSelect(q.number) : undefined}
+                rowClassName={(q) => (q.number === details?.number ? styles.selected : undefined)}
+                scrollClassName={styles.queries}
+                stickyHeader
+                qa="query-diagnostics-queries"
+            />
             {details && <QueryDetails row={details} stopped={!run.running} />}
         </>
     )

@@ -25,7 +25,7 @@ export interface MatchedContexts {
  * saved connection is tested with some secrets left blank, the server uses the
  * STORED values, so the result names which ones came from storage.
  */
-function storageScopeNote(
+export function storageScopeNote(
     connection: Connection | undefined,
     kind: string,
     data: ConnectionData,

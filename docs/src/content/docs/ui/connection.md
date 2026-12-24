@@ -122,6 +122,11 @@ Telescope does not stop the change. Before it saves an edit, a change of access
 or a delete, it asks **Change anyway?**. **Cancel** changes nothing. How a tool
 sets its label is in [Managed objects](/api#managed-objects).
 
+**Remove from terraform management** in the banner removes the label, for who may
+edit the connection. Nothing else changes, and Telescope no longer asks. Remove
+the connection from the code and the state of the tool first, or its next run
+puts the label back.
+
 ## Deleting connections
 
 To delete a connection, open its page and click **Delete**.

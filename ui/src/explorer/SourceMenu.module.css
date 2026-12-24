@@ -1,0 +1,18 @@
+.crumb {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+}
+
+/* Hidden by opacity and not taken out: it keeps its place and the keyboard reaches it. */
+@media (hover: hover) {
+    .button {
+        opacity: 0;
+    }
+
+    .crumb:hover .button,
+    .crumb:focus-within .button,
+    .button.open {
+        opacity: 1;
+    }
+}

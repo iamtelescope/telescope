@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamtelescope/telescope/internal/rbac"
+	"github.com/iamtelescope/telescope/internal/store"
 	pgstore "github.com/iamtelescope/telescope/internal/store/postgres"
 	"github.com/iamtelescope/telescope/internal/testutil"
 )
@@ -214,4 +216,45 @@ func TestRBACLists_Paging(t *testing.T) {
 			assert.NotEmpty(t, p.Errors, path)
 		}
 	})
+}
+
+func TestRBACGroupMembers_ProviderNeedsReadUser(t *testing.T) {
+	s := requireStore(t)
+	ctx := context.Background()
+	providerUserID := testutil.UniqueProviderID(t)
+	person, err := s.CreateUser(ctx, store.CreateUserParams{
+		Username: testutil.UniqueUsername(t), Provider: "github", ProviderUserID: &providerUserID, ProviderLogin: "octo-cat", IsActive: true,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = s.DeleteUser(ctx, person.ID) })
+	group := testutil.UniqueSlug(t, "grp")
+	testutil.AddUserToGroup(t, s, person.ID, testutil.CreateGroup(t, s, group))
+	srv, _ := testutil.NewServer(t, testutil.NewRouter(t, s))
+
+	member := func(perms ...string) map[string]any {
+		reader := testutil.CreateLocalUser(t, s, testutil.UniqueUsername(t), "p@ssword12")
+		require.NoError(t, s.GrantGlobalRoleToUser(ctx, reader.ID, customRole(t, s, rbac.RoleKindGlobal, perms...).Slug))
+		client := newCookieClient(t)
+		loginAsUser(t, srv, client, reader.Username, "p@ssword12")
+		resp, err := client.Get(srv.URL + "/ui/v1/rbac/groups/" + group + "/members")
+		require.NoError(t, err)
+		body := readAndClose(t, resp)
+		var page struct {
+			Data struct {
+				Items []map[string]any `json:"items"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(body, &page), body)
+		require.Len(t, page.Data.Items, 1, body)
+		assert.Equal(t, person.Username, page.Data.Items[0]["username"])
+		return page.Data.Items[0]
+	}
+
+	hidden := member(rbac.PermGlobalReadGroup)
+	assert.NotContains(t, hidden, "provider")
+	assert.NotContains(t, hidden, "provider_login")
+
+	shown := member(rbac.PermGlobalReadGroup, rbac.PermGlobalReadUser)
+	assert.Equal(t, "github", shown["provider"])
+	assert.Equal(t, "octo-cat", shown["provider_login"])
 }

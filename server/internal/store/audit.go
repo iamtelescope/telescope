@@ -51,6 +51,8 @@ type AuditListParams struct {
 	Cursor          *AuditCursor
 	Offset          int
 	Desc            bool
+	OrderColumn     string
+	OrderDesc       bool
 	Limit           int
 }
 

@@ -16,6 +16,7 @@ Available Commands:
   table       Show the columns of a table
   tables      List the tables of a database
   test        Test a saved connection, a saved one with changes, or a draft
+  unmanage    Remove the label of the tool that manages connection
   update      Change the fields of a connection named by flags or by a manifest
 
 Flags:

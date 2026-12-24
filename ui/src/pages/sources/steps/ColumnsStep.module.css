@@ -1,9 +1,5 @@
-.column {
-    padding: var(--g-spacing-3) var(--g-spacing-4);
-}
-
 .body {
-    padding-top: var(--g-spacing-4);
+    padding: var(--g-spacing-1) var(--g-spacing-4) var(--g-spacing-3);
 }
 
 /* Two columns while there is room, one when there is not. */
@@ -21,12 +17,28 @@
  *
  * They are siblings rather than nested because the trigger IS a <button>, and a
  * button inside a button is invalid markup that swallows the inner click.
+ *
+ * The card has no padding of its own: the trigger carries it and fills the
+ * row, so a click anywhere beside the controls opens the column.
  */
 .summaryRow {
     width: 100%;
+    min-height: 48px;
 }
 
 .summaryTrigger {
     flex: 1;
+    align-self: stretch;
     min-width: 0;
+    padding: var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-3) var(--g-spacing-4);
+}
+
+.summaryActions {
+    flex: none;
+    padding-inline-end: var(--g-spacing-4);
+}
+
+.searchIcon {
+    margin-inline-start: var(--g-spacing-2);
+    color: var(--g-color-text-hint);
 }

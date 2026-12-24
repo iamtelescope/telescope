@@ -102,7 +102,7 @@ func (s *Store) ListGroupMembersPage(ctx context.Context, in store.GroupMemberLi
 		column = "ug.created_at"
 	}
 	column = orderColumn(in.OrderColumn, column)
-	query := `SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid` + from +
+	query := `SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid, COALESCE(u.provider, '') AS provider, u.provider_login` + from +
 		where +
 		orderSQL(searchRank(&args, in.Search, "u.username"), column, in.Desc, "u.id") +
 		windowSQL(&args, in.Window)
@@ -117,7 +117,7 @@ func (s *Store) ListGroupMembersPage(ctx context.Context, in store.GroupMemberLi
 func (s *Store) ListAllGroupMembers(ctx context.Context, groupID int64) ([]store.GroupMember, error) {
 	rows := []store.GroupMember{}
 	if err := pgxscan.Select(ctx, s.q, &rows, `
-		SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid
+		SELECT u.id, u.username, u.kind, u.first_name, u.last_name, u.is_active, u.last_login_at, ug.created_at AS joined_at, ug.uid::text AS uid, COALESCE(u.provider, '') AS provider, u.provider_login
 		FROM user_groups ug JOIN users u ON u.id = ug.user_id
 		WHERE ug.group_id = $1
 		ORDER BY u.username
@@ -382,7 +382,7 @@ func (s *Store) ListUsersWithGroups(ctx context.Context) ([]store.UserWithGroups
 	var rows []joinedUserGroup
 	if err := pgxscan.Select(ctx, s.q, &rows, `
 		SELECT
-			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.password_hash,
+			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.provider_login, u.password_hash,
 			u.is_active, u.created_at, u.updated_at, u.last_login_at, u.avatar_url,
 			u.invite_expires_at, u.managed_by, `+etagColumn("u", userEtagVolatile...)+`,
 			g.id   AS group_id,
@@ -429,7 +429,7 @@ func (s *Store) GetUserWithGroupsByID(ctx context.Context, id int64) (store.User
 	var rows []joinedUserGroup
 	if err := pgxscan.Select(ctx, s.q, &rows, `
 		SELECT
-			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.password_hash,
+			u.id, u.uid, u.username, u.kind, u.first_name, u.last_name, u.provider, u.provider_user_id, u.provider_login, u.password_hash,
 			u.is_active, u.created_at, u.updated_at, u.last_login_at, u.avatar_url,
 			u.invite_expires_at, u.managed_by, `+etagColumn("u", userEtagVolatile...)+`,
 			g.id   AS group_id,

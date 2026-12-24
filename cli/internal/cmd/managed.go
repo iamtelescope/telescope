@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	"github.com/iamtelescope/telescope/api/client"
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
@@ -73,4 +75,35 @@ func (s *State) askManaged(err error) error {
 		return nil
 	}
 	return errs.New(errs.CodeCanceled, "Not confirmed; nothing was done.", errs.ExitError)
+}
+
+const unmanageLong = "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\n" +
+	"If the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block."
+
+func (s *State) unmanage(what, object string, o op, names ...string) *cobra.Command {
+	if o.Use == "" {
+		o.Use = "unmanage"
+	}
+	o.Short = "Remove the label of the tool that manages " + what
+	o.Long = unmanageLong
+	o.Settled = true
+	o.Confirm = func(m protoreflect.Message) string {
+		parts := make([]string, 0, len(names))
+		for _, p := range names {
+			parts = append(parts, valueAt(m, p))
+		}
+		return strings.TrimSpace("Remove the label of the tool that manages "+what+" "+strings.Join(parts, " ")) + "? If the object stays in the code of that tool, its next run puts the label back."
+	}
+	o.Prepare = func(_ *cobra.Command, m protoreflect.Message) error {
+		target := m
+		if object != "" {
+			target = m.Mutable(m.Descriptor().Fields().ByName(protoreflect.Name(object))).Message()
+			mask := &fieldmaskpb.FieldMask{Paths: []string{rpc.ManagerField}}
+			m.Set(m.Descriptor().Fields().ByName("update_mask"), protoreflect.ValueOfMessage(mask.ProtoReflect()))
+		}
+		target.Set(target.Descriptor().Fields().ByName(rpc.ManagerField), protoreflect.ValueOfString(""))
+		ignoreManager(m.Interface())
+		return nil
+	}
+	return s.command(o)
 }

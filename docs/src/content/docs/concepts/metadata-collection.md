@@ -162,9 +162,19 @@ actually doing the work.
 <img src="/_assets/ui/kubernetes_status_light.png" alt="The Status tab of a Kubernetes source" class="shot-light" />
 <img src="/_assets/ui/kubernetes_status_dark.png" alt="The Status tab of a Kubernetes source" class="shot-dark" />
 
-A source's **Status** tab shows the collector's state, when it last reported, how
-many contexts are collected, and the error for any context that is failing. See
+A source's **Status** tab shows the collector's state, which process holds the
+lease and when it renewed it, and a table of the contexts: the state of each, its
+error, and how much was collected. The **Collected** tab lists the pods of the
+contexts that are `ready` or `degraded`, and the **Collector** tab the failures of
+each context. All three need only `read` on the
+source, and none of them asks a cluster. See
 [Source status](/ui/source#status).
+
+The counters of the **Collector** tab are in the database, so they are the same
+from every replica, and a restart does not reset them. They start from zero when
+a change of the configuration deletes the collected data. The
+[metrics](/setup/monitoring) of a process count the same failures since that
+process started.
 
 The collector state is one of:
 

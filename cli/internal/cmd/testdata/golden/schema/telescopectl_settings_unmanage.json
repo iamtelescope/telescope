@@ -1,0 +1,45 @@
+{
+  "data": {
+    "command": "telescopectl settings unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.SystemSettings",
+      "properties": {
+        "etag": {
+          "type": "string"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "mcp_access": {
+          "enum": [
+            "MCP_ACCESS_UNSPECIFIED",
+            "MCP_ACCESS_OFF",
+            "MCP_ACCESS_PERMISSION",
+            "MCP_ACCESS_EVERYONE"
+          ],
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SystemSettingsService/UpdateSystemSettings"
+    ],
+    "short": "Remove the label of the tool that manages the system settings",
+    "usage": "telescopectl settings unmanage [flags]"
+  },
+  "next": []
+}

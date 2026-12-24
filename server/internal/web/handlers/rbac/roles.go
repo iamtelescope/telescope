@@ -124,6 +124,18 @@ func (h *Handler) patchRole(c *gin.Context) {
 	c.JSON(http.StatusOK, response.New().AddMessage("role updated").WithData(customRoleResponse(updated)))
 }
 
+func (h *Handler) postUnmanageRole(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	_, _, err := h.roles.Update(webresp.Unmanaging(c), u, c.Param("kind"), c.Param("slug"), rolesdomain.UpdateInput{ManagedBy: webresp.NoManager()})
+	if roleFailed(c, err) {
+		return
+	}
+	webresp.Unmanaged(c)
+}
+
 func (h *Handler) deleteRole(c *gin.Context) {
 	u, ok := h.caller(c)
 	if !ok {

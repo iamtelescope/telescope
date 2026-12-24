@@ -126,6 +126,13 @@ func (s *Store) ListAuditEventsPage(ctx context.Context, in store.AuditListParam
 	if in.Desc {
 		order = " ORDER BY time DESC, id DESC"
 	}
+	if in.OrderColumn != "" {
+		dir := " ASC"
+		if in.OrderDesc {
+			dir = " DESC"
+		}
+		order = " ORDER BY " + in.OrderColumn + dir + ", time DESC, id DESC"
+	}
 	page := ` LIMIT ` + args.add(in.Limit)
 	if in.Offset > 0 {
 		page += ` OFFSET ` + args.add(in.Offset)
@@ -149,6 +156,42 @@ func (s *Store) CountAuditEvents(ctx context.Context, in store.AuditListParams) 
 		return ps.q.QueryRow(ctx, `SELECT count(*) FROM audit_events`+whereSQL(clauses...), args...).Scan(&n)
 	})
 	return n, err
+}
+
+func (s *Store) ListAuditObjectNames(ctx context.Context, kind string, ids []int64) (map[int64]string, error) {
+	out := make(map[int64]string, len(ids))
+	query := ""
+	switch kind {
+	case "source":
+		query = `SELECT id, slug FROM sources WHERE id = ANY($1)`
+	case "connection":
+		query = `SELECT id, slug FROM connections WHERE id = ANY($1)`
+	case "group":
+		query = `SELECT id, slug FROM groups WHERE id = ANY($1)`
+	case "role":
+		query = `SELECT id, slug FROM roles WHERE id = ANY($1)`
+	case store.UserKindUser:
+		query = `SELECT id, username FROM users WHERE kind = 'user' AND id = ANY($1)`
+	case store.UserKindServiceAccount:
+		query = `SELECT id, username FROM users WHERE kind = 'service_account' AND id = ANY($1)`
+	}
+	if query == "" || len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.Query(ctx, query, ids)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, mapErr(err)
+		}
+		out[id] = name
+	}
+	return out, mapErr(rows.Err())
 }
 
 const auditReadTimeout = 15 * time.Second

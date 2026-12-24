@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -313,4 +314,77 @@ func TestMCPTools_AnAgentChangesAManagedObjectOnlyWhenAsked(t *testing.T) {
 	mcpJSON[map[string]any](t, session, "delete_connection", map[string]any{"slug": slug, "ignore_manager": true})
 	_, err = f.deps.Connections.Get(ctx, f.admin, slug)
 	assert.ErrorIs(t, err, connsdomain.ErrNotFound)
+}
+
+func TestMCPTools_AnAgentSetsAndRemovesTheManagerOfEveryObject(t *testing.T) {
+	f := newMCPToolsFixture(t)
+	ctx := managed.WithIgnore(context.Background(), true)
+	session := f.adminSession(t)
+	conn, src, group, account, role := testutil.UniqueSlug(t, "conn"), testutil.UniqueSlug(t, "src"), testutil.UniqueSlug(t, "grp"), testutil.UniqueSlug(t, "sa"), testutil.UniqueSlug(t, "role")
+	person := testutil.CreateLocalUser(t, f.s, testutil.UniqueUsername(t), "p@ssword12")
+	t.Cleanup(func() {
+		_ = f.deps.Sources.Delete(ctx, f.admin, src, "")
+		_, _ = f.deps.Connections.Delete(ctx, f.admin, conn, "")
+		_ = f.deps.RBAC.DeleteGroup(ctx, f.admin, group, "")
+		_ = f.deps.Accounts.Delete(ctx, f.admin, account, "")
+		_ = f.deps.Roles.Delete(ctx, f.admin, "source", role, "")
+	})
+	create := func(tool string, args map[string]any) map[string]any {
+		t.Helper()
+		args["manager"] = "terraform"
+		got := mcpJSON[map[string]any](t, session, tool, args)
+		assert.Equal(t, "terraform", got["manager"], tool)
+		return got
+	}
+	create("create_connection", map[string]any{"kind": "docker", "slug": conn, "name": "Managed", "config": map[string]any{"address": "unix:///var/run/docker.sock"}})
+	create("create_source", map[string]any{"kind": "docker", "slug": src, "name": "Managed", "connection": conn})
+	create("create_group", map[string]any{"slug": group, "name": "Managed"})
+	create("create_service_account", map[string]any{"slug": account})
+	create("create_role", map[string]any{"kind": "source", "slug": role, "name": "Managed", "permissions": []string{"read"}})
+	view := create("create_saved_view", map[string]any{"source": src, "name": "Managed"})["slug"]
+	limits := map[string]any{"resource_kind": "source", "resource": src}
+	subject := map[string]any{"subject_kind": "user", "subject": person.Username}
+	with := func(parts ...map[string]any) map[string]any {
+		out := map[string]any{}
+		for _, p := range parts {
+			for k, v := range p {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	create("create_guardrail_override", with(limits, subject, map[string]any{"max_concurrent_per_user": 3}))
+	create("create_system_guardrail_override", with(subject, map[string]any{"mcp_rate_per_user": map[string]any{"requests": 50, "period": "1m"}}))
+	binding := with(limits, subject, map[string]any{"role": "tlsc-viewer"})
+	create("grant_role", with(binding))
+	create("update_guardrails", with(limits))
+	create("set_user_manager", map[string]any{"username": person.Username})
+
+	for tool, ref := range map[string]map[string]any{
+		"update_connection":                {"slug": conn},
+		"update_source":                    {"slug": src},
+		"update_group":                     {"slug": group},
+		"update_service_account":           {"slug": account},
+		"update_role":                      {"kind": "source", "slug": role},
+		"update_saved_view":                {"source": src, "slug": view},
+		"update_guardrails":                limits,
+		"update_guardrail_override":        with(limits, subject),
+		"update_system_guardrail_override": subject,
+		"set_role_binding_manager":         binding,
+		"set_user_manager":                 {"username": person.Username},
+	} {
+		refused, isError := mcpCall(t, session, tool, with(ref, map[string]any{"manager": ""}))
+		assert.True(t, isError, tool)
+		assert.Contains(t, refused, `managed by "terraform"`, tool)
+		moved := mcpJSON[map[string]any](t, session, tool, with(ref, map[string]any{"manager": "other", "ignore_manager": true}))
+		assert.Equal(t, "other", moved["manager"], tool)
+		free := mcpJSON[map[string]any](t, session, tool, with(ref, map[string]any{"manager": "", "ignore_manager": true}))
+		assert.Nil(t, free["manager"], tool)
+	}
+
+	listed := mcpJSON[map[string]any](t, session, "list_role_bindings", limits)
+	assert.NotContains(t, fmt.Sprint(listed), "terraform")
+	missing, isError := mcpCall(t, session, "set_role_binding_manager", with(binding, map[string]any{"role": "tlsc-owner", "manager": "x"}))
+	assert.True(t, isError)
+	assert.Contains(t, missing, "does not hold this role")
 }

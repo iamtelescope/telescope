@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { Button, Card, DefinitionList, Flex, HelpMark, Icon, Label, Skeleton, Text } from '@gravity-ui/uikit'
-import { ArrowsRotateRight } from '@gravity-ui/icons'
+import { Card, DefinitionList, Flex, HelpMark, Label, Skeleton, Text } from '@gravity-ui/uikit'
 
 import {
     getConnectionStatus,
@@ -9,7 +8,8 @@ import {
     type StatusBlock,
     type StatusChart,
 } from '@/api/status'
-import { formatDateTime } from '@/app/datetime'
+import { RefreshButton } from '@/components/common/RefreshButton'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { Chart, type ChartData } from '@/components/chart/Chart'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
@@ -133,18 +133,12 @@ export function StatusPanel({ kind, slug }: StatusPanelProps) {
                         />
                     )}
                 </Flex>
-                <Button
-                    view="outlined"
+                <RefreshButton
                     size="s"
                     loading={loading}
                     onClick={() => setGeneration((n) => n + 1)}
                     qa="status-refresh"
-                >
-                    <Button.Icon>
-                        <Icon data={ArrowsRotateRight} size={14} />
-                    </Button.Icon>
-                    Refresh
-                </Button>
+                />
             </Flex>
             {error && (
                 <Text variant="body-1" color="danger">
@@ -176,14 +170,19 @@ export function StatusPanel({ kind, slug }: StatusPanelProps) {
                                     </DefinitionList.Item>
                                     {!!pool.last_used_at && (
                                         <DefinitionList.Item name="Last query">
-                                            {formatDateTime(pool.last_used_at)}
+                                            <Timestamp value={pool.last_used_at} />
                                         </DefinitionList.Item>
                                     )}
                                     {!!pool.last_error && (
                                         <DefinitionList.Item name="Last error">
                                             <Text variant="body-1" color="danger">
                                                 {pool.last_error}
-                                                {pool.last_error_at ? ` (${formatDateTime(pool.last_error_at)})` : ''}
+                                                {!!pool.last_error_at && (
+                                                    <>
+                                                        {' ('}
+                                                        <Timestamp value={pool.last_error_at} />)
+                                                    </>
+                                                )}
                                             </Text>
                                         </DefinitionList.Item>
                                     )}

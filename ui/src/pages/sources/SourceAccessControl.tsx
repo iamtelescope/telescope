@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 
 import { canGrantSource, grantSourceRole, listSourceRoleBindings, revokeSourceRole, type Source } from '@/api/sources'
+import { unmanageRoleBinding } from '@/api/unmanage'
 import { AccessControl, type RoleBindingListParams, type Subject } from '@/components/rbac/AccessControl'
 
 export function SourceAccessControl({ source }: { source: Source }) {
@@ -16,6 +17,10 @@ export function SourceAccessControl({ source }: { source: Source }) {
         (subject: Subject, role: string) => revokeSourceRole(source.slug, subject, role),
         [source.slug],
     )
+    const unmanage = useCallback(
+        (subject: Subject, role: string) => unmanageRoleBinding('sources', source.slug, subject, role),
+        [source.slug],
+    )
 
     return (
         <AccessControl
@@ -25,6 +30,7 @@ export function SourceAccessControl({ source }: { source: Source }) {
             list={list}
             grant={grant}
             revoke={revoke}
+            unmanage={unmanage}
         />
     )
 }

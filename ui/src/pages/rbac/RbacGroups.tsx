@@ -1,6 +1,6 @@
 import { useMemo, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Flex, Link, Text } from '@gravity-ui/uikit'
+import { Button, Link, Text } from '@gravity-ui/uikit'
 import { PersonsLock, Plus } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
@@ -10,7 +10,7 @@ import { useCurrentUser } from '@/app/BootstrapProvider'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/rbac/groups orders by. */
@@ -33,22 +33,19 @@ export function RbacGroups() {
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
                 template: (group) => (
-                    <Flex gap="spacing-2" alignItems="center">
-                        <Link
-                            qa={`group-link-${group.slug}`}
-                            href={`/rbac/groups/${group.slug}`}
-                            onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                                if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                    return
-                                }
-                                event.preventDefault()
-                                navigate(`/rbac/groups/${group.slug}`)
-                            }}
-                        >
-                            {group.name}
-                        </Link>
-                        <ManagedLabel manager={group.manager} />
-                    </Flex>
+                    <Link
+                        qa={`group-link-${group.slug}`}
+                        href={`/rbac/groups/${group.slug}`}
+                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                                return
+                            }
+                            event.preventDefault()
+                            navigate(`/rbac/groups/${group.slug}`)
+                        }}
+                    >
+                        {group.name}
+                    </Link>
                 ),
             },
             {
@@ -59,6 +56,7 @@ export function RbacGroups() {
                 meta: { sort: true, shrink: true },
                 template: (group) => <Text color="secondary">{group.slug}</Text>,
             },
+            managedColumn((group) => group.manager),
             { id: 'user_count', name: 'Members', meta: { sort: true } },
         ],
         [navigate],

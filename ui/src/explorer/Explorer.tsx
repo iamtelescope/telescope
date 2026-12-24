@@ -78,6 +78,7 @@ import {
     type FacetsCount,
     type FacetsCountRequest,
 } from './windowedFacets'
+import drawer from '@/components/common/drawer.module.css'
 import styles from './Explorer.module.css'
 
 /** How often a not-yet-ready Kubernetes source rechecks its collection status. */
@@ -1129,8 +1130,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 onOpenChange={(open) => !open && setSelectedRow(null)}
                 placement="right"
                 hideVeil
-                className={styles.drawerRoot}
-                contentClassName={styles.drawer}
+                className={drawer.root}
+                contentClassName={`${drawer.sheet} ${drawer.wide}`}
             >
                 {selectedRow && (
                     <LogRowDrawer
@@ -1154,8 +1155,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 disableModal
                 disableOutsideClick
                 disableBodyScrollLock
-                className={styles.drawerRoot}
-                contentClassName={styles.diagnosticsDrawer}
+                className={drawer.root}
+                contentClassName={`${drawer.sheet} ${styles.diagnosticsDrawer}`}
                 aria-label="Diagnostics"
             >
                 {diagnosed && (

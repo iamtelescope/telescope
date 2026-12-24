@@ -310,14 +310,58 @@ export function testSavedConnection(
     slug: string,
     input: { kind: string; data: ConnectionData; secrets: SecretPatch },
 ): Promise<UIResponse<TestResult>> {
-    const payload: { data: ConnectionData; secrets?: SecretPatch } = {
-        data: stripSecrets(input.kind, input.data),
-    }
-    const touched = touchedSecrets(input.kind, input.data, input.secrets)
+    return http.post<TestResult>(`/ui/v1/connections/${slug}/test`, draftPayload(input))
+}
+
+interface ConnectionDraft {
+    kind: string
+    data: ConnectionData
+    secrets: SecretPatch
+}
+
+function draftPayload(draft: ConnectionDraft): { data: ConnectionData; secrets?: SecretPatch } {
+    const payload: { data: ConnectionData; secrets?: SecretPatch } = { data: stripSecrets(draft.kind, draft.data) }
+    const touched = touchedSecrets(draft.kind, draft.data, draft.secrets)
     if (Object.keys(touched).length > 0) {
         payload.secrets = touched
     }
-    return http.post<TestResult>(`/ui/v1/connections/${slug}/test`, payload)
+    return payload
+}
+
+/** One kubeconfig context, and whether the connection's context_filter keeps it. */
+export interface ListedContext extends MatchedContext {
+    matched: boolean
+}
+
+export interface ContextList {
+    contexts: ListedContext[]
+    /** Why the kubeconfig or the filter could not be read. */
+    error?: string
+}
+
+/**
+ * Every context of the kubeconfig, read without a request to any cluster. The
+ * rights are those of a test: global_create_connection without a `slug`,
+ * Connection.EDIT with one.
+ */
+export function listContexts(
+    slug: string | undefined,
+    draft: ConnectionDraft,
+    signal?: AbortSignal,
+): Promise<UIResponse<ContextList>> {
+    const path = slug ? `/ui/v1/connections/${slug}/contexts` : `/ui/v1/services/list-contexts/${draft.kind}`
+    return http.post<ContextList>(path, draftPayload(draft), signal)
+}
+
+/** One request to the cluster of one context; the server waits up to 30 s. */
+export function testContext(
+    slug: string | undefined,
+    draft: ConnectionDraft,
+    context: string,
+    signal?: AbortSignal,
+): Promise<UIResponse<{ result: boolean; error?: string }>> {
+    const path = slug ? `/ui/v1/connections/${slug}/test-context` : `/ui/v1/services/test-context/${draft.kind}`
+    return http.post(path, { ...draftPayload(draft), context }, signal)
 }
 
 /** Where to look on a ClickHouse or StarRocks connection; `catalog` is StarRocks only. */

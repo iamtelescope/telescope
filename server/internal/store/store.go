@@ -46,7 +46,7 @@ type Store interface {
 	CreateUser(ctx context.Context, in CreateUserParams) (User, error)
 	UpdateUserLastLogin(ctx context.Context, id int64, when time.Time) error
 
-	UpdateUserProviderProfile(ctx context.Context, id int64, provider, firstName, lastName, avatarURL string, when time.Time) error
+	UpdateUserProviderProfile(ctx context.Context, id int64, provider, providerLogin, firstName, lastName, avatarURL string, when time.Time) error
 
 	DeleteUser(ctx context.Context, id int64) error
 
@@ -359,6 +359,12 @@ type Store interface {
 
 	ListK8sContextStates(ctx context.Context, sourceID int64) ([]K8sContextState, error)
 
+	AddK8sContextCounters(ctx context.Context, sourceID int64, kctx string, add K8sCollectorCounters) error
+
+	CountK8sContexts(ctx context.Context, sourceID int64) ([]K8sContextCounts, error)
+
+	ListK8sPodsPage(ctx context.Context, p K8sPodListParams) ([]K8sPodListRow, int, error)
+
 	DeleteK8sSourceData(ctx context.Context, sourceID int64) error
 
 	AcquireBackgroundLease(ctx context.Context, kind, scope, owner string, ttl time.Duration) (BackgroundLease, bool, error)
@@ -431,6 +437,7 @@ type Store interface {
 	PurgeAuditEvents(ctx context.Context, p AuditPurge) (int, error)
 	ListAuditEventsPage(ctx context.Context, in AuditListParams) ([]AuditEvent, error)
 	CountAuditEvents(ctx context.Context, in AuditListParams) (int, error)
+	ListAuditObjectNames(ctx context.Context, kind string, ids []int64) (map[int64]string, error)
 	ListTokenScopeHolders(ctx context.Context, kind string, id int64) ([]TokenScopeHolder, error)
 	ListPersonalViewsBySource(ctx context.Context, sourceID int64) ([]PersonalViewRef, error)
 	RevokeRoleBinding(ctx context.Context, object RoleBindingObject, key RoleBindingKey) (int, error)

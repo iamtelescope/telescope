@@ -1,13 +1,12 @@
-import { useMemo, type MouseEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Flex, Icon, Link, Text } from '@gravity-ui/uikit'
-import { Database, PlugConnection } from '@gravity-ui/icons'
+import { useMemo, type ReactNode } from 'react'
+import { Text } from '@gravity-ui/uikit'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import type { ConfiguredGuardrails } from '@/api/guardrails'
 import type { ServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
+import { ObjectLink } from '@/components/common/ObjectLink'
 import styles from '@/components/common/tableColumns.module.css'
 import { entityType, limitText, NO_LIMIT, type LimitKey } from '@/guardrails/limitsMath'
 
@@ -28,8 +27,6 @@ const LIMIT_COLUMNS: { key: LimitKey; name: string }[] = [
 
 /** Every connection and source with the limits set on it, idle or not. */
 export function ConfiguredTable({ list, filters, filtered }: ConfiguredTableProps) {
-    const navigate = useNavigate()
-
     const columns = useMemo<DataTableColumn<ConfiguredGuardrails>[]>(
         () => [
             {
@@ -38,23 +35,9 @@ export function ConfiguredTable({ list, filters, filtered }: ConfiguredTableProp
                 template: (c) => {
                     const href = `/${c.resource.kind === 'connection' ? 'connections' : 'sources'}/${c.resource.name}?tab=guardrails`
                     return (
-                        <Flex gap="spacing-1" alignItems="center">
-                            <Icon data={c.resource.kind === 'connection' ? PlugConnection : Database} size={14} />
-                            <Link
-                                href={href}
-                                onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                        return
-                                    }
-                                    event.preventDefault()
-                                    navigate(href)
-                                }}
-                                qa={`guardrails-configured-${c.resource.name}`}
-                            >
-                                {c.name || c.resource.name}
-                            </Link>
-                            <ManagedLabel manager={c.guardrails.manager} />
-                        </Flex>
+                        <ObjectLink kind={c.resource.kind} href={href} qa={`guardrails-configured-${c.resource.name}`}>
+                            {c.name || c.resource.name}
+                        </ObjectLink>
                     )
                 },
             },
@@ -65,6 +48,7 @@ export function ConfiguredTable({ list, filters, filtered }: ConfiguredTableProp
                 meta: { shrink: true },
                 template: (c) => <Text color="secondary">{entityType(c.resource.kind)}</Text>,
             },
+            managedColumn((c) => c.guardrails.manager),
             ...LIMIT_COLUMNS.map(
                 ({ key, name }): DataTableColumn<ConfiguredGuardrails> => ({
                     id: key,
@@ -78,7 +62,7 @@ export function ConfiguredTable({ list, filters, filtered }: ConfiguredTableProp
                 }),
             ),
         ],
-        [navigate],
+        [],
     )
 
     return (
