@@ -41,9 +41,10 @@
         "react-router-dom": "^7.18.5",
         "sql-formatter": "^15.8.2"
     },
-    "comment:overrides": "monaco-editor 0.56.0 (latest) pins dompurify exactly at 3.4.8, which is covered by GHSA-c2j3-45gr-mqc4, -cmwh-pvxp-8882, -vxr8-fq34-vvx9 and -55q2-fjhq-7xh7. 3.5.0 is the first release that also covers every later DOMPurify advisory (SAFE_FOR_TEMPLATES and IN_PLACE bypasses). `npm audit fix --force` proposes downgrading monaco to 0.53 instead, which moves backwards and does not reach a fixed dompurify. Drop this override once monaco ships one itself.",
+    "comment:overrides": "monaco-editor 0.56.0 (latest) pins dompurify exactly at 3.4.8, which is covered by GHSA-c2j3-45gr-mqc4, -cmwh-pvxp-8882, -vxr8-fq34-vvx9 and -55q2-fjhq-7xh7. 3.5.0 is the first release that also covers every later DOMPurify advisory (SAFE_FOR_TEMPLATES and IN_PLACE bypasses). `npm audit fix --force` proposes downgrading monaco to 0.53 instead, which moves backwards and does not reach a fixed dompurify. Drop this override once monaco ships one itself. html-dom-parser (through @gravity-ui/charts) pins an htmlparser2 that asks for domutils ^3, which is covered by GHSA-qx47-vpjg-465w and five more; the fix is only in 4.1. The browser build does not load domutils. Drop this override once htmlparser2 there asks for ^4.1 itself.",
     "overrides": {
-        "dompurify": "^3.5.0"
+        "dompurify": "^3.5.0",
+        "domutils": "^4.1.2"
     },
     "devDependencies": {
         "@types/he": "^1.2.3",
