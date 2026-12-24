@@ -2,11 +2,11 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    overflow-y: auto;
     border-top: 4px solid transparent;
 }
 
 .header {
+    flex: none;
     padding: var(--g-spacing-4);
 }
 
@@ -26,7 +26,14 @@
 }
 
 .tabs {
+    flex: none;
     padding-inline: var(--g-spacing-4);
+}
+
+/* Either tab scrolls under the header, which stays. */
+.body {
+    flex: 1;
+    min-height: 0;
 }
 
 /*
@@ -49,6 +56,7 @@
 
 .json {
     margin: 0;
+    overflow-y: auto;
     padding: var(--g-spacing-4);
     font-family: var(--g-font-family-monospace);
     font-size: var(--g-text-code-1-font-size);

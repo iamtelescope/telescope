@@ -42,12 +42,20 @@ interface DataTableProps<T> extends QAProps {
     defaultSortState?: SortState
     /** The rows arrive in order (from the server): the table only shows it. */
     disableDataSorting?: boolean
+    /** There is always an order: a header goes between its two, never back to none. */
+    alwaysSorted?: boolean
     /** Given, the table gets a column of checkboxes. Needs `getRowId`. */
     selectedIds?: readonly string[]
     onSelectionChange?: (ids: string[]) => void
     onRowClick?: (item: T) => void
     rowClassName?: string | ((item: T) => string | undefined)
     className?: string
+    /**
+     * On the frame that scrolls. A `max-height` there gives the table a
+     * vertical scroll of its own; pair it with `stickyHeader`.
+     */
+    scrollClassName?: string
+    stickyHeader?: boolean
     emptyMessage?: ReactNode
 }
 
@@ -81,7 +89,8 @@ function join(...names: (string | undefined)[]): string {
  * What it adds to the library table is small and all through its own props:
  * full width, a hover on every row, a column without a width that takes the
  * slack, and the old `sortState` / `selectedIds` shapes that the list hooks
- * speak.
+ * speak. It scrolls sideways in a frame of its own, so a wide table never moves
+ * the page, the heading or the pagination around it.
  */
 export function DataTable<T>({
     data,
@@ -91,11 +100,14 @@ export function DataTable<T>({
     onSortStateChange,
     defaultSortState,
     disableDataSorting = false,
+    alwaysSorted = false,
     selectedIds,
     onSelectionChange,
     onRowClick,
     rowClassName,
     className,
+    scrollClassName,
+    stickyHeader,
     emptyMessage,
     qa,
 }: DataTableProps<T>) {
@@ -112,7 +124,10 @@ export function DataTable<T>({
                 // A column without an accessor cannot be sorted, even when
                 // the server does the sorting.
                 accessorFn: (item) => valueOf(item, column.id),
-                header: typeof name === 'function' ? () => name() : (name ?? ''),
+                // An element, not bare text: the library lets the text of a
+                // sortable header shrink to nothing, and then a narrow column
+                // cuts its own name.
+                header: typeof name === 'function' ? () => name() : name ? () => <span>{name}</span> : '',
                 cell: template
                     ? (context) => template(context.row.original, context.row.index)
                     : (context) => {
@@ -157,6 +172,7 @@ export function DataTable<T>({
         // Ascending first for every column: the default starts numbers at
         // descending, and the server lists expect one order of clicks.
         sortDescFirst: false,
+        enableSortingRemoval: !alwaysSorted,
         enableRowSelection: selectable,
         enableMultiRowSelection: selectable,
         state: { sorting, rowSelection },
@@ -192,20 +208,26 @@ export function DataTable<T>({
     }
 
     return (
-        <Table
-            table={table}
-            size="s"
-            qa={qa}
-            className={join(styles.table, className)}
-            rowClassName={(row) =>
-                join(styles.row, typeof rowClassName === 'function' ? row && rowClassName(row.original) : rowClassName)
-            }
-            headerCellClassName={(header) => join(styles.headCell, byId.get(header.column.id)?.className)}
-            headerCellAttributes={(header) => ({ style: styleOf(header.column.id) })}
-            cellClassName={(cell) => join(styles.cell, cell && byId.get(cell.column.id)?.className)}
-            cellAttributes={(cell) => ({ style: cell ? styleOf(cell.column.id) : undefined })}
-            onRowClick={onRowClick ? (row) => onRowClick(row.original) : undefined}
-            emptyContent={emptyMessage}
-        />
+        <div className={join(styles.scroll, scrollClassName)}>
+            <Table
+                table={table}
+                size="s"
+                stickyHeader={stickyHeader}
+                qa={qa}
+                className={join(styles.table, className)}
+                rowClassName={(row) =>
+                    join(
+                        styles.row,
+                        typeof rowClassName === 'function' ? row && rowClassName(row.original) : rowClassName,
+                    )
+                }
+                headerCellClassName={(header) => join(styles.headCell, byId.get(header.column.id)?.className)}
+                headerCellAttributes={(header) => ({ style: styleOf(header.column.id) })}
+                cellClassName={(cell) => join(styles.cell, cell && byId.get(cell.column.id)?.className)}
+                cellAttributes={(cell) => ({ style: cell ? styleOf(cell.column.id) : undefined })}
+                onRowClick={onRowClick ? (row) => onRowClick(row.original) : undefined}
+                emptyContent={emptyMessage}
+            />
+        </div>
     )
 }

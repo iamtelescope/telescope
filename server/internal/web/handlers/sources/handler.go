@@ -9,6 +9,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
+	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/web/grantable"
@@ -30,15 +31,19 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/sources/:slug", h.getOne)
 	r.PATCH("/ui/v1/sources/:slug", h.patchOne)
 	r.DELETE("/ui/v1/sources/:slug", h.deleteOne)
+	r.POST("/ui/v1/sources/:slug/unmanage", h.postUnmanage)
 	r.GET("/ui/v1/sources/:slug/role-bindings", h.getRoleBindings)
 	r.GET("/ui/v1/sources/:slug/grantable-roles", h.getGrantableRoles)
 	r.POST("/ui/v1/sources/:slug/grant-role", h.postGrantRole)
 	r.POST("/ui/v1/sources/:slug/revoke-role", h.postRevokeRole)
+	r.POST("/ui/v1/sources/:slug/unmanage-role", h.postUnmanageRole)
 	r.POST("/ui/v1/sources/:slug/data", h.postFetchData)
 	r.POST("/ui/v1/sources/:slug/graph-data", h.postFetchGraphData)
 	r.POST("/ui/v1/sources/:slug/facets", h.postFetchFacets)
 	r.GET("/ui/v1/sources/:slug/context-columns-data", h.getContextColumnsData)
 	r.GET("/ui/v1/sources/:slug/metadata-status", h.getMetadataStatus)
+	r.GET("/ui/v1/sources/:slug/collection", h.getCollection)
+	r.GET("/ui/v1/sources/:slug/collected-pods", h.getCollectedPods)
 	r.GET("/ui/v1/sources/:slug/status", h.getStatus)
 	r.POST("/ui/v1/sources/:slug/autocomplete", h.postAutocomplete)
 	r.POST("/ui/v1/sources/:slug/json-keys", h.postJSONKeys)
@@ -156,6 +161,50 @@ func (h *Handler) patchOne(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().WithData(updatedResponse{Slug: out.Slug, Warnings: out.Warnings}))
+}
+
+func (h *Handler) postUnmanage(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	_, fieldErrs, err := h.svc.Update(webresp.Unmanaging(c), u, c.Param("slug"), sourcesdomain.Input{ManagedBy: webresp.NoManager()}, patch.Of())
+	switch {
+	case errors.Is(err, sourcesdomain.ErrInsufficientPermissions):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+	case errors.Is(err, sourcesdomain.ErrNotFound):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage(sourcesdomain.NotFoundMessage))
+	case err != nil:
+		webresp.Internal(c, err)
+	case len(fieldErrs) > 0:
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+	default:
+		webresp.Unmanaged(c)
+	}
+}
+
+func (h *Handler) postUnmanageRole(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	var in roleMutationRequest
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	_, err := h.svc.SetRoleManager(webresp.Unmanaging(c), u, c.Param("slug"), in.toDomain(), "")
+	switch {
+	case err == nil:
+		webresp.Unmanaged(c)
+	case webresp.NotCovered(c, err):
+	case errors.Is(err, rolebinding.ErrNotFound):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("Grant does not exist"))
+	case errors.Is(err, sourcesdomain.ErrNotFound), errors.Is(err, sourcesdomain.ErrInsufficientPermissions):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage(sourcesdomain.NotFoundMessage))
+	default:
+		webresp.Internal(c, err)
+	}
 }
 
 func (h *Handler) deleteOne(c *gin.Context) {

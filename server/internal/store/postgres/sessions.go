@@ -25,6 +25,7 @@ func (s *Store) GetSessionWithUser(ctx context.Context, id string) (store.Sessio
 			u.last_name       AS "user.last_name",
 			u.provider        AS "user.provider",
 			u.provider_user_id AS "user.provider_user_id",
+			u.provider_login  AS "user.provider_login",
 			u.password_hash   AS "user.password_hash",
 			u.is_active       AS "user.is_active",
 			u.created_at      AS "user.created_at",

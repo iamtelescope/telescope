@@ -16,6 +16,7 @@ import (
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
 
+	"github.com/iamtelescope/telescope/internal/domain/datasources"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -53,6 +54,8 @@ type ctxWorker struct {
 	releaseOnce sync.Once
 	release     func()
 
+	stats *pollStats
+
 	mu     sync.Mutex
 	synced bool
 }
@@ -69,6 +72,7 @@ func newCtxWorker(sourceID int64, source, kctx, generation string, cfg *kubeConf
 		st:         st,
 		logger:     logger.With("source_id", sourceID, "context", kctx),
 		startSem:   startSem,
+		stats:      &pollStats{},
 	}
 }
 
@@ -104,7 +108,7 @@ func (w *ctxWorker) run(ctx context.Context) {
 	if err != nil {
 		w.logger.LogAttrs(ctx, slog.LevelWarn, "kubernetes poller: client build failed",
 			slog.String("error", err.Error()))
-		w.setState(ctx, store.K8sContextStateError, nil, err.Error())
+		w.setState(ctx, store.K8sContextStateError, nil, (&clientBuildError{err: err}).Error())
 		return
 	}
 
@@ -121,6 +125,7 @@ func (w *ctxWorker) run(ctx context.Context) {
 		w.setState(ctx, store.K8sContextStateReady, &now, "")
 	})
 	nsWr := newNamespaceWriter(ctx, w.st, w.fence, w.sourceID, w.kctx, w.keepNamespace())
+	podWr.stats, nsWr.stats = w.stats, w.stats
 
 	var wg sync.WaitGroup
 	wg.Add(3)
@@ -173,9 +178,10 @@ func (w *ctxWorker) reflectLoop(ctx context.Context, resource string, cs *kubern
 		failures++
 		if err != nil {
 			pollerWatchFailures.WithLabelValues(w.source, w.kctx, resource).Inc()
+			w.stats.watchFailed()
 			w.logReflectorError(ctx, resource, err, failures)
 			if reportState {
-				w.setState(ctx, w.failureState(), nil, err.Error())
+				w.setState(ctx, w.failureState(), nil, datasources.HideAddress(err).Error())
 			}
 		}
 
@@ -224,11 +230,13 @@ func (w *ctxWorker) flushLoop(ctx context.Context, podWr *podWriter, nsWr *names
 			}
 			if err := nsErr; err != nil {
 				pollerFlushFailures.WithLabelValues(w.source, w.kctx, "namespaces").Inc()
+				w.stats.writeFailed()
 				w.logger.LogAttrs(ctx, slog.LevelWarn, "kubernetes poller: namespace flush failed",
 					slog.String("error", err.Error()))
 			}
 			if err := podErr; err != nil {
 				pollerFlushFailures.WithLabelValues(w.source, w.kctx, "pods").Inc()
+				w.stats.writeFailed()
 				w.logger.LogAttrs(ctx, slog.LevelWarn, "kubernetes poller: pod flush failed",
 					slog.String("error", err.Error()))
 			}

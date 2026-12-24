@@ -1,8 +1,9 @@
 /*
  * No padding on the card itself: the heading and the body carry their own, so
  * a `flush` body can reach the frame while the heading above it stays inset.
- * overflow-x keeps a wide table scrolling inside the card rather than pushing
- * the page out, and clips the body to the card's rounded corners.
+ * A wide table scrolls in DataTable's own frame, and the heading above it stays
+ * put. The scroll here is for anything else that does not fit, such as a long
+ * pattern on one line.
  */
 .card {
     overflow-x: auto;

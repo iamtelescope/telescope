@@ -11,6 +11,7 @@ Available Commands:
   list        List the guardrails of every connection and source you may see
   override    Guardrails of one subject on a connection or a source
   system      Limits of gRPC and MCP calls per user
+  unmanage    Remove the label of the tool that manages the guardrails of
   update      Change the guardrails of connection/SLUG or source/SLUG
   usage       Show what the guardrails count now
 

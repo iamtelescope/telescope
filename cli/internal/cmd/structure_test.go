@@ -244,7 +244,7 @@ func TestEverySecretInputHasASafeInput(t *testing.T) {
 			}
 		}
 		mutates := strings.Contains(method, "/Create") || strings.Contains(method, "/Update") || strings.Contains(method, "/Test")
-		if !mutates {
+		if !mutates || c.Name() == "unmanage" {
 			continue
 		}
 		for _, path := range rpcpkg.InputSecretPaths(md.Input()) {

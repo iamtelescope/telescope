@@ -1,13 +1,3 @@
-.scope {
-    padding: var(--g-spacing-3);
-}
-
-/* Pushed to the end of the row, away from the selects it would otherwise be
-   mistaken for a part of. */
-.remove {
-    margin-inline-start: auto;
-}
-
 .error {
     color: var(--g-color-text-danger);
 }

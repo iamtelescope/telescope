@@ -58,6 +58,45 @@ test('a Kubernetes connection without a kubeconfig stops the first step', async 
     assertNoErrors(errors)
 })
 
+test('the default kubeconfig path is the first allowed one that is not a mask', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await page.route('**/ui/v1/config', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.data.kubeconfig = {
+            ...body.data.kubeconfig,
+            enabled: true,
+            allowed_paths: ['/etc/kube/*.yaml', '/etc/kube/main'],
+        }
+        await route.fulfill({ response, json: body })
+    })
+    await openNew(page, 'Kubernetes')
+    await page.getByRole('radio', { name: 'File on the server' }).check()
+    const path = page.getByLabel(/^Kubeconfig path/)
+    await expect(path).toHaveValue('')
+    await page.getByTestId('kubeconfig-default-path').click()
+    await expect(path).toHaveValue('/etc/kube/main')
+    await expect(page.getByTestId('kubeconfig-default-path')).toBeDisabled()
+
+    assertNoErrors(errors)
+})
+
+test('no button for a default kubeconfig when every allowed path is a mask', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await page.route('**/ui/v1/config', async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        body.data.kubeconfig = { ...body.data.kubeconfig, enabled: true, allowed_paths: ['/etc/kube/*'] }
+        await route.fulfill({ response, json: body })
+    })
+    await openNew(page, 'Kubernetes')
+    await page.getByRole('radio', { name: 'File on the server' }).check()
+    await expect(page.getByLabel(/^Kubeconfig path/)).toBeVisible()
+    await expect(page.getByTestId('kubeconfig-default-path')).toHaveCount(0)
+
+    assertNoErrors(errors)
+})
+
 test('a refused save says why, also for a field that the form does not show', async ({ page }) => {
     const errors = watchForErrors(page)
     await openNew(page, 'ClickHouse')

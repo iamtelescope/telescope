@@ -100,7 +100,7 @@ func newKubeHelper(cfg *kubeConfig, p helperParams) (*kubeHelper, error) {
 		p.podLabelSelector, p.podFieldSelector)
 
 	h.contextsCacheKey = makeCacheKey("k8s_contexts", p.contextFilter, cfg.hash)
-	h.namespacesCacheKey = makeCacheKey("k8s_namespaces",
+	h.namespacesCacheKey = makeCacheKey("k8s_namespaces", p.contextFilter,
 		p.namespaceLabelSelector, p.namespaceFieldSelector, p.namespaceFilter,
 		joinSorted(p.selectedScope), cfg.hash)
 	return h, nil
@@ -342,7 +342,11 @@ func (h *kubeHelper) testConnection(ctx context.Context) error {
 	if len(allowed) == 0 {
 		return errNoContexts
 	}
-	cs, err := h.cfg.clientForContext(allowed[0].Name)
+	return h.cfg.testContext(ctx, allowed[0].Name)
+}
+
+func (k *kubeConfig) testContext(ctx context.Context, name string) error {
+	cs, err := k.clientForContext(name)
 	if err != nil {
 		return err
 	}

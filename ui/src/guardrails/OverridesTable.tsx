@@ -1,13 +1,14 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Flex, Icon, Label, Link, Text, TextInput } from '@gravity-ui/uikit'
-import { Database, Magnifier, Pencil, PlugConnection, TrashBin } from '@gravity-ui/icons'
+import { Magnifier, Pencil, TrashBin } from '@gravity-ui/icons'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import type { GuardrailOverride } from '@/api/guardrails'
 import type { ServerList } from '@/app/useServerList'
 import { EmptyState, emptyReason } from '@/components/common/EmptyState'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { MANAGED_COLUMN, managedColumn } from '@/components/common/ManagedLabel'
+import { ObjectLink } from '@/components/common/ObjectLink'
 import { TablePagination } from '@/components/common/TablePagination'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
 import { Section } from '@/components/layout/Section'
@@ -53,6 +54,7 @@ function skeletonColumns(first: First) {
               ]),
         ...VALUE_COLUMNS.map(({ key, name }) => ({ id: key, name, className: styles.shrink })),
         { id: 'bypass_shared', name: 'Limits on everyone', className: styles.shrink },
+        MANAGED_COLUMN,
     ]
 }
 
@@ -99,7 +101,6 @@ export function OverridesTable({
                             {o.subject.name}
                         </Link>
                         {sa && <Label size="xs">service account</Label>}
-                        <ManagedLabel manager={o.manager} />
                     </Flex>
                 )
             },
@@ -110,13 +111,9 @@ export function OverridesTable({
             template: (o) => {
                 const href = `/${o.resource.kind === 'connection' ? 'connections' : 'sources'}/${o.resource.name}?tab=guardrails`
                 return (
-                    <Flex gap="spacing-1" alignItems="center">
-                        <Icon data={o.resource.kind === 'connection' ? PlugConnection : Database} size={14} />
-                        <Link href={href} onClick={follow(href)} qa={`override-row-${o.resource.name}`}>
-                            {o.name || o.resource.name}
-                        </Link>
-                        <ManagedLabel manager={o.manager} />
-                    </Flex>
+                    <ObjectLink kind={o.resource.kind} href={href} qa={`override-row-${o.resource.name}`}>
+                        {o.name || o.resource.name}
+                    </ObjectLink>
                 )
             },
         }
@@ -194,7 +191,13 @@ export function OverridesTable({
             meta: { shrink: true },
             template: (o) => <Text color="secondary">{entityType(o.resource.kind)}</Text>,
         }
-        return [...(first === 'subject' ? [subject] : [resource, type]), ...values, bypass, ...rowActions]
+        return [
+            ...(first === 'subject' ? [subject] : [resource, type]),
+            ...values,
+            bypass,
+            managedColumn((o) => o.manager),
+            ...rowActions,
+        ]
     }, [navigate, first, onEdit, onDelete])
 
     if (list.loading) {

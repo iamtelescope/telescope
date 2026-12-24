@@ -34,14 +34,21 @@ e2e suite (`make test-e2e`; the `browser_smoke` task). Specs:
 | `invite.spec.ts`              | an invited user trades the code for a password and signs in                                                               |
 | `pagination.spec.ts`          | every paged table, every searchable picker, the page-size memory                                                          |
 | `guardrails.spec.ts`          | limits saved, a query refused over them, overrides, the usage page                                                        |
-| `audit.spec.ts`               | the audit log, a History tab and the Security log show a change and a sign-in                                             |
+| `audit.spec.ts`               | the audit log, a History tab and the Security log show a change and a sign-in; the order, the links, the default columns  |
 | `oauth-consent.spec.ts`       | the consent screen in each of its states, on stubbed answers                                                              |
 | `oauth-flow.spec.ts`          | the OAuth flow with nothing stubbed: sign-in, consent, code, tokens, refresh, revoke; the consent screen cannot be framed |
 | `oidc.spec.ts`                | an OIDC provider signs users in, owns their mapped groups and refuses the others                                          |
 | `api-to-ui.spec.ts`           | objects made through the gRPC API - a saved view, a user, a role, a group, a service account - show in the UI             |
 | `api-to-ui-revoked.spec.ts`   | a role revoked through the API takes the source away                                                                      |
 | `connection-form.spec.ts`     | each step of the connection form is checked on Next; a refused save lists every message                                   |
-| `source-form.spec.ts`         | the same for the form of a source                                                                                         |
+| `source-form.spec.ts`         | the same for the form of a source; a column opens from its whole header; the default severity mappings                    |
+| `source-menu.spec.ts`         | the menu of the source in the explorer, for an admin and for a reader who may only use the source                         |
+| `roles.spec.ts`               | a long list of permissions is folded; the page of a role says what each one allows                                        |
+| `kube-contexts.spec.ts`       | the contexts of a kubeconfig: listed with no request to a cluster, the filter built from the rows, one or all tested      |
+| `namespaces-preview.spec.ts`  | the namespaces that unsaved settings of a Kubernetes source keep                                                          |
+| `collection.spec.ts`          | the Status, Collected and Collector tabs of a Kubernetes source, on the metadata that `create_demo_sources` fills in      |
+| `provider.spec.ts`            | where an account signs in, in the list, on its page and in a group                                                        |
+| `timestamp.spec.ts`           | one format of a moment, and what its tooltip says                                                                         |
 | `connection-retarget.spec.ts` | a change of a connection's address asks for the secret again; who may move it with the stored one                         |
 | `raw-query-link.spec.ts`      | a link with raw SQL waits for Execute; a link without it runs on open                                                     |
 | `facets.spec.ts`              | the facets panel counts values, its `=` filters on one, the hidden panel stays hidden                                     |

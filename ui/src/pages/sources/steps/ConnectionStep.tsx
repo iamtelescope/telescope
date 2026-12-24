@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import {
     Alert,
+    Button,
     Flex,
     NumberInput,
     SegmentedRadioGroup,
@@ -11,6 +12,7 @@ import {
     TextArea,
     TextInput,
 } from '@gravity-ui/uikit'
+import { ListUl } from '@gravity-ui/icons'
 
 import { listConnectionDatabases, listConnectionTables, listConnections, type ConnectionKind } from '@/api/connections'
 import type { SourceType } from '@/api/sources'
@@ -31,6 +33,7 @@ import {
 } from '../sourceDraft'
 import { SourceTypeBadge } from '../SourceTypeBadge'
 import { NamePicker } from './NamePicker'
+import type { NamespacePreviewState } from '../useNamespacePreview'
 import type { StepErrors } from './types'
 
 /**
@@ -87,9 +90,19 @@ interface ConnectionStepProps {
     editing: boolean
     /** Editing a source whose connection the caller cannot read: left empty, it stays. */
     hidden: boolean
+    namespaces: NamespacePreviewState
 }
 
-export function ConnectionStep({ draft, onChange, selected, onSelect, errors, editing, hidden }: ConnectionStepProps) {
+export function ConnectionStep({
+    draft,
+    onChange,
+    selected,
+    onSelect,
+    errors,
+    editing,
+    hidden,
+    namespaces,
+}: ConnectionStepProps) {
     // Changing kind mid-edit would invalidate every column below, so on edit the
     // list is narrowed to connections of the same kind.
     const kind = editing && draft.kind ? (draft.kind as ConnectionKind) : undefined
@@ -475,12 +488,39 @@ export function ConnectionStep({ draft, onChange, selected, onSelect, errors, ed
                             value={draft.namespace}
                             onChange={(v) => onChange({ namespace: v })}
                             columns={NAMESPACE_SCHEMA}
-                            error={errors.namespace}
+                            error={errors.namespace ?? namespaces.fieldErrors.namespace}
                             placeholder="metadata.name ~ prod or metadata.name = default"
                         />
                         <Text variant="body-1" color="secondary">
                             Applied client-side, after the selectors above have narrowed the list.
                         </Text>
+                    </Flex>
+                    <Flex direction="column" gap="spacing-3">
+                        <Flex justifyContent="flex-end" alignItems="center" gap="spacing-3">
+                            <Text variant="body-1" color="secondary">
+                                Asks every cluster of the connection, for up to 30 seconds.
+                            </Text>
+                            <Button
+                                view="outlined"
+                                qa="source-show-namespaces"
+                                disabled={!draft.connectionSlug}
+                                loading={namespaces.loading}
+                                onClick={namespaces.load}
+                            >
+                                <Button.Icon>
+                                    <ListUl />
+                                </Button.Icon>
+                                Show namespaces
+                            </Button>
+                        </Flex>
+                        {namespaces.error && (
+                            <Alert
+                                qa="source-namespaces-error"
+                                theme="danger"
+                                title="The namespaces could not be read"
+                                message={namespaces.error}
+                            />
+                        )}
                     </Flex>
                 </>
             )}

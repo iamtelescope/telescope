@@ -28,6 +28,7 @@ func (h *Handler) registerOverrideRoutes(r gin.IRouter) {
 		r.POST(e.path, func(c *gin.Context) { h.createOverride(c, kind) })
 		r.PATCH(e.path+"/:subject", func(c *gin.Context) { h.updateOverride(c, kind) })
 		r.DELETE(e.path+"/:subject", func(c *gin.Context) { h.deleteOverride(c, kind) })
+		r.POST(e.path+"/:subject/unmanage", h.unmanageOverride(kind))
 	}
 	r.GET("/ui/v1/rbac/users/:username/guardrail-overrides", func(c *gin.Context) {
 		h.listSubjectOverrides(c, guardrailsdomain.Subject{Kind: store.UserKindUser, Name: c.Param("username")})

@@ -8,6 +8,7 @@ Available Commands:
   delete      Delete a saved view
   get         Show a saved view; -o yaml gives a manifest
   list        List the saved views of a source
+  unmanage    Remove the label of the tool that manages saved view
   update      Change the fields of a saved view
 
 Flags:

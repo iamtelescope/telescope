@@ -5,6 +5,11 @@ description: Comprehensive guide to using the logs explorer interface with contr
 
 The explorer page has two sections: [Controls](#controls) and [Results](#results).
 
+The name of the source in the header is a list of the other sources you can
+query. Point at the name, and the menu beside it opens the pages of this source:
+**View**, **Edit**, **Access control** and **Status**. It shows only the pages
+that you may open.
+
 ## Controls
 
 <img src="/_assets/explorer/controls_light.png" alt="Controls" class="shot-light" />

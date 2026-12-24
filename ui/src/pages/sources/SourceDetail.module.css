@@ -24,5 +24,8 @@
 /* The collector of a Kubernetes source, above the status of the source: the
    same gap that the sections of the status panel keep between themselves. */
 .statusFirst {
+    display: flex;
+    flex-direction: column;
+    gap: var(--g-spacing-2);
     margin-bottom: var(--g-spacing-2);
 }

@@ -10,6 +10,7 @@ Available Commands:
   get         Show a user
   invite      Issue a new invite code for a local user who has not set a password
   list        List users
+  unmanage    Remove the label of the tool that manages user
 
 Flags:
   -h, --help   help for user

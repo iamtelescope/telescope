@@ -1,13 +1,15 @@
 import { cloneElement, useMemo, useRef, useState, type MutableRefObject, type ReactElement } from 'react'
-import { Alert, Button, Card, Disclosure, Flex, Switch, Text, TextArea, TextInput } from '@gravity-ui/uikit'
-import { ArrowDownToLine, Plus, TrashBin } from '@gravity-ui/icons'
+import { Alert, Button, Card, Disclosure, Flex, Icon, Switch, Text, TextArea, TextInput } from '@gravity-ui/uikit'
+import { ArrowDownToLine, Magnifier, Plus } from '@gravity-ui/icons'
 
 import { getSourceSchema, MAX_COLUMN_DESCRIPTION, type ColumnDraft } from '@/api/sources'
 import { FormField } from '@/components/form/FormField'
+import { RemoveButton, RepeatableBlock } from '@/components/form/RepeatableBlock'
 import { columnTypesFor } from '../columnTypes'
 import { canBeFacet } from '../sourceValidation'
 import { duplicateColumnNames, hasFixedSchema, type SourceDraft } from '../sourceDraft'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
+import { ColumnToggles } from './ColumnToggles'
 import { TypeSelect } from './TypeSelect'
 import styles from './ColumnsStep.module.css'
 
@@ -68,12 +70,35 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
     const fixedSchema = hasFixedSchema(draft.kind)
     const types = columnTypesFor(draft.kind)
 
+    // A column has no id of its own and its name is typed here, so the step
+    // gives each a key: without one, removing a column hands its open card to
+    // the next.
+    const nextKey = useRef(0)
+    const keys = useRef<number[]>([])
+    while (keys.current.length < draft.columns.length) {
+        keys.current.push(nextKey.current++)
+    }
+    keys.current.length = draft.columns.length
+
+    const [search, setSearch] = useState('')
+    // Edited under the current search: they stay listed when the new name does
+    // not match, or the field would vanish from under the cursor.
+    const [edited, setEdited] = useState<ReadonlySet<number>>(new Set())
+    const changeSearch = (next: string) => {
+        setSearch(next)
+        setEdited(new Set())
+    }
+
     const setColumn = (index: number, patch: Partial<ColumnDraft>) => {
+        if (search) {
+            setEdited((current) => new Set(current).add(keys.current[index]))
+        }
         const next = draft.columns.map((c, i) => (i === index ? { ...c, ...patch } : c))
         onChange({ columns: next })
     }
 
     const removeColumn = (index: number) => {
+        keys.current.splice(index, 1)
         onChange({ columns: draft.columns.filter((_, i) => i !== index) })
     }
 
@@ -146,15 +171,31 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
     const duplicates = useMemo(() => new Set(duplicateColumnNames(draft.columns)), [draft.columns])
     const isDuplicate = (column: ColumnDraft) => duplicates.has(column.name.trim())
 
+    const needle = search.trim().toLowerCase()
+    // A column with a problem is always listed: the message above the list
+    // counts it, and a search must not hide what it is about.
+    const listed = draft.columns
+        .map((column, index) => ({ column, index, key: keys.current[index] }))
+        .filter(
+            ({ column, key }) =>
+                needle === '' ||
+                column.name.toLowerCase().includes(needle) ||
+                column.display_name.toLowerCase().includes(needle) ||
+                edited.has(key) ||
+                invalid(column) ||
+                isDuplicate(column),
+        )
+
     return (
-        <Flex direction="column" gap="spacing-4">
-            <Flex justifyContent="space-between" alignItems="center" gap="spacing-2">
-                <Text variant="body-2" color="secondary">
-                    {draft.columns.length === 0
-                        ? 'No columns yet.'
-                        : `${draft.columns.length} column${draft.columns.length === 1 ? '' : 's'}`}
-                </Text>
-                <Flex gap="spacing-2">
+        <RepeatableBlock
+            title="Columns"
+            note={
+                draft.columns.length === 0
+                    ? 'No columns yet.'
+                    : `${draft.columns.length} column${draft.columns.length === 1 ? '' : 's'}`
+            }
+            actions={
+                <>
                     <Button view="outlined" onClick={() => void autoload()} loading={loading}>
                         <Button.Icon>
                             <ArrowDownToLine />
@@ -164,7 +205,10 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                     {!fixedSchema && (
                         <Button
                             view="outlined"
-                            onClick={() => onChange({ columns: [...draft.columns, emptyColumn()] })}
+                            onClick={() => {
+                                changeSearch('')
+                                onChange({ columns: [...draft.columns, emptyColumn()] })
+                            }}
                         >
                             <Button.Icon>
                                 <Plus />
@@ -172,9 +216,9 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                             Add column
                         </Button>
                     )}
-                </Flex>
-            </Flex>
-
+                </>
+            }
+        >
             {error && <Alert theme="danger" message={error} qa="source-columns-error" />}
             {loadError && <Alert theme="danger" message={loadError} onClose={() => setLoadError('')} />}
             {notice && <Alert theme="info" message={notice} onClose={() => setNotice('')} />}
@@ -186,23 +230,39 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                 />
             )}
 
+            {draft.columns.length > 0 && (
+                <TextInput
+                    value={search}
+                    onUpdate={changeSearch}
+                    placeholder="Filter by name"
+                    hasClear
+                    startContent={<Icon data={Magnifier} size={14} className={styles.searchIcon} />}
+                    qa="source-columns-search"
+                />
+            )}
+
             {draft.columns.length === 0 ? (
                 <Text variant="body-1" color="secondary">
                     {fixedSchema
                         ? 'Use "Autoload columns" to pull in this datasource\'s fixed schema.'
                         : 'Autoload them from the target, or add them by hand.'}
                 </Text>
+            ) : listed.length === 0 ? (
+                <Text variant="body-1" color="secondary" qa="source-columns-no-match">
+                    No columns match the filter.
+                </Text>
             ) : (
                 <Flex direction="column" gap="spacing-2">
-                    {draft.columns.map((column, index) => (
-                        <Card key={index} view="outlined" className={styles.column}>
+                    {listed.map(({ column, index, key }) => (
+                        <Card key={key} view="outlined" qa="source-column">
                             <Disclosure
                                 size="m"
+                                keepMounted={false}
                                 summary={
                                     <Flex gap="spacing-2" alignItems="center">
                                         <Text variant="code-inline-2">{column.name || 'New column'}</Text>
                                         {column.type && (
-                                            <Text variant="code-inline-1" color="info">
+                                            <Text variant="code-inline-1" color="brand" qa="source-column-type">
                                                 {column.type}
                                             </Text>
                                         )}
@@ -221,7 +281,7 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                             >
                                 <Disclosure.Summary>
                                     {(_summaryProps, defaultSummary) => (
-                                        <Flex alignItems="center" gap="spacing-2" className={styles.summaryRow}>
+                                        <Flex alignItems="center" className={styles.summaryRow}>
                                             {/* DefaultDisclosureSummary merges a
                                                 className into its own, but the
                                                 render prop hands the element
@@ -230,19 +290,19 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                                             {cloneElement(defaultSummary as ReactElement<{ className?: string }>, {
                                                 className: styles.summaryTrigger,
                                             })}
-                                            {!fixedSchema && (
-                                                <Button
-                                                    view="flat"
-                                                    size="s"
-                                                    title="Remove column"
-                                                    aria-label={`Remove ${column.name || 'column'}`}
-                                                    onClick={() => removeColumn(index)}
-                                                >
-                                                    <Button.Icon>
-                                                        <TrashBin />
-                                                    </Button.Icon>
-                                                </Button>
-                                            )}
+                                            <Flex gap="spacing-3" alignItems="center" className={styles.summaryActions}>
+                                                <ColumnToggles
+                                                    column={column}
+                                                    canBeFacet={canBeFacet(column, draft)}
+                                                    onChange={(patch) => setColumn(index, patch)}
+                                                />
+                                                {!fixedSchema && (
+                                                    <RemoveButton
+                                                        label={`Remove ${column.name || 'column'}`}
+                                                        onClick={() => removeColumn(index)}
+                                                    />
+                                                )}
+                                            </Flex>
                                         </Flex>
                                     )}
                                 </Disclosure.Summary>
@@ -359,6 +419,6 @@ export function ColumnsStep({ draft, onChange, showValidation, error, autoloaded
                     ))}
                 </Flex>
             )}
-        </Flex>
+        </RepeatableBlock>
     )
 }

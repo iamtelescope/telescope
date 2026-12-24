@@ -89,6 +89,10 @@ export function EntityOverrides({ kind, slug, base, canEdit }: EntityOverridesPr
                     slug={slug}
                     base={base}
                     editing={dialog.editing}
+                    onUnmanaged={(editing) => {
+                        setDialog({ editing })
+                        list.reload()
+                    }}
                     onClose={() => setDialog(null)}
                     onSaved={() => {
                         notify(dialog.editing ? 'Override saved' : 'Override added')

@@ -59,6 +59,40 @@ stderr 'managed by "terraform"'
 exitcode 0 telescopectl connection delete tf --yes --ignore-manager
 grep 'DeleteConnection req=.*"ignore_manager":true' calls.log
 
+# unmanage removes the label and nothing else; it always asks.
+exitcode 0 telescopectl api ConnectionService/CreateConnection -d '{"connection":{"name":"tf2","slug":"tf2","description":"kept","clickhouse":{"host":"ch"},"manager":"terraform"}}'
+exitcode 5 telescopectl connection unmanage tf2 --agent
+stdout '"--yes"'
+exitcode 0 telescopectl connection get tf2 -o json
+stdout '"manager": "terraform"'
+exitcode 0 telescopectl connection unmanage tf2 --yes -o json
+! stdout '"manager": "terraform"'
+stdout '"description": "kept"'
+grep 'UpdateConnection req=.*"slug":"tf2".*"update_mask":"manager".*"ignore_manager":true' calls.log
+exitcode 0 telescopectl connection update tf2 --description free
+
+# A user has an RPC of its own for the label.
+exitcode 5 telescopectl user unmanage alice --agent
+stdout '"--yes"'
+! grep 'SetUserManager' calls.log
+exitcode 0 telescopectl user unmanage alice --yes -o json
+stdout '"username": "alice"'
+! stdout '"manager": "terraform"'
+grep 'SetUserManager req=.*"username":"alice".*"ignore_manager":true' calls.log
+! grep 'SetUserManager req=.*"manager":"terraform"' calls.log
+
+# Guardrails: only the label is in the mask, the limits stay.
+exitcode 5 telescopectl guardrails unmanage source/events --agent
+! grep 'UpdateGuardrails' calls.log
+exitcode 0 telescopectl guardrails unmanage source/events --yes -o json
+stdout '"max_concurrent": 7'
+! stdout '"manager": "terraform"'
+grep 'UpdateGuardrails req=.*"name":"events".*"update_mask":"manager".*"ignore_manager":true' calls.log
+
+exitcode 0 telescopectl user unmanage --help
+stdout 'terraform state rm'
+! stdout 'ignore-manager'
+
 -- no.txt --
 n
 -- yes.txt --

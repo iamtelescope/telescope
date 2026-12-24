@@ -11,7 +11,7 @@ import styles from './ConnectionSummary.module.css'
 export interface SecretState {
     theme: 'success' | 'warning' | 'unknown' | 'info' | 'danger' | 'normal'
     text: string
-    changedAt?: string
+    changedAt?: React.ReactNode
 }
 
 interface ConnectionSummaryProps {
@@ -23,6 +23,8 @@ interface ConnectionSummaryProps {
     secretStates: Record<string, SecretState>
     /** Extra rows for the Common block (id, timestamps) — detail page only. */
     commonExtras?: { name: string; value: React.ReactNode }[]
+    /** Extra rows for the Target block — review step only. */
+    targetExtras?: { name: string; value: React.ReactNode }[]
     secretsNote: string
 }
 
@@ -63,6 +65,7 @@ export function ConnectionSummary({
     data,
     secretStates,
     commonExtras,
+    targetExtras,
     secretsNote,
 }: ConnectionSummaryProps) {
     const secrets = secretsForKind(kind, data).filter((s) => secretStates[s.key])
@@ -89,6 +92,11 @@ export function ConnectionSummary({
                     {fieldsForKind(kind, data).map((spec) => (
                         <DefinitionList.Item key={spec.key} name={spec.label}>
                             <FieldValue data={data} spec={spec} />
+                        </DefinitionList.Item>
+                    ))}
+                    {targetExtras?.map((row) => (
+                        <DefinitionList.Item key={row.name} name={row.name}>
+                            {row.value}
                         </DefinitionList.Item>
                     ))}
                 </DefinitionList>

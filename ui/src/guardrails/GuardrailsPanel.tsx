@@ -13,12 +13,14 @@ import {
     type GuardrailResourceKind,
     type Limits,
 } from '@/api/guardrails'
+import { unmanageGuardrails } from '@/api/unmanage'
 import type { ListParams } from '@/api/listing'
 import { useAppConfig } from '@/app/BootstrapProvider'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useNotify, useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
+import type { Unmanage } from '@/components/common/Unmanage'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { FormField } from '@/components/form/FormField'
 import { Section } from '@/components/layout/Section'
@@ -178,6 +180,10 @@ export function GuardrailsPanel({ kind, slug, canEdit, canSeeUsage }: Guardrails
         return <GuardrailsPanelSkeleton />
     }
 
+    const unmanage: Unmanage = {
+        call: () => unmanageGuardrails(kind, slug),
+        done: () => setLimits({ ...limits, manager: undefined }),
+    }
     const showOverrides = canEdit || canSeeUsage
     return (
         <div className={styles.panel}>
@@ -188,6 +194,7 @@ export function GuardrailsPanel({ kind, slug, canEdit, canSeeUsage }: Guardrails
                         slug={slug}
                         limits={limits}
                         effective={effective}
+                        unmanage={unmanage}
                         onCancel={() => setEditing(false)}
                         onSaved={(saved, eff) => {
                             setLimits(saved)
@@ -203,6 +210,7 @@ export function GuardrailsPanel({ kind, slug, canEdit, canSeeUsage }: Guardrails
                         limits={limits}
                         effective={effective}
                         onEdit={canEdit ? () => setEditing(true) : undefined}
+                        unmanage={canEdit ? unmanage : undefined}
                     />
                 )}
                 {showOverrides && <EntityOverrides kind={kind} slug={slug} base={limits} canEdit={canEdit} />}
@@ -267,9 +275,10 @@ interface SummaryProps {
     effective: EffectiveGuardrails | null
     /** Unset without the edit permission: the limits are read-only then. */
     onEdit?: () => void
+    unmanage?: Unmanage
 }
 
-function GuardrailsSummary({ kind, limits, effective, onEdit }: SummaryProps) {
+function GuardrailsSummary({ kind, limits, effective, onEdit, unmanage }: SummaryProps) {
     const serverMax = useAppConfig().mcp_logs
     const mcpItem = (field: McpLogKey) => (
         <DefinitionList.Item name={MCP_LABELS[field]}>
@@ -310,7 +319,7 @@ function GuardrailsSummary({ kind, limits, effective, onEdit }: SummaryProps) {
                 )
             }
         >
-            <ManagedAlert manager={limits.manager} what="set of guardrails" />
+            <ManagedAlert manager={limits.manager} what="set of guardrails" unmanage={unmanage} />
             <div className={styles.groups}>
                 <Group title="Concurrent queries" note={concurrentNote(kind)}>
                     <DefinitionList responsive>
@@ -350,6 +359,7 @@ function GuardrailsSummary({ kind, limits, effective, onEdit }: SummaryProps) {
 }
 
 interface FormProps {
+    unmanage: Unmanage
     kind: GuardrailResourceKind
     slug: string
     limits: Limits
@@ -358,7 +368,7 @@ interface FormProps {
     onSaved: (limits: Limits, effective: EffectiveGuardrails | null) => void
 }
 
-function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: FormProps) {
+function GuardrailsForm({ kind, slug, limits, effective, unmanage, onCancel, onSaved }: FormProps) {
     const toast = useResponseToast()
     const notify = useNotify()
     const serverMax = useAppConfig().mcp_logs
@@ -504,7 +514,7 @@ function GuardrailsForm({ kind, slug, limits, effective, onCancel, onSaved }: Fo
                     </>
                 }
             >
-                <ManagedAlert manager={limits.manager} what="set of guardrails" />
+                <ManagedAlert manager={limits.manager} what="set of guardrails" unmanage={unmanage} />
                 <div className={styles.groups}>
                     <Group title="Concurrent queries" note={concurrentNote(kind)}>
                         <div className={styles.fields}>

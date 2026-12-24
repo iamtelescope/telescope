@@ -9,6 +9,7 @@ import {
     type SavedViewScope,
 } from '@/api/savedViews'
 import { unshownRefusals } from '@/api/refusal'
+import { unmanageSavedView } from '@/api/unmanage'
 import { canManageSavedViews, type Source } from '@/api/sources'
 import { useNotify } from '@/app/useResponseToast'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
@@ -21,9 +22,11 @@ interface SavedViewFormProps {
     view: SavedView | null
     data: SavedViewData
     onSaved: (view: SavedView) => void
+    /** The view lost the label of the tool that managed it; the form stays open. */
+    onUnmanaged: (view: SavedView) => void
 }
 
-export function SavedViewForm({ open, onClose, source, view, data, onSaved }: SavedViewFormProps) {
+export function SavedViewForm({ open, onClose, source, view, data, onSaved, onUnmanaged }: SavedViewFormProps) {
     const notify = useNotify()
 
     const [scope, setScope] = useState<SavedViewScope>(view?.scope ?? 'personal')
@@ -87,7 +90,18 @@ export function SavedViewForm({ open, onClose, source, view, data, onSaved }: Sa
             <Dialog.Header caption={view ? 'Update view' : 'Create new view'} />
             <Dialog.Body>
                 <Flex direction="column" gap="spacing-4">
-                    <ManagedAlert manager={view?.manager} what="view" />
+                    <ManagedAlert
+                        manager={view?.manager}
+                        what="view"
+                        unmanage={
+                            view
+                                ? {
+                                      call: () => unmanageSavedView(source.slug, view.slug),
+                                      done: () => onUnmanaged({ ...view, manager: undefined }),
+                                  }
+                                : undefined
+                        }
+                    />
                     <Flex direction="column" gap="spacing-1">
                         <Text variant="subheader-1">Scope</Text>
                         <Select

@@ -74,6 +74,10 @@
         "short": "Find users, groups or service accounts to grant a role to"
       },
       {
+        "command": "telescopectl binding unmanage",
+        "short": "Remove the label of the tool that manages a role binding"
+      },
+      {
         "command": "telescopectl completion",
         "short": "Generate the autocompletion script for the specified shell"
       },
@@ -152,6 +156,10 @@
       {
         "command": "telescopectl connection test",
         "short": "Test a saved connection, a saved one with changes, or a draft"
+      },
+      {
+        "command": "telescopectl connection unmanage",
+        "short": "Remove the label of the tool that manages connection"
       },
       {
         "command": "telescopectl connection update",
@@ -246,6 +254,10 @@
         "short": "Remove members"
       },
       {
+        "command": "telescopectl group unmanage",
+        "short": "Remove the label of the tool that manages group"
+      },
+      {
         "command": "telescopectl group update",
         "short": "Rename a group"
       },
@@ -282,6 +294,10 @@
         "short": "List overrides"
       },
       {
+        "command": "telescopectl guardrails override unmanage",
+        "short": "Remove the label of the tool that manages the override of"
+      },
+      {
         "command": "telescopectl guardrails override update",
         "short": "Change an override"
       },
@@ -314,12 +330,24 @@
         "short": "List system overrides"
       },
       {
+        "command": "telescopectl guardrails system override unmanage",
+        "short": "Remove the label of the tool that manages the system override of"
+      },
+      {
         "command": "telescopectl guardrails system override update",
         "short": "Change a system override"
       },
       {
+        "command": "telescopectl guardrails system unmanage",
+        "short": "Remove the label of the tool that manages the system guardrails"
+      },
+      {
         "command": "telescopectl guardrails system update",
         "short": "Change the system guardrails"
+      },
+      {
+        "command": "telescopectl guardrails unmanage",
+        "short": "Remove the label of the tool that manages the guardrails of"
       },
       {
         "command": "telescopectl guardrails update",
@@ -438,6 +466,10 @@
         "short": "List the permissions a role or a token can hold"
       },
       {
+        "command": "telescopectl role unmanage",
+        "short": "Remove the label of the tool that manages role"
+      },
+      {
         "command": "telescopectl role update",
         "short": "Change a custom role"
       },
@@ -486,6 +518,10 @@
         "short": "List the keys of a service account"
       },
       {
+        "command": "telescopectl serviceaccount unmanage",
+        "short": "Remove the label of the tool that manages service account"
+      },
+      {
         "command": "telescopectl serviceaccount update",
         "short": "Change a service account"
       },
@@ -496,6 +532,10 @@
       {
         "command": "telescopectl settings get",
         "short": "Show the system settings; -o yaml gives a manifest"
+      },
+      {
+        "command": "telescopectl settings unmanage",
+        "short": "Remove the label of the tool that manages the system settings"
       },
       {
         "command": "telescopectl settings update",
@@ -544,6 +584,10 @@
       {
         "command": "telescopectl source status",
         "short": "Show the status of a source and its connection"
+      },
+      {
+        "command": "telescopectl source unmanage",
+        "short": "Remove the label of the tool that manages source"
       },
       {
         "command": "telescopectl source update",
@@ -598,6 +642,10 @@
         "short": "List users"
       },
       {
+        "command": "telescopectl user unmanage",
+        "short": "Remove the label of the tool that manages user"
+      },
+      {
         "command": "telescopectl version",
         "short": "Show the versions of telescopectl and of the server"
       },
@@ -620,6 +668,10 @@
       {
         "command": "telescopectl view list",
         "short": "List the saved views of a source"
+      },
+      {
+        "command": "telescopectl view unmanage",
+        "short": "Remove the label of the tool that manages saved view"
       },
       {
         "command": "telescopectl view update",

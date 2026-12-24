@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ManagedLabel } from '@/components/common/ManagedLabel'
 import { SavedViewForm } from './SavedViewForm'
 import { SavedViewsList } from './SavedViewsList'
+import drawer from '@/components/common/drawer.module.css'
 import styles from './SavedViews.module.css'
 
 /** Long view names are truncated in the bar and shown in full on hover. */
@@ -39,8 +40,11 @@ interface SavedViewsProps {
  * `applied` distinguishes a view the reader CHOSE — whose parameters replace
  * what is on screen and want an Execute — from one that merely became current
  * because it was just saved from the parameters already showing.
+ *
+ * `inPlace` is for a change that leaves the parameters alone: the current view
+ * is replaced where it is, with no navigation.
  */
-export type ViewChangeHandler = (view: SavedView | null, options?: { applied?: boolean }) => void
+export type ViewChangeHandler = (view: SavedView | null, options?: { applied?: boolean; inPlace?: boolean }) => void
 
 /**
  * The saved-views control: the name of the view in effect, a menu of actions on
@@ -236,8 +240,8 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
                 onOpenChange={setListOpen}
                 placement="right"
                 hideVeil
-                className={styles.drawerRoot}
-                contentClassName={styles.drawer}
+                className={drawer.root}
+                contentClassName={`${drawer.sheet} ${styles.drawer}`}
             >
                 {listOpen && (
                     <SavedViewsList
@@ -263,6 +267,10 @@ export function SavedViews({ source, currentView, viewData, onChange }: SavedVie
                     view={editing}
                     data={viewData}
                     onSaved={onChange}
+                    onUnmanaged={(view) => {
+                        setEditing(view)
+                        onChange(view, { inPlace: true })
+                    }}
                 />
             )}
 

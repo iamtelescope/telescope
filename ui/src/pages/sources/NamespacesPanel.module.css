@@ -1,0 +1,20 @@
+.card {
+    padding: var(--g-spacing-5);
+}
+
+/* The list scrolls in the panel, so the form beside it stays where it is. */
+.scroll {
+    max-height: calc(100vh - 260px);
+}
+
+.names {
+    min-width: 180px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* Gravity leaves startContent almost no room of its own. */
+.searchIcon {
+    color: var(--g-color-text-hint);
+    margin-inline: var(--g-spacing-2);
+}

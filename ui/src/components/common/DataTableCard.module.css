@@ -10,9 +10,8 @@
  * instead of stopping short of them. Text is still inset, by the padding of
  * each cell. Row density, rules and hover are DataTable's own.
  *
- * The card clips its contents to its rounded corners; the horizontal scroll
- * is `.scroll`'s, below, so the pagination footer stays put while a wide
- * table scrolls.
+ * The card clips its contents to its rounded corners; a wide table scrolls in
+ * DataTable's own frame, so the pagination footer stays put.
  */
 .card {
     overflow: hidden;
@@ -20,15 +19,6 @@
     position: relative;
     /* Same frame weight as the detail pages' Sections -- see index.css. */
     --g-card-border-color: var(--telescope-color-line-card);
-}
-
-/*
- * Horizontal scroll belongs to the table area, not the page's -- a table wider
- * than the viewport scrolls inside its own frame instead of pushing the layout
- * out.
- */
-.scroll {
-    overflow-x: auto;
 }
 
 /* Leading affordance only -- it must not read as a control. Gravity gives

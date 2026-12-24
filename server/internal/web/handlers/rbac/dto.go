@@ -3,15 +3,16 @@ package rbac
 import "time"
 
 type userResponse struct {
-	Username  string     `json:"username"`
-	FirstName string     `json:"first_name"`
-	LastName  string     `json:"last_name"`
-	LastLogin *time.Time `json:"last_login"`
-	Groups    []groupRef `json:"groups"`
-	IsActive  bool       `json:"is_active"`
-	Provider  string     `json:"provider"`
-	Pending   bool       `json:"pending"`
-	Roles     []string   `json:"roles"`
+	Username      string     `json:"username"`
+	FirstName     string     `json:"first_name"`
+	LastName      string     `json:"last_name"`
+	LastLogin     *time.Time `json:"last_login"`
+	Groups        []groupRef `json:"groups"`
+	IsActive      bool       `json:"is_active"`
+	Provider      string     `json:"provider"`
+	ProviderLogin string     `json:"provider_login,omitempty"`
+	Pending       bool       `json:"pending"`
+	Roles         []string   `json:"roles"`
 
 	InviteExpiresAt *time.Time `json:"invite_expires_at"`
 	InviteExpired   bool       `json:"invite_expired"`
@@ -55,11 +56,13 @@ type groupListEntryResponse struct {
 }
 
 type groupMember struct {
-	Username  string     `json:"username"`
-	FirstName string     `json:"first_name"`
-	LastName  string     `json:"last_name"`
-	IsActive  bool       `json:"is_active"`
-	LastLogin *time.Time `json:"last_login"`
+	Username      string     `json:"username"`
+	FirstName     string     `json:"first_name"`
+	LastName      string     `json:"last_name"`
+	IsActive      bool       `json:"is_active"`
+	LastLogin     *time.Time `json:"last_login"`
+	Provider      string     `json:"provider,omitempty"`
+	ProviderLogin string     `json:"provider_login,omitempty"`
 }
 
 type newGroupResponse struct {

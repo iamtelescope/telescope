@@ -252,6 +252,7 @@ func TestGitHub_Callback_HappyPath_NewUser(t *testing.T) {
 	assert.Equal(t, "https://avatars/x.png", created.AvatarURL)
 	assert.True(t, created.IsActive)
 	assert.Nil(t, created.PasswordHash, "GitHub users have no password hash")
+	assert.Equal(t, "alice", created.ProviderLogin)
 
 	t.Cleanup(func() { _ = s.DeleteUser(context.Background(), created.ID) })
 }
@@ -273,7 +274,7 @@ func TestGitHub_Callback_ReturningUser_UpdatesFields(t *testing.T) {
 	t.Cleanup(func() { _ = s.DeleteUser(context.Background(), existing.ID) })
 
 	stub := newStubGitHub(t)
-	stub.profileJSON = `{"id": 777, "login": "bob-old", "name": "Bob New", "avatar_url": "https://new/x.png"}`
+	stub.profileJSON = `{"id": 777, "login": "bob-renamed", "name": "Bob New", "avatar_url": "https://new/x.png"}`
 	engine := buildGitHubRouter(t, s, stub, nil)
 	ts, client := testutil.NewServer(t, engine)
 
@@ -289,6 +290,22 @@ func TestGitHub_Callback_ReturningUser_UpdatesFields(t *testing.T) {
 	assert.Equal(t, "Bob New", updated.FirstName, "name refreshed from latest GitHub profile")
 	assert.Equal(t, "https://new/x.png", updated.AvatarURL)
 	require.NotNil(t, updated.LastLoginAt)
+	assert.Equal(t, "bob-old", updated.Username)
+	assert.Empty(t, existing.ProviderLogin)
+	assert.Equal(t, "bob-renamed", updated.ProviderLogin)
+
+	members := testutil.CreateGroup(t, s, "gh-"+testutil.UniqueProviderID(t))
+	testutil.AddUserToGroup(t, s, existing.ID, members)
+	listed, err := s.ListAllGroupMembers(context.Background(), members)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.Equal(t, "github", listed[0].Provider)
+	assert.Equal(t, "bob-renamed", listed[0].ProviderLogin)
+
+	require.NoError(t, s.UpdateUserProviderProfile(context.Background(), existing.ID, "github", "bob-again", updated.FirstName, updated.LastName, updated.AvatarURL, time.Now()))
+	again, err := s.GetUserByID(context.Background(), existing.ID)
+	require.NoError(t, err)
+	assert.Equal(t, updated.Etag, again.Etag)
 }
 
 func TestGitHub_Callback_ReturningUser_NoSessionRotation(t *testing.T) {

@@ -5,7 +5,7 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import { isExpired } from '@/api/apitokens'
 import { listMcpConnections, revokeMcpConnection, type McpConnection } from '@/api/oauth'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -37,9 +37,13 @@ function Until({ connection }: { connection: McpConnection }) {
         return <>No end</>
     }
     if (isExpired(connection)) {
-        return <Label theme="danger">Ended {formatDateTime(connection.expires_at)}</Label>
+        return (
+            <Label theme="danger">
+                Ended <Timestamp value={connection.expires_at} />
+            </Label>
+        )
     }
-    return <>{formatDateTime(connection.expires_at)}</>
+    return <Timestamp value={connection.expires_at} />
 }
 
 /**
@@ -104,7 +108,7 @@ export function McpConnectionsSettings() {
                 width: 175,
                 className: styles.shrink,
                 meta: { shrink: true },
-                template: (c) => (c.last_used_at ? formatDateTime(c.last_used_at) : DASH),
+                template: (c) => (c.last_used_at ? <Timestamp value={c.last_used_at} /> : DASH),
             },
             {
                 id: 'created',
@@ -112,7 +116,7 @@ export function McpConnectionsSettings() {
                 width: 175,
                 className: styles.shrink,
                 meta: { sort: true, shrink: true },
-                template: (c) => formatDateTime(c.created_at),
+                template: (c) => <Timestamp value={c.created_at} />,
             },
             {
                 id: 'actions',

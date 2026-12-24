@@ -7,7 +7,7 @@ import { assertNoErrors, login, watchForErrors } from './support'
  * to create connections, not only edit: a kubeconfig runs as the server.
  *
  * An editor of a connection in cluster credentials mode picks Kubeconfig and
- * pastes one: the test and the save are refused, the reason is under Auth mode,
+ * pastes one: the list of contexts and the save are refused, the reason is under Auth mode,
  * and the stored mode stays. An admin makes the same switch and it is saved.
  *
  * The connection is made here, on a host under .invalid, with a run-unique
@@ -135,15 +135,14 @@ test.afterAll(async ({ browser }) => {
     })
 })
 
-test('an editor cannot test or save a switch to the kubeconfig mode', async ({ page, browser }) => {
+test('an editor cannot list the contexts of or save a switch to the kubeconfig mode', async ({ page, browser }) => {
     const errors = watchForErrors(page)
     await signIn(page, editor, editorPassword)
     await switchToKubeconfig(page)
 
-    await page.getByTestId('connection-test').click()
-    const verdict = page.getByTestId('connection-test-verdict')
-    await expect(verdict).toBeVisible({ timeout: 30_000 })
-    await expect(verdict).toContainText(refusal)
+    await page.getByTestId('connection-show-contexts').click()
+    await expect(page.getByTestId('connection-contexts-error')).toContainText(refusal)
+    await expect(page.getByTestId('contexts-panel')).toHaveCount(0)
 
     await save(page)
     await expect(page.getByTestId('kubernetes-auth-mode')).toContainText(refusal)

@@ -36,6 +36,7 @@ import { useScopeStreams } from './useScopeStreams'
 import { useThemeControl } from '@/app/theme'
 import { KindIcon } from '@/pages/connections/KindIcon'
 import { transformerRegistry } from './flyqlRegistries'
+import drawer from '@/components/common/drawer.module.css'
 import styles from './ScopePanel.module.css'
 import editorStyles from '@/components/form/FlyqlFilterField.module.css'
 
@@ -493,10 +494,10 @@ export function ScopePanel({
             open={open}
             onOpenChange={(next) => !next && onClose()}
             placement="right"
-            className={styles.drawerRoot}
+            className={drawer.root}
             hideVeil
             disableBodyScrollLock
-            contentClassName={styles.drawer}
+            contentClassName={`${drawer.sheet} ${drawer.wide}`}
             onTransitionIn={onShown}
             onTransitionOutComplete={onHidden}
         >
@@ -604,6 +605,8 @@ export function ScopePanel({
                         data={streams.items}
                         columns={resultColumns}
                         getRowId={streamId}
+                        scrollClassName={styles.resultScroll}
+                        stickyHeader
                         emptyMessage="Nothing matches the current selection."
                     />
                 </div>

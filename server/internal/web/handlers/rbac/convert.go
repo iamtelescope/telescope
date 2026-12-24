@@ -8,14 +8,15 @@ func toUserResponse(u rbacdomain.UserAccess) userResponse {
 		groups = append(groups, groupRef{Slug: g.Slug, Name: g.Name, Roles: orEmpty(g.Roles)})
 	}
 	return userResponse{
-		Username:  u.Username,
-		FirstName: u.FirstName,
-		LastName:  u.LastName,
-		LastLogin: u.LastLogin,
-		Groups:    groups,
-		IsActive:  u.IsActive,
-		Provider:  u.Provider,
-		Pending:   u.Pending,
+		Username:      u.Username,
+		FirstName:     u.FirstName,
+		LastName:      u.LastName,
+		LastLogin:     u.LastLogin,
+		Groups:        groups,
+		IsActive:      u.IsActive,
+		Provider:      u.Provider,
+		ProviderLogin: u.ProviderLogin,
+		Pending:       u.Pending,
 
 		InviteExpiresAt: u.InviteExpiresAt,
 		InviteExpired:   u.InviteExpired,
@@ -47,11 +48,13 @@ func toGroupResponse(g rbacdomain.Group) groupResponse {
 
 func toGroupMemberResponse(m rbacdomain.GroupMember) groupMember {
 	return groupMember{
-		Username:  m.Username,
-		FirstName: m.FirstName,
-		LastName:  m.LastName,
-		IsActive:  m.IsActive,
-		LastLogin: m.LastLogin,
+		Username:      m.Username,
+		FirstName:     m.FirstName,
+		LastName:      m.LastName,
+		IsActive:      m.IsActive,
+		LastLogin:     m.LastLogin,
+		Provider:      m.Provider,
+		ProviderLogin: m.ProviderLogin,
 	}
 }
 

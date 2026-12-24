@@ -105,6 +105,7 @@ var exempt = map[string]string{
 	"UpsertK8sNamespaces":               "metadata cache",
 	"DeleteK8sNamespaces":               "metadata cache",
 	"UpsertK8sContextState":             "metadata cache",
+	"AddK8sContextCounters":             "metadata cache",
 	"DeleteK8sSourceData":               "metadata cache",
 	"AcquireBackgroundLease":            "worker coordination",
 	"RenewBackgroundLease":              "worker coordination",

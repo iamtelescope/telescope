@@ -139,6 +139,7 @@ type createSourceIn struct {
 	DefaultColumns []string                     `json:"default_columns,omitempty" jsonschema:"the columns a query shows when it names none"`
 	Scope          []scopeFieldIO               `json:"scope,omitempty" jsonschema:"clickhouse and starrocks: the columns that choose what part of the table is read"`
 	SeverityRules  *sourcesdomain.SeverityRules `json:"severity_rules,omitempty" jsonschema:"docker and kubernetes: how to find the severity in a log line"`
+	managerIn
 }
 
 type updateSourceIn struct {
@@ -155,7 +156,7 @@ type updateSourceIn struct {
 	DefaultColumns     []string                     `json:"default_columns,omitempty" jsonschema:"the whole new list"`
 	Scope              []scopeFieldIO               `json:"scope,omitempty" jsonschema:"clickhouse and starrocks: the whole new list of scope fields; an empty list removes them"`
 	SeverityRules      *sourcesdomain.SeverityRules `json:"severity_rules,omitempty" jsonschema:"the whole new set of rules"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type sourceSlugIn struct {
@@ -185,7 +186,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			s, fieldErrs, err := d.Sources.Create(ctx, caller, sourcesdomain.Input{
 				Kind: in.Kind, Type: in.Type, Scope: scopeIn(in.Scope), Slug: in.Slug, Name: in.Name, Description: in.Description, Connection: in.Connection,
 				TimeColumn: in.TimeColumn, DateColumn: in.DateColumn, SeverityColumn: &severity, SeverityRules: in.SeverityRules,
-				DefaultChosenColumns: in.DefaultColumns, Columns: columnsIn(in.Columns), Data: data,
+				DefaultChosenColumns: in.DefaultColumns, Columns: columnsIn(in.Columns), Data: data, ManagedBy: in.Manager,
 			})
 			if err != nil {
 				return "", err
@@ -209,7 +210,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			change := sourcesdomain.Input{}
+			change := sourcesdomain.Input{ManagedBy: in.Manager}
 			var paths []string
 			set := func(path string, on bool) {
 				if on {
@@ -257,7 +258,7 @@ func (d Deps) sourceWriteTools() []mcpapi.Tool {
 					paths = append(paths, "data."+name)
 				}
 			}
-			if len(paths) == 0 {
+			if len(paths) == 0 && in.Manager == nil {
 				return "", mcpapi.Refuse(nothingToChange)
 			}
 			s, fieldErrs, err := d.Sources.Update(ctx, caller, in.Slug, change, patch.Of(paths...))

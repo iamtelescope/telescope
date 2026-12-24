@@ -186,3 +186,11 @@ func (svc *service) SetGlobalRoleBindingManager(ctx context.Context, caller mode
 	b, err := rolebinding.SetManager(ctx, svc.audit, svc.store, globalSet(caller), uid, manager)
 	return b, permissionError(err, rbac.PermGrantGlobalRole)
 }
+
+func (svc *service) SetGlobalRoleManager(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error) {
+	if err := svc.mayChange(ctx, caller, rbac.PermGrantGlobalRole, audit.GlobalRoleGrant, globalTarget); err != nil {
+		return rolebinding.Binding{}, err
+	}
+	b, err := rolebinding.SetManagerOf(ctx, svc.audit, svc.store, globalSet(caller), s, role, manager)
+	return b, permissionError(err, rbac.PermGrantGlobalRole)
+}

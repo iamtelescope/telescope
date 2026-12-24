@@ -1,0 +1,84 @@
+{
+  "data": {
+    "command": "telescopectl guardrails system override unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.SystemGuardrailOverride",
+      "properties": {
+        "api_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "mcp_rate_per_user": {
+          "description": "telescope.v1.RateLimit",
+          "properties": {
+            "period": {
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?s$",
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "subject": {
+          "description": "telescope.v1.Subject",
+          "properties": {
+            "kind": {
+              "enum": [
+                "SUBJECT_KIND_UNSPECIFIED",
+                "SUBJECT_KIND_USER",
+                "SUBJECT_KIND_GROUP",
+                "SUBJECT_KIND_SERVICE_ACCOUNT"
+              ],
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.GuardrailService/UpdateSystemGuardrailOverride"
+    ],
+    "short": "Remove the label of the tool that manages the system override of",
+    "usage": "telescopectl guardrails system override unmanage <subject> [flags]"
+  },
+  "next": []
+}

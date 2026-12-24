@@ -7,6 +7,7 @@ import {
     CONNECTION_KINDS,
     KIND_LABELS,
     createConnection,
+    kubernetesAuthMode,
     updateConnection,
     type Connection,
     type ConnectionData,
@@ -25,12 +26,17 @@ import { followHttps } from './defaultPort'
 import type { FieldErrors } from './kinds/types'
 import { stepOfErrors, validateStep, withoutChanged, type StepId } from './connectionValidation'
 import { ConnectionSummary, type SecretState } from './ConnectionSummary'
+import { ContextsPanel } from './ContextsPanel'
+import { useContextFilter } from './useContextFilter'
+import { MatchedContextsValue } from './MatchedContextsValue'
+import { ShowContextsPanel } from './ShowContextsPanel'
 import { secretsForKind } from './fieldSpecs'
 import { KindBadge } from './KindIcon'
 import { MatchedContextsPanel } from './MatchedContextsPanel'
 import { secretReentry } from './retarget'
 import { TestConnectionPanel } from './TestConnectionPanel'
 import { useConnectionTest } from './useConnectionTest'
+import { useKubeContexts } from './useKubeContexts'
 import styles from './ConnectionWizard.module.css'
 
 const STEPS: { id: StepId; title: string }[] = [
@@ -158,6 +164,9 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
 
     const stepIndex = STEPS.findIndex((s) => s.id === step)
     const test = useConnectionTest({ kind, data, secrets, connection })
+    // A kubeconfig is many clusters: it is listed and tested by context.
+    const byContext = kind === 'kubernetes' && kubernetesAuthMode(data) === 'kubeconfig'
+    const kube = useKubeContexts({ kind, data, secrets, connection })
 
     // Editing came from the connection, creating came from the list.
     const cancel = () => navigate(connection ? `/connections/${connection.slug}` : '/connections')
@@ -179,6 +188,10 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
         setSecrets(next)
         setErrors((current) => withoutChanged(current, secrets, next))
     }
+
+    const contextFilter = useContextFilter(String(data.context_filter ?? ''), (filter) =>
+        onDataChange({ ...data, context_filter: filter }),
+    )
 
     /** Gate on leaving a step, so nothing invalid is carried forward. */
     const goNext = () => {
@@ -248,9 +261,14 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
         }
     }
 
-    // The aside only exists once a test has produced contexts, so an ordinary
+    // The aside only exists once there are contexts to show, so an ordinary
     // connection form never pays for the wider layout.
-    const aside = test.contexts ? <MatchedContextsPanel contexts={test.contexts} /> : null
+    let aside = null
+    if (byContext && kube.contexts) {
+        aside = <ContextsPanel source={kube} onToggle={contextFilter.toggle} />
+    } else if (!byContext && test.contexts) {
+        aside = <MatchedContextsPanel contexts={test.contexts} />
+    }
 
     return (
         <div className={aside ? styles.layoutWithAside : styles.layout}>
@@ -368,11 +386,15 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                     secrets={secrets}
                                     onSecretsChange={onSecretsChange}
                                     errors={errors}
-                                    testedContexts={test.contexts?.matched}
+                                    contextFilter={contextFilter}
+                                    testedContexts={byContext ? (kube.contexts ?? undefined) : test.contexts?.matched}
                                 />
                             )}
 
-                            {kind && (
+                            {byContext && (
+                                <ShowContextsPanel loading={kube.loading} error={kube.error} onShow={kube.load} />
+                            )}
+                            {kind && !byContext && (
                                 <TestConnectionPanel
                                     loading={test.loading}
                                     verdict={test.verdict}
@@ -428,6 +450,11 @@ export function ConnectionWizard({ connection }: ConnectionWizardProps) {
                                 name={name}
                                 description={description}
                                 data={data}
+                                targetExtras={
+                                    byContext
+                                        ? [{ name: 'Matched contexts', value: <MatchedContextsValue source={kube} /> }]
+                                        : undefined
+                                }
                                 secretStates={reviewSecretStates(kind, data, secrets, connection)}
                                 secretsNote={
                                     connection

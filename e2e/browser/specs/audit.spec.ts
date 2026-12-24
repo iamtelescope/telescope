@@ -106,6 +106,78 @@ test('the audit log finds the changes and shows what changed', async ({ page }) 
     assertNoErrors(errors)
 })
 
+test('the open record stays marked in the table, and the mark goes with Execute', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/audit?filter=${filter(`target_slug = "${source}"`)}`)
+    const table = page.getByTestId('audit-log-table')
+    const row = (action: string) => table.locator('tr', { hasText: action })
+    // Without the cursor: a row under it has the colour of the hover.
+    const colour = async (action: string) => {
+        await page.mouse.move(0, 0)
+        return row(action).evaluate((tr) => getComputedStyle(tr).backgroundColor)
+    }
+    await expect(row('source.update')).toBeVisible({ timeout: 30_000 })
+    const plain = await colour('source.create')
+
+    await row('source.update').getByText('source.update').click()
+    const details = page.getByTestId('audit-event-details')
+    await expect(details).toContainText('source.update')
+    const marked = await colour('source.update')
+    expect(marked).not.toBe(plain)
+    expect(await colour('source.create')).toBe(plain)
+    const edge = await page
+        .locator('.g-drawer__item', { has: details })
+        .evaluate((item) => getComputedStyle(item).borderInlineStartWidth)
+    expect(edge, 'the panel has an edge of its own').toBe('1px')
+
+    await row('source.create').getByText('source.create').click()
+    await expect(details, 'the panel follows the click').toContainText('source.create')
+    await expect.poll(() => colour('source.create')).toBe(marked)
+    expect(await colour('source.update')).toBe(plain)
+
+    await page.getByTestId('audit-log-execute').click()
+    await expect(details).toHaveCount(0)
+    await expect.poll(() => colour('source.create')).toBe(plain)
+
+    assertNoErrors(errors)
+})
+
+/*
+ * This spec writes only through the UI, so the records of the other clients are
+ * the same ones with the way in changed in the answer.
+ */
+test('Via names the client of an API call by its User-Agent', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/audit?filter=${filter(`target_slug = "${source}"`)}`)
+    const table = page.getByTestId('audit-log-table')
+    const via = (action: string) => table.locator('tr', { hasText: action }).getByTestId('audit-via')
+    await expect(via('source.update')).toHaveText('UI', { timeout: 30_000 })
+
+    const clients: Record<string, { via: string; user_agent: string }> = {
+        'source.create': { via: 'api', user_agent: 'terraform-provider-telescope/1.0.0 grpc-go/1.76.0' },
+        'source.update': { via: 'api', user_agent: 'telescopectl/1.2.0 grpc-go/1.76.0' },
+        'source.role.grant': { via: 'api', user_agent: 'grpcurl/1.9.3' },
+    }
+    await page.route(/\/ui\/v1\/audit(\?|$)/, async (route) => {
+        const response = await route.fetch()
+        const body = await response.json()
+        for (const item of body.data.items) {
+            Object.assign(item, clients[item.action])
+        }
+        await route.fulfill({ response, json: body })
+    })
+    await page.getByTestId('audit-log-execute').click()
+    await expect(via('source.update')).toHaveText('CLI')
+    await expect(via('source.create')).toHaveText('Terraform')
+    await expect(via('source.role.grant')).toHaveText('API')
+    await via('source.update').hover()
+    await expect(page.getByText('based on User-Agent')).toBeVisible()
+
+    assertNoErrors(errors)
+})
+
 test('a filter runs on Execute, and the URL follows it', async ({ page }) => {
     const errors = watchForErrors(page)
     await login(page)
@@ -137,6 +209,153 @@ test("the source's History tab holds its record, and columns can be shown", asyn
     await page.getByRole('option', { name: 'Request id' }).click()
     await page.keyboard.press('Escape')
     await expect(table.getByText('Request id')).toBeVisible()
+
+    assertNoErrors(errors)
+})
+
+test('a table wider than the window scrolls inside itself, and the columns go back to the default set', async ({
+    page,
+}) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    const key = 'telescope-audit-columns'
+    const saved = () => page.evaluate((k) => localStorage.getItem(k), key)
+    await page.goto(`${url}/audit?filter=${filter(`target_slug = "${source}"`)}`)
+    const table = page.getByTestId('audit-log-table')
+    await expect(table.getByText('source.update')).toBeVisible({ timeout: 30_000 })
+    const headers = await table.locator('th').allInnerTexts()
+
+    const button = page.getByTestId('audit-log-columns')
+    const reset = page.getByTestId('audit-log-columns-reset')
+    await button.click()
+    await expect(reset, 'nothing to go back from').toBeDisabled()
+    const options = page.getByRole('option')
+    for (let i = 0; i < (await options.count()); i++) {
+        if ((await options.nth(i).getAttribute('aria-selected')) !== 'true') {
+            await options.nth(i).click()
+        }
+    }
+    await page.keyboard.press('Escape')
+    expect((await table.locator('th').count()) > headers.length).toBe(true)
+    expect(await saved()).not.toBeNull()
+
+    const width = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth])
+    expect(width[0], 'the page itself does not scroll sideways').toBeLessThanOrEqual(width[1])
+    await expect(button).toBeInViewport({ ratio: 1 })
+    const frame = await table
+        .locator('table')
+        .evaluate((t) => [t.parentElement!.scrollWidth, t.parentElement!.clientWidth])
+    expect(frame[0], 'the table has a scroll of its own').toBeGreaterThan(frame[1])
+
+    await button.click()
+    await reset.click()
+    await expect(reset).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(table.locator('th')).toHaveText(headers)
+    expect(await saved(), 'the choice is forgotten, not written over').toBeNull()
+
+    assertNoErrors(errors)
+})
+
+test('a name leads to the page of its object, and the row still opens the record', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    const audit = `${url}/audit?filter=${filter(`target_slug = "${source}"`)}`
+    await page.goto(audit)
+    const table = page.getByTestId('audit-log-table')
+    const row = table.locator('tr', { hasText: 'source.update' })
+    await expect(row).toBeVisible({ timeout: 30_000 })
+
+    await row.getByTestId('audit-target-link').click()
+    await expect(page).toHaveURL(new RegExp(`/sources/${source}$`))
+    await expect(page.getByTestId('audit-event-details')).toHaveCount(0)
+
+    await page.goto(audit)
+    await row.getByTestId('audit-actor-link').click()
+    await expect(page).toHaveURL(new RegExp(`/rbac/users/${username}$`))
+
+    await page.goto(audit)
+    await row.getByText('source.update').click()
+    await expect(page.getByTestId('audit-event-details')).toBeVisible()
+
+    assertNoErrors(errors)
+})
+
+test('a click on a header orders the records on the server, and the URL keeps the order', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/audit?filter=${filter(`target_slug = "${source}"`)}`)
+    const table = page.getByTestId('audit-log-table')
+    const actions = async () =>
+        (await table.locator('tbody tr').allInnerTexts()).map((text) => text.match(/source\.[a-z.]+/)?.[0])
+    await expect(table.getByText('source.update')).toBeVisible({ timeout: 30_000 })
+
+    await table.getByRole('columnheader', { name: 'Action' }).getByText('Action').click()
+    await expect(page).toHaveURL(/sort=action&order=asc/)
+    await expect.poll(actions).toEqual(['source.create', 'source.role.grant', 'source.update'])
+    await table.getByRole('columnheader', { name: 'Action' }).getByText('Action').click()
+    await expect(page).toHaveURL(/sort=action&order=desc/)
+    await expect.poll(actions).toEqual(['source.update', 'source.role.grant', 'source.create'])
+
+    await page.reload()
+    await expect.poll(actions).toEqual(['source.update', 'source.role.grant', 'source.create'])
+
+    assertNoErrors(errors)
+})
+
+test('a click on Time turns the order around, and never takes it away', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/audit?filter=${filter(`target_slug = "${source}"`)}`)
+    const table = page.getByTestId('audit-log-table')
+    const first = table.locator('tbody tr').first()
+    const time = table.getByRole('columnheader', { name: 'Time' }).getByText('Time', { exact: true })
+    await expect(first).toContainText('source.update', { timeout: 30_000 })
+
+    await time.click()
+    await expect(page).toHaveURL(/sort=time&order=asc/)
+    await expect(first, 'the oldest record is the first').toContainText('source.create')
+    await time.click()
+    await expect(page).not.toHaveURL(/sort=/)
+    await expect(first).toContainText('source.update')
+    await time.click()
+    await expect(first).toContainText('source.create')
+
+    assertNoErrors(errors)
+})
+
+test('a link in an open record leads away and closes the record', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    // The history of the reader's own page: the link leads to the same page.
+    await page.goto(`${url}/rbac/users/${username}?tab=history`)
+    const table = page.getByTestId('history-table')
+    const row = table.locator('tbody tr').filter({ has: page.getByTestId('audit-actor-link') })
+    await expect(row.first()).toBeVisible({ timeout: 30_000 })
+    await row.first().locator('td').nth(1).click()
+    const details = page.getByTestId('audit-event-details')
+    await expect(details).toBeVisible()
+    await details.getByTestId('audit-actor-link').click()
+    await expect(details).toHaveCount(0)
+
+    assertNoErrors(errors)
+})
+
+test('a link that orders by the address does not break the history of a reader who may not see it', async ({
+    page,
+}) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.route('**/ui/v1/auth/whoami', async (route) => {
+        const response = await route.fetch()
+        const body = await response.text()
+        await route.fulfill({ response, body: body.replace('"view_audit_log"', '"not_a_permission"') })
+    })
+    const asked = page.waitForRequest((request) => request.url().includes('/ui/v1/audit/history/'))
+    await page.goto(`${url}/sources/${source}?tab=history&hsort=ip&horder=asc`)
+    expect(new URL((await asked).url()).searchParams.get('sort')).toBe('create_time')
+    await expect(page.getByTestId('history-table').getByText('source.update')).toBeVisible()
+    await expect(page.getByTestId('history-error')).toHaveCount(0)
 
     assertNoErrors(errors)
 })

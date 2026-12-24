@@ -268,11 +268,103 @@ func (s *Store) UpsertK8sContextState(ctx context.Context, st store.K8sContextSt
 func (s *Store) ListK8sContextStates(ctx context.Context, sourceID int64) ([]store.K8sContextState, error) {
 	var rows []store.K8sContextState
 	if err := pgxscan.Select(ctx, s.q, &rows, `
-		SELECT source_id, context, state, synced_at, error, generation
+		SELECT source_id, context, state, synced_at, error, generation,
+		       watch_failures, write_failures, last_event_at
 		FROM k8s_context_state WHERE source_id = $1 ORDER BY context`, sourceID); err != nil {
 		return nil, mapErr(err)
 	}
 	return rows, nil
+}
+
+func (s *Store) AddK8sContextCounters(ctx context.Context, sourceID int64, kctx string, add store.K8sCollectorCounters) error {
+	_, err := s.q.Exec(ctx, `
+		UPDATE k8s_context_state SET
+			watch_failures = watch_failures + $3,
+			write_failures = write_failures + $4,
+			last_event_at  = GREATEST(last_event_at, $5::timestamptz)
+		WHERE source_id = $1 AND context = $2`,
+		sourceID, kctx, add.WatchFailures, add.WriteFailures, add.LastEventAt)
+	return mapErr(err)
+}
+
+func (s *Store) CountK8sContexts(ctx context.Context, sourceID int64) ([]store.K8sContextCounts, error) {
+	var rows []store.K8sContextCounts
+	if err := pgxscan.Select(ctx, s.q, &rows, `
+		SELECT st.context,
+		       COALESCE(ns.total, 0)::int AS namespaces,
+		       COALESCE(p.total, 0)::int  AS pods,
+		       COALESCE(c.total, 0)::int  AS containers
+		FROM k8s_context_state st
+		LEFT JOIN (
+			SELECT context, count(*) AS total
+			FROM k8s_namespace WHERE source_id = $1 GROUP BY context
+		) ns ON ns.context = st.context
+		LEFT JOIN (
+			SELECT p.context, count(*) AS total
+			FROM k8s_pod p
+			JOIN k8s_namespace n
+			  ON n.source_id = p.source_id AND n.context = p.context AND n.name = p.namespace
+			WHERE p.source_id = $1 GROUP BY p.context
+		) p ON p.context = st.context
+		LEFT JOIN (
+			SELECT c.context, count(*) AS total
+			FROM k8s_container c
+			JOIN k8s_namespace n
+			  ON n.source_id = c.source_id AND n.context = c.context AND n.name = c.namespace
+			WHERE c.source_id = $1 GROUP BY c.context
+		) c ON c.context = st.context
+		WHERE st.source_id = $1
+		ORDER BY st.context`, sourceID); err != nil {
+		return nil, mapErr(err)
+	}
+	return rows, nil
+}
+
+var k8sPodSortColumns = map[store.K8sPodSort]string{
+	store.K8sPodSortContext:   "p.context",
+	store.K8sPodSortNamespace: "p.namespace",
+	store.K8sPodSortPod:       "p.name",
+	store.K8sPodSortPhase:     "p.phase",
+	store.K8sPodSortNode:      "p.node",
+	store.K8sPodSortWorkload:  "COALESCE(p.workload_name, '')",
+}
+
+func (s *Store) ListK8sPodsPage(ctx context.Context, in store.K8sPodListParams) ([]store.K8sPodListRow, int, error) {
+	if len(in.Contexts) == 0 {
+		return []store.K8sPodListRow{}, 0, nil
+	}
+	var args sqlArgs
+	from := `
+		FROM k8s_pod p
+		JOIN k8s_namespace n
+		  ON n.source_id = p.source_id AND n.context = p.context AND n.name = p.namespace` +
+		whereSQL(
+			"p.source_id = "+args.add(in.SourceID),
+			"p.context = ANY("+args.add(in.Contexts)+"::text[])",
+			searchClause(&args, in.Search, "p.context", "p.namespace", "p.name", "p.phase", "p.node", "p.workload_name"),
+		)
+
+	var total int
+	if err := s.q.QueryRow(ctx, `SELECT count(*)`+from, args...).Scan(&total); err != nil {
+		return nil, 0, mapErr(err)
+	}
+	if total == 0 {
+		return []store.K8sPodListRow{}, 0, nil
+	}
+	column, ok := k8sPodSortColumns[in.Sort]
+	if !ok {
+		column = "p.context"
+	}
+	query := `
+		SELECT p.context, p.namespace, p.name AS pod, p.phase, p.node,
+		       COALESCE(p.workload_kind, '') AS workload_kind,
+		       COALESCE(p.workload_name, '') AS workload` +
+		from + orderSQL("", column, in.Desc, "p.context, p.namespace, p.name") + windowSQL(&args, in.Window)
+	rows := []store.K8sPodListRow{}
+	if err := pgxscan.Select(ctx, s.q, &rows, query, args...); err != nil {
+		return nil, 0, mapErr(err)
+	}
+	return rows, total, nil
 }
 
 func (s *Store) DeleteK8sSourceData(ctx context.Context, sourceID int64) error {

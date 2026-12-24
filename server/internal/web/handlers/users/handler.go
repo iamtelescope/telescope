@@ -37,6 +37,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/ui/v1/rbac/users", h.postCreateUser)
 	r.POST("/ui/v1/rbac/users/:username/set-active", h.postSetUserActive)
 	r.POST("/ui/v1/rbac/users/:username/regenerate-invite", h.postRegenerateInvite)
+	r.POST("/ui/v1/rbac/users/:username/unmanage", h.postUnmanage)
 }
 
 func (h *Handler) caller(c *gin.Context) (model.Principal, bool) {
@@ -169,4 +170,15 @@ func (h *Handler) postRegenerateInvite(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, response.New().WithData(regeneratedInviteResponse{InviteCode: result.Code}))
+}
+
+func (h *Handler) postUnmanage(c *gin.Context) {
+	caller, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	if _, _, err := h.svc.SetManager(webresp.Unmanaging(c), caller, c.Param("username"), "", ""); domainActionError(c, err) {
+		return
+	}
+	webresp.Unmanaged(c)
 }

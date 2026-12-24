@@ -10,6 +10,25 @@ import (
 )
 
 func SetManager(ctx context.Context, rec *audit.Recorder, s audit.TxStore, t SetTarget, uid, manager string) (Binding, error) {
+	return setManager(ctx, rec, s, t, manager, func(tx store.Store) (store.RoleBindingRow, error) {
+		return tx.GetRoleBindingByUID(ctx, t.Object, t.ObjectID, uid)
+	})
+}
+
+func SetManagerOf(ctx context.Context, rec *audit.Recorder, s audit.TxStore, t SetTarget, sub Subject, role, manager string) (Binding, error) {
+	return setManager(ctx, rec, s, t, manager, func(tx store.Store) (store.RoleBindingRow, error) {
+		key, missing, err := Resolve(ctx, tx, t.ObjectID, sub, role)
+		if err != nil {
+			return store.RoleBindingRow{}, err
+		}
+		if missing != "" {
+			return store.RoleBindingRow{}, store.ErrNotFound
+		}
+		return tx.GetRoleBinding(ctx, t.Object, key)
+	})
+}
+
+func setManager(ctx context.Context, rec *audit.Recorder, s audit.TxStore, t SetTarget, manager string, find func(store.Store) (store.RoleBindingRow, error)) (Binding, error) {
 	var row store.RoleBindingRow
 	var ev audit.Event
 	err := audit.InTx(ctx, s, func(tx store.Store) error {
@@ -17,7 +36,7 @@ func SetManager(ctx context.Context, rec *audit.Recorder, s audit.TxStore, t Set
 			return err
 		}
 		var err error
-		row, err = tx.GetRoleBindingByUID(ctx, t.Object, t.ObjectID, uid)
+		row, err = find(tx)
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrNotFound
 		}

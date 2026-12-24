@@ -24,6 +24,8 @@ export interface RbacUser {
     is_active: boolean
     /** "local", "github" or "oidc:<slug>" -- invite-code actions only make sense for "local". */
     provider: string
+    /** The login at the provider, as of the last sign-in. Only for GitHub; absent until a sign-in tells it. */
+    provider_login?: string
     /** A local user created via invite who has not yet redeemed it. Always false for a non-local user. */
     pending: boolean
     /** When the outstanding invite stops working. Null unless `pending`. */
@@ -45,6 +47,9 @@ export interface RbacGroupMember {
     is_active: boolean
     /** Null for a member who has never logged in. */
     last_login: string | null
+    /** As in RbacUser. Absent without global_read_user, and for a service account, which does not sign in. */
+    provider?: string
+    provider_login?: string
 }
 
 /** A row of the group list: the count, not the members -- those come with the group itself. */

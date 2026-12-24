@@ -14,6 +14,7 @@ import { useAppConfig } from '@/app/BootstrapProvider'
 import { useResponseToast } from '@/app/useResponseToast'
 import { REMOTE_SEARCH_LIMIT, useRemoteSearch } from '@/app/useRemoteSearch'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
+import { unmanageOverride } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { FormField } from '@/components/form/FormField'
 import { SubjectLabel } from '@/components/rbac/SubjectLabel'
@@ -30,6 +31,8 @@ interface OverrideDialogProps {
     base: Limits
     /** Null adds an override; set, it edits that one. */
     editing: GuardrailOverride | null
+    /** The override lost the label of the tool that managed it; the dialog stays open. */
+    onUnmanaged: (override: GuardrailOverride) => void
     onClose: () => void
     onSaved: () => void
 }
@@ -57,7 +60,7 @@ const SUBJECT_KINDS: { value: GuardrailSubjectKind; content: string }[] = [
  * Adds or edits one subject's override. Each limit is as on the resource, the
  * subject's own, or no limit; the timeout has no "no limit".
  */
-export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: OverrideDialogProps) {
+export function OverrideDialog({ kind, slug, base, editing, onUnmanaged, onClose, onSaved }: OverrideDialogProps) {
     const toast = useResponseToast()
     const serverMax = useAppConfig().mcp_logs
     const [draft, setDraft] = useState<OverrideDraft>(() => draftFromOverride(editing, base))
@@ -152,7 +155,18 @@ export function OverrideDialog({ kind, slug, base, editing, onClose, onSaved }: 
             <Dialog.Header caption={editing ? `Override for ${editing.subject.name}` : 'Add an override'} />
             <Dialog.Body>
                 <Flex direction="column" gap="spacing-4" className={styles.body}>
-                    <ManagedAlert manager={editing?.manager} what="override" />
+                    <ManagedAlert
+                        manager={editing?.manager}
+                        what="override"
+                        unmanage={
+                            editing
+                                ? {
+                                      call: () => unmanageOverride(kind, slug, editing.subject),
+                                      done: () => onUnmanaged({ ...editing, manager: undefined }),
+                                  }
+                                : undefined
+                        }
+                    />
                     {editing ? (
                         <SubjectLabel name={editing.subject.name} />
                     ) : (

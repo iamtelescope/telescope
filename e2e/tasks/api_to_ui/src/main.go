@@ -144,6 +144,15 @@ func (apiToUI) Execute(ctx context.Context, in *apitouipb.Input) (*apitouipb.Out
 	}()
 	r.env["TELESCOPE_MANAGED_GROUP"] = managedGroup
 
+	unmanagedGroup := "e2e-api-untf-" + runID
+	if _, err := client.Groups.Create(ctx, &telescopev1.CreateGroupRequest{Group: &telescopev1.Group{Slug: unmanagedGroup, Name: "E2E unmanaged " + runID, Manager: &manager}}); err != nil {
+		return nil, fmt.Errorf("create a managed group: %w", err)
+	}
+	defer func() {
+		_ = client.Groups.Delete(cleanup, &telescopev1.DeleteGroupRequest{Slug: unmanagedGroup, IgnoreManager: true})
+	}()
+	r.env["TELESCOPE_UNMANAGED_GROUP"] = unmanagedGroup
+
 	revokePrefix := "e2e-api-rev-" + runID
 	for _, g := range []struct{ suffix, manager string }{{"-a", ""}, {"-b", manager}} {
 		slug := revokePrefix + g.suffix

@@ -1,0 +1,50 @@
+{
+    "contexts": [
+        { "name": "prod-eu", "cluster": "eks-prod-eu", "user": "admin", "namespace": "default" },
+        { "name": "prod-us", "cluster": "eks-prod-us", "user": "admin", "namespace": "payments" },
+        { "name": "staging", "cluster": "eks-staging", "user": "robot", "namespace": "default" },
+        { "name": "Dev \"local\"", "cluster": "kind-dev", "user": "", "namespace": "default" },
+        { "name": "arn:aws:eks:eu-1:1:cluster/a_b", "cluster": "arn", "user": "50%", "namespace": "x.y" }
+    ],
+    "cases": [
+        { "filter": "name = \"prod-eu\"", "matched": ["prod-eu"] },
+        { "filter": "name = \"prod-eu\" or name = \"staging\"", "matched": ["prod-eu", "staging"] },
+        { "filter": "name = \"PROD-EU\"", "matched": [] },
+        {
+            "filter": "name != \"staging\"",
+            "matched": ["prod-eu", "prod-us", "Dev \"local\"", "arn:aws:eks:eu-1:1:cluster/a_b"]
+        },
+        { "filter": "user = \"admin\" and name != \"prod-us\"", "matched": ["prod-eu"] },
+        { "filter": "name = \"staging\" or user = \"admin\" and namespace = \"payments\"", "matched": ["prod-us", "staging"] },
+        { "filter": "(name = \"staging\" or user = \"admin\") and namespace = \"default\"", "matched": ["prod-eu", "staging"] },
+        { "filter": "not (user = \"admin\")", "matched": ["staging", "Dev \"local\"", "arn:aws:eks:eu-1:1:cluster/a_b"] },
+        { "filter": "not user = \"admin\" and namespace = \"default\"", "matched": ["staging", "Dev \"local\""] },
+        { "filter": "name = \"Dev \\\"local\\\"\"", "matched": ["Dev \"local\""] },
+        { "filter": "name like \"prod-%\"", "matched": ["prod-eu", "prod-us"] },
+        { "filter": "name ilike \"DEV%\"", "matched": ["Dev \"local\""] },
+        { "filter": "name not like \"%-%\"", "matched": ["staging", "Dev \"local\""] },
+        { "filter": "cluster like \"eks-prod-__\"", "matched": ["prod-eu", "prod-us"] },
+        { "filter": "name in [\"prod-eu\", \"staging\"]", "matched": ["prod-eu", "staging"] },
+        {
+            "filter": "name not in [\"prod-eu\", \"staging\"]",
+            "matched": ["prod-us", "Dev \"local\"", "arn:aws:eks:eu-1:1:cluster/a_b"]
+        },
+        { "filter": "name in [\"Dev \\\"local\\\"\"]", "matched": ["Dev \"local\""] },
+        {
+            "filter": "(user = \"admin\" or name = \"staging\") and name in [\"prod-eu\", \"staging\"] and name not in [\"staging\"]",
+            "matched": ["prod-eu"]
+        },
+        { "filter": "namespace has \"pay\"", "matched": ["prod-us"] },
+        { "filter": "user", "matched": ["prod-eu", "prod-us", "staging", "arn:aws:eks:eu-1:1:cluster/a_b"] },
+        { "filter": "not user", "matched": ["Dev \"local\""] },
+        { "filter": "user = \"\"", "matched": ["Dev \"local\""] },
+        { "filter": "namespace = 'x.y'", "matched": ["arn:aws:eks:eu-1:1:cluster/a_b"] },
+        { "filter": "name > \"prod-f\"", "matched": ["prod-us", "staging"] },
+        { "filter": "region = \"eu\"", "matched": [] },
+        { "filter": "region != \"eu\"", "matched": [] },
+        { "filter": "name =", "matched": [] },
+        { "filter": "name ~ \"^prod\"", "matched": ["prod-eu", "prod-us"], "server_only": true },
+        { "filter": "name !~ \"(?i)dev|prod\"", "matched": ["staging", "arn:aws:eks:eu-1:1:cluster/a_b"], "server_only": true }
+    ],
+    "invalid": ["name = \"a\" or", "(name = \"a\"", "   "]
+}

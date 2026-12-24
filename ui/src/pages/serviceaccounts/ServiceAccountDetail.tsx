@@ -54,7 +54,7 @@ import { grantServiceAccountGlobalRole, revokeServiceAccountGlobalRole } from '@
 import { listGrantableRoles, type GrantableRole } from '@/api/roles'
 import { canGrantGlobalRole } from '@/api/types'
 import { useCurrentUser } from '@/app/BootstrapProvider'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useAbortableEffect } from '@/app/useAbortableEffect'
 import { useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
@@ -77,8 +77,9 @@ import { SubjectLabel } from '@/components/rbac/SubjectLabel'
 import { TokensPanel } from '@/components/tokens/TokensPanel'
 import { SubjectOverrides, SubjectOverridesSkeleton } from '@/guardrails/SubjectOverrides'
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
+import { unmanageGlobalRole, unmanageRoleBinding, unmanageServiceAccount } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import { AccountStatus, describeOwners } from './ServiceAccounts'
 import styles from './ServiceAccountDetail.module.css'
 
@@ -187,6 +188,10 @@ export function ServiceAccountDetail() {
     )
     const revoke = useCallback(
         (subject: Subject, role: string) => revokeServiceAccountRole(accountSlug, subject, role),
+        [accountSlug],
+    )
+    const unmanage = useCallback(
+        (subject: Subject, role: string) => unmanageRoleBinding('service-accounts', accountSlug, subject, role),
         [accountSlug],
     )
     const listTokens = useCallback(
@@ -351,7 +356,18 @@ export function ServiceAccountDetail() {
                 </Flex>
             }
         >
-            <ManagedAlert manager={account.manager} what="service account" />
+            <ManagedAlert
+                manager={account.manager}
+                what="service account"
+                unmanage={
+                    canEditAccount(account)
+                        ? {
+                              call: () => unmanageServiceAccount(account.slug),
+                              done: () => setAccount({ ...account, manager: undefined }),
+                          }
+                        : undefined
+                }
+            />
             <div className={current === 'overview' ? styles.overview : styles.hidden}>
                 {account.has_active_owner === false && (
                     <Alert
@@ -389,10 +405,10 @@ export function ServiceAccountDetail() {
                         </DefinitionList.Item>
                         <DefinitionList.Item name="Tokens">{account.token_count}</DefinitionList.Item>
                         <DefinitionList.Item name="Last used">
-                            {account.token_last_used_at ? formatDateTime(account.token_last_used_at) : DASH}
+                            {account.token_last_used_at ? <Timestamp value={account.token_last_used_at} /> : DASH}
                         </DefinitionList.Item>
                         <DefinitionList.Item name="Created">
-                            {formatDateTime(account.created_at)}
+                            <Timestamp value={account.created_at} />
                             {account.created_by ? ` by ${account.created_by}` : ''}
                         </DefinitionList.Item>
                     </DefinitionList>
@@ -407,6 +423,7 @@ export function ServiceAccountDetail() {
                         list={listBindings}
                         grant={grant}
                         revoke={revoke}
+                        unmanage={unmanage}
                         revokeWarning={revokeWarning}
                     />
                 </div>
@@ -625,13 +642,15 @@ function GrantedRoles({
             id: 'role',
             name: 'Role',
             meta: { sort: true },
-            template: (g) => (
-                <Flex gap="spacing-2" alignItems="center" wrap>
-                    <span>{g.role || 'member'}</span>
-                    <ManagedLabel manager={g.manager} />
-                </Flex>
-            ),
+            template: (g) => <span>{g.role || 'member'}</span>,
         },
+        managedColumn((g) => g.manager, {
+            what: 'role binding',
+            of: (g) =>
+                mayGrantGlobal && g.kind === 'global'
+                    ? { call: () => unmanageGlobalRole('service-accounts', name, g.role), done: list.reload }
+                    : undefined,
+        }),
         ...(mayGrantGlobal
             ? [
                   {

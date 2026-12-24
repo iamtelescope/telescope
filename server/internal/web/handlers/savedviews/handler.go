@@ -29,6 +29,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/sources/:slug/saved-views/:view_slug", h.getOne)
 	r.PATCH("/ui/v1/sources/:slug/saved-views/:view_slug", h.patchOne)
 	r.DELETE("/ui/v1/sources/:slug/saved-views/:view_slug", h.deleteOne)
+	r.POST("/ui/v1/sources/:slug/saved-views/:view_slug/unmanage", h.postUnmanage)
 }
 
 func (h *Handler) caller(c *gin.Context) (model.Principal, bool) {
@@ -161,6 +162,27 @@ func (h *Handler) patchOne(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().WithData(toSavedViewResponse(v)).AddMessage("View has been updated"))
+}
+
+func (h *Handler) postUnmanage(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	_, fieldErrs, err := h.svc.Update(webresp.Unmanaging(c), u, c.Param("slug"), c.Param("view_slug"),
+		svdomain.UpdateInput{ManagedBy: webresp.NoManager()}, patch.Of())
+	switch {
+	case errors.Is(err, svdomain.ErrInsufficientPermissions):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("insufficient permissions"))
+	case errors.Is(err, svdomain.ErrNotFound):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("saved view not found"))
+	case err != nil:
+		webresp.Internal(c, err)
+	case len(fieldErrs) > 0:
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fieldErrs, nil))
+	default:
+		webresp.Unmanaged(c)
+	}
 }
 
 func (h *Handler) deleteOne(c *gin.Context) {

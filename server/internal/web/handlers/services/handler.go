@@ -29,6 +29,7 @@ func NewHandler(svc servicesdomain.Service) *Handler {
 func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/ui/v1/services/test-connection/:kind", h.postTestConnection)
 	r.POST("/ui/v1/services/get-source-schema/:kind", h.postGetSourceSchema)
+	r.POST("/ui/v1/services/preview-namespaces/:kind", h.postPreviewNamespaces)
 	h.registerBrowse(r)
 }
 
@@ -52,6 +53,21 @@ func (h *Handler) postGetSourceSchema(c *gin.Context) {
 		return
 	}
 	data, fieldErrs, err := h.svc.GetSchema(c.Request.Context(), caller, c.Param("kind"), in)
+	h.write(c, data, fieldErrs, err)
+}
+
+func (h *Handler) postPreviewNamespaces(c *gin.Context) {
+	caller, body, ok := h.prepare(c)
+	if !ok {
+		return
+	}
+	var req namespacePreviewRequest
+	if err := json.Unmarshal(body, &req); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	data, fieldErrs, err := h.svc.PreviewNamespaces(c.Request.Context(), caller, c.Param("kind"),
+		servicesdomain.NamespacePreviewInput{Connection: req.Connection, Data: req.Data})
 	h.write(c, data, fieldErrs, err)
 }
 

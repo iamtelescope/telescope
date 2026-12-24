@@ -320,7 +320,7 @@ type updateLimitsIn struct {
 	limitResourceIn
 	limitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits to remove, for example rate. The timeout cannot be removed."`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type overrideRefIn struct {
@@ -332,6 +332,7 @@ type createOverrideIn struct {
 	limitResourceIn
 	limitSubjectIn
 	overrideLimitsIn
+	managerIn
 }
 
 type updateOverrideIn struct {
@@ -339,7 +340,7 @@ type updateOverrideIn struct {
 	limitSubjectIn
 	overrideLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits that follow the connection or source again, for example timeout"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type listOverridesIn struct {
@@ -395,19 +396,20 @@ func (in systemLimitsIn) rates() (api, mcp *guardrailsdomain.Rate, given []strin
 type updateSystemLimitsIn struct {
 	systemLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits to remove: api_rate_per_user, mcp_rate_per_user"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type createSystemOverrideIn struct {
 	limitSubjectIn
 	systemLimitsIn
+	managerIn
 }
 
 type updateSystemOverrideIn struct {
 	limitSubjectIn
 	systemLimitsIn
 	Clear []string `json:"clear,omitempty" jsonschema:"names of limits that follow the system limit again: api_rate_per_user, mcp_rate_per_user"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type systemLimitsOut struct {
@@ -491,10 +493,11 @@ func (d Deps) guardrailTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			mask, err := clearArg(in.Clear, given, clearableLimits)
+			mask, err := clearArg(in.Clear, in.named(given), clearableLimits)
 			if err != nil {
 				return "", err
 			}
+			limits.ManagedBy = in.Manager
 			l, fieldErrs, err := d.Guardrails.Update(ctx, caller, in.resource(), limits, mask)
 			if err != nil {
 				return "", err
@@ -600,6 +603,7 @@ func (d Deps) guardrailTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
+			limits.ManagedBy = in.Manager
 			o, fieldErrs, err := d.Guardrails.CreateOverride(ctx, caller, in.resource(), in.subject(), limits)
 			if err != nil {
 				return "", err
@@ -623,10 +627,11 @@ func (d Deps) guardrailTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			mask, err := clearArg(in.Clear, given, clearableOverride)
+			mask, err := clearArg(in.Clear, in.named(given), clearableOverride)
 			if err != nil {
 				return "", err
 			}
+			limits.ManagedBy = in.Manager
 			o, fieldErrs, err := d.Guardrails.UpdateOverride(ctx, caller, in.resource(), in.subject(), limits, mask)
 			if err != nil {
 				return "", err
@@ -712,11 +717,11 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			mask, err := clearArg(in.Clear, given, guardrailsdomain.SystemFields)
+			mask, err := clearArg(in.Clear, in.named(given), guardrailsdomain.SystemFields)
 			if err != nil {
 				return "", err
 			}
-			l, fieldErrs, err := d.Guardrails.UpdateSystem(ctx, caller, guardrailsdomain.SystemLimits{APIRatePerUser: api, MCPRatePerUser: mcp}, mask)
+			l, fieldErrs, err := d.Guardrails.UpdateSystem(ctx, caller, guardrailsdomain.SystemLimits{APIRatePerUser: api, MCPRatePerUser: mcp, ManagedBy: in.Manager}, mask)
 			if err != nil {
 				return "", err
 			}
@@ -776,7 +781,7 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			o, fieldErrs, err := d.Guardrails.CreateSystemOverride(ctx, caller, in.subject(), guardrailsdomain.SystemOverrideLimits{APIRatePerUser: api, MCPRatePerUser: mcp})
+			o, fieldErrs, err := d.Guardrails.CreateSystemOverride(ctx, caller, in.subject(), guardrailsdomain.SystemOverrideLimits{APIRatePerUser: api, MCPRatePerUser: mcp, ManagedBy: in.Manager})
 			if err != nil {
 				return "", err
 			}
@@ -799,11 +804,11 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			mask, err := clearArg(in.Clear, given, guardrailsdomain.SystemFields)
+			mask, err := clearArg(in.Clear, in.named(given), guardrailsdomain.SystemFields)
 			if err != nil {
 				return "", err
 			}
-			o, fieldErrs, err := d.Guardrails.UpdateSystemOverride(ctx, caller, in.subject(), guardrailsdomain.SystemOverrideLimits{APIRatePerUser: api, MCPRatePerUser: mcp}, mask)
+			o, fieldErrs, err := d.Guardrails.UpdateSystemOverride(ctx, caller, in.subject(), guardrailsdomain.SystemOverrideLimits{APIRatePerUser: api, MCPRatePerUser: mcp, ManagedBy: in.Manager}, mask)
 			if err != nil {
 				return "", err
 			}
@@ -852,7 +857,14 @@ func (d Deps) systemTools() []mcpapi.Tool {
 			Visible:     settings,
 			Errors:      limitErrors,
 		}, func(ctx context.Context, caller model.Principal, in updateSettingsIn) (string, error) {
-			s, fieldErrs, err := d.Settings.Update(ctx, caller, settingsdomain.Settings{MCPAccess: settingsdomain.MCPAccess(in.MCPAccess)}, []string{settingsdomain.FieldMCPAccess})
+			var given []string
+			if in.MCPAccess != "" {
+				given = append(given, settingsdomain.FieldMCPAccess)
+			}
+			if given = in.named(given); len(given) == 0 {
+				return "", mcpapi.Refuse(nothingToChange)
+			}
+			s, fieldErrs, err := d.Settings.Update(ctx, caller, settingsdomain.Settings{MCPAccess: settingsdomain.MCPAccess(in.MCPAccess), ManagedBy: in.Manager}, given)
 			if err != nil {
 				return "", err
 			}
@@ -878,8 +890,8 @@ func managerText(label *string) string {
 }
 
 type updateSettingsIn struct {
-	MCPAccess string `json:"mcp_access" jsonschema:"off, permission or everyone"`
-	mcpapi.ManagerArg
+	MCPAccess string `json:"mcp_access,omitempty" jsonschema:"off, permission or everyone"`
+	managerChangeIn
 }
 
 type listAuditIn struct {

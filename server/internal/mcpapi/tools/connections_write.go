@@ -123,6 +123,7 @@ type createConnectionIn struct {
 	Slug        string             `json:"slug,omitempty" jsonschema:"the identifier; made from the name when it is not given"`
 	Description string             `json:"description,omitempty"`
 	Config      connectionConfigIn `json:"config" jsonschema:"the settings of the kind"`
+	managerIn
 }
 
 type updateConnectionIn struct {
@@ -130,7 +131,7 @@ type updateConnectionIn struct {
 	Name        *string             `json:"name,omitempty" jsonschema:"a new name"`
 	Description *string             `json:"description,omitempty" jsonschema:"a new description"`
 	Config      *connectionConfigIn `json:"config,omitempty" jsonschema:"only the settings to change; the others stay"`
-	mcpapi.ManagerArg
+	managerChangeIn
 }
 
 type connectionSlugIn struct {
@@ -161,7 +162,7 @@ func (d Deps) connectionWriteTools() []mcpapi.Tool {
 				return "", err
 			}
 			c, fieldErrs, err := d.Connections.Create(ctx, caller, connsdomain.Input{
-				Kind: in.Kind, Slug: in.Slug, Name: in.Name, Description: in.Description, Data: data,
+				Kind: in.Kind, Slug: in.Slug, Name: in.Name, Description: in.Description, Data: data, ManagedBy: in.Manager,
 			})
 			if err != nil {
 				return "", err
@@ -186,7 +187,7 @@ func (d Deps) connectionWriteTools() []mcpapi.Tool {
 			if err != nil {
 				return "", err
 			}
-			change := connsdomain.Input{}
+			change := connsdomain.Input{ManagedBy: in.Manager}
 			var paths []string
 			if in.Name != nil {
 				change.Name = *in.Name
@@ -208,7 +209,7 @@ func (d Deps) connectionWriteTools() []mcpapi.Tool {
 					paths = append(paths, "data."+name)
 				}
 			}
-			if len(paths) == 0 {
+			if len(paths) == 0 && in.Manager == nil {
 				return "", mcpapi.Refuse(nothingToChange)
 			}
 			c, fieldErrs, err := d.Connections.Update(ctx, caller, in.Slug, change, patch.Of(paths...), connsdomain.RetargetNever)

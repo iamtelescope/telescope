@@ -2,6 +2,75 @@
 title: Changelog
 ---
 
+## Unreleased
+
+:::caution[Caution]
+
+This release requires database migrations to be run. See
+[Database migrations](/howto/migrations) for instructions.
+
+:::
+
+### Kubernetes
+
+- **Show contexts** in the form of a Kubernetes connection in **Kubeconfig** mode
+  lists every context of the kubeconfig and marks the ones that the filter
+  keeps. It asks no cluster. A context is tested by itself, or all matched ones
+  after a confirmation. **Include** and **Exclude** add chips that narrow the
+  filter. The review step says how many contexts match. This replaces **Test connectivity**
+  in this mode.
+- **Show namespaces** in the form of a Kubernetes source shows which namespaces
+  the settings on the screen keep in each context, before you save.
+- The **Status** tab of a Kubernetes source lists each context with its state,
+  the time of its last full listing, the number of namespaces, pods and
+  containers, and its error, also for a context that was collected before and
+  fails now. It names the server process that collects.
+- Two new tabs of a Kubernetes source: **Collected**, the pods that the collector
+  holds, and **Collector**, the failures of each context and the time of its last
+  event.
+
+### Web interface
+
+- A menu beside the name of a source in the explorer opens the source, its
+  form, its access control and its status.
+- **Add defaults** in the severity rules of a source adds mappings for the
+  common names of the levels, and only those that are missing. The form says
+  when mappings do nothing because there is no extraction rule.
+- **Use default kubeconfig** in the form of a Kubernetes connection fills in the
+  first path that the server config allows.
+- The audit log shows an icon for how a change came in. For a call to the API,
+  it names telescopectl and the Terraform provider by their User-Agent. The open
+  record stays marked in the table.
+- The page of a role says what each permission allows in full, in columns of its
+  own. Long lists of permissions are folded, with **show N more**.
+- A column in the form of a source opens with a click anywhere on its header.
+- Side panels have a visible edge in the dark theme, and the text of a table
+  lines up with the heading above it.
+- A wide table scrolls sideways in its own frame, not with the page.
+- Dates have one format everywhere, `2026-12-23 14:05:09`, in the time zone of
+  the browser. A tooltip gives the distance, UTC and the name of the zone.
+- The audit log sorts by any column, and the names of objects in it are links.
+  **Reset to default** in **Columns** brings the first set of columns back.
+- The page of a user and the members of a group show where an account signs in:
+  local, GitHub or the OIDC provider. A GitHub account links to its profile after
+  its next sign-in. In a group this needs the permission `global_read_user`.
+- **Managed by** is a column of its own in every list. **Remove from ...
+  management** removes the label of the tool from an object or a role binding.
+- A closed column in the form of a source shows its settings as icons that you
+  can click, and a search narrows the list of columns.
+
+### CLI
+
+- `unmanage` removes the label of the tool that manages an object:
+  `telescopectl source unmanage SLUG`. Every kind of object with a label has it.
+  `binding list -o wide` shows the label and the `uid` of a binding.
+
+### MCP
+
+- The tools that create or change an object, and `grant_role`, take `manager`.
+  An empty one removes the label. The new tools `set_user_manager` and
+  `set_role_binding_manager` do the same for a user and a role binding.
+
 ## 2026.12.23
 
 Version: **1.2.0**

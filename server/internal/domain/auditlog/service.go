@@ -37,6 +37,7 @@ type Query struct {
 	// cursor: for a reader with a pager over a window fixed when it ran.
 	Counted bool
 	Offset  int
+	OrderBy string
 }
 
 type Object struct {
@@ -48,6 +49,7 @@ type Page struct {
 	Events        []store.AuditEvent
 	NextPageToken string
 	Total         int
+	Links         []Links
 }
 
 type Service interface {
@@ -96,7 +98,7 @@ func (svc *service) List(ctx context.Context, caller model.Principal, q Query) (
 	if !ok {
 		return Page{}, ErrForbidden
 	}
-	return svc.page(ctx, store.AuditListParams{}, q, true)
+	return svc.page(ctx, caller, store.AuditListParams{}, q, true)
 }
 
 func (svc *service) Mine(ctx context.Context, caller model.Principal, q Query) (Page, error) {
@@ -113,7 +115,7 @@ func (svc *service) Mine(ctx context.Context, caller model.Principal, q Query) (
 	if caller.Kind == store.UserKindServiceAccount {
 		kind = audit.TargetServiceAccount
 	}
-	return svc.page(ctx, store.AuditListParams{TargetOrSubject: &store.AuditTarget{Kind: kind, ID: caller.ID}}, q, true)
+	return svc.page(ctx, caller, store.AuditListParams{TargetOrSubject: &store.AuditTarget{Kind: kind, ID: caller.ID}}, q, true)
 }
 
 func (svc *service) History(ctx context.Context, caller model.Principal, obj Object, q Query) (Page, error) {
@@ -135,7 +137,7 @@ func (svc *service) History(ctx context.Context, caller model.Principal, obj Obj
 	case audit.TargetUser, audit.TargetGroup, audit.TargetServiceAccount:
 		p = store.AuditListParams{TargetOrSubject: &target}
 	}
-	return svc.page(ctx, p, q, whole)
+	return svc.page(ctx, caller, p, q, whole)
 }
 
 func (svc *service) resolve(ctx context.Context, caller model.Principal, obj Object) (store.AuditTarget, []string, error) {
@@ -231,7 +233,7 @@ func decodeCursor(token string) (*store.AuditCursor, error) {
 	return &store.AuditCursor{Time: c.Time, ID: c.ID}, nil
 }
 
-func (svc *service) page(ctx context.Context, p store.AuditListParams, q Query, showClient bool) (Page, error) {
+func (svc *service) page(ctx context.Context, caller model.Principal, p store.AuditListParams, q Query, showClient bool) (Page, error) {
 	if q.From.IsZero() {
 		return Page{}, listing.Invalid("start_time", "is required")
 	}
@@ -268,7 +270,14 @@ func (svc *service) page(ctx context.Context, p store.AuditListParams, q Query, 
 		return Page{}, nil
 	}
 	if q.Counted {
-		return svc.counted(ctx, p, q, size, showClient)
+		order, ordered, err := audit.Filter.OrderBy(q.OrderBy, hidden...)
+		if err != nil {
+			return Page{}, err
+		}
+		if ordered {
+			p.OrderColumn, p.OrderDesc = order.Column, order.Desc
+		}
+		return svc.counted(ctx, caller, p, q, size, showClient)
 	}
 	if q.PageToken != "" {
 		if p.Cursor, err = decodeCursor(q.PageToken); err != nil {
@@ -298,7 +307,7 @@ func hideClient(events []store.AuditEvent, show bool) {
 	}
 }
 
-func (svc *service) counted(ctx context.Context, p store.AuditListParams, q Query, size int, showClient bool) (Page, error) {
+func (svc *service) counted(ctx context.Context, caller model.Principal, p store.AuditListParams, q Query, size int, showClient bool) (Page, error) {
 	if q.Offset < 0 {
 		return Page{}, listing.Invalid("offset", "must not be negative")
 	}
@@ -312,5 +321,9 @@ func (svc *service) counted(ctx context.Context, p store.AuditListParams, q Quer
 		return Page{}, err
 	}
 	hideClient(rows, showClient)
-	return Page{Events: rows, Total: total}, nil
+	links, err := svc.links(ctx, caller, rows)
+	if err != nil {
+		return Page{}, err
+	}
+	return Page{Events: rows, Total: total, Links: links}, nil
 }

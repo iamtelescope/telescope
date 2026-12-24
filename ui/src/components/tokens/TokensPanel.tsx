@@ -6,7 +6,7 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 import { expiresWithin, isExpired, type ApiToken, type CreateTokenInput } from '@/api/apitokens'
 import type { UIResponse } from '@/api/http'
 import type { ListParams, Page } from '@/api/listing'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useResponseToast } from '@/app/useResponseToast'
 import { useServerList } from '@/app/useServerList'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -25,12 +25,20 @@ function Expiry({ token }: { token: ApiToken }) {
         return <>Never</>
     }
     if (isExpired(token)) {
-        return <Label theme="danger">Expired {formatDateTime(token.expires_at)}</Label>
+        return (
+            <Label theme="danger">
+                Expired <Timestamp value={token.expires_at} />
+            </Label>
+        )
     }
     if (expiresWithin(token, EXPIRY_WARNING_DAYS)) {
-        return <Label theme="warning">{formatDateTime(token.expires_at)}</Label>
+        return (
+            <Label theme="warning">
+                <Timestamp value={token.expires_at} />
+            </Label>
+        )
     }
-    return <>{formatDateTime(token.expires_at)}</>
+    return <Timestamp value={token.expires_at} />
 }
 
 const columns: DataTableColumn<ApiToken>[] = [
@@ -68,7 +76,7 @@ const columns: DataTableColumn<ApiToken>[] = [
         width: 175,
         className: styles.shrink,
         meta: { shrink: true },
-        template: (token) => (token.last_used_at ? formatDateTime(token.last_used_at) : DASH),
+        template: (token) => (token.last_used_at ? <Timestamp value={token.last_used_at} /> : DASH),
     },
     {
         id: 'created',
@@ -77,7 +85,7 @@ const columns: DataTableColumn<ApiToken>[] = [
         className: styles.shrink,
         meta: { sort: true, shrink: true },
         // Server sends UTC as 2006-01-02T15:04:05Z.
-        template: (token) => formatDateTime(token.created),
+        template: (token) => <Timestamp value={token.created} />,
     },
 ]
 

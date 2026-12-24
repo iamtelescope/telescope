@@ -92,6 +92,7 @@ type Service interface {
 	RevokeGlobalRole(ctx context.Context, caller model.Principal, s rolebinding.Subject, role string, opts rolebinding.Options) (FieldErrors, error)
 	SetGlobalRoleBindings(ctx context.Context, caller model.Principal, in rolebinding.SetInput) (rolebinding.SetResult, FieldErrors, error)
 	SetGlobalRoleBindingManager(ctx context.Context, caller model.Principal, uid, manager string) (rolebinding.Binding, error)
+	SetGlobalRoleManager(ctx context.Context, caller model.Principal, s rolebinding.Subject, role, manager string) (rolebinding.Binding, error)
 	GlobalRoleBindingRevision(ctx context.Context, caller model.Principal) (string, error)
 	GrantGlobalRoleToGroup(ctx context.Context, caller model.Principal, slug string, role string) error
 	RevokeGlobalRoleFromGroup(ctx context.Context, caller model.Principal, slug string, role string) error
@@ -600,9 +601,18 @@ func (svc *service) ListGroupMembers(ctx context.Context, caller model.Principal
 	if err != nil {
 		return listing.Result[GroupMember]{}, err
 	}
+	perms, err := rbac.GlobalPermissionsFor(ctx, svc.store, caller)
+	if err != nil {
+		return listing.Result[GroupMember]{}, err
+	}
+	readsUsers := slices.Contains(perms, rbac.PermGlobalReadUser)
 	out := make([]GroupMember, 0, len(rows))
-	for _, m := range rows {
-		out = append(out, groupMemberFromStore(m))
+	for _, row := range rows {
+		m := groupMemberFromStore(row)
+		if !readsUsers {
+			m.Provider, m.ProviderLogin = "", ""
+		}
+		out = append(out, m)
 	}
 	return listing.Result[GroupMember]{Items: out, Total: total}, nil
 }

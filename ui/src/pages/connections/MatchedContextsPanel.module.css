@@ -4,9 +4,13 @@
 
 /*
  * Context names are identifiers, and there can be a lot of them -- a smaller
- * monospace face fits more rows without the panel needing its own scroll
- * region. The list grows to whatever height it needs; the page scrolls.
+ * monospace face fits more rows. The list scrolls inside the panel, so the form
+ * beside it stays where it is.
  */
+.scroll {
+    max-height: calc(100vh - 220px);
+}
+
 .table td {
     font-family: var(--g-font-family-monospace);
     font-size: var(--g-text-code-1-font-size);

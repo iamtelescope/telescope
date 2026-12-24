@@ -4,10 +4,12 @@ import { Button, Flex, Icon, Link, Tab, TabList, TabProvider, Text } from '@grav
 import {
     CircleInfo,
     ClockArrowRotateLeft,
+    Cubes3,
     Database,
     HeartPulse,
     Magnifier,
     Pencil,
+    Pulse,
     ShieldKeyhole,
     Speedometer,
     TrashBin,
@@ -41,14 +43,34 @@ import { GuardrailsPanel, GuardrailsPanelSkeleton } from '@/guardrails/Guardrail
 import { HistoryPanel, HistoryPanelSkeleton } from '@/audit/HistoryPanel'
 import { AccessControlSkeleton } from '@/components/rbac/AccessControl'
 import type { MetadataStatus } from '@/api/explorer'
+import { CollectedPods, CollectedPodsSkeleton } from './CollectedPods'
+import { CollectionContexts, CollectorCounters } from './CollectionTables'
 import { MetadataCollection } from './MetadataCollection'
+import { useSourceCollection } from './useSourceCollection'
 import { StatusPanel, StatusPanelSkeleton } from '@/status/StatusPanel'
+import { unmanageSource } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
 import { SourceAccessControl } from './SourceAccessControl'
 import { SourceSummary } from './SourceSummary'
 import summaryStyles from './SourceSummary.module.css'
 import { draftFromSource } from './sourceDraft'
 import styles from './SourceDetail.module.css'
+
+const TABS = ['access', 'status', 'collected', 'collector', 'guardrails', 'history'] as const
+
+/** What only a source with background collection has: Kubernetes. */
+function CollectionTabs() {
+    return (
+        <>
+            <Tab value="collected" icon={<Icon data={Cubes3} size={14} />}>
+                Collected
+            </Tab>
+            <Tab value="collector" icon={<Icon data={Pulse} size={14} />}>
+                Collector
+            </Tab>
+        </>
+    )
+}
 
 async function loadSources(search: string, offset: number, signal: AbortSignal): Promise<ListPage<CrumbItem> | null> {
     const response = await listSources({ q: search, offset, limit: CRUMB_SWITCHER_LIMIT }, signal)
@@ -71,10 +93,7 @@ export function SourceDetail() {
     // for status is the point: "the collector for this source is down" is a
     // thing people send each other.
     const urlTab = searchParams.get('tab')
-    const tab =
-        urlTab === 'access' || urlTab === 'status' || urlTab === 'guardrails' || urlTab === 'history'
-            ? urlTab
-            : 'overview'
+    const namedTab = TABS.find((name) => name === urlTab) ?? 'overview'
     const user = useCurrentUser()
 
     const [source, setSource] = useState<Source | null>(null)
@@ -82,9 +101,16 @@ export function SourceDetail() {
     // `metadataLoaded` is what tells those two apart.
     const [metadata, setMetadata] = useState<MetadataStatus | null>(null)
     const [metadataLoaded, setMetadataLoaded] = useState(false)
+    const [metadataGeneration, setMetadataGeneration] = useState(0)
     const [loading, setLoading] = useState(true)
     const [notFound, setNotFound] = useState(false)
     const [confirmOpen, setConfirmOpen] = useState(false)
+    // Which kinds are served from metadata gathered in the background. The
+    // server is the authority -- it answers null for the others -- but the tabs
+    // have to be decided before that answer arrives.
+    const hasCollection = source?.kind === 'kubernetes'
+    const ofCollection = namedTab === 'collected' || namedTab === 'collector'
+    const tab = ofCollection && source && !hasCollection ? 'overview' : namedTab
     const accessOpened = useRef(tab === 'access')
     if (tab === 'access') {
         accessOpened.current = true
@@ -100,6 +126,27 @@ export function SourceDetail() {
     const statusOpened = useRef(tab === 'status')
     if (tab === 'status') {
         statusOpened.current = true
+    }
+    const collectedOpened = useRef(tab === 'collected')
+    if (tab === 'collected') {
+        collectedOpened.current = true
+    }
+    const collectorOpened = useRef(tab === 'collector')
+    if (tab === 'collector') {
+        collectorOpened.current = true
+    }
+    const contexts = useSourceCollection(
+        sourceSlug ?? '',
+        hasCollection && (statusOpened.current || collectorOpened.current),
+    )
+    // The counts above the table of contexts come from another request: both are
+    // asked again, or they would contradict each other.
+    const collection = {
+        ...contexts,
+        reload: () => {
+            contexts.reload()
+            setMetadataGeneration((n) => n + 1)
+        },
     }
     const [deleting, setDeleting] = useState(false)
     // The source picked in the crumb, held until its own fetch lands so the
@@ -135,14 +182,19 @@ export function SourceDetail() {
     useAbortableEffect(
         (signal) => {
             void load(signal)
-            // Its own request rather than part of the source: it describes a
-            // background process, so it moves on its own schedule and a failure
-            // to read it must not stop the page from rendering.
-            //
-            // Cleared first, so switching sources in the crumb cannot show the
-            // previous source's collector next to this source's name.
+            // Switching sources in the crumb must not show the previous
+            // source's collector next to this source's name.
             setMetadata(null)
             setMetadataLoaded(false)
+        },
+        [load],
+    )
+
+    // Its own request rather than part of the source: it describes a background
+    // process, so it moves on its own schedule and a failure to read it must
+    // not stop the page from rendering.
+    useAbortableEffect(
+        (signal) => {
             void getSourceMetadataStatus(sourceSlug ?? '', signal).then((r) => {
                 if (r.aborted) {
                     return
@@ -153,7 +205,7 @@ export function SourceDetail() {
                 }
             })
         },
-        [load],
+        [sourceSlug, metadataGeneration],
     )
 
     const handleDelete = async () => {
@@ -212,6 +264,9 @@ export function SourceDetail() {
                             <Tab value="status" icon={<Icon data={HeartPulse} size={14} />}>
                                 Status
                             </Tab>
+                            {/* The kind is not known yet, so these two are drawn
+                                only when something already says Kubernetes. */}
+                            {(ofCollection || pending?.kind === 'kubernetes') && <CollectionTabs />}
                             <Tab value="history" icon={<Icon data={ClockArrowRotateLeft} size={14} />}>
                                 History
                             </Tab>
@@ -246,6 +301,10 @@ export function SourceDetail() {
                         <AccessControlSkeleton />
                     ) : tab === 'status' ? (
                         <StatusPanelSkeleton />
+                    ) : tab === 'collected' ? (
+                        <CollectedPodsSkeleton />
+                    ) : tab === 'collector' ? (
+                        <CollectorCounters source={collection} />
                     ) : tab === 'guardrails' ? (
                         <GuardrailsPanelSkeleton />
                     ) : tab === 'history' ? (
@@ -284,11 +343,6 @@ export function SourceDetail() {
             </Page>
         )
     }
-
-    // Which kinds are served from metadata gathered in the background. The
-    // server is the authority -- it answers null for the others -- but the tab
-    // has to be decided before that answer arrives.
-    const hasCollection = source.kind === 'kubernetes'
 
     const connection = source.connection
     // Without read access to the connection the server leaves it out, so the
@@ -375,6 +429,7 @@ export function SourceDetail() {
                                 Status
                             </Tab>
                         )}
+                        {hasCollection && <CollectionTabs />}
                         {canViewHistory(user, source) && (
                             <Tab value="history" icon={<Icon data={ClockArrowRotateLeft} size={14} />}>
                                 History
@@ -431,7 +486,18 @@ export function SourceDetail() {
                 </Flex>
             }
         >
-            <ManagedAlert manager={source.manager} what="source" />
+            <ManagedAlert
+                manager={source.manager}
+                what="source"
+                unmanage={
+                    canEditSource(source)
+                        ? {
+                              call: () => unmanageSource(source.slug),
+                              done: () => setSource({ ...source, manager: undefined }),
+                          }
+                        : undefined
+                }
+            />
             <div className={styles.bodyWide}>
                 {/* Both panels stay mounted once opened, so a tab switch does not
                     refetch the bindings -- see ConnectionDetail. */}
@@ -460,7 +526,7 @@ export function SourceDetail() {
                 {hasCollection && (
                     <div className={tab === 'status' ? styles.statusFirst : styles.hidden}>
                         {metadata ? (
-                            <MetadataCollection status={metadata} />
+                            <MetadataCollection status={metadata} lease={collection.status?.lease} />
                         ) : metadataLoaded ? (
                             <Section title="Metadata collection">
                                 <Text variant="body-1" color="secondary">
@@ -470,6 +536,17 @@ export function SourceDetail() {
                         ) : (
                             <SectionSkeleton title="Metadata collection" rows={3} />
                         )}
+                        <CollectionContexts source={collection} />
+                    </div>
+                )}
+                {hasCollection && collectedOpened.current && (
+                    <div className={tab === 'collected' ? undefined : styles.hidden}>
+                        <CollectedPods slug={source.slug} />
+                    </div>
+                )}
+                {hasCollection && collectorOpened.current && (
+                    <div className={tab === 'collector' ? undefined : styles.hidden}>
+                        <CollectorCounters source={collection} />
                     </div>
                 )}
                 {statusOpened.current && canEditSource(source) && (

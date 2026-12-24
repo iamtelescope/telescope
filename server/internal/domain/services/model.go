@@ -11,6 +11,17 @@ type ConnectionOverrides struct {
 	Secrets connections.SecretInput
 }
 
+type ContextTarget struct {
+	Connection string
+	Kind       string
+	Overrides  ConnectionOverrides
+}
+
+type NamespacePreviewInput struct {
+	Connection string
+	Data       json.RawMessage
+}
+
 type SchemaInput struct {
 	Connection string
 	Payload    json.RawMessage

@@ -9,6 +9,7 @@ Available Commands:
   get         Show a role; -o yaml gives a manifest
   list        List roles
   permissions List the permissions a role or a token can hold
+  unmanage    Remove the label of the tool that manages role
   update      Change a custom role
 
 Flags:

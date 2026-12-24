@@ -1416,6 +1416,11 @@ empty string together with `ignore_manager` removes it; without
 `SetUserManager` and `SetRoleBindingManager` change only their label, and
 nothing else of the user or binding.
 
+The web interface (**Remove from ... management**), `telescopectl ... unmanage`
+and the MCP tools (an empty `manager` with `ignore_manager`) remove a label too.
+Each needs the right to change the object, and the audit log records an update
+with the field `manager`.
+
 A change or a delete of an object that another tool manages fails with
 `FAILED_PRECONDITION` and reason `MANAGED_ELSEWHERE`, and nothing is written;
 `metadata.manager` holds the label. Send the call again with `ignore_manager`

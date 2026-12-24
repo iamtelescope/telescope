@@ -1,6 +1,8 @@
 import { DefinitionList, Flex, Label, Text } from '@gravity-ui/uikit'
 
 import type { MetadataStatus } from '@/api/explorer'
+import type { CollectionStatus } from '@/api/sources'
+import { Timestamp } from '@/components/common/Timestamp'
 import { Section } from '@/components/layout/Section'
 import { sinceText } from '@/explorer/collectorStatus'
 
@@ -12,7 +14,14 @@ import { sinceText } from '@/explorer/collectorStatus'
  * down for a day BEFORE anyone complains about stale pods — and it is readable
  * by anyone with `read` on the source, including people who never query it.
  */
-export function MetadataCollection({ status }: { status: MetadataStatus }) {
+export function MetadataCollection({
+    status,
+    lease,
+}: {
+    status: MetadataStatus
+    /** The server process that collects; it arrives with the table of contexts. */
+    lease?: CollectionStatus['lease']
+}) {
     return (
         <Section title="Metadata collection">
             <DefinitionList responsive>
@@ -47,16 +56,18 @@ export function MetadataCollection({ status }: { status: MetadataStatus }) {
                     </Flex>
                 </DefinitionList.Item>
 
-                {/* The reason a context is unreachable is the actionable part,
-                    so it is spelled out here rather than counted. Capped by the
-                    server at 20, and the count above is the true total. */}
-                {status.failed.map((issue) => (
-                    <DefinitionList.Item key={issue.context} name={issue.context}>
-                        <Text variant="body-1" color="danger">
-                            {issue.error}
+                {lease && (
+                    <DefinitionList.Item name="Collected by">
+                        <Text variant="body-1" qa="collection-lease-owner">
+                            {lease.owner}
                         </Text>
                     </DefinitionList.Item>
-                ))}
+                )}
+                {lease && (
+                    <DefinitionList.Item name="Lease renewed">
+                        <Timestamp value={lease.renewed_at} relative />
+                    </DefinitionList.Item>
+                )}
             </DefinitionList>
         </Section>
     )

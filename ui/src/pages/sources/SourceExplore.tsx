@@ -13,6 +13,7 @@ import type { Page as ListPage } from '@/api/listing'
 import { CRUMB_SWITCHER_LIMIT, CrumbSwitcher, type CrumbItem } from '@/components/common/CrumbSwitcher'
 import { ExplorerLoader } from '@/explorer/ExplorerLoader'
 import type { ViewChangeHandler } from '@/explorer/SavedViews'
+import { SourceCrumb } from '@/explorer/SourceMenu'
 
 async function loadUsableSources(
     search: string,
@@ -96,6 +97,10 @@ export function SourceExplore() {
      */
     const onViewChange = useCallback<ViewChangeHandler>(
         (view, options) => {
+            if (options?.inPlace) {
+                setSavedView(view)
+                return
+            }
             navigate(
                 view
                     ? `/explore/logs/${sourceSlug}?view=${encodeURIComponent(view.slug)}`
@@ -122,19 +127,21 @@ export function SourceExplore() {
         {
             text: crumbSource?.name ?? sourceSlug ?? '…',
             node: crumbSource ? (
-                <CrumbSwitcher
-                    current={crumbSource}
-                    // Only sources this reader can query: `use` is what the
-                    // explorer needs, and the Logs list filters the same way.
-                    // A source they can merely read would 403 on arrival.
-                    load={loadUsableSources}
-                    disabled={loading}
-                    filterPlaceholder="Search sources…"
-                    onSelect={(next) => {
-                        setPending(next)
-                        navigate(`/explore/logs/${next.slug}`)
-                    }}
-                />
+                <SourceCrumb source={source && source.slug === sourceSlug ? source : null}>
+                    <CrumbSwitcher
+                        current={crumbSource}
+                        // Only sources this reader can query: `use` is what the
+                        // explorer needs, and the Logs list filters the same way.
+                        // A source they can merely read would 403 on arrival.
+                        load={loadUsableSources}
+                        disabled={loading}
+                        filterPlaceholder="Search sources…"
+                        onSelect={(next) => {
+                            setPending(next)
+                            navigate(`/explore/logs/${next.slug}`)
+                        }}
+                    />
+                </SourceCrumb>
             ) : undefined,
         },
     ]

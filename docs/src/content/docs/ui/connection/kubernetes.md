@@ -56,7 +56,9 @@ Every cluster in a kubeconfig. Under **Kubeconfig from**, choose one:
   encrypted, like a password.
 - **File on the server** – The path to a kubeconfig file the Telescope server
   can read, for example `~/.kube/config`. The path must match one of the masks
-  in the server config; the form lists them under the field. Symlinks and `..`
+  in the server config; the form lists them under the field. **Use default
+  kubeconfig** fills in the first of them that is a plain path; when all of them
+  are masks, there is no such button. Symlinks and `..`
   are resolved before the check. Choosing a path on a saved connection deletes
   its stored content when you save. The form offers this choice only when the
   server config allows at least one path.
@@ -82,6 +84,25 @@ it, and a saved connection in it shows that it does not work.
 :::note[When to use Context FlyQL filter]
 This filter is most useful when using a file path for kubeconfig, as the file might be updated in the future and you want to filter only desired contexts. For YAML-based config, it makes less sense since you can control which contexts are included in the YAML directly.
 :::
+
+**Show contexts** lists every context of the kubeconfig beside the form. It reads
+the kubeconfig and applies the filter, and asks no cluster:
+
+- The contexts that the filter leaves out are dimmed. The heading counts the ones
+  that match, and follows the filter as you type it.
+- The search looks in the name, cluster, user and namespace. Several words must
+  all be found. It only narrows the table and does not change the filter.
+- The icons **Include** and **Exclude** in a row add a chip with the context under
+  the filter; the second click removes it. The chips narrow the filter: a context
+  is kept when the filter matches it, it is one of the included ones (when there
+  are any), and it is not excluded. All of it is saved as one filter,
+  `(filter) and name in [...] and name not in [...]`.
+- **Test** in a row asks that one cluster. **Test all matched** asks every cluster
+  that the filter keeps, a few at a time, after a confirmation; **Cancel** stops
+  it. A cluster that does not answer takes up to 30 seconds.
+
+The review step says how many contexts match, with their names, or **not checked**
+when you did not look at them.
 
 #### In-cluster
 
@@ -112,7 +133,8 @@ A change of auth mode on a saved connection needs the secret of the new mode.
 When you save, the stored secrets of the old mode are deleted.
 
 :::tip[Test before saving]
-Click **Test connectivity** to verify access and see the list of available contexts.
+Click **Test connectivity** to verify access. In **Kubeconfig** mode, use **Show
+contexts** and its tests instead.
 :::
 
 ### Step 2: Naming

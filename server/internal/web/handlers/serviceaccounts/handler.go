@@ -10,6 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	tokensdomain "github.com/iamtelescope/telescope/internal/domain/apitokens"
 	"github.com/iamtelescope/telescope/internal/domain/model"
+	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sadomain "github.com/iamtelescope/telescope/internal/domain/serviceaccounts"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/web/grantable"
@@ -32,10 +33,12 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/service-accounts/:slug", h.getOne)
 	r.PATCH("/ui/v1/service-accounts/:slug", h.patchOne)
 	r.DELETE("/ui/v1/service-accounts/:slug", h.deleteOne)
+	r.POST("/ui/v1/service-accounts/:slug/unmanage", h.postUnmanage)
 	r.GET("/ui/v1/service-accounts/:slug/role-bindings", h.getRoleBindings)
 	r.GET("/ui/v1/service-accounts/:slug/grantable-roles", h.getGrantableRoles)
 	r.POST("/ui/v1/service-accounts/:slug/grant-role", h.postGrantRole)
 	r.POST("/ui/v1/service-accounts/:slug/revoke-role", h.postRevokeRole)
+	r.POST("/ui/v1/service-accounts/:slug/unmanage-role", h.postUnmanageRole)
 	r.GET("/ui/v1/service-accounts/:slug/grants", h.getGrants)
 	r.GET("/ui/v1/service-accounts/:slug/tokens", h.getTokens)
 	r.POST("/ui/v1/service-accounts/:slug/tokens", h.postToken)
@@ -60,6 +63,8 @@ func failed(c *gin.Context, err error) bool {
 	case err == nil:
 		return false
 	case webresp.NotCovered(c, err):
+	case errors.Is(err, rolebinding.ErrNotFound):
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("Grant does not exist"))
 	case errors.Is(err, sadomain.ErrNotFound):
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("service account not found"))
 	case errors.Is(err, sadomain.ErrNoOwner):
@@ -156,6 +161,34 @@ func (h *Handler) patchOne(c *gin.Context) {
 	}
 	c.JSON(http.StatusOK, response.New().WithData(toAccountResponse(out)).
 		AddMessage("Service account "+out.Slug+" has been updated"))
+}
+
+func (h *Handler) postUnmanage(c *gin.Context) {
+	u, ok := caller(c)
+	if !ok {
+		return
+	}
+	_, _, err := h.svc.Update(webresp.Unmanaging(c), u, c.Param("slug"), sadomain.UpdateInput{ManagedBy: webresp.NoManager()})
+	if failed(c, err) {
+		return
+	}
+	webresp.Unmanaged(c)
+}
+
+func (h *Handler) postUnmanageRole(c *gin.Context) {
+	u, ok := caller(c)
+	if !ok {
+		return
+	}
+	var body roleMutationRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body"))
+		return
+	}
+	if _, err := h.svc.SetRoleManager(webresp.Unmanaging(c), u, c.Param("slug"), body.toDomain(), ""); failed(c, err) {
+		return
+	}
+	webresp.Unmanaged(c)
 }
 
 func (h *Handler) deleteOne(c *gin.Context) {

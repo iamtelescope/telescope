@@ -22,9 +22,10 @@
         "sharp": "^0.35.4",
         "starlight-image-zoom": "^0.16.0"
     },
-    "comment:overrides": "svgo 4.1.0 (latest, pulled in by astro) asks for css-what ^7, which is covered by GHSA-2xp8-p559-r942, -9j36-46c5-8qff and the selector re-emit advisory. 8.1.0 is the first fixed release; its only break from 7 is ESM-only, and svgo and css-select load it as ESM. Drop this override once svgo asks for ^8.1 itself.",
+    "comment:overrides": "svgo 4.1.0 (latest, pulled in by astro) asks for css-what ^7, which is covered by GHSA-2xp8-p559-r942, -9j36-46c5-8qff and the selector re-emit advisory. 8.1.0 is the first fixed release; its only break from 7 is ESM-only, and svgo and css-select load it as ESM. Drop this override once svgo asks for ^8.1 itself. css-select 6 (through svgo) asks for domutils ^3, which is covered by GHSA-qx47-vpjg-465w and five more; the fix is only in 4.1, ESM-only as well. Drop this override once svgo takes a css-select that asks for ^4.1.",
     "overrides": {
-        "css-what": "^8.1.0"
+        "css-what": "^8.1.0",
+        "domutils": "^4.1.2"
     },
     "devDependencies": {
         "prettier": "^3.9.7",

@@ -127,6 +127,8 @@ you create or edit a source:
    - Use regex patterns for flexible matching
    - Order patterns from most specific to most general
    - Enable case-insensitive matching as needed
+   - **Add defaults** fills in the common names of the levels
+   - Remapping does nothing without an extraction rule
 
 See the [Source Configuration UI](/ui/source#severity-rules-dockerkubernetes-only) for step-by-step UI instructions and the [Severity Rules How-to Guide](/howto/severity-rules) for practical examples.
 

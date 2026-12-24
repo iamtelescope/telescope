@@ -90,7 +90,7 @@ var grpcCoverage = map[string]coverage{
 	"AccessService.ListRoleBindings":      {tool: "list_role_bindings"},
 	"AccessService.GrantRole":             {tool: "grant_role"},
 	"AccessService.RevokeRole":            {tool: "revoke_role"},
-	"AccessService.SetRoleBindingManager": {skip: "the manager label belongs to the tool that manages the binding; an agent does not take objects over"},
+	"AccessService.SetRoleBindingManager": {tool: "set_role_binding_manager"},
 	"AccessService.SetRoleBindings":       {skip: "the whole list at once is for declarative tools such as Terraform; an agent grants and revokes one role at a time"},
 	"AccessService.ListGrantableRoles":    {skip: "grant_role names the permissions the caller lacks when it refuses"},
 	"AccessService.ListSubjects":          {skip: screenParity},
@@ -98,7 +98,7 @@ var grpcCoverage = map[string]coverage{
 	"UserService.ListUsers":        {tool: "list_users"},
 	"UserService.GetUser":          {tool: "get_user"},
 	"UserService.SetUserActive":    {tool: "set_user_active"},
-	"UserService.SetUserManager":   {skip: "the manager label belongs to the tool that manages the user; an agent does not take objects over"},
+	"UserService.SetUserManager":   {tool: "set_user_manager"},
 	"UserService.CreateUser":       {skip: returnsSecret},
 	"UserService.RegenerateInvite": {skip: returnsSecret},
 

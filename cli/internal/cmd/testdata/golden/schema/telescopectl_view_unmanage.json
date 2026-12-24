@@ -1,0 +1,113 @@
+{
+  "data": {
+    "command": "telescopectl view unmanage",
+    "flags": [
+      {
+        "default": "false",
+        "name": "dry-run",
+        "type": "bool",
+        "usage": "Run every check on the server and change nothing"
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "usage": "Slug of the source"
+      }
+    ],
+    "long": "Removes the label that says which tool, such as Terraform, manages the object. Nothing else about it changes, and Telescope no longer asks before a change.\n\nIf the object stays in the code of that tool, its next run puts the label back. For Terraform, remove the resource from the code and from the state: terraform state rm, or a removed block.",
+    "output": {
+      "description": "telescope.v1.SavedView",
+      "properties": {
+        "columns": {
+          "type": "string"
+        },
+        "context_columns": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "create_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "etag": {
+          "type": "string"
+        },
+        "graph_group_column": {
+          "type": "string"
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "manager": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "owner": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "query": {
+          "type": "string"
+        },
+        "raw_query": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "SAVED_VIEW_SCOPE_UNSPECIFIED",
+            "SAVED_VIEW_SCOPE_PERSONAL",
+            "SAVED_VIEW_SCOPE_SOURCE"
+          ],
+          "type": "string"
+        },
+        "shared": {
+          "type": "boolean"
+        },
+        "show_graph": {
+          "type": "boolean"
+        },
+        "slug": {
+          "type": "string"
+        },
+        "start": {
+          "type": "string"
+        },
+        "time_zone": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        },
+        "update_time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "updater": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rpc": [
+      "telescope.v1.SavedViewService/UpdateSavedView"
+    ],
+    "short": "Remove the label of the tool that manages saved view",
+    "usage": "telescopectl view unmanage <slug> [flags]"
+  },
+  "next": []
+}

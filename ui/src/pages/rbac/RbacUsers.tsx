@@ -7,12 +7,12 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 import { listUsers, userHref, type RbacUser } from '@/api/rbac'
 import { canCreateUser } from '@/api/types'
 import { useCurrentUser } from '@/app/BootstrapProvider'
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { useServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
 import { Page } from '@/components/layout/Page'
 import { InviteLabel } from './inviteStatus'
-import { ManagedLabel } from '@/components/common/ManagedLabel'
+import { managedColumn } from '@/components/common/ManagedLabel'
 import styles from '@/components/common/tableColumns.module.css'
 
 /** The columns marked `sort: true` below -- what /ui/v1/rbac/users orders by. */
@@ -32,8 +32,8 @@ function displayLastName(user: RbacUser): string {
 
 // last_login is nullable on the wire; formatting it blindly renders
 // "Invalid Date" for anyone who has never signed in.
-function displayLastLogin(user: RbacUser): string {
-    return user.last_login ? formatDateTime(user.last_login) : DASH
+function displayLastLogin(user: RbacUser) {
+    return user.last_login ? <Timestamp value={user.last_login} relative /> : DASH
 }
 
 function makeColumns(navigate: (path: string) => void): DataTableColumn<RbacUser>[] {
@@ -49,22 +49,19 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<RbacUser
             className: styles.shrink,
             meta: { sort: true, shrink: true },
             template: (user) => (
-                <Flex gap="spacing-2" alignItems="center">
-                    <Link
-                        qa={`user-link-${user.username}`}
-                        href={userHref(user.username)}
-                        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-                            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
-                                return
-                            }
-                            event.preventDefault()
-                            navigate(userHref(user.username))
-                        }}
-                    >
-                        {user.username}
-                    </Link>
-                    <ManagedLabel manager={user.manager} />
-                </Flex>
+                <Link
+                    qa={`user-link-${user.username}`}
+                    href={userHref(user.username)}
+                    onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
+                            return
+                        }
+                        event.preventDefault()
+                        navigate(userHref(user.username))
+                    }}
+                >
+                    {user.username}
+                </Link>
             ),
         },
         {
@@ -101,11 +98,12 @@ function makeColumns(navigate: (path: string) => void): DataTableColumn<RbacUser
         {
             id: 'last_login',
             name: 'Last login',
-            width: 175,
+            width: 270,
             className: styles.shrink,
             template: displayLastLogin,
             meta: { sort: true, shrink: true },
         },
+        managedColumn((user) => user.manager),
         {
             id: 'groups',
             name: 'Groups',

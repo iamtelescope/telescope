@@ -6,6 +6,7 @@ Usage:
 Available Commands:
   get         Show the system guardrails; -o yaml gives a manifest
   override    System guardrails of one subject
+  unmanage    Remove the label of the tool that manages the system guardrails
   update      Change the system guardrails
 
 Flags:

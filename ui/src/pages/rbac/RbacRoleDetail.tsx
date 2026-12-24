@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { Button, DefinitionList, Flex, Icon, Label, Tab, TabList, TabProvider, Text } from '@gravity-ui/uikit'
 import { Copy, Key, ListCheck, Pencil, TrashBin } from '@gravity-ui/icons'
 
-import { formatDateTime } from '@/app/datetime'
+import { Timestamp } from '@/components/common/Timestamp'
 import { bindingCountText } from '@/api/roleForm'
 import { deleteRole, getRole, getRolePermissions, roleHref, type PermissionChoice, type Role } from '@/api/roles'
 import { canCreateRole, canDeleteRole, canEditRole } from '@/api/types'
@@ -15,16 +15,12 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { Page } from '@/components/layout/Page'
 import { RoleKindLabel } from '@/components/rbac/RoleKindLabel'
 import { Section, SectionSkeleton } from '@/components/layout/Section'
-import { PermissionTable, permissionRows } from './PermissionTable'
+import { PermissionTable, permissionColumns, permissionRows } from './PermissionTable'
 import { TableSkeleton } from '@/components/common/TableSkeleton'
+import { unmanageRole } from '@/api/unmanage'
 import { ManagedAlert } from '@/components/common/ManagedAlert'
 
 const DASH = '—'
-
-const PERMISSION_COLUMNS = [
-    { id: 'name', name: 'Permission' },
-    { id: 'operations', name: 'What it allows' },
-]
 
 function RoleTabs() {
     return (
@@ -126,7 +122,7 @@ export function RbacRoleDetail() {
                 <Flex direction="column" gap="spacing-2">
                     <SectionSkeleton title="Common" rows={5} />
                     <Section title="Permissions" flush>
-                        <TableSkeleton columns={PERMISSION_COLUMNS} rows={6} />
+                        <TableSkeleton columns={permissionColumns} rows={6} />
                     </Section>
                 </Flex>
             </Page>
@@ -153,7 +149,15 @@ export function RbacRoleDetail() {
             tabs={<RoleTabs />}
             actions={actions(false)}
         >
-            <ManagedAlert manager={role.manager} what="role" />
+            <ManagedAlert
+                manager={role.manager}
+                what="role"
+                unmanage={
+                    mayEdit
+                        ? { call: () => unmanageRole(kind, slug), done: () => setRole({ ...role, manager: undefined }) }
+                        : undefined
+                }
+            />
             <Flex direction="column" gap="spacing-2">
                 <Section title="Common">
                     <DefinitionList responsive>
@@ -172,10 +176,14 @@ export function RbacRoleDetail() {
                             {bindingCountText(role.binding_count)}
                         </DefinitionList.Item>
                         {!!role.created_at && (
-                            <DefinitionList.Item name="Created">{formatDateTime(role.created_at)}</DefinitionList.Item>
+                            <DefinitionList.Item name="Created">
+                                <Timestamp value={role.created_at} />
+                            </DefinitionList.Item>
                         )}
                         {!!role.updated_at && (
-                            <DefinitionList.Item name="Updated">{formatDateTime(role.updated_at)}</DefinitionList.Item>
+                            <DefinitionList.Item name="Updated">
+                                <Timestamp value={role.updated_at} />
+                            </DefinitionList.Item>
                         )}
                     </DefinitionList>
                 </Section>

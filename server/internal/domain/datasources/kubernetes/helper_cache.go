@@ -63,7 +63,7 @@ func (h *kubeHelper) syncedContexts(ctx context.Context) map[string]struct{} {
 		if s.Generation != h.generation {
 			continue
 		}
-		if s.State == store.K8sContextStateReady || s.State == store.K8sContextStateDegraded {
+		if isCollected(s) {
 			out[s.Context] = struct{}{}
 		}
 	}

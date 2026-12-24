@@ -28,15 +28,17 @@ type UserWithGroups struct {
 }
 
 type GroupMember struct {
-	ID          int64      `db:"id"`
-	Username    string     `db:"username"`
-	Kind        string     `db:"kind"`
-	FirstName   string     `db:"first_name"`
-	LastName    string     `db:"last_name"`
-	IsActive    bool       `db:"is_active"`
-	LastLoginAt *time.Time `db:"last_login_at"`
-	JoinedAt    time.Time  `db:"joined_at"`
-	UID         string     `db:"uid"`
+	ID            int64      `db:"id"`
+	Username      string     `db:"username"`
+	Kind          string     `db:"kind"`
+	FirstName     string     `db:"first_name"`
+	LastName      string     `db:"last_name"`
+	IsActive      bool       `db:"is_active"`
+	LastLoginAt   *time.Time `db:"last_login_at"`
+	JoinedAt      time.Time  `db:"joined_at"`
+	UID           string     `db:"uid"`
+	Provider      string     `db:"provider"`
+	ProviderLogin string     `db:"provider_login"`
 }
 
 type GroupWithDetails struct {

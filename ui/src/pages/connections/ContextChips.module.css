@@ -1,0 +1,5 @@
+/* The name of a context can be a whole ARN: the title has the rest. */
+.chip {
+    max-width: min(360px, 100%);
+    min-width: 0;
+}

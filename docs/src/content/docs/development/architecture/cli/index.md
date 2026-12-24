@@ -74,6 +74,8 @@ rules on purpose, update the page in the same change.
    confirms this. `api` has no such flag: its hint names `ignore_manager` in
    the body. A manifest
    never holds `manager`: `get -o yaml` leaves it out and `apply` refuses it.
+   Only `unmanage` changes the label, to empty (`State.unmanage` in
+   `managed.go`). A new kind of object with a `manager` gets this verb.
 7. **Grammar.** `telescopectl <resource> <verb>`, with the verbs `list`,
    `get`, `create`, `update`, `delete`. A resource is made with
    `cmd.NewResource`, which gives it its short name from `cmd.ShortNames`

@@ -7,6 +7,7 @@ import {
     revokeConnectionRole,
     type Connection,
 } from '@/api/connections'
+import { unmanageRoleBinding } from '@/api/unmanage'
 import { AccessControl, type RoleBindingListParams, type Subject } from '@/components/rbac/AccessControl'
 
 export function ConnectionAccessControl({ connection }: { connection: Connection }) {
@@ -22,6 +23,10 @@ export function ConnectionAccessControl({ connection }: { connection: Connection
         (subject: Subject, role: string) => revokeConnectionRole(connection.slug, subject, role),
         [connection.slug],
     )
+    const unmanage = useCallback(
+        (subject: Subject, role: string) => unmanageRoleBinding('connections', connection.slug, subject, role),
+        [connection.slug],
+    )
 
     return (
         <AccessControl
@@ -31,6 +36,7 @@ export function ConnectionAccessControl({ connection }: { connection: Connection
             list={list}
             grant={grant}
             revoke={revoke}
+            unmanage={unmanage}
         />
     )
 }

@@ -50,6 +50,53 @@ type K8sContextState struct {
 	// source compares it with the current one to tell whether what is cached
 	// was collected under a configuration that no longer applies.
 	Generation string `db:"generation"`
+
+	WatchFailures int64      `db:"watch_failures"`
+	WriteFailures int64      `db:"write_failures"`
+	LastEventAt   *time.Time `db:"last_event_at"`
+}
+
+type K8sCollectorCounters struct {
+	WatchFailures int64
+	WriteFailures int64
+	LastEventAt   *time.Time
+}
+
+type K8sContextCounts struct {
+	Context    string `db:"context"`
+	Namespaces int    `db:"namespaces"`
+	Pods       int    `db:"pods"`
+	Containers int    `db:"containers"`
+}
+
+type K8sPodSort string
+
+const (
+	K8sPodSortContext   K8sPodSort = "context"
+	K8sPodSortNamespace K8sPodSort = "namespace"
+	K8sPodSortPod       K8sPodSort = "pod"
+	K8sPodSortPhase     K8sPodSort = "phase"
+	K8sPodSortNode      K8sPodSort = "node"
+	K8sPodSortWorkload  K8sPodSort = "workload"
+)
+
+type K8sPodListParams struct {
+	SourceID int64
+	Contexts []string
+	Search   string
+	Sort     K8sPodSort
+	Desc     bool
+	Window   Window
+}
+
+type K8sPodListRow struct {
+	Context      string `db:"context"`
+	Namespace    string `db:"namespace"`
+	Pod          string `db:"pod"`
+	Phase        string `db:"phase"`
+	Node         string `db:"node"`
+	WorkloadKind string `db:"workload_kind"`
+	Workload     string `db:"workload"`
 }
 
 type K8sNamespaceRecord struct {

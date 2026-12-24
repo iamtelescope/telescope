@@ -18,6 +18,7 @@ type User struct {
 
 	Provider       *string    `db:"provider"`
 	ProviderUserID *string    `db:"provider_user_id"`
+	ProviderLogin  string     `db:"provider_login"`
 	PasswordHash   *string    `db:"password_hash"`
 	IsActive       bool       `db:"is_active"`
 	CreatedAt      time.Time  `db:"created_at"`
@@ -46,6 +47,7 @@ type CreateUserParams struct {
 	LastName       string
 	Provider       string
 	ProviderUserID *string
+	ProviderLogin  string
 	PasswordHash   *string
 	IsActive       bool
 	AvatarURL      string

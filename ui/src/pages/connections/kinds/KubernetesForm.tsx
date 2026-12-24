@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { Alert, Flex, Link, NumberInput, SegmentedRadioGroup, Text, TextArea, TextInput } from '@gravity-ui/uikit'
+import {
+    Alert,
+    Button,
+    Flex,
+    Link,
+    NumberInput,
+    SegmentedRadioGroup,
+    Text,
+    TextArea,
+    TextInput,
+} from '@gravity-ui/uikit'
 
 import {
     kubeconfigFromPath,
@@ -13,8 +23,10 @@ import { FormField } from '@/components/form/FormField'
 import { RetargetAlert } from '../RetargetAlert'
 import { secretReentry } from '../retarget'
 import { kubeconfigProblem } from '../connectionValidation'
+import { defaultKubeconfigPath } from '../defaultKubeconfig'
 import { SecretField } from '../SecretField'
 import { ContextFilterField } from './ContextFilterField'
+import { ContextChips } from '../ContextChips'
 import { presenceOf, type KindFormProps } from './types'
 
 function kubeconfigDefaults(): ConnectionData {
@@ -352,10 +364,12 @@ function KubeconfigFields({
     onSecretsChange,
     errors,
     testedContexts,
+    contextFilter,
     disabled,
 }: KindFormProps) {
     const config = useAppConfig()
     const allowedPaths = config.kubeconfig.allowed_paths
+    const defaultPath = defaultKubeconfigPath(allowedPaths)
     const kubeconfig = presenceOf(connection?.secrets, 'kubeconfig')
     const touched = Object.prototype.hasOwnProperty.call(secrets, 'kubeconfig')
     const storedInMode = connection !== undefined && kubernetesAuthMode(connection.data) === 'kubeconfig'
@@ -435,14 +449,26 @@ function KubeconfigFields({
                 <Flex direction="column" gap="spacing-1">
                     <FormField label="Kubeconfig path" error={pathError} required>
                         {(id) => (
-                            <TextInput
-                                id={id}
-                                value={String(data.kubeconfig_path ?? '')}
-                                onUpdate={(v) => set('kubeconfig_path', v)}
-                                placeholder={allowedPaths[0] ?? '~/.kube/config'}
-                                disabled={disabled}
-                                validationState={pathError ? 'invalid' : undefined}
-                            />
+                            <Flex gap="spacing-2">
+                                <TextInput
+                                    id={id}
+                                    value={String(data.kubeconfig_path ?? '')}
+                                    onUpdate={(v) => set('kubeconfig_path', v)}
+                                    placeholder={allowedPaths[0] ?? '~/.kube/config'}
+                                    disabled={disabled}
+                                    validationState={pathError ? 'invalid' : undefined}
+                                />
+                                {defaultPath && (
+                                    <Button
+                                        view="outlined"
+                                        disabled={disabled || data.kubeconfig_path === defaultPath}
+                                        onClick={() => set('kubeconfig_path', defaultPath)}
+                                        qa="kubeconfig-default-path"
+                                    >
+                                        Use default kubeconfig
+                                    </Button>
+                                )}
+                            </Flex>
                         )}
                     </FormField>
                     <Text variant="body-1" color="secondary">
@@ -475,12 +501,17 @@ function KubeconfigFields({
             )}
 
             <Flex direction="column" gap="spacing-1">
-                <ContextFilterField
-                    value={String(data.context_filter ?? '')}
-                    onChange={(v) => set('context_filter', v)}
-                    error={errors.context_filter}
-                    contexts={testedContexts}
-                />
+                {contextFilter && (
+                    <>
+                        <ContextFilterField
+                            value={contextFilter.text}
+                            onChange={contextFilter.setText}
+                            error={errors.context_filter}
+                            contexts={testedContexts}
+                        />
+                        <ContextChips filter={contextFilter} />
+                    </>
+                )}
                 <Text variant="body-1" color="secondary">
                     Optional. Leave empty to use every context.
                 </Text>

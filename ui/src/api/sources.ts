@@ -148,6 +148,56 @@ export function getSourceMetadataStatus(
     return http.get<MetadataStatus | null>(`/ui/v1/sources/${encodeURIComponent(slug)}/metadata-status`, signal)
 }
 
+/** One Kubernetes context as the collector last left it. */
+export interface CollectionContext {
+    context: string
+    /** `pending` when nothing was collected under the current configuration. */
+    state: 'cold' | 'syncing' | 'ready' | 'degraded' | 'error' | 'pending'
+    synced_at: string | null
+    error?: string
+    namespaces: number
+    pods: number
+    containers: number
+    /** Counted since the configuration of the source last changed. */
+    watch_failures: number
+    write_failures: number
+    last_event_at: string | null
+}
+
+export interface CollectionStatus {
+    collector: MetadataStatus['collector']
+    /** Which server process collects now; null when none ever did. */
+    lease: { owner: string; renewed_at: string; expires_at: string } | null
+    contexts: CollectionContext[]
+}
+
+/** What the collector of a Kubernetes source did, context by context. Read-gated. */
+export function getSourceCollection(slug: string, signal?: AbortSignal): Promise<UIResponse<CollectionStatus>> {
+    return http.get<CollectionStatus>(`/ui/v1/sources/${encodeURIComponent(slug)}/collection`, signal)
+}
+
+export interface CollectedPod {
+    context: string
+    namespace: string
+    pod: string
+    phase: string
+    node: string
+    workload_kind: string
+    workload: string
+}
+
+/** The pods the collector holds, from the database: no cluster is asked. Read-gated. */
+export function listCollectedPods(
+    slug: string,
+    params: ListParams,
+    signal?: AbortSignal,
+): Promise<UIResponse<Page<CollectedPod>>> {
+    return http.get<Page<CollectedPod>>(
+        withListParams(`/ui/v1/sources/${encodeURIComponent(slug)}/collected-pods`, { ...params }),
+        signal,
+    )
+}
+
 export function getSource(slug: string, signal?: AbortSignal): Promise<UIResponse<Source>> {
     return http.get<Source>(`/ui/v1/sources/${encodeURIComponent(slug)}`, signal)
 }
@@ -195,6 +245,30 @@ export function getSourceSchema(
     signal?: AbortSignal,
 ): Promise<UIResponse<SchemaColumn[]>> {
     return http.post<SchemaColumn[]>(`/ui/v1/services/get-source-schema/${kind}`, body, signal)
+}
+
+export interface ContextNamespaces {
+    context: string
+    namespaces: string[]
+    /** Why this context gave no namespaces; the others are still there. */
+    error?: string
+}
+
+export interface NamespacePreview {
+    contexts: ContextNamespaces[]
+    error?: string
+}
+
+/**
+ * The namespaces that unsaved namespace settings of a source keep, asked from
+ * every cluster of the connection. Gated on Connection.USE.
+ */
+export function previewNamespaces(
+    connection: string,
+    data: { namespace: string; namespace_label_selector: string; namespace_field_selector: string },
+    signal?: AbortSignal,
+): Promise<UIResponse<NamespacePreview>> {
+    return http.post<NamespacePreview>('/ui/v1/services/preview-namespaces/kubernetes', { connection, data }, signal)
 }
 
 export const canEditSource = (source: Source) => source.permissions.includes('edit')

@@ -1,24 +1,4 @@
 /*
- * Same treatment as the saved views drawer: Gravity puts an inline
- * `overflow: auto` on the root, which gives the page a horizontal scrollbar for
- * the length of the slide-in animation.
- */
-.drawerRoot {
-    overflow: hidden !important;
-}
-
-/*
- * `contentClassName` lands on the drawer's positioned ITEM, not on the element
- * the children go into -- Drawer passes it down as DrawerItem's `className`.
- * So this sizes the sheet, and the layout lives on an element of our own
- * inside it.
- */
-.drawer {
-    width: 66.667vw !important;
-    max-width: 100vw;
-}
-
-/*
  * `min-height: 0` down the chain is what keeps scrolling inside the panel:
  * without it a flex child refuses to shrink below its content, the footer is
  * pushed past the bottom of the sheet and the lists never scroll.
@@ -148,13 +128,22 @@
     border-top: 1px solid var(--g-color-line-generic);
 }
 
-/* The resolved streams, under the pickers that produce them. */
+/*
+ * The resolved streams, under the pickers that produce them. The frame of the
+ * table scrolls both ways, not this block: with two scrolls the sideways one
+ * would stand under the last row, out of sight.
+ */
 .result {
     flex: 1 1 50%;
     min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
     border-top: 1px solid var(--g-color-line-generic);
+}
+
+.resultScroll {
+    min-height: 0;
+    overscroll-behavior: contain;
 }
 
 .footer {

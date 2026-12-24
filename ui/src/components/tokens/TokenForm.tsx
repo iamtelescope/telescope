@@ -1,7 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import {
     Button,
-    Card,
     Checkbox,
     Flex,
     Icon,
@@ -11,7 +10,7 @@ import {
     TextInput,
     type IconData,
 } from '@gravity-ui/uikit'
-import { Check, Database, FaceRobot, Globe, PlugConnection, Plus, TrashBin, Xmark } from '@gravity-ui/icons'
+import { Check, Database, FaceRobot, Globe, PlugConnection, Plus, Xmark } from '@gravity-ui/icons'
 
 import {
     getPermissionCatalog,
@@ -33,6 +32,7 @@ import { useResponseToast } from '@/app/useResponseToast'
 import { renderWithLoadMore } from '@/components/common/LoadMoreRow'
 import { SubmitButton } from '@/components/common/SubmitButton'
 import { FormField } from '@/components/form/FormField'
+import { RepeatableBlock, RepeatableCard } from '@/components/form/RepeatableBlock'
 import { KindIcon } from '@/pages/connections/KindIcon'
 import { DEFAULT_EXPIRY, EXPIRY_OPTIONS, expiryFor } from './tokenScopes'
 import styles from './TokenForm.module.css'
@@ -202,7 +202,18 @@ export function TokenForm({ owner, create, onCreated, onCancel }: TokenFormProps
                     )}
                 </FormField>
                 {mode === 'scoped' && (
-                    <Flex direction="column" gap="spacing-2" qa="token-scopes">
+                    <RepeatableBlock
+                        title="Scopes"
+                        actions={
+                            <Button view="outlined" size="s" onClick={addScope} qa="token-add-scope">
+                                <Button.Icon>
+                                    <Plus />
+                                </Button.Icon>
+                                Add scope
+                            </Button>
+                        }
+                        qa="token-scopes"
+                    >
                         {scopes.map((scope) => (
                             <ScopeRow
                                 key={scope.id}
@@ -212,20 +223,12 @@ export function TokenForm({ owner, create, onCreated, onCancel }: TokenFormProps
                                 onRemove={() => setScopes((current) => current.filter((s) => s.id !== scope.id))}
                             />
                         ))}
-                        <Flex>
-                            <Button view="outlined" size="s" onClick={addScope} qa="token-add-scope">
-                                <Button.Icon>
-                                    <Plus />
-                                </Button.Icon>
-                                Add scope
-                            </Button>
-                        </Flex>
                         {errors.scopes && (
                             <Text variant="body-1" className={styles.error}>
                                 {errors.scopes}
                             </Text>
                         )}
-                    </Flex>
+                    </RepeatableBlock>
                 )}
                 {errors.form && (
                     <Text variant="body-1" className={styles.error}>
@@ -348,7 +351,7 @@ function ScopeRow({ scope, catalog, onChange, onRemove }: ScopeRowProps) {
         })
 
     return (
-        <Card view="outlined" className={styles.scope}>
+        <RepeatableCard removeLabel="Remove scope" onRemove={onRemove}>
             <Flex direction="column" gap="spacing-3">
                 <Flex gap="spacing-2" alignItems="center" wrap>
                     <Select
@@ -372,11 +375,6 @@ function ScopeRow({ scope, catalog, onChange, onRemove }: ScopeRowProps) {
                             width={240}
                         />
                     )}
-                    <Button view="flat" size="s" onClick={onRemove} className={styles.remove} aria-label="Remove scope">
-                        <Button.Icon>
-                            <TrashBin />
-                        </Button.Icon>
-                    </Button>
                 </Flex>
                 <Flex gap="spacing-3" wrap>
                     {permissions.map((p) => (
@@ -391,6 +389,6 @@ function ScopeRow({ scope, catalog, onChange, onRemove }: ScopeRowProps) {
                     ))}
                 </Flex>
             </Flex>
-        </Card>
+        </RepeatableCard>
     )
 }

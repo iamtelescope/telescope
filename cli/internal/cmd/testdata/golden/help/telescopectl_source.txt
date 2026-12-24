@@ -13,6 +13,7 @@ Available Commands:
   kubernetes-status Show the Kubernetes metadata collector of a source
   list              List sources
   status            Show the status of a source and its connection
+  unmanage          Remove the label of the tool that manages source
   update            Change the fields of a source named by flags or by a manifest
 
 Flags:

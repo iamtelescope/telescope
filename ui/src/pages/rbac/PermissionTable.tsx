@@ -3,6 +3,7 @@ import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import type { PermissionChoice } from '@/api/roles'
 import styles from '@/components/common/tableColumns.module.css'
+import own from './PermissionTable.module.css'
 
 export interface PermissionRow {
     name: string
@@ -22,7 +23,8 @@ export function permissionRows(permissions: string[], catalog: PermissionChoice[
     })
 }
 
-const columns: DataTableColumn<PermissionRow>[] = [
+/** Also the columns of the skeleton. */
+export const permissionColumns: DataTableColumn<PermissionRow>[] = [
     {
         id: 'name',
         name: 'Permission',
@@ -37,22 +39,27 @@ const columns: DataTableColumn<PermissionRow>[] = [
         ),
     },
     {
-        id: 'operations',
-        name: 'What it allows',
+        id: 'description',
+        name: 'Summary',
+        className: own.wrap,
         template: (row) =>
-            row.unknown ? (
-                <Text color="secondary">Gives nothing on this server version.</Text>
+            row.unknown ? <Text color="secondary">Gives nothing on this server version.</Text> : row.description,
+    },
+    {
+        id: 'operations',
+        name: 'Allows',
+        className: own.wrap,
+        template: (row) =>
+            row.operations.length === 0 ? (
+                '—'
             ) : (
-                <Flex direction="column" gap="spacing-1">
-                    <Text>{row.description}</Text>
-                    <ul style={{ margin: 0, paddingInlineStart: 'var(--g-spacing-5)' }}>
-                        {row.operations.map((op) => (
-                            <li key={op}>
-                                <Text color="secondary">{op}</Text>
-                            </li>
-                        ))}
-                    </ul>
-                </Flex>
+                <ul className={own.operations}>
+                    {row.operations.map((op) => (
+                        <li key={op}>
+                            <Text color="secondary">{op}</Text>
+                        </li>
+                    ))}
+                </ul>
             ),
     },
 ]
@@ -60,6 +67,12 @@ const columns: DataTableColumn<PermissionRow>[] = [
 /** What a set of permissions allows, one row per permission. */
 export function PermissionTable({ rows, qa }: { rows: PermissionRow[]; qa?: string }) {
     return (
-        <DataTable qa={qa} data={rows} columns={columns} getRowId={(row) => row.name} emptyMessage="No permissions" />
+        <DataTable
+            qa={qa}
+            data={rows}
+            columns={permissionColumns}
+            getRowId={(row) => row.name}
+            emptyMessage="No permissions"
+        />
     )
 }

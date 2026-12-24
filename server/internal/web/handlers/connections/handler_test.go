@@ -81,6 +81,10 @@ func (f *fakeSvc) ListRoleBindings(context.Context, model.Principal, string, con
 func (f *fakeSvc) GrantRole(context.Context, model.Principal, string, connsdomain.RoleMutationInput) (connsdomain.RoleBinding, bool, connsdomain.FieldErrors, error) {
 	return connsdomain.RoleBinding{}, f.grantChanged, f.grantFieldErrs, f.grantErr
 }
+func (f *fakeSvc) SetRoleManager(context.Context, model.Principal, string, connsdomain.RoleMutationInput, string) (rolebinding.Binding, error) {
+	return rolebinding.Binding{}, nil
+}
+
 func (f *fakeSvc) SetRoleBindingManager(context.Context, model.Principal, string, string, string) (rolebinding.Binding, error) {
 	return rolebinding.Binding{}, nil
 }
@@ -130,6 +134,25 @@ type fakeTester struct {
 	sawCaller   model.Principal
 	sawInput    servicesdomain.ConnectionOverrides
 	sawRetarget connsdomain.Retarget
+	sawTarget   servicesdomain.ContextTarget
+	sawContext  string
+}
+
+func (f *fakeTester) ListContexts(_ context.Context, caller model.Principal, target servicesdomain.ContextTarget) (datasources.ContextList, datasources.FieldErrors, error) {
+	f.called = true
+	f.sawCaller = caller
+	f.sawTarget = target
+	return datasources.ContextList{Contexts: []datasources.ListedContext{
+		{MatchedContext: datasources.MatchedContext{Name: "lab"}, Matched: true},
+	}}, f.fieldErrs, f.err
+}
+
+func (f *fakeTester) TestContext(_ context.Context, caller model.Principal, target servicesdomain.ContextTarget, name string) (datasources.ContextTestResult, datasources.FieldErrors, error) {
+	f.called = true
+	f.sawCaller = caller
+	f.sawTarget = target
+	f.sawContext = name
+	return datasources.ContextTestResult{Error: "no route"}, f.fieldErrs, f.err
 }
 
 func (f *fakeTester) TestExistingConnection(_ context.Context, caller model.Principal, _ string, in servicesdomain.ConnectionOverrides, rt connsdomain.Retarget) (datasources.TestConnectionResult, datasources.FieldErrors, error) {
@@ -576,4 +599,56 @@ func TestPostTest_IdentityComesFromTheAuthenticatedCaller(t *testing.T) {
 	require.True(t, tester.called)
 	assert.Equal(t, int64(7), tester.sawCaller.ID)
 	assert.Equal(t, "test", tester.sawCaller.Username)
+}
+
+func postJSON(r *gin.Engine, path, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, strings.NewReader(body)))
+	return w
+}
+
+func TestContexts_SavedConnectionIsAddressedBySlug(t *testing.T) {
+	tester := &fakeTester{}
+	r := newEngineWithTester(&fakeSvc{one: connsdomain.Connection{Kind: "kubernetes"}}, activeLookup(7), 7, tester)
+
+	w := postJSON(r, "/ui/v1/connections/k8s/contexts", `{"data":{"auth_mode":"kubeconfig","context_filter":"name = \"lab\""}}`)
+	assert.Contains(t, w.Body.String(), `"name":"lab"`)
+	assert.Contains(t, w.Body.String(), `"matched":true`)
+	assert.Equal(t, "k8s", tester.sawTarget.Connection)
+	assert.NotNil(t, tester.sawTarget.Overrides.Data)
+
+	w = postJSON(r, "/ui/v1/connections/k8s/test-context", `{"context":"lab"}`)
+	assert.Contains(t, w.Body.String(), "no route")
+	assert.Equal(t, "lab", tester.sawContext)
+	assert.Nil(t, tester.sawTarget.Overrides.Data)
+}
+
+func TestContexts_NewConnectionIsAddressedByKind(t *testing.T) {
+	tester := &fakeTester{}
+	r := newEngineWithTester(&fakeSvc{}, activeLookup(7), 7, tester)
+	body := `{"data":{"auth_mode":"kubeconfig"},"secrets":{"kubeconfig":"typed"},"context":"lab"}`
+
+	postJSON(r, "/ui/v1/services/list-contexts/kubernetes", body)
+	assert.Empty(t, tester.sawTarget.Connection)
+	assert.Equal(t, "kubernetes", tester.sawTarget.Kind)
+	assert.Contains(t, tester.sawTarget.Overrides.Secrets, "kubeconfig")
+
+	postJSON(r, "/ui/v1/services/test-context/kubernetes", body)
+	assert.Equal(t, "lab", tester.sawContext)
+}
+
+func TestContexts_Refusals(t *testing.T) {
+	tester := &fakeTester{}
+	r := newEngineWithTester(&fakeSvc{}, activeLookup(7), 7, tester)
+	w := postJSON(r, "/ui/v1/connections/k8s/test-context", `{}`)
+	assert.Contains(t, w.Body.String(), "This field is required.")
+	assert.False(t, tester.called)
+
+	tester.err = servicesdomain.ErrInsufficientPermissions
+	w = postJSON(r, "/ui/v1/connections/k8s/contexts", "")
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Contains(t, w.Body.String(), "insufficient permissions")
+
+	w = postJSON(newEngineWithTester(&fakeSvc{}, activeLookup(7), 0, tester), "/ui/v1/connections/k8s/contexts", "")
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
 }

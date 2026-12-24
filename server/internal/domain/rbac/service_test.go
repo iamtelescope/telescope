@@ -10,11 +10,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/audit"
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
+	"github.com/iamtelescope/telescope/internal/rbac"
 	"github.com/iamtelescope/telescope/internal/store"
 )
 
@@ -810,6 +812,31 @@ func TestService_ListGroupMembers(t *testing.T) {
 	var inv *listing.InvalidError
 	_, err = svc.ListGroupMembers(context.Background(), manager, "dev", rbacdomain.ListQuery{Sort: listing.Sort{Key: "id"}})
 	require.ErrorAs(t, err, &inv)
+}
+
+func TestService_ListGroupMembers_ProviderNeedsReadUser(t *testing.T) {
+	fake := &fakeStore{
+		groupByID: map[int64]store.GroupWithDetails{3: {Group: store.Group{ID: 3, Slug: "dev", Name: "dev"}, UserCount: 1}},
+		members:   []store.GroupMember{{ID: 10, Username: "alice", Provider: "github", ProviderLogin: "octo-cat"}},
+	}
+	svc := rbacdomain.NewService(fake, audit.NewRecorder(audit.Privacy{}, false, nil))
+	list := func(perms ...string) rbacdomain.GroupMember {
+		caller := manager
+		caller.TokenScope = &common.TokenScope{Global: perms}
+		res, err := svc.ListGroupMembers(context.Background(), caller, "dev", rbacdomain.ListQuery{})
+		require.NoError(t, err)
+		require.Len(t, res.Items, 1)
+		assert.Equal(t, "alice", res.Items[0].Username)
+		return res.Items[0]
+	}
+
+	hidden := list(rbac.PermGlobalReadGroup)
+	assert.Empty(t, hidden.Provider)
+	assert.Empty(t, hidden.ProviderLogin)
+
+	shown := list(rbac.PermGlobalReadGroup, rbac.PermGlobalReadUser)
+	assert.Equal(t, "github", shown.Provider)
+	assert.Equal(t, "octo-cat", shown.ProviderLogin)
 }
 
 func TestService_AddUsersToGroup_ResolvesUsernames(t *testing.T) {

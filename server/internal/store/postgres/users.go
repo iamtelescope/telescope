@@ -10,12 +10,12 @@ import (
 )
 
 const userColumns = `
-	id, uid, username, kind, first_name, last_name, provider, provider_user_id, password_hash,
+	id, uid, username, kind, first_name, last_name, provider, provider_user_id, provider_login, password_hash,
 	is_active, created_at, updated_at, last_login_at, avatar_url,
 	invite_code_hash, invite_expires_at, managed_by
 `
 
-var userEtagVolatile = []string{"last_login_at", "avatar_url", "password_hash", "invite_code_hash"}
+var userEtagVolatile = []string{"last_login_at", "avatar_url", "password_hash", "invite_code_hash", "provider_login"}
 
 var userSelect = userColumns + ", " + etagColumn("users", userEtagVolatile...)
 
@@ -76,11 +76,11 @@ func createUser(ctx context.Context, q querier, in store.CreateUserParams) (stor
 	var out store.User
 	err := pgxscan.Get(ctx, q, &out, `
 		INSERT INTO users (
-			username, first_name, last_name, provider, provider_user_id, password_hash,
+			username, first_name, last_name, provider, provider_user_id, provider_login, password_hash,
 			is_active, avatar_url, invite_code_hash, invite_expires_at, managed_by
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING `+userSelect,
-		in.Username, in.FirstName, in.LastName, in.Provider, in.ProviderUserID, in.PasswordHash,
+		in.Username, in.FirstName, in.LastName, in.Provider, in.ProviderUserID, in.ProviderLogin, in.PasswordHash,
 		in.IsActive, in.AvatarURL, in.InviteCodeHash, in.InviteExpiresAt, in.ManagedBy,
 	)
 	if err != nil {
@@ -96,10 +96,10 @@ func (s *Store) UpdateUserLastLogin(ctx context.Context, id int64, when time.Tim
 	return err
 }
 
-func (s *Store) UpdateUserProviderProfile(ctx context.Context, id int64, provider, firstName, lastName, avatarURL string, when time.Time) error {
+func (s *Store) UpdateUserProviderProfile(ctx context.Context, id int64, provider, providerLogin, firstName, lastName, avatarURL string, when time.Time) error {
 	tag, err := s.q.Exec(ctx,
-		`UPDATE users SET first_name = $2, last_name = $3, avatar_url = $4, last_login_at = $5, updated_at = now() WHERE id = $1 AND provider = $6`,
-		id, firstName, lastName, avatarURL, when, provider)
+		`UPDATE users SET first_name = $2, last_name = $3, avatar_url = $4, last_login_at = $5, provider_login = $7, updated_at = now() WHERE id = $1 AND provider = $6`,
+		id, firstName, lastName, avatarURL, when, provider, providerLogin)
 	if err != nil {
 		return err
 	}

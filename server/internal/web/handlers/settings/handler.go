@@ -30,6 +30,7 @@ func NewHandler(svc settingsdomain.Service) *Handler {
 func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.GET("/ui/v1/system-settings", h.get)
 	r.PATCH("/ui/v1/system-settings", h.patch)
+	r.POST("/ui/v1/system-settings/unmanage", h.unmanage)
 }
 
 type settingsJSON struct {
@@ -102,4 +103,16 @@ func (h *Handler) patch(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, response.New().WithData(out(s)))
+}
+
+func (h *Handler) unmanage(c *gin.Context) {
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	if _, _, err := h.svc.Update(webresp.Unmanaging(c), u, settingsdomain.Settings{ManagedBy: webresp.NoManager()}, []string{managed.Field}); err != nil {
+		h.fail(c, err)
+		return
+	}
+	webresp.Unmanaged(c)
 }

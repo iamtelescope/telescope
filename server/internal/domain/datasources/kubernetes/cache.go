@@ -3,7 +3,7 @@ package kubernetes
 import (
 	"crypto/md5"
 	"encoding/hex"
-	"strings"
+	"encoding/json"
 	"sync"
 	"time"
 )
@@ -68,6 +68,7 @@ func (c *resultCache) set(key string, value any) {
 }
 
 func makeCacheKey(parts ...string) string {
-	sum := md5.Sum([]byte(strings.Join(parts, ":")))
+	encoded, _ := json.Marshal(parts)
+	sum := md5.Sum(encoded)
 	return hex.EncodeToString(sum[:])
 }

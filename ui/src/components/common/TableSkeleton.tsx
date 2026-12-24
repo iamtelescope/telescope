@@ -3,6 +3,7 @@ import { Flex, Skeleton } from '@gravity-ui/uikit'
 
 import { EmptyState, type EmptyReason } from './EmptyState'
 
+import tableStyles from '@/components/table/DataTable.module.css'
 import styles from './TableSkeleton.module.css'
 
 /**
@@ -74,23 +75,25 @@ export function TableSkeleton({ columns, rows }: { columns?: readonly SkeletonCo
     }
 
     return (
-        <table className={tableClassName(columns)} aria-hidden>
-            <TableHead columns={columns} />
-            <tbody>
-                {Array.from({ length: rows }, (_, row) => (
-                    <tr key={row}>
-                        {columns.map((column) => (
-                            <td
-                                key={column.id}
-                                className={column.className ? `${styles.cell} ${column.className}` : styles.cell}
-                            >
-                                <Skeleton className={styles.bar} />
-                            </td>
-                        ))}
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+        <div className={tableStyles.scroll}>
+            <table className={tableClassName(columns)} aria-hidden>
+                <TableHead columns={columns} />
+                <tbody>
+                    {Array.from({ length: rows }, (_, row) => (
+                        <tr key={row}>
+                            {columns.map((column) => (
+                                <td
+                                    key={column.id}
+                                    className={column.className ? `${styles.cell} ${column.className}` : styles.cell}
+                                >
+                                    <Skeleton className={styles.bar} />
+                                </td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
     )
 }
 
@@ -123,15 +126,17 @@ export function TableEmptyState({
     }
 
     return (
-        <table className={tableClassName(columns)}>
-            <TableHead columns={columns} />
-            <tbody>
-                <tr>
-                    <td colSpan={columns.length} className={styles.emptyCell}>
-                        {placeholder}
-                    </td>
-                </tr>
-            </tbody>
-        </table>
+        <div className={tableStyles.scroll}>
+            <table className={tableClassName(columns)}>
+                <TableHead columns={columns} />
+                <tbody>
+                    <tr>
+                        <td colSpan={columns.length} className={styles.emptyCell}>
+                            {placeholder}
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
     )
 }

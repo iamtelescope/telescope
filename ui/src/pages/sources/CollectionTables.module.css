@@ -1,0 +1,11 @@
+/* A source can have hundreds of contexts: the list scrolls, not the page. */
+.scroll {
+    max-height: calc(100vh - 260px);
+}
+
+/* The reason is read to its end, in the row. */
+.error {
+    min-width: 280px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

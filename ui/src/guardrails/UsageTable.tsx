@@ -1,12 +1,12 @@
 import { useMemo, type MouseEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Flex, Icon, Label, Link, Progress, Text } from '@gravity-ui/uikit'
-import { Database, PlugConnection } from '@gravity-ui/icons'
+import { Flex, Label, Link, Progress, Text } from '@gravity-ui/uikit'
 import { DataTable, type DataTableColumn } from '@/components/table/DataTable'
 
 import type { GuardrailUsage } from '@/api/guardrails'
 import type { ServerList } from '@/app/useServerList'
 import { DataTableCard } from '@/components/common/DataTableCard'
+import { ObjectLink } from '@/components/common/ObjectLink'
 import styles from '@/components/common/tableColumns.module.css'
 import { counterLabel, entityType, fillLevel, formatDuration, isRate } from './limitsMath'
 
@@ -56,12 +56,9 @@ export function UsageTable({ list, showResource, qa, filters, filtered }: UsageT
             template: (u) => {
                 const href = `/${u.resource.kind === 'connection' ? 'connections' : 'sources'}/${u.resource.name}`
                 return (
-                    <Flex gap="spacing-1" alignItems="center">
-                        <Icon data={u.resource.kind === 'connection' ? PlugConnection : Database} size={14} />
-                        <Link href={`${href}?tab=guardrails`} onClick={follow(`${href}?tab=guardrails`)}>
-                            {u.resource.name}
-                        </Link>
-                    </Flex>
+                    <ObjectLink kind={u.resource.kind} href={`${href}?tab=guardrails`}>
+                        {u.resource.name}
+                    </ObjectLink>
                 )
             },
         }

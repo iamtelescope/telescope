@@ -85,6 +85,8 @@ func newConnection(s *State) *cobra.Command {
 			Lookup: lookupKind("ConnectionService/GetConnection", "connection.slug", "config"), View: connectionView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a connection", Method: "ConnectionService/DeleteConnection",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}}, Confirm: confirmDelete("connection", "slug")}),
+		s.unmanage("connection", "connection", op{Use: "unmanage <slug>", Method: "ConnectionService/UpdateConnection", View: connectionView,
+			Fields: []field{{Flag: "slug", Path: "connection.slug", Arg: true}}}, "connection.slug"),
 		s.command(op{Use: "test [slug]", Short: "Test a saved connection, a saved one with changes, or a draft",
 			Long:   "With a slug: test the saved connection; flags or -f change its settings for the test only (its stored secrets are used). Without a slug: test a draft given by --kind and flags, or by -f.",
 			Method: "ConnectionService/TestConnection", Fields: test, Object: "connection", Kind: "Connection", Oneof: "connection.config",
@@ -167,6 +169,8 @@ func newSource(s *State) *cobra.Command {
 			Lookup: lookupKind("SourceService/GetSource", "source.slug", "config"), View: sourceView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a source", Method: "SourceService/DeleteSource",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}}, Confirm: confirmDelete("source", "slug")}),
+		s.unmanage("source", "source", op{Use: "unmanage <slug>", Method: "SourceService/UpdateSource", View: sourceView,
+			Fields: []field{{Flag: "slug", Path: "source.slug", Arg: true}}}, "source.slug"),
 		s.command(op{Use: "status <slug>", Short: "Show the status of a source and its connection", Method: "SourceService/GetSourceStatus",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}}}),
 		s.command(op{Use: "kubernetes-status <slug>", Short: "Show the Kubernetes metadata collector of a source", Method: "SourceService/GetKubernetesMetadataStatus",
@@ -222,6 +226,8 @@ func newView(s *State) *cobra.Command {
 			Fields: append([]field{slug, source}, withoutRequired(viewSettings("saved_view"))...), Object: "saved_view", Kind: "SavedView", Update: true, View: savedViewView}),
 		s.command(op{Use: "delete <slug>", Short: "Delete a saved view", Method: "SavedViewService/DeleteSavedView",
 			Fields: []field{{Flag: "slug", Path: "slug", Arg: true}, source}, Confirm: confirmDelete("saved view", "source", "slug")}),
+		s.unmanage("saved view", "saved_view", op{Use: "unmanage <slug>", Method: "SavedViewService/UpdateSavedView", View: savedViewView,
+			Fields: []field{slug, source}}, "source", "saved_view.slug"),
 	)
 	return c
 }

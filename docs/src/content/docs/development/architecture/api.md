@@ -93,7 +93,10 @@ too.
   `serviceaccounts`). `target` switches once on `resource.kind` and returns a
   `bindingTarget` - list, revision, grant, revoke, set, manager and the error
   table - so `ListRoleBindings`, `GrantRole`, `RevokeRole`, `SetRoleBindings`
-  and `SetRoleBindingManager` are one code path.
+  and `SetRoleBindingManager` are one code path. MCP has the same calls for the
+  label as gRPC: the argument `manager` of the create and change tools,
+  `set_user_manager` and `set_role_binding_manager`. `/ui/v1` can only remove a
+  label.
   The domains share the binding shape through `domain/rolebinding`: the
   `Subject`, the list query and its store parameters, the subject lookup and
   the row conversion. There is no common domain service.
