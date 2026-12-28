@@ -33,7 +33,9 @@ to match. Creating, editing or deleting a source or connection also nudges the
 loop, so an edit is picked up without waiting for the next tick.
 
 What is stored per source: namespaces, pods, containers, and one state row per
-context.
+context. A container is stored with its state and the time its last runs ended:
+from this a query knows which logs exist and which ended before its time range.
+A deleted pod is removed from the record.
 
 ### Workloads
 

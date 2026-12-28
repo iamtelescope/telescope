@@ -22,9 +22,22 @@ type K8sPod struct {
 	Labels       json.RawMessage `db:"labels"`
 	Annotations  json.RawMessage `db:"annotations"`
 	RowHash      []byte          `db:"row_hash"`
-	Containers   []string        `db:"-"`
+	Containers   []K8sContainer  `db:"-"`
 	WorkloadKind *string         `db:"workload_kind"`
 	WorkloadName *string         `db:"workload_name"`
+}
+
+const (
+	K8sContainerWaiting  = "waiting"
+	K8sContainerRunning  = "running"
+	K8sContainerFinished = "finished"
+)
+
+type K8sContainer struct {
+	Name               string
+	State              string
+	FinishedAt         *time.Time
+	PreviousFinishedAt *time.Time
 }
 
 type K8sPodKey struct {
@@ -115,6 +128,10 @@ type K8sPodContainer struct {
 	Annotations  json.RawMessage `db:"annotations"`
 	WorkloadKind *string         `db:"workload_kind"`
 	WorkloadName *string         `db:"workload_name"`
+
+	State              string     `db:"state"`
+	FinishedAt         *time.Time `db:"finished_at"`
+	PreviousFinishedAt *time.Time `db:"previous_finished_at"`
 }
 
 type K8sMatchSummary struct {

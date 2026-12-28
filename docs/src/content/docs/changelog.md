@@ -28,6 +28,15 @@ This release requires database migrations to be run. See
 - Two new tabs of a Kubernetes source: **Collected**, the pods that the collector
   holds, and **Collector**, the failures of each context and the time of its last
   event.
+- Logs of init containers, sidecars and ephemeral containers are read. Each is a
+  stream of its own, so a scope can now hold more streams than before: if a
+  query is refused, narrow the scope or raise **Max streams**.
+- After a restart of a container, the log of the run before it is read too.
+- A live stream reads containers that finished between two looks at the cluster,
+  such as those of a short Job.
+- A container that has not started yet no longer counts as a failed read, and a
+  pod that was deleted during a query is named as deleted. See
+  [Which logs can be read](/howto/kubernetes#which-logs-can-be-read).
 
 ### Web interface
 

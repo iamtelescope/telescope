@@ -42,6 +42,7 @@ func (h *kubeHelper) getLogs(ctx context.Context, streams []store.K8sPodContaine
 		all []logEntry
 	)
 
+	streams = streamsSince(streams, window.From)
 	byContext := groupByContext(streams)
 	ctxNames := map[string]struct{}{}
 	for c := range byContext {
@@ -104,31 +105,45 @@ func (h *kubeHelper) logsForContext(ctx context.Context, cs *kubernetes.Clientse
 }
 
 func (h *kubeHelper) fetchContainerLogs(ctx context.Context, cs *kubernetes.Clientset, contextName string, t logTask, window datasources.TimeRange) []logEntry {
-	raw, err := h.readPodLog(ctx, cs, t, window, false)
-	if err != nil {
-		h.storeError("get_logs", fmt.Sprintf("%s/%s/%s: %v", t.namespace, t.pod, t.container, err))
-		return nil
-	}
-
-	if raw == "" && (t.stream.Phase == "Succeeded" || t.stream.Phase == "Failed" || t.stream.Phase == "Error") {
-		prev, perr := h.readPodLog(ctx, cs, t, window, true)
+	previous, failure := "", error(nil)
+	if at := t.stream.PreviousFinishedAt; at != nil && !endedBefore(at, window.From) {
+		raw, err := h.readPodLog(ctx, cs, t, window, true)
 		switch {
-		case perr == nil:
-			raw = prev
-		case !noPreviousContainer(perr):
-			// For a terminated container with nothing in its current log, the
-			// previous instance is the content. A read of it that failed used
-			// to be dropped here, so the container came back looking empty.
-			h.storeError("get_logs", fmt.Sprintf("%s/%s/%s (previous instance): %v",
-				t.namespace, t.pod, t.container, perr))
-			return nil
+		case err == nil:
+			previous = raw
+		case !noPreviousContainer(err):
+			failure = fmt.Errorf("%s (previous instance): %w", t.name(), err)
 		}
 	}
+
+	current, err := h.readPodLog(ctx, cs, t, window, false)
+	switch {
+	case err == nil, apierrors.IsBadRequest(err):
+	case podDeleted(err, t.pod):
+		failure = errPodDeleted(t.namespace, t.pod)
+	default:
+		failure = fmt.Errorf("%s: %w", t.name(), err)
+	}
+	if failure != nil {
+		h.storeError("get_logs", failure.Error())
+	}
+
+	if sameLog(previous, current) {
+		previous = ""
+	}
+	return append(t.entries(contextName, previous, window), t.entries(contextName, current, window)...)
+}
+
+func (t logTask) name() string {
+	return t.namespace + "/" + t.pod + "/" + t.container
+}
+
+func (t logTask) entries(contextName, raw string, window datasources.TimeRange) []logEntry {
 	if raw == "" {
 		return nil
 	}
-
-	entries := make([]logEntry, 0)
+	labels, annotations := decodeStringMap(t.stream.Labels), decodeStringMap(t.stream.Annotations)
+	var entries []logEntry
 	for _, line := range strings.Split(raw, "\n") {
 		if line == "" {
 			continue
@@ -158,12 +173,48 @@ func (h *kubeHelper) fetchContainerLogs(ctx context.Context, cs *kubernetes.Clie
 			timestamp:   ts,
 			message:     message,
 			node:        t.stream.Node,
-			labels:      decodeStringMap(t.stream.Labels),
-			annotations: decodeStringMap(t.stream.Annotations),
+			labels:      labels,
+			annotations: annotations,
 			status:      t.stream.Phase,
 		})
 	}
 	return entries
+}
+
+const logFinishSlack = 5 * time.Second
+
+func endedBefore(at *time.Time, from time.Time) bool {
+	return at != nil && at.Add(logFinishSlack).Before(from)
+}
+
+func streamsSince(streams []store.K8sPodContainer, from time.Time) []store.K8sPodContainer {
+	out := make([]store.K8sPodContainer, 0, len(streams))
+	for _, s := range streams {
+		switch s.State {
+		case store.K8sContainerWaiting:
+			continue
+		case store.K8sContainerFinished:
+			if endedBefore(s.FinishedAt, from) {
+				continue
+			}
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+func sameLog(a, b string) bool {
+	first, _, _ := strings.Cut(a, "\n")
+	other, _, _ := strings.Cut(b, "\n")
+	return first != "" && first == other
+}
+
+func podDeleted(err error, pod string) bool {
+	return apierrors.IsNotFound(err) && strings.Contains(err.Error(), fmt.Sprintf("pods %q not found", pod))
+}
+
+func errPodDeleted(namespace, pod string) error {
+	return fmt.Errorf("the pod %s/%s was deleted, and Kubernetes does not keep the logs of a deleted pod", namespace, pod)
 }
 
 func (h *kubeHelper) readPodLog(ctx context.Context, cs *kubernetes.Clientset, t logTask, window datasources.TimeRange, previous bool) (string, error) {
@@ -195,9 +246,8 @@ func parseK8sTimestamp(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// A terminated container that never restarted has no previous instance, and
-// the API says so with a 400. Counting that as a failure would mark every such
-// container unreadable, which is most of them. Anything else -- a timeout, a
+// A container whose previous instance is gone from the node has nothing to
+// read, and the API says so with a 400. Anything else -- a timeout, a
 // refused connection, a permission error -- is a read that failed, and the
 // difference is the whole point: one is the expected answer, the other is the
 // reason the user is looking at an empty container.

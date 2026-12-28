@@ -52,7 +52,7 @@ func seedCachedSource(t *testing.T, s store.Store, contextState string) int64 {
 		Node:        "node-1",
 		Labels:      json.RawMessage(`{"app":"api"}`),
 		Annotations: json.RawMessage(`{}`),
-		Containers:  []string{"app", "istio-proxy"},
+		Containers:  namedContainers("app", "istio-proxy"),
 		RowHash:     []byte("h1"),
 	}}))
 	require.NoError(t, s.UpsertK8sContextState(ctx, store.K8sContextState{

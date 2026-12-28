@@ -19,10 +19,18 @@ func k8sPod(ns, name, phase string, containers ...string) store.K8sPod {
 		Node:        "node-1",
 		Labels:      json.RawMessage(`{"app":"api"}`),
 		Annotations: json.RawMessage(`{}`),
-		Containers:  containers,
+		Containers:  k8sContainers(containers...),
 	}
 	p.RowHash = []byte(ns + "/" + name + "/" + phase + "/" + join(containers))
 	return p
+}
+
+func k8sContainers(names ...string) []store.K8sContainer {
+	out := make([]store.K8sContainer, len(names))
+	for i, n := range names {
+		out[i] = store.K8sContainer{Name: n}
+	}
+	return out
 }
 
 func join(in []string) string {
@@ -66,7 +74,7 @@ func TestK8sCache_UpsertSkipsUnchangedAndSyncsContainers(t *testing.T) {
 	}
 
 	stale := k8sPod("default", "api-1", "Running", "app", "sidecar")
-	stale.Containers = []string{"WRONG"}
+	stale.Containers = k8sContainers("WRONG")
 	if err := s.UpsertK8sPods(ctx, srcID, "ctx-a", []store.K8sPod{stale}); err != nil {
 		t.Fatalf("UpsertK8sPods (unchanged): %v", err)
 	}

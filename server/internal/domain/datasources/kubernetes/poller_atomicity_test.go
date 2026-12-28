@@ -12,6 +12,14 @@ import (
 	pgstore "github.com/iamtelescope/telescope/internal/store/postgres"
 )
 
+func namedContainers(names ...string) []store.K8sContainer {
+	out := make([]store.K8sContainer, len(names))
+	for i, n := range names {
+		out[i] = store.K8sContainer{Name: n}
+	}
+	return out
+}
+
 func podWithContainers(name, phase string, containers ...string) store.K8sPod {
 	return store.K8sPod{
 		Namespace:   "default",
@@ -21,7 +29,7 @@ func podWithContainers(name, phase string, containers ...string) store.K8sPod {
 		Labels:      json.RawMessage(`{}`),
 		Annotations: json.RawMessage(`{}`),
 		RowHash:     []byte(name + "|" + phase),
-		Containers:  containers,
+		Containers:  namedContainers(containers...),
 	}
 }
 
