@@ -132,7 +132,9 @@ telescopectl logs export app --since 24h --file rows.ndjson
   ```
 
 - `logs tail` follows a source as rows arrive. After a break it opens the
-  stream again from the last row it got; a known loss shows as a gap.
+  stream again from the last row it got; a known loss shows as a gap. On
+  ClickHouse and StarRocks a row
+  [written late](/api#rows-written-late) comes after newer ones.
 - `logs export` writes every page of a window as NDJSON or CSV, to stdout or to
   `--file`, a new file only you can read. The file appears only when the
   export is complete. `--format csv-spreadsheet` puts `'` before a cell that a
@@ -166,7 +168,9 @@ spec:
   When you may edit the object, the server works out the result in a dry run, so
   a default that it fills in or its order of columns is no difference. Without
   that right the file is compared as it is written, and such a difference is
-  shown. It reads no secret. A very large object is shown as its whole old text and
+  shown. The same happens when the dry run fails, or when the object needs
+  another one that `apply` has yet to create; a warning on stderr, or `note` in
+  the JSON output, says so and gives the reason. It reads no secret. A very large object is shown as its whole old text and
   then its whole new text, not line by line.
 - `edit KIND/ADDRESS` opens an object in `$EDITOR`. If someone changed it
   while the editor was open, nothing is written and your file is kept.

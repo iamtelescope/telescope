@@ -201,6 +201,44 @@ func TestGRPCTailLogs_SendsOldRowsThenNewOnesOnce(t *testing.T) {
 	assert.NotEmpty(t, r.token)
 }
 
+func TestGRPCTailLogs_SendsALateRowOnce(t *testing.T) {
+	f := newTailFixture(t)
+	r := openTail(t, f.adminCtx, f.query, func() *telescopev1.TailLogsRequest {
+		req := f.request()
+		req.Start = "now-5m"
+		return req
+	}())
+	newest := time.Now().UTC().Add(-time.Second)
+	tailRows.add(f.src, newest, 1)
+	r.until(func() bool { return len(r.ns) >= 1 })
+
+	tailRows.add(f.src, newest.Add(-100*time.Millisecond), 2)
+	tailRows.add(f.src, newest.Add(-9*time.Second), 3)
+	tailRows.add(f.src, newest.Add(-time.Minute), 4)
+	r.until(func() bool { return len(r.ns) >= 3 })
+	beats := r.beats
+	r.until(func() bool { return r.beats >= beats+2 })
+	assert.Equal(t, []uint64{1, 3, 2}, r.ns, "late rows come once, a row later than the lookback does not")
+}
+
+func TestGRPCTailLogs_ManyRowsOfOneTimeDoNotHoldTheStream(t *testing.T) {
+	f := newTailFixture(t)
+	at := time.Now().UTC().Add(-time.Minute)
+	const total = 12000
+	for n := uint64(1); n <= total; n++ {
+		tailRows.add(f.src, at, n)
+	}
+	req := f.request()
+	req.Start = "now-5m"
+	r := openTail(t, f.adminCtx, f.query, req)
+	r.until(func() bool { return len(r.gaps) > 0 })
+	assert.Equal(t, telescopev1.TailGapReason_TAIL_GAP_REASON_BACKLOG, r.gaps[0].GetReason())
+	sent := len(r.ns)
+	tailRows.add(f.src, time.Now().UTC().Add(100*time.Millisecond), total+1)
+	r.until(func() bool { return len(r.ns) > sent })
+	assert.Equal(t, uint64(total+1), r.ns[len(r.ns)-1])
+}
+
 func TestGRPCTailLogs_ResumesFromTheToken(t *testing.T) {
 	f := newTailFixture(t)
 	at := time.Now().UTC().Add(-time.Minute)

@@ -203,6 +203,7 @@ data:
     tail:
       max_duration: {{ .Values.config.tail.max_duration | quote }}
       poll_interval: {{ .Values.config.tail.poll_interval | quote }}
+      lookback: {{ .Values.config.tail.lookback | quote }}
       heartbeat: {{ .Values.config.tail.heartbeat | quote }}
       recheck: {{ .Values.config.tail.recheck | quote }}
     privacy:

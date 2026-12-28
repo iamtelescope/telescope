@@ -130,6 +130,7 @@ database:
 	cfg, err := Load(writeYAML(t, base))
 	require.NoError(t, err)
 	assert.Equal(t, 30*time.Second, cfg.Tail.Recheck)
+	assert.Equal(t, 10*time.Second, cfg.Tail.LookbackWindow())
 
 	cfg, err = Load(writeYAML(t, base+"tail:\n  recheck: 5s\n"))
 	require.NoError(t, err)
@@ -1018,4 +1019,13 @@ datasources:
 		require.Error(t, err, mask)
 		assert.Contains(t, err.Error(), want, mask)
 	}
+}
+
+func TestLoad_TailLookback(t *testing.T) {
+	cfg, err := Load(writeYAML(t, minimalDatabase+"tail:\n  lookback: 0s\n"))
+	require.NoError(t, err)
+	assert.Zero(t, cfg.Tail.LookbackWindow(), "0 turns it off")
+
+	_, err = Load(writeYAML(t, minimalDatabase+"tail:\n  lookback: 2m\n"))
+	require.ErrorContains(t, err, "tail.lookback must be between 0 and 1m0s, got 2m0s")
 }

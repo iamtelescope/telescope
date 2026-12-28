@@ -71,6 +71,7 @@ func buildGRPCServer(cfg config.Config, s store.Store, svc grpcServices, logger 
 		Tail: querydomain.NewTailService(svc.sources, svc.savedViews, svc.limits, querydomain.TailConfig{
 			MaxDuration:  cfg.Tail.MaxDuration,
 			PollInterval: cfg.Tail.PollInterval,
+			Lookback:     cfg.Tail.LookbackWindow(),
 			Heartbeat:    cfg.Tail.Heartbeat,
 			Recheck:      cfg.Tail.Recheck,
 		}),

@@ -339,7 +339,11 @@ speaks HTTP and the other the MySQL protocol.
   StarRocks) is read every `tail.poll_interval` through `sources.Tail.Poll`:
   `FetchData` over `[cursor, now]` with `ReadInput.OldestFirst` set. The
   adapter must then give the rows oldest first (`readOrder`) and read the
-  range as one window (`datasources.ReadWindows`), not from the newest.
+  range as one window (`datasources.ReadWindows`), not from the newest. The
+  first read after each tick starts `tail.lookback` before the cursor, to find
+  rows written late; `sentRows` (`tail_sent.go`) keeps a hash of each row sent
+  in that time and skips it. It holds at most 1000 rows or 4 MiB, and all rows
+  of the newest time. The resume token has only the cursor.
 - **Follow.** A kind that implements `datasources.Follower` (Docker,
   Kubernetes) keeps its own connections open: `Follow(ctx, src, connData,
 FollowInput, FollowSink)` sends rows per stream to `sink.Rows` and problems

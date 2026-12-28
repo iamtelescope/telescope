@@ -51,6 +51,7 @@ func OAuthConfig() oauthdomain.Config {
 var GRPCTail = querydomain.TailConfig{
 	MaxDuration:  20 * time.Second,
 	PollInterval: 50 * time.Millisecond,
+	Lookback:     10 * time.Second,
 	Heartbeat:    300 * time.Millisecond,
 	Recheck:      200 * time.Millisecond,
 }

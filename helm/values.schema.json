@@ -654,6 +654,9 @@
             "poll_interval": {
               "type": "string"
             },
+            "lookback": {
+              "type": "string"
+            },
             "heartbeat": {
               "type": "string"
             },

@@ -273,6 +273,21 @@ func (d *declared) change(manifest string) error {
 		res.code == 3 && strings.Contains(res.stdout, "~ Group "+d.group) && strings.Contains(res.stdout, "+ name: CLI apply group, renamed"), "exit %d %s%s", res.code, res.stdout, res.stderr); err != nil {
 		return err
 	}
+	refused := strings.Replace(manifest, "    connection: "+d.conn+"\n", "    connection: "+d.conn+"-missing\n", 1)
+	res, out, err := d.apply(refused, "diff")
+	if err != nil {
+		return err
+	}
+	note := ""
+	for _, it := range out.Items {
+		if it.Kind == "Source" {
+			note = it.Note
+		}
+	}
+	if err := d.check("diff says that the server refused the dry run and why",
+		res.code == 3 && strings.Contains(note, "the dry run on the server failed: "), "exit %d %s; note %q", res.code, out.statuses(), note); err != nil {
+		return err
+	}
 	if _, _, err := d.apply(changed, "apply", "--yes"); err != nil {
 		return err
 	}

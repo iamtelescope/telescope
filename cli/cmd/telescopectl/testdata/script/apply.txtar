@@ -50,6 +50,14 @@ exitcode 3 telescopectl diff -f m/locked.yaml
 stdout 'Not in the file, so back to the default: clickhouse.port'
 ! grep 'UpdateConnection req=.*"slug":"locked"' calls.log
 
+# When the server refuses the dry run, diff says why and compares the file as it is written.
+exitcode 3 telescopectl diff -f m/moved.yaml
+stdout 'Not in the file, so back to the default: clickhouse.port'
+stderr 'Warning: Connection short: compared as the file is written, .*the dry run on the server failed: .*password must be supplied again'
+exitcode 3 telescopectl diff -f m/moved.yaml -o json
+stdout '"note": "compared as the file is written, .*password must be supplied again'
+! stderr 'Warning'
+
 # Changing an existing object needs a confirmation; the update carries the etag and an explicit mask.
 exitcode 5 telescopectl apply -f m/changed.yaml
 exitcode 0 telescopectl apply -f m/changed.yaml --yes
@@ -169,6 +177,11 @@ apiVersion: telescope/v1
 kind: Connection
 metadata: {slug: short}
 spec: {name: Shorter, clickhouse: {host: ch}}
+-- m/moved.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: short}
+spec: {name: Short, clickhouse: {host: other}}
 -- m/locked.yaml --
 apiVersion: telescope/v1
 kind: Connection

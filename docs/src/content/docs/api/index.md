@@ -616,7 +616,8 @@ grpcurl -plaintext -H 'authorization: Bearer tlsc_...' -d '{
 
 Each message is one of three events:
 
-- `rows`: rows in the order of their time. The first `rows` message of a
+- `rows`: rows in the order of their time. On ClickHouse and StarRocks a row
+  that was [written late](#rows-written-late) comes after newer ones. The first `rows` message of a
   stream has the `columns`, and the next ones do not; it can have no rows.
   A row is the same as in `QueryLogs`.
 - `gap`: rows that the stream did not send. `reason` says why, `start_time`
@@ -625,13 +626,13 @@ Each message is one of three events:
 - `heartbeat`: no rows came for `tail.heartbeat` (15 s by default). It keeps
   proxies from closing a quiet stream.
 
-| Gap reason                      | What happened                                                                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `TAIL_GAP_REASON_BYTES_LIMIT`   | The rows went above `max_stream_bytes_per_minute`, or one row is larger than a gRPC message. Narrow the query. |
-| `TAIL_GAP_REASON_SLOW_CLIENT`   | The client did not read for 5 s while the server had rows for it.                                              |
-| `TAIL_GAP_REASON_BACKLOG`       | The source writes more than the stream may send; the stream jumped to now.                                     |
-| `TAIL_GAP_REASON_STREAM_FAILED` | A read of the source, a container or a pod failed. The stream reads it again.                                  |
-| `TAIL_GAP_REASON_TARGETS_LIMIT` | More containers or pods match than `max_stream_targets` allows; the ones over the limit are not followed.      |
+| Gap reason                      | What happened                                                                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `TAIL_GAP_REASON_BYTES_LIMIT`   | The rows went above `max_stream_bytes_per_minute`, or one row is larger than a gRPC message. Narrow the query.                |
+| `TAIL_GAP_REASON_SLOW_CLIENT`   | The client did not read for 5 s while the server had rows for it.                                                             |
+| `TAIL_GAP_REASON_BACKLOG`       | The source writes more than the stream may send, or more than about 11,000 rows have one timestamp; the stream jumped to now. |
+| `TAIL_GAP_REASON_STREAM_FAILED` | A read of the source, a container or a pod failed. The stream reads it again.                                                 |
+| `TAIL_GAP_REASON_TARGETS_LIMIT` | More containers or pods match than `max_stream_targets` allows; the ones over the limit are not followed.                     |
 
 #### Resume
 
@@ -639,17 +640,33 @@ Every message has a `resume_token`. The server ends a stream after
 `tail.max_duration` (1 hour by default) and when it shuts down, with
 `UNAVAILABLE`. Open the stream again with the same request and
 `resume_token` set to the last token you got: the stream goes on after the
-last row you received, with no row twice and none lost. A token for a
+last row you received, with no row twice. A token for a
 request with other parameters is `INVALID_ARGUMENT` on `resume_token`.
 `start` may change, and is not used when a token is given. If the saved view
 changed, the call is `ABORTED`: open the stream again without the token. The
 Go client's `TailAll` does this for you.
 
 ClickHouse and StarRocks sources are read every `tail.poll_interval` (2 s by
-default). A row written late, with a time before the last row the stream
-sent, is not sent. Docker and Kubernetes sources follow the logs of each
-container and pod; the containers and pods are listed again every 10
-seconds, so a new one joins the stream.
+default). Docker and Kubernetes sources follow the logs of each container and
+pod; the containers and pods are listed again every 10 seconds, so a new one
+joins the stream.
+
+#### Rows written late
+
+Collectors write in batches, so a row can get into ClickHouse or StarRocks
+after a row with a later time. The stream looks for such rows up to
+[`tail.lookback`](/setup/config#tail) (10 s by default) behind the newest row
+it sent, and sends each one once, after the newer rows. Sort by `log_time` if
+you need the order.
+
+- It looks back over the last 1000 rows or 4 MiB at most, so on a busy source
+  the time is shorter: about 1 s at 1000 rows a second.
+- A row that is later than that is not sent, and no `gap` tells about it. The
+  same is true for a row written late while the stream was broken. Use
+  `QueryLogs` for a complete window.
+- A row whose values change in that time is sent again. This includes a source
+  with a column that ClickHouse computes from the current time, such as the age
+  of a row: take the column out of the source, or set `tail.lookback` to `0`.
 
 #### Rights and limits
 

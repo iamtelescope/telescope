@@ -49,6 +49,16 @@ This release requires database migrations to be run. See
   `Variant` and `Dynamic`.
 - The editor suggests the keys of a `JSON` column.
 
+### Live streams
+
+- A stream on a ClickHouse or StarRocks source sends rows that were written late.
+  Before, a row with a time before the last one sent was lost, with no notice.
+  The new option `tail.lookback` (default `10s`) says how late a row can be. Such
+  a row comes after newer ones. See
+  [Rows written late](/api#rows-written-late).
+- More than 11,000 rows with one timestamp no longer hold a stream: it goes on
+  from now and says so with a gap.
+
 ### Docker
 
 - The list of containers has the running ones first, as the API and the CLI say.
@@ -98,7 +108,9 @@ This release requires database migrations to be run. See
   `telescopectl source unmanage SLUG`. Every kind of object with a label has it.
   `binding list -o wide` shows the label and the `uid` of a binding.
 - `diff` right after `apply` finds no difference. Before, it showed the defaults
-  that the server fills in and its order of columns as changes.
+  that the server fills in and its order of columns as changes. When the server
+  cannot work out the result, `diff` says why and compares the file as it is
+  written.
 
 ### MCP
 

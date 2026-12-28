@@ -236,7 +236,7 @@ func (fl *follow) follow(ctx context.Context, key string, s store.K8sPodContaine
 	}
 	err := fl.stream(ctx, key, s, false)
 	if apierrors.IsBadRequest(err) {
-		return nil
+		err = nil
 	}
 	if err == nil && ctx.Err() == nil && s.State == store.K8sContainerFinished {
 		fl.markRead(key, s.FinishedAt)

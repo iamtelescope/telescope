@@ -66,10 +66,12 @@ type QueryServiceClient interface {
 	// cancelled. Docker and Kubernetes sources follow their containers, and a
 	// container that starts to match the scope later is followed from then on.
 	// ClickHouse and StarRocks sources are read by the server every
-	// `tail.poll_interval`; rows that share a timestamp are told apart by
-	// their count only, and a row written late with an older time is not
-	// sent. So the rows are not promised to be complete: use QueryLogs for a
-	// whole window. A known loss comes as a `gap`. Every message carries a
+	// `tail.poll_interval`. A row written late, with a time before the newest
+	// row sent, comes when it is found, so after newer rows: up to
+	// `tail.lookback` behind the newest row and not further back than the last
+	// 1000 rows or 4 MiB. A row later than that is not sent, nor one written
+	// late while the stream was broken. So the rows are not promised to be
+	// complete: use QueryLogs for a whole window. A known loss comes as a `gap`. Every message carries a
 	// `resume_token`: after any break, send the same request with it to go on
 	// from there. The first `rows` message holds the columns. A raw query is
 	// not accepted. The stream counts against the stream guardrails of the
@@ -300,10 +302,12 @@ type QueryServiceServer interface {
 	// cancelled. Docker and Kubernetes sources follow their containers, and a
 	// container that starts to match the scope later is followed from then on.
 	// ClickHouse and StarRocks sources are read by the server every
-	// `tail.poll_interval`; rows that share a timestamp are told apart by
-	// their count only, and a row written late with an older time is not
-	// sent. So the rows are not promised to be complete: use QueryLogs for a
-	// whole window. A known loss comes as a `gap`. Every message carries a
+	// `tail.poll_interval`. A row written late, with a time before the newest
+	// row sent, comes when it is found, so after newer rows: up to
+	// `tail.lookback` behind the newest row and not further back than the last
+	// 1000 rows or 4 MiB. A row later than that is not sent, nor one written
+	// late while the stream was broken. So the rows are not promised to be
+	// complete: use QueryLogs for a whole window. A known loss comes as a `gap`. Every message carries a
 	// `resume_token`: after any break, send the same request with it to go on
 	// from there. The first `rows` message holds the columns. A raw query is
 	// not accepted. The stream counts against the stream guardrails of the

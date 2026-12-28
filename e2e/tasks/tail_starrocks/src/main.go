@@ -74,8 +74,8 @@ func (tailStarRocks) Execute(ctx context.Context, in *tailstarrockspb.Input) (*t
 	next := 0
 	// n rows of the service, each with a row of another service beside it,
 	// at the current time in UTC: the source reads DATETIME as UTC.
-	write := func(n int) error {
-		now := time.Now().UTC()
+	write := func(n int, offset time.Duration) error {
+		now := time.Now().UTC().Add(offset)
 		values := make([]string, 0, 2*n)
 		for i := range n {
 			ts := now.Add(time.Duration(i) * time.Millisecond).Format("2006-01-02 15:04:05.000000")
@@ -104,7 +104,7 @@ func (tailStarRocks) Execute(ctx context.Context, in *tailstarrockspb.Input) (*t
 	if _, err := t.Until(wait, func([]tele.TailRow) bool { return t.RowsMessages > 0 }); err != nil {
 		return nil, fmt.Errorf("the stream: %w", err)
 	}
-	if err := write(4); err != nil {
+	if err := write(4, 0); err != nil {
 		return nil, fmt.Errorf("insert: %w", err)
 	}
 	live, err := t.Until(wait, func(rows []tele.TailRow) bool { return len(rows) >= 4 })
@@ -118,13 +118,27 @@ func (tailStarRocks) Execute(ctx context.Context, in *tailstarrockspb.Input) (*t
 		err == nil && qerr == nil && slices.Equal(nums, span(0, 4)), "got %v (%v, %v)", nums, err, qerr); err != nil {
 		return nil, err
 	}
+	if err := write(1, -3*time.Second); err != nil {
+		return nil, fmt.Errorf("insert: %w", err)
+	}
+	late, err := t.Until(wait, func(rows []tele.TailRow) bool { return len(rows) >= 1 })
+	if err != nil {
+		return nil, fmt.Errorf("a row written late: %w", err)
+	}
+	more, qerr = t.Quiet(3 * time.Second)
+	late = append(late, more...)
+	nums, err = numbers(late)
+	if err := k.check("a row written late, with a time before the last one sent, arrives once",
+		err == nil && qerr == nil && slices.Equal(nums, span(4, 5)), "got %v (%v, %v)", nums, err, qerr); err != nil {
+		return nil, err
+	}
 	if err := k.check("a quiet stream sends heartbeats", t.Heartbeats > 0, "none in 3s"); err != nil {
 		return nil, err
 	}
 	token := t.Token
 	t.Close()
 
-	if err := write(5); err != nil {
+	if err := write(5, 0); err != nil {
 		return nil, fmt.Errorf("insert: %w", err)
 	}
 	resumed := proto.Clone(req).(*telescopev1.TailLogsRequest)
@@ -139,7 +153,7 @@ func (tailStarRocks) Execute(ctx context.Context, in *tailstarrockspb.Input) (*t
 	after = append(after, more...)
 	nums, err = numbers(after)
 	if err := k.check("a stream opened again with the resume token sends the rows written in between: none lost, none twice",
-		err == nil && qerr == nil && slices.Equal(nums, span(4, 9)), "got %v (%v, %v)", nums, err, qerr); err != nil {
+		err == nil && qerr == nil && slices.Equal(nums, span(5, 10)), "got %v (%v, %v)", nums, err, qerr); err != nil {
 		return nil, err
 	}
 

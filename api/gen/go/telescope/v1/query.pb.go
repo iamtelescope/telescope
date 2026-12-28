@@ -337,8 +337,8 @@ const (
 	TailGapReason_TAIL_GAP_REASON_BYTES_LIMIT TailGapReason = 1
 	// The client read too slowly and the buffer of the server was full.
 	TailGapReason_TAIL_GAP_REASON_SLOW_CLIENT TailGapReason = 2
-	// The source wrote faster than the stream can read it; the server jumped
-	// ahead.
+	// The source wrote faster than the stream can read it, or too many rows
+	// have one timestamp; the server jumped ahead.
 	TailGapReason_TAIL_GAP_REASON_BACKLOG TailGapReason = 3
 	// A container could not be read; it is tried again.
 	TailGapReason_TAIL_GAP_REASON_STREAM_FAILED TailGapReason = 4
@@ -2521,7 +2521,8 @@ type TailRows struct {
 	// in the first `rows` message of a stream.
 	Columns []*LogColumn `protobuf:"bytes,1,rep,name=columns,proto3" json:"columns,omitempty"`
 	// Rows, oldest first within one log stream. Rows of different Docker or
-	// Kubernetes containers come as they arrive.
+	// Kubernetes containers come as they arrive. On ClickHouse and StarRocks a
+	// row written late can come in a later message than newer rows.
 	Rows          []*LogRow `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

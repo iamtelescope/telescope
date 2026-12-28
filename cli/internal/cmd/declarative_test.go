@@ -68,6 +68,25 @@ func TestFieldOfANewerServerIsNeitherShownNorReset(t *testing.T) {
 	}
 }
 
+func TestDiffDoesNotAskTheServerAboutAnObjectThatNeedsANewOne(t *testing.T) {
+	docs, err := manifest.Parse([]byte("apiVersion: telescope/v1\nkind: Source\nmetadata:\n  slug: app\nspec:\n  name: App\n  connection: fresh\n"), "m.yaml", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg, err := newTarget(docs[0], manifest.Refs{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tg.current = &telescopev1.Source{Slug: "app", Name: "App", Connection: "old", Permissions: []string{"read", "edit"}}
+	c, err := (&State{}).compareOnServer(t.Context(), nil, tg, map[string]bool{"Connection fresh": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.empty() || !strings.Contains(c.Note, "Connection fresh does not exist yet") {
+		t.Fatalf("want a difference and a note about the new connection, got %+v", c)
+	}
+}
+
 func TestTheDiffOfTwoSmallTextsIsLineByLine(t *testing.T) {
 	got := lineDiff([]string{"a: 1", "b: 2", "c: 3"}, []string{"a: 1", "b: 5", "c: 3"})
 	want := []string{"  a: 1", "- b: 2", "+ b: 5", "  c: 3"}
