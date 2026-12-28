@@ -1,0 +1,18 @@
+/* Stays in the middle of the card however wide the table under it scrolls. */
+.root {
+    padding: var(--g-spacing-3) var(--g-spacing-2) var(--g-spacing-1);
+}
+
+.error {
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.short {
+    text-align: center;
+    color: var(--g-color-text-warning);
+}
+
+.slow {
+    color: var(--g-color-text-warning);
+}

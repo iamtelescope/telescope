@@ -135,7 +135,7 @@ func (svc *tailService) Tail(ctx context.Context, u model.Principal, req TailReq
 	in := sourcesdomain.TailInput{
 		Query:          sp.query,
 		RawQuery:       sp.rawQuery,
-		ContextColumns: contextColumns(sp.contextColumns),
+		ContextColumns: sp.contextColumns,
 		DefaultColumns: sp.columns == nil,
 	}
 	if sp.columns != nil {

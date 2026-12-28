@@ -38,6 +38,14 @@ type LogQuery struct {
 	RawQuery       string
 	Columns        *string
 	ContextColumns map[string]string
+	ContextValues  map[string]any
+}
+
+func (q *LogQuery) contextValues() map[string]any {
+	if q.ContextValues != nil {
+		return q.ContextValues
+	}
+	return contextColumns(q.ContextColumns)
 }
 
 type LogsRequest struct {
@@ -49,6 +57,7 @@ type LogsRequest struct {
 	PageSize  int
 	Resume    *Resume
 	NoFilter  bool
+	WholeRows bool
 }
 
 type Resume struct {
@@ -85,6 +94,7 @@ type LogsPage struct {
 	Rows        []datasources.ProjectedRow
 	Next        *Resume
 	Warnings    []datasources.Warning
+	Read        datasources.ReadResult
 }
 
 type Service interface {
@@ -114,7 +124,7 @@ type spec struct {
 	query          string
 	rawQuery       string
 	columns        *string
-	contextColumns map[string]string
+	contextColumns map[string]any
 	start          string
 	end            string
 	viewStart      *time.Time
@@ -151,7 +161,7 @@ func (svc *service) ReadLogs(ctx context.Context, u model.Principal, req LogsReq
 		Query:          sp.query,
 		RawQuery:       sp.rawQuery,
 		Range:          readRange,
-		ContextColumns: contextColumns(sp.contextColumns),
+		ContextColumns: sp.contextColumns,
 	}
 	if sp.columns != nil {
 		in.Columns = *sp.columns
@@ -160,6 +170,7 @@ func (svc *service) ReadLogs(ctx context.Context, u model.Principal, req LogsReq
 		Input:          in,
 		PageSize:       req.PageSize,
 		DefaultColumns: sp.columns == nil,
+		WholeRows:      req.WholeRows,
 		InputErrs:      inputErrs,
 	})
 	if err != nil || fe != nil {
@@ -172,6 +183,7 @@ func (svc *service) ReadLogs(ctx context.Context, u model.Principal, req LogsReq
 		Columns:     make([]Column, len(page.Columns)),
 		Rows:        page.Rows,
 		Warnings:    page.Warnings,
+		Read:        page.Read,
 	}
 	for i, c := range page.Columns {
 		out.Columns[i] = columnOf(c)
@@ -221,7 +233,7 @@ func (svc *service) resolveSpec(ctx context.Context, u model.Principal, req spec
 		sp.query = v.Data.Query
 		sp.rawQuery = v.Data.RawQuery
 		sp.columns = v.Data.Columns
-		sp.contextColumns = v.Data.ContextColumns
+		sp.contextColumns = contextColumns(v.Data.ContextColumns)
 		sp.groupBy = v.Data.GraphGroupBy
 		sp.viewStart, sp.viewEnd = viewPoint(v.Data.From), viewPoint(v.Data.To)
 		if sp.start == "" && v.Data.From.Relative != "" {
@@ -234,7 +246,7 @@ func (svc *service) resolveSpec(ctx context.Context, u model.Principal, req spec
 		sp.query = req.query.Query
 		sp.rawQuery = req.query.RawQuery
 		sp.columns = req.query.Columns
-		sp.contextColumns = req.query.ContextColumns
+		sp.contextColumns = req.query.contextValues()
 	default:
 		return spec{}, map[string]string{"spec": "Set query or saved_view."}, nil
 	}

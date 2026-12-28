@@ -19,6 +19,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/domain/listing"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
+	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/rbac"
@@ -241,7 +242,7 @@ func newEngine(svc sourcesdomain.Service, _ *fakeLookup, userID int64) *gin.Engi
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	r.Use(asUser(userID))
-	h := sourceshandler.NewHandler(svc)
+	h := sourceshandler.NewHandler(svc, querydomain.NewService(svc, nil))
 	h.RegisterRoutes(r)
 	return r
 }
@@ -596,7 +597,7 @@ func TestFetchDataAndGraph_FlatShape(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	r.ServeHTTP(w, req)
-	assert.Contains(t, w.Body.String(), `"data":{"columns":[],"rows":[],"message":null,"graph":{"timestamps":[1000,2000,5000],"data":{"Rows":[0,4,0]},"total":4}}`)
+	assert.Contains(t, w.Body.String(), `"data":{"columns":[],"rows":[],"message":null,"warnings":[],"stopped":"","next_page_token":"","graph":{"timestamps":[1000,2000,5000],"data":{"Rows":[0,4,0]},"total":4}}`)
 }
 
 func TestFetchGraphData_GroupsKeepTheirExplorerNames(t *testing.T) {

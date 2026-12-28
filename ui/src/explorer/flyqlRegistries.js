@@ -1,7 +1,7 @@
 import he from 'he'
 import hljs from 'highlight.js'
 import { format as sqlformat } from 'sql-formatter'
-import { ArgSpec, Renderer, RendererRegistry, Transformer, TransformerRegistry, Type } from 'flyql'
+import { ArgSpec, defaultRegistry, Renderer, RendererRegistry, Transformer, TransformerRegistry, Type } from 'flyql'
 
 const SQL_KEYWORDS = new Set([
     'select',
@@ -561,6 +561,11 @@ function buildTransformerRegistry() {
     registry.register(new TypeTransformer())
     registry.register(new FmtTransformer())
     registry.register(new FormatTransformer())
+    // The casts are FlyQL's own, so a column shows what a filter compares.
+    const builtin = defaultRegistry()
+    for (const name of ['int', 'toint', 'float', 'tofloat']) {
+        registry.register(builtin.get(name))
+    }
     return registry
 }
 

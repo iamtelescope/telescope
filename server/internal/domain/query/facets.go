@@ -60,7 +60,7 @@ func (svc *service) ReadFacets(ctx context.Context, u model.Principal, req Facet
 			Query:           sp.query,
 			RawQuery:        sp.rawQuery,
 			Range:           window,
-			ContextColumns:  contextColumns(sp.contextColumns),
+			ContextColumns:  sp.contextColumns,
 			FacetColumns:    req.Columns,
 			FacetLimit:      limit,
 			FacetKeys:       req.MaxKeys,

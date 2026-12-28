@@ -43,6 +43,8 @@ type ReadResult struct {
 	StoppedAt      time.Time
 	Windows        []ReadWindow
 	Facets         *Facets
+	Next           *Position
+	Warnings       []Warning
 }
 
 type ReadWindow struct {

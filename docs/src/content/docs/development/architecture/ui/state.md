@@ -64,6 +64,15 @@ Edits are held in state and written to the URL only when the query runs: typing
 must not add a history entry per keystroke, and the URL should describe the
 results on screen, not a half-typed query.
 
+The query that ran is kept apart from the controls, in `executed`: the
+parameters as they were sent and the token of the next page. **Load more**
+(`loadMore.ts`, `LoadMoreBar.tsx`) sends those to `/data/next`, never the
+controls, so an edit without Execute cannot mix two queries in one table. The
+new rows go into the same array as the first ones; the graph, the facets and the
+diagnostics stay those of the run. A page with other columns than the first one
+is an error, not rows. Execute aborts a load under way and drops all of this.
+None of it is in the URL: a link opens the first page.
+
 A source with `execute_query_on_open` runs the query as the page opens, with
 two exceptions, and in both the explorer fills the controls, marks Execute
 dirty and waits:

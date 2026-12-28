@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
+	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/response"
 	"github.com/iamtelescope/telescope/internal/web/webresp"
@@ -41,20 +42,30 @@ type readBody struct {
 	FacetWindows    bool            `json:"facet_windows"`
 	FacetAnchor     int64           `json:"facet_anchor"`
 	RowFacets       bool            `json:"row_facets"`
+	PageToken       string          `json:"page_token"`
+	PageSize        int             `json:"page_size"`
 }
 
-func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
+func (h *Handler) readBody(c *gin.Context) (string, readBody, bool) {
 	slug, body, ok := h.readFetchBody(c)
 	if !ok {
-		return "", sourcesdomain.ReadInput{}, nil, false
+		return "", readBody{}, false
 	}
 	if len(body) == 0 {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("empty request body"))
-		return "", sourcesdomain.ReadInput{}, nil, false
+		return "", readBody{}, false
 	}
 	var b readBody
 	if err := json.Unmarshal(body, &b); err != nil {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("invalid request body: "+err.Error()))
+		return "", readBody{}, false
+	}
+	return slug, b, true
+}
+
+func (h *Handler) readInput(c *gin.Context) (string, sourcesdomain.ReadInput, map[string]string, bool) {
+	slug, b, ok := h.readBody(c)
+	if !ok {
 		return "", sourcesdomain.ReadInput{}, nil, false
 	}
 	window, timeErrs := sourcesdomain.ParseTimeRange(b.From, b.To, time.Now())
@@ -106,7 +117,57 @@ func (h *Handler) postFetchData(c *gin.Context) {
 		h.writeReadErr(c, err, explorerWindowsView(data.Windows))
 		return
 	}
-	h.writeFetch(c, explorerView(data), fieldErrs, err)
+	view := explorerView(data)
+	view.NextPageToken = firstPageToken(slug, in, data.Next)
+	h.writeFetch(c, view, fieldErrs, err)
+}
+
+func logQuery(columns, query, rawQuery string, contextColumns map[string]any) *querydomain.LogQuery {
+	return &querydomain.LogQuery{Query: query, RawQuery: rawQuery, Columns: &columns, ContextValues: contextColumns}
+}
+
+func firstPageToken(slug string, in sourcesdomain.ReadInput, next *sourcesdomain.Position) string {
+	if next == nil {
+		return ""
+	}
+	fingerprint := querydomain.Fingerprint(querydomain.PageRequest{
+		Source: slug, Query: logQuery(in.Columns, in.Query, in.RawQuery, in.ContextColumns),
+	})
+	return querydomain.EncodePageToken(&querydomain.Resume{Window: in.Range, Before: next.Before}, fingerprint)
+}
+
+func (h *Handler) postFetchDataNext(c *gin.Context) {
+	extendWriteDeadline(c)
+	u, ok := h.caller(c)
+	if !ok {
+		return
+	}
+	slug, b, ok := h.readBody(c)
+	if !ok {
+		return
+	}
+	query := logQuery(b.Columns, b.Query, b.RawQuery, b.ContextColumns)
+	fingerprint := querydomain.Fingerprint(querydomain.PageRequest{Source: slug, Query: query})
+	resume, err := querydomain.DecodePageToken(b.PageToken, fingerprint)
+	if err != nil {
+		h.writeFetch(c, nil, map[string]string{"page_token": err.Error()}, nil)
+		return
+	}
+	page, fieldErrs, err := h.logs.ReadLogs(c.Request.Context(), u, querydomain.LogsRequest{
+		Source: slug, Query: query, PageSize: b.PageSize, Resume: resume, WholeRows: true,
+	})
+	if err != nil || len(fieldErrs) > 0 {
+		h.writeFetch(c, nil, fieldErrs, err)
+		return
+	}
+	read := explorerView(page.Read)
+	h.writeFetch(c, explorerPage{
+		Columns:       read.Columns,
+		Rows:          read.Rows,
+		Warnings:      read.Warnings,
+		Stopped:       read.Stopped,
+		NextPageToken: querydomain.EncodePageToken(page.Next, fingerprint),
+	}, nil, nil)
 }
 
 func (h *Handler) postFetchGraphData(c *gin.Context) {
@@ -167,6 +228,7 @@ func (h *Handler) postFetchDataAndGraph(c *gin.Context) {
 	}
 	data, fieldErrs, err := h.svc.FetchDataAndGraph(c.Request.Context(), u, slug, in, inputErrs)
 	view := explorerDataAndGraph{explorerData: explorerView(data.Read), Graph: explorerGraphView(data.Graph, in.Range)}
+	view.NextPageToken = firstPageToken(slug, in, data.Read.Next)
 	if data.Facets != nil {
 		f := explorerFacetsView(*data.Facets)
 		view.Facets = &f
@@ -355,6 +417,17 @@ func (h *Handler) writeReadErr(c *gin.Context, err error, data any) {
 	var uk *sourcesdomain.UnsupportedKindError
 	if errors.As(err, &uk) {
 		c.JSON(http.StatusOK, response.New().MarkFailedMessage("Unsupported source kind: "+uk.Kind))
+		return
+	}
+	var invalid *querydomain.InvalidQueryError
+	if errors.As(err, &invalid) {
+		fields := map[string]string{}
+		for _, d := range invalid.Diagnostics {
+			if _, given := fields[d.Field]; !given {
+				fields[d.Field] = d.Message
+			}
+		}
+		c.JSON(http.StatusOK, response.New().MarkInvalid(fields, nil))
 		return
 	}
 	var dsErr *sourcesdomain.DataSourceError

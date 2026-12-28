@@ -2,12 +2,9 @@ package grpcapi
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"sort"
-	"time"
 
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
@@ -52,14 +49,6 @@ var queryFieldPaths = map[string]string{
 	"group_by":  "group_column",
 }
 
-type logsToken struct {
-	From        int64  `json:"f"`
-	To          int64  `json:"t"`
-	Before      int64  `json:"b"`
-	ViewVersion int    `json:"v,omitempty"`
-	Fingerprint string `json:"p"`
-}
-
 func (s *queryService) QueryLogs(ctx context.Context, req *telescopev1.QueryLogsRequest) (*telescopev1.QueryLogsResponse, error) {
 	caller, err := callerFrom(ctx)
 	if err != nil {
@@ -83,19 +72,12 @@ func (s *queryService) QueryLogs(ctx context.Context, req *telescopev1.QueryLogs
 			ContextColumns: q.GetContextColumns(),
 		}
 	}
-	fp := logsFingerprint(req)
+	fp := querydomain.Fingerprint(querydomain.PageRequest{
+		Source: in.Source, Query: in.Query, SavedView: in.SavedView, Start: in.Start, End: in.End,
+	})
 	if req.GetPageToken() != "" {
-		t, ok := decodeLogsToken(req.GetPageToken())
-		if !ok {
-			return nil, invalidArgument(map[string]string{"page_token": "not a page token"})
-		}
-		if t.Fingerprint != fp {
-			return nil, invalidArgument(map[string]string{"page_token": "the token belongs to a request with other parameters"})
-		}
-		in.Resume = &querydomain.Resume{
-			Window:      querydomain.TimeRange{From: time.Unix(0, t.From).UTC(), To: time.Unix(0, t.To).UTC()},
-			Before:      time.Unix(0, t.Before).UTC(),
-			ViewVersion: t.ViewVersion,
+		if in.Resume, err = querydomain.DecodePageToken(req.GetPageToken(), fp); err != nil {
+			return nil, invalidArgument(map[string]string{"page_token": err.Error()})
 		}
 	}
 
@@ -124,15 +106,7 @@ func (s *queryService) QueryLogs(ctx context.Context, req *telescopev1.QueryLogs
 	for _, w := range page.Warnings {
 		out.Warnings = append(out.Warnings, &telescopev1.QueryWarning{Code: warningCodeToProto(w.Code), Message: w.Message})
 	}
-	if page.Next != nil {
-		out.NextPageToken = encodeLogsToken(logsToken{
-			From:        page.Next.Window.From.UnixNano(),
-			To:          page.Next.Window.To.UnixNano(),
-			Before:      page.Next.Before.UnixNano(),
-			ViewVersion: page.Next.ViewVersion,
-			Fingerprint: fp,
-		})
-	}
+	out.NextPageToken = querydomain.EncodePageToken(page.Next, fp)
 	return out, fitsClient(out, "ask for a smaller page_size or fewer columns")
 }
 
@@ -529,49 +503,6 @@ func groupValue(g *string) *telescopev1.Value {
 		return &telescopev1.Value{Kind: &telescopev1.Value_NullValue{NullValue: structpb.NullValue_NULL_VALUE}}
 	}
 	return stringValue(*g)
-}
-
-func logsFingerprint(req *telescopev1.QueryLogsRequest) string {
-	params := []string{req.GetSource(), req.GetStart(), req.GetEnd()}
-	switch spec := req.GetSpec().(type) {
-	case *telescopev1.QueryLogsRequest_SavedView:
-		params = append(params, "view", spec.SavedView)
-	case *telescopev1.QueryLogsRequest_Query:
-		q := spec.Query
-		columns := "unset"
-		if q.Columns != nil {
-			columns = "set:" + q.GetColumns()
-		}
-		params = append(params, "query", q.GetQuery(), q.GetRawQuery(), columns)
-		keys := make([]string, 0, len(q.GetContextColumns()))
-		for k := range q.GetContextColumns() {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			params = append(params, k, q.GetContextColumns()[k])
-		}
-	default:
-		params = append(params, "none")
-	}
-	return fingerprint("QueryLogs", params)
-}
-
-func encodeLogsToken(t logsToken) string {
-	raw, _ := json.Marshal(t)
-	return base64.RawURLEncoding.EncodeToString(raw)
-}
-
-func decodeLogsToken(s string) (logsToken, bool) {
-	raw, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return logsToken{}, false
-	}
-	var t logsToken
-	if err := json.Unmarshal(raw, &t); err != nil || t.Fingerprint == "" || t.From >= t.To || t.Before <= t.From || t.Before > t.To {
-		return logsToken{}, false
-	}
-	return t, true
 }
 
 func valueTypeToProto(t querydomain.ValueType) telescopev1.ValueType {

@@ -99,7 +99,7 @@ function LogsDetails({ run, timeZone }: { run: DiagnosedRun; timeZone: string })
                 </Text>
             )}
             {run.windows.map((window, i) => (
-                <Flex key={window.from} direction="column" gap="spacing-3">
+                <Flex key={i} direction="column" gap="spacing-3">
                     {several && <Text variant="subheader-2">Query {i + 1}</Text>}
                     <Flex gap="spacing-2" wrap>
                         <StatusLabel status={window.status} stopped size="s" />

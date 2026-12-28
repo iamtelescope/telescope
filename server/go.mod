@@ -14,7 +14,7 @@ require (
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
-	github.com/iamtelescope/flyql/golang/v2 v2.2.0
+	github.com/iamtelescope/flyql/golang/v2 v2.3.0
 	github.com/iamtelescope/telescope/api v0.0.0
 	github.com/jackc/pgx/v5 v5.9.2
 	github.com/moby/moby/client v0.6.4

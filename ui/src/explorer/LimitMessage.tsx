@@ -9,6 +9,8 @@ interface LimitMessageProps {
     totalCount?: number
     /** Server-supplied note, which replaces the generated sentence. */
     message?: string | null
+    /** The table has the button that loads the next rows. */
+    canLoadMore: boolean
 }
 
 /**
@@ -19,7 +21,7 @@ interface LimitMessageProps {
  * graph was not fetched) there is nothing to compare against, so a silent
  * truncation stays silent rather than guessing.
  */
-export function LimitMessage({ rowsCount, totalCount, message }: LimitMessageProps) {
+export function LimitMessage({ rowsCount, totalCount, message, canLoadMore }: LimitMessageProps) {
     const truncated = totalCount !== undefined && rowsCount < totalCount
     if (!message && !truncated) {
         return null
@@ -40,7 +42,9 @@ export function LimitMessage({ rowsCount, totalCount, message }: LimitMessagePro
                         matching entries are shown.
                     </>
                 )}{' '}
-                Refine your filter or adjust the limit to view more.
+                {canLoadMore
+                    ? 'Refine your filter or load more rows under the table.'
+                    : 'Refine your filter or adjust the limit to view more.'}
             </Text>
         </div>
     )

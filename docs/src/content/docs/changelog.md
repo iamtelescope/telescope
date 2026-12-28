@@ -38,6 +38,17 @@ This release requires database migrations to be run. See
   pod that was deleted during a query is named as deleted. See
   [Which logs can be read](/howto/kubernetes#which-logs-can-be-read).
 
+### Queries
+
+- `|int` and `|float` compare a value that is text as a number:
+  `LogAttributes.status|int >= 500`. They work in the filter and in the columns, for
+  every kind of source (FlyQL 2.3.0). See
+  [Numbers in text](/ui/explorer/query#numbers-in-text).
+- An `in` list after a transformer works: `message|len in [1, 2]`. Before, it was
+  an error.
+- A text that is not a number is refused before the query runs when a transformer
+  gives a number, as in `message|len = 'abc'`.
+
 ### ClickHouse
 
 - The **Status** tab of a source warns when an integer time column holds
@@ -72,6 +83,9 @@ This release requires database migrations to be run. See
 
 ### Web interface
 
+- **Load more** under the table of the explorer adds the next, older rows of the
+  query that ran, without a new graph or new facets. See
+  [Load more](/ui/explorer#load-more).
 - The web interface loads no font from Google any more. It loads nothing from
   other sites.
 - A menu beside the name of a source in the explorer opens the source, its

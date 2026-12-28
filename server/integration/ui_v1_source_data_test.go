@@ -302,8 +302,14 @@ func TestUIv1SourceData_Queries(t *testing.T) {
 				require.Equal(t, answered, env.Result, "%s %q: %s", role, query, body)
 				require.NoError(t, json.Unmarshal(env.Data, data), body)
 			}
-			require.Len(t, logsData.Windows, 1, "everybody sees the windows: %s", logs)
-			assert.Equal(t, !answered, logsData.Windows[0].Failed)
+			reads := 1
+			if answered {
+				reads = 2
+			}
+			require.Len(t, logsData.Windows, reads, "everybody sees the windows, the read of the last time too: %s", logs)
+			for _, window := range logsData.Windows {
+				assert.Equal(t, !answered, window.Failed)
+			}
 			if !sees {
 				for _, body := range []string{graph, logs} {
 					assert.NotContains(t, body, "SELECT fake", "%s has no view_request_diagnostics", role)
@@ -312,7 +318,9 @@ func TestUIv1SourceData_Queries(t *testing.T) {
 				continue
 			}
 			assert.Equal(t, queries{{"id": "fake-query-id", "sql": "SELECT fake_graph"}}, graphData.Queries, query)
-			assert.Equal(t, queries{{"id": "fake-query-id", "sql": "SELECT fake_logs"}}, logsData.Windows[0].Queries, query)
+			for _, window := range logsData.Windows {
+				assert.Equal(t, queries{{"id": "fake-query-id", "sql": "SELECT fake_logs"}}, window.Queries, query)
+			}
 		}
 	}
 }

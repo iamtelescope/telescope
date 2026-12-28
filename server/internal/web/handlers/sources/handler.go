@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/iamtelescope/telescope/internal/common"
 	"github.com/iamtelescope/telescope/internal/domain/model"
 	"github.com/iamtelescope/telescope/internal/domain/patch"
+	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	"github.com/iamtelescope/telescope/internal/domain/rolebinding"
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 	"github.com/iamtelescope/telescope/internal/response"
@@ -17,12 +19,17 @@ import (
 	"github.com/iamtelescope/telescope/internal/web/webresp"
 )
 
-type Handler struct {
-	svc sourcesdomain.Service
+type LogReader interface {
+	ReadLogs(ctx context.Context, u model.Principal, req querydomain.LogsRequest) (querydomain.LogsPage, map[string]string, error)
 }
 
-func NewHandler(svc sourcesdomain.Service) *Handler {
-	return &Handler{svc: svc}
+type Handler struct {
+	svc  sourcesdomain.Service
+	logs LogReader
+}
+
+func NewHandler(svc sourcesdomain.Service, logs LogReader) *Handler {
+	return &Handler{svc: svc, logs: logs}
 }
 
 func (h *Handler) RegisterRoutes(r gin.IRouter) {
@@ -38,6 +45,7 @@ func (h *Handler) RegisterRoutes(r gin.IRouter) {
 	r.POST("/ui/v1/sources/:slug/revoke-role", h.postRevokeRole)
 	r.POST("/ui/v1/sources/:slug/unmanage-role", h.postUnmanageRole)
 	r.POST("/ui/v1/sources/:slug/data", h.postFetchData)
+	r.POST("/ui/v1/sources/:slug/data/next", h.postFetchDataNext)
 	r.POST("/ui/v1/sources/:slug/graph-data", h.postFetchGraphData)
 	r.POST("/ui/v1/sources/:slug/facets", h.postFetchFacets)
 	r.GET("/ui/v1/sources/:slug/context-columns-data", h.getContextColumnsData)

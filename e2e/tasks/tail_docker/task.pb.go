@@ -32,7 +32,8 @@ const (
 // to the writer container gets its numbered lines in order, with no number
 // missing and no gap reported. It is cancelled, and a stream opened again
 // with the last resume_token goes on from the next number: none lost, none
-// twice.
+// twice. The explorer's own routes then read the same lines page by page, the
+// next page always older than the one before.
 type Input struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Telescope     *telescope_container.Output `protobuf:"bytes,1,opt,name=telescope,proto3" json:"telescope,omitempty"`

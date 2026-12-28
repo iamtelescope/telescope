@@ -269,12 +269,49 @@ and the facets stay.
 :::caution
 If the data reaches the limit, a message will be displayed indicating that only a subset of the matching entries is shown. For example:
 
-**"Displaying limited results: Only 500 out of 4248 matching entries are shown. Refine your filter or adjust the limit to view more."**
+**"Displaying limited results: Only 500 out of 4248 matching entries are shown. Refine your filter or load more rows under the table."**
 
-More rows match than the page shows. To see them, narrow the filter or raise
-the limit. The total comes from the graph, so the message does not appear when
-the graph is hidden.
+More rows match than the page shows. To see them, narrow the filter, raise the
+limit or [load more rows](#load-more). The total comes from the graph, so the
+message does not appear when the graph is hidden.
 :::
+
+#### Load more
+
+**Load 50 more** under the table reads the next, older rows of the same query
+and puts them under the ones on screen. The number is the limit of the query.
+The arrow beside it opens the other sizes; the size you choose stays until the
+next **Execute**.
+
+- The query is the one that ran: its time range, filter, raw SQL and columns are
+  fixed when you click **Execute**. Edits that you did not execute change
+  nothing here. A relative range such as the last 15 minutes does not move.
+- The graph and the facets are not read again. While there are more rows to
+  load, a band on the time axis of the graph shows the part of the range that
+  the table covers. It grows with each load.
+- The number of rows on screen is above the button, out of the number that the
+  graph counted: **4,455 of 12,500 rows shown**.
+- One load has the same limits as **Execute**: 10 000 rows, 32 MB and the timeout
+  of the query. If a limit of size or time ends a load early, a note under the
+  button says how many rows came and why. The next load goes on from there.
+- Rows with the same time always come together, so you can get more rows than
+  you asked for. If more than 10 000 rows share one time, the rest of them is
+  skipped and a warning says so.
+- **These are all the rows of the time range** takes the place of the button at
+  the end. Sometimes the last load adds no rows and only shows this text. When a
+  warning says that some rows are missing, the text is **No more rows to load**.
+- If a load fails, the rows stay on screen and the reason is under the button.
+  Click it to try again.
+- There is no limit for all the loads together. From 10 000 rows on screen, a
+  note says that more rows can slow the browser down.
+- **Execute** starts over from the first rows, and so does a reload of the page:
+  the page address and the saved views do not keep the loaded rows.
+
+Each load is a query of its own and counts in the
+[guardrails](/concepts/guardrails). In ClickHouse and StarRocks it reads only
+older rows. Docker and Kubernetes read all that is left of the time range
+each time, so there a load costs as much as a usual query: a narrow time range
+is cheaper than many loads.
 
 ### Diagnostics
 
@@ -289,7 +326,8 @@ waited, for example **4 queries, 1.2 s**. If a query failed, it shows the number
 of failed queries instead of the time.
 
 - **Logs** – The queries that read the rows: their state, duration, number of
-  rows and time window.
+  rows and time window. When the search reaches the limit of rows, one more query
+  reads all the rows with the time of the last one. **Load more** is not here.
 - **Graph** – The same for each query of the graph. **Retry** runs a failed query
   again. If it succeeds, the queries that did not start run too.
 - **Limits** – The [guardrails](/concepts/guardrails#where-you-stand) of the

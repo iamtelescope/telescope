@@ -263,7 +263,7 @@ func (svc *service) FetchData(ctx context.Context, u model.Principal, slug strin
 	defer run.end()
 	in.MaxBytes = datasources.MaxReadBytes
 	in.WithSQL = t.requestDiagnostics
-	res, fieldErrs, err := t.ds.FetchData(run.ctx, t.src, t.connData, in)
+	res, fieldErrs, err := datasources.ReadFirstPage(run.ctx, t.ds, t.src, t.connData, in)
 	if err != nil {
 		return datasources.ReadResult{Windows: res.Windows}, nil, run.fail(err)
 	}
@@ -444,7 +444,7 @@ func (svc *service) FetchDataAndGraph(ctx context.Context, u model.Principal, sl
 	if in.FacetColumns, _, err = sourceFacetColumns(t); err != nil {
 		return datasources.DataAndGraph{}, nil, err
 	}
-	res, fieldErrs, err := t.ds.FetchDataAndGraph(run.ctx, t.src, t.connData, in)
+	res, fieldErrs, err := datasources.ReadFirstPageAndGraph(run.ctx, t.ds, t.src, t.connData, in)
 	if err != nil {
 		return datasources.DataAndGraph{}, nil, run.fail(err)
 	}
@@ -498,6 +498,7 @@ type PageRequest struct {
 	Input          ReadInput
 	PageSize       int
 	DefaultColumns bool
+	WholeRows      bool
 	InputErrs      map[string]string
 }
 
@@ -525,7 +526,11 @@ func (svc *service) ReadPage(ctx context.Context, u model.Principal, slug string
 		return Page{}, fe, err
 	}
 	defer run.end()
-	page, fieldErrs, err := datasources.ReadPage(run.ctx, t.ds, t.src, t.connData, in, pageSize)
+	read := datasources.ReadPage
+	if req.WholeRows {
+		read = datasources.ReadWholeRows
+	}
+	page, fieldErrs, err := read(run.ctx, t.ds, t.src, t.connData, in, pageSize)
 	if err != nil {
 		return Page{}, nil, run.fail(err)
 	}

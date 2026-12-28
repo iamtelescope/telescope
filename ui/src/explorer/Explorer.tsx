@@ -5,9 +5,11 @@ import {
     fetchData,
     fetchContextColumnsData,
     fetchDataAndGraph,
+    fetchDataNext,
     fetchFacets,
     isCombinedMode,
     type ContextColumnsData,
+    type DataParams,
     type DataResult,
     type FacetsParams,
     type FacetsResult,
@@ -53,6 +55,8 @@ import { MetadataNotReady } from './MetadataNotReady'
 import { LimitMessage } from './LimitMessage'
 import { LogRowDrawer } from './LogRowDrawer'
 import { LogTable } from './LogTable'
+import { LoadMoreBar } from './LoadMoreBar'
+import { resultNotes, shortReadNote, withNextPage, type ExecutedQuery } from './loadMore'
 import { graphParallelQueries, graphWindowSeconds, isTableKind } from '@/pages/sources/sourceDraft'
 import type { ViewChangeHandler } from './SavedViews'
 import { isScopeColumn, joinScopeValues, missingScopeFields, listScopeLabels, splitScopeValues } from './scopeSelection'
@@ -70,7 +74,7 @@ import {
 import {
     countFacetsOnServer,
     facetsCounted,
-    facetsFailure,
+    readFailure,
     haltedFacetsCount,
     newFacetsCount,
     withRangeCounts,
@@ -136,6 +140,23 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     )
 
     const [result, setResult] = useState<DataResult | null>(null)
+    /** The query that `result` is of. Load more reads this, not the controls. */
+    const [executed, setExecuted] = useState<ExecutedQuery | null>(null)
+    const [moreSize, setMoreSize] = useState(state.limit)
+    const [moreLoading, setMoreLoading] = useState(false)
+    const [moreError, setMoreError] = useState('')
+    const moreController = useRef<AbortController | null>(null)
+    const showFirstPage = (data: DataResult | null, params: DataParams) => {
+        setResult(data)
+        setExecuted(
+            data && {
+                params,
+                nextPageToken: data.next_page_token,
+                shortRead: shortReadNote(data, params.limit),
+            },
+        )
+        setMoreSize(params.limit)
+    }
     /** Docker and Kubernetes only: their graph comes with the rows. The others have `windowed`. */
     const [graph, setGraph] = useState<GraphResult | null>(null)
     const [windowed, setWindowed] = useState<WindowedGraph | null>(null)
@@ -185,10 +206,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     const reportsQueries = isTableKind(source.kind)
     const mainTab: DiagnosticsTab = reportsQueries ? 'logs' : 'limits'
     // One panel at a time: both stand at the right edge.
-    const openRow = (row: LogRow) => {
+    // Stable, so that an edit in the controls does not draw the log table again.
+    const openRow = useCallback((row: LogRow) => {
         setDiagnosed(null)
         setSelectedRow(row)
-    }
+    }, [])
     const diagnose = (tab: DiagnosticsTab, query: number) => {
         setSelectedRow(null)
         setDiagnosed({ tab, query })
@@ -275,7 +297,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 return
             }
             setFacetsLoading(false)
-            const failure = facetsFailure(response)
+            const failure = readFailure(response)
             const data = response.result ? response.data : undefined
             if (failure || !data) {
                 setFacets(null)
@@ -382,7 +404,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 return {
                     aborted: false,
                     facet: (response.result && response.data?.facets.columns[0]) || null,
-                    error: facetsFailure(response),
+                    error: readFailure(response),
                 }
             },
         }),
@@ -435,6 +457,9 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
 
     const run = useCallback(async () => {
         controller.current?.abort()
+        moreController.current?.abort()
+        setMoreLoading(false)
+        setMoreError('')
         commit()
 
         // Pre-flight the FlyQL inputs against the source schema. The URL is
@@ -447,6 +472,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         const fail = () => {
             setFailed(true)
             setResult(null)
+            setExecuted(null)
             setGraph(null)
         }
         if (!check.valid) {
@@ -522,7 +548,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 return
             }
             const combined = response.data
-            setResult(combined ? { columns: combined.columns, rows: combined.rows, message: combined.message } : null)
+            showFirstPage(combined ?? null, dataParams)
             setGraph(combined?.graph ?? null)
             return
         }
@@ -562,7 +588,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 return null
             }
 
-            setResult(dataResponse.data ?? null)
+            showFirstPage(dataResponse.data ?? null, dataParams)
             return dataResponse.data ?? null
         })
 
@@ -596,8 +622,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
             : Promise.resolve()
 
         // The facets are counted after the rows: the count starts with the span
-        // of the rows on screen. With nothing selected, fewer rows than the
-        // limit are all the rows of the range, and one window counts it.
+        // of the rows on screen. With nothing selected and nothing left to load,
+        // they are all the rows of the range, and one window counts it.
         const facetsDone = dataDone.then((data) => {
             if (ac.signal.aborted) {
                 return
@@ -621,7 +647,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                 setFacets({ ...data.facets, columns })
                 setFacetsRead((current) => ({ run: current.run + 1, narrow: '', params: null }))
             }
-            const whole = data.rows.length < state.limit && !facetsParams.narrow_query && !data.message
+            const whole = !data.next_page_token && !data.warnings.length && !facetsParams.narrow_query && !data.message
             facetsSpan.current = { from, to, anchor: whole ? from : shownRowsStart(data.rows) }
             if (!keepFacets && facetsShown) {
                 return startFacetsCount(facetsParams)
@@ -660,7 +686,6 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         state.timeZone,
         state.showGraph,
         state.graphGroupBy,
-        state.limit,
         commit,
         facetsShown,
         loadFacets,
@@ -768,6 +793,46 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
         )
     }
 
+    /**
+     * Reads the next, older rows of the query on screen and puts them under it.
+     * The graph and the facets are of the whole range, so they stay as they are.
+     */
+    const loadMore = async () => {
+        if (!result || !executed?.nextPageToken || moreLoading) {
+            return
+        }
+        const ac = new AbortController()
+        moreController.current = ac
+        setMoreLoading(true)
+        setMoreError('')
+        const response = await fetchDataNext(
+            source.slug,
+            { ...executed.params, page_token: executed.nextPageToken, page_size: moreSize },
+            ac.signal,
+        )
+        if (response.aborted || ac.signal.aborted) {
+            return
+        }
+        setMoreLoading(false)
+        refreshQuota()
+        const failure = readFailure(response)
+        if (failure || !response.data) {
+            setMoreError(failure || 'Request failed')
+            return
+        }
+        const next = withNextPage(result, response.data)
+        if (!next) {
+            setMoreError('The columns of the source have changed. Execute the query again to load more rows.')
+            return
+        }
+        setResult(next)
+        setExecuted({
+            ...executed,
+            nextPageToken: next.next_page_token,
+            shortRead: shortReadNote(response.data, moreSize),
+        })
+    }
+
     const toggleFacets = () => {
         const open = !facetPrefs.open
         updateFacetPrefs({ open })
@@ -845,8 +910,11 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
     const blocked = executeBlocked(source, state, quota)
     const empty = result !== null && result.rows.length === 0 && !error && Object.keys(fieldErrors).length === 0
 
+    const hasMore = Boolean(executed?.nextPageToken)
+
     /** Every part of the range is counted, so the total is the total. */
     const complete = windowed?.windows.every(({ status }) => status === 'done') ?? false
+    const matching = graph?.total ?? (complete ? windowed?.graph.total : undefined)
     const uncounted = useMemo(() => uncountedSpans(drawn?.windows ?? []), [drawn])
 
     const graphActions = windowed && (
@@ -961,7 +1029,8 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                     {graphLoading && <TopProgress qa="explorer-graph-progress" />}
                     <Histogram
                         graph={graph}
-                        rows={result?.rows ?? []}
+                        rows={result?.rows ?? NO_ROWS}
+                        hasMore={hasMore}
                         timeZone={shownTimeZone}
                         groupByLabel={state.graphGroupBy}
                         onRangeSelect={selectRange}
@@ -986,6 +1055,7 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                                 <Histogram
                                     graph={drawn.graph}
                                     rows={complete ? (result?.rows ?? NO_ROWS) : NO_ROWS}
+                                    hasMore={hasMore}
                                     timeZone={shownTimeZone}
                                     groupByLabel={state.graphGroupBy}
                                     onRangeSelect={selectRange}
@@ -1061,8 +1131,9 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                             {result && (
                                 <LimitMessage
                                     rowsCount={result.rows.length}
-                                    totalCount={graph?.total ?? (complete ? windowed?.graph.total : undefined)}
-                                    message={result.message}
+                                    totalCount={matching}
+                                    message={resultNotes(result)}
+                                    canLoadMore={hasMore}
                                 />
                             )}
                             {!failed && (
@@ -1113,13 +1184,31 @@ export function Explorer({ source, savedView, onViewChange, viewApplied = false 
                                 }
                             />
                         ) : result ? (
-                            <LogTable
-                                rows={result.rows}
-                                columns={result.columns}
-                                timeZone={shownTimeZone}
-                                onRowClick={openRow}
-                                descriptions={columnDescriptions}
-                            />
+                            <>
+                                <LogTable
+                                    rows={result.rows}
+                                    columns={result.columns}
+                                    timeZone={shownTimeZone}
+                                    onRowClick={openRow}
+                                    descriptions={columnDescriptions}
+                                />
+                                {executed && (
+                                    <LoadMoreBar
+                                        rowsCount={result.rows.length}
+                                        totalCount={matching}
+                                        hasMore={hasMore}
+                                        incomplete={resultNotes(result) !== ''}
+                                        limit={executed.params.limit}
+                                        size={moreSize}
+                                        onSizeChange={setMoreSize}
+                                        onLoad={() => void loadMore()}
+                                        loading={moreLoading}
+                                        disabled={loading}
+                                        error={moreError}
+                                        shortRead={executed.shortRead}
+                                    />
+                                )}
+                            </>
                         ) : null}
                     </div>
                 </div>

@@ -44,9 +44,24 @@ export interface ReadWindow {
     queries?: SentQuery[]
 }
 
-export interface DataResult {
+/** What is missing from the rows of an answer, and why. */
+export interface ReadWarning {
+    code: string
+    message: string
+}
+
+/** One page of rows, newest first. The rows of one time are never split between two pages. */
+export interface DataPage {
     columns: ParsedColumn[]
     rows: LogRow[]
+    warnings: ReadWarning[]
+    /** Why the read ended before it had all the rows asked for; empty when it did not. */
+    stopped: string
+    /** Where the next, older rows start; empty when the range has no more. */
+    next_page_token: string
+}
+
+export interface DataResult extends DataPage {
     message: string | null
     /** ClickHouse only. A failed request carries them too. */
     windows?: ReadWindow[]
@@ -70,7 +85,7 @@ export interface GraphResult {
 
 /**
  * The combined endpoint returns the data fields FLAT alongside the graph —
- * `{columns, rows, message, graph}` — rather than nesting the data half. See
+ * `{columns, rows, message, warnings, next_page_token, graph}` — rather than nesting the data half. See
  * DataAndGraphResult in server/internal/domain/datasources/datasource.go.
  */
 export interface DataAndGraphResult extends DataResult {
@@ -187,6 +202,24 @@ export interface GraphParams {
 
 export function fetchData(slug: string, params: DataParams, signal?: AbortSignal): Promise<UIResponse<DataResult>> {
     return http.post<DataResult>(`/ui/v1/sources/${encodeURIComponent(slug)}/data`, params, signal)
+}
+
+export interface DataNextParams extends DataParams {
+    page_token: string
+    page_size: number
+}
+
+/**
+ * The rows older than the ones a token was given with. The query in `params` is
+ * the one that ran: the server refuses a token of another. The time range comes
+ * from the token.
+ */
+export function fetchDataNext(
+    slug: string,
+    params: DataNextParams,
+    signal?: AbortSignal,
+): Promise<UIResponse<DataPage>> {
+    return http.post<DataPage>(`/ui/v1/sources/${encodeURIComponent(slug)}/data/next`, params, signal)
 }
 
 export function fetchGraphData(

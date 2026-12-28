@@ -17,6 +17,7 @@ import (
 	tokensdomain "github.com/iamtelescope/telescope/internal/domain/apitokens"
 	connsdomain "github.com/iamtelescope/telescope/internal/domain/connections"
 	"github.com/iamtelescope/telescope/internal/domain/guardrails"
+	querydomain "github.com/iamtelescope/telescope/internal/domain/query"
 	rbacdomain "github.com/iamtelescope/telescope/internal/domain/rbac"
 	rolesdomain "github.com/iamtelescope/telescope/internal/domain/roles"
 	savedviewsdomain "github.com/iamtelescope/telescope/internal/domain/savedviews"
@@ -84,7 +85,9 @@ func NewConnectionsHandler(t testing.TB, s store.Store) *connshandler.Handler {
 
 func NewSourcesHandler(t testing.TB, s store.Store) *srchandler.Handler {
 	t.Helper()
-	return srchandler.NewHandler(sourcesdomain.NewService(s, NewSecrets(t), guardrails.NewService(s, AuditRecorder()), AuditRecorder()))
+	sources := sourcesdomain.NewService(s, NewSecrets(t), guardrails.NewService(s, AuditRecorder()), AuditRecorder())
+	views := savedviewsdomain.NewService(s, savedviewsdomain.Options{Audit: AuditRecorder()})
+	return srchandler.NewHandler(sources, querydomain.NewService(sources, views))
 }
 
 func NewSavedViewsHandler(t testing.TB, s store.Store) *savedviewshandler.Handler {
@@ -142,9 +145,10 @@ func NewRouterWithPinger(t testing.TB, s store.Store, pinger common.Pinger, more
 	servicesSvc := servicesdomain.NewService(s, secrets, AuditRecorder())
 	connectionsHandler := connshandler.NewHandler(connsdomain.NewService(s, secrets, AuditRecorder()), servicesSvc)
 	limitsSvc := guardrails.NewService(s, AuditRecorder())
-	sourcesHandler := srchandler.NewHandler(sourcesdomain.NewService(s, secrets, limitsSvc, AuditRecorder()))
-	savedViewsHandler := savedviewshandler.NewHandler(
-		savedviewsdomain.NewService(s, savedviewsdomain.Options{MaxPerUser: 0, Audit: AuditRecorder()}))
+	sourcesSvc := sourcesdomain.NewService(s, secrets, limitsSvc, AuditRecorder())
+	savedViewsSvc := savedviewsdomain.NewService(s, savedviewsdomain.Options{MaxPerUser: 0, Audit: AuditRecorder()})
+	sourcesHandler := srchandler.NewHandler(sourcesSvc, querydomain.NewService(sourcesSvc, savedViewsSvc))
+	savedViewsHandler := savedviewshandler.NewHandler(savedViewsSvc)
 	servicesHandler := srvhandler.NewHandler(servicesSvc)
 	routes := append([]web.Routes{
 		audithandler.NewHandler(auditlog.NewService(s)),
