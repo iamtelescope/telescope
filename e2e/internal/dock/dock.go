@@ -59,10 +59,14 @@ type RunOpts struct {
 	Volumes map[string]string
 	// Arguments for the image's entrypoint. Empty keeps the image's own.
 	Cmd []string
+	TTY bool
 }
 
 func Run(ctx context.Context, o RunOpts) (string, error) {
 	args := []string{"run", "-d", "--name", o.Name}
+	if o.TTY {
+		args = append(args, "-t")
+	}
 	if o.Network != "" {
 		args = append(args, "--network", o.Network)
 	}

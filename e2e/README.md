@@ -112,7 +112,9 @@ token of another request are `INVALID_ARGUMENT`. The Docker one reaches the
 daemon only through `docker_socket_proxy` (tecnativa/docker-socket-proxy, GET
 on containers and nothing else; Telescope gets `tcp://…:2375`, never the
 socket) and follows the numbered lines of `docker_log_writer`: in order, none
-missing, and on from the next one after a resume. `starrocks.yaml` has the
+missing, and on from the next one after a resume. It also reads lines longer
+than the 16 KB pieces of Docker, from a container with and without a terminal:
+each is one row. `starrocks.yaml` has the
 same in short (`tail_starrocks`); `kind.yaml` follows the producer pod
 (`kind_tail_logs`) and keeps a `TailAll` stream open across the rollout of
 `kind_rollout`. `kind_pod_lifecycle` reads what `kubectl logs` still gives:

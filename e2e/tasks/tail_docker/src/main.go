@@ -9,8 +9,10 @@ import (
 	"github.com/iamtelescope/axon/sdk"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/iamtelescope/telescope/api/client"
 	telescopev1 "github.com/iamtelescope/telescope/api/gen/go/telescope/v1"
 
+	"github.com/iamtelescope/telescope-e2e/internal/dock"
 	"github.com/iamtelescope/telescope-e2e/internal/tele"
 	taildockerpb "github.com/iamtelescope/telescope-e2e/tasks/tail_docker"
 )
@@ -64,6 +66,68 @@ func runningFirst(states []string) bool {
 		}
 	}
 	return len(states) > 0 && states[0] == "running"
+}
+
+// longLines reads a container whose every line is one JSON object of more than
+// two of the 16 KB pieces Docker cuts a line into. A row has to hold the whole
+// object: a filter on its last key finds nothing in a piece. With a terminal
+// Docker sends the pieces in another form.
+func longLines(ctx context.Context, c *client.Client, k *checks, tty bool) error {
+	const pad = 40_000
+	name, what := "telescope-e2e-long-lines", "a container"
+	if tty {
+		name, what = name+"-tty", "a container with a terminal"
+	}
+	if dock.ContainerExists(ctx, name) {
+		if err := dock.ContainerRemove(ctx, name); err != nil {
+			return err
+		}
+	}
+	script := fmt.Sprintf(`pad=$(head -c %d /dev/zero | tr '\0' x); while true; do printf '{"pad":"%%s","end":"yes"}\n' "$pad"; sleep 0.5; done`, pad)
+	if _, err := dock.Run(ctx, dock.RunOpts{Image: "busybox:1.36", Name: name, TTY: tty, Cmd: []string{"sh", "-c", script}}); err != nil {
+		return err
+	}
+	defer func() { _ = dock.ContainerRemove(context.WithoutCancel(ctx), name) }()
+
+	whole := func(body string) error {
+		if got := strings.Count(body, "x"); got != pad || len(body) > pad+100 {
+			return fmt.Errorf("%d of %d characters in a body of %d", got, pad, len(body))
+		}
+		return nil
+	}
+	spec := &telescopev1.LogQuery{
+		Query: "body.end = 'yes'", Columns: proto.String("container_name, body"),
+		ContextColumns: map[string]string{"container": name},
+	}
+	t := tele.OpenTail(ctx, c, &telescopev1.TailLogsRequest{
+		Source: sourceSlug, Start: "now-5s", Spec: &telescopev1.TailLogsRequest_Query{Query: spec},
+	})
+	defer t.Close()
+	rows, err := t.Until(wait, func(rows []tele.TailRow) bool { return len(rows) >= 3 })
+	if err != nil {
+		return fmt.Errorf("the stream of long lines of %s: %w (gaps %v)", what, err, t.Gaps)
+	}
+	for _, row := range rows {
+		if err := whole(row.Text("body")); err != nil {
+			return fmt.Errorf("a long line in the stream of %s: %w", what, err)
+		}
+	}
+	k.passed++
+
+	found := 0
+	for row, err := range c.Query.LogsAll(ctx, &telescopev1.QueryLogsRequest{
+		Source: sourceSlug, Start: "now-1m", End: "now", Spec: &telescopev1.QueryLogsRequest_Query{Query: spec},
+	}) {
+		if err != nil {
+			return fmt.Errorf("query the long lines of %s: %w", what, err)
+		}
+		body, _ := row.Get("body")
+		if err := whole(fmt.Sprint(body)); err != nil {
+			return fmt.Errorf("a long line in a query of %s: %w", what, err)
+		}
+		found++
+	}
+	return k.check("a line longer than 16 KB is one row in a query and in a stream of "+what, found >= 3, "the query found %d rows", found)
 }
 
 type tailDocker struct{}
@@ -170,6 +234,12 @@ func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildoc
 		next[0] == last+1 && tele.Consecutive(next) < 0 && len(t2.Gaps) == 0,
 		"last line before %d, then %v, gaps %v", last, next[:min(len(next), 8)], t2.Gaps); err != nil {
 		return nil, err
+	}
+	t2.Close()
+	for _, tty := range []bool{false, true} {
+		if err := longLines(ctx, c, k, tty); err != nil {
+			return nil, err
+		}
 	}
 	n := len(first) + len(second)
 	sdk.Logger().Info("docker tail checked", "checks", k.passed, "lines", n)

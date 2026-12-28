@@ -48,6 +48,9 @@ This release requires database migrations to be run. See
 
 - The list of containers has the running ones first, as the API and the CLI say.
   Before, they were last.
+- A log line longer than 16 KB is one row, up to 1 MiB. Before, it came as several
+  rows, and JSON in it was not read. In a container with a terminal, extra
+  timestamps stood inside such a line.
 - The documentation lists every request that a proxy in front of the Docker
   daemon must allow. A live stream needs `GET /containers/{id}/json`, which was
   missing.
