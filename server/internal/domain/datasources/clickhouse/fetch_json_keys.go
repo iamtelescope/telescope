@@ -137,15 +137,17 @@ func (c *clickhouseDS) DiscoverJSONKeys(ctx context.Context, src datasources.Sou
 	for _, seg := range in.Segments[1:] {
 		pathArgs += ", '" + escapeStringLit(seg) + "'"
 	}
+	jsonText := fmt.Sprintf("toString(`%s`)", col)
 	nonEmpty := ""
 	if isJSONString {
+		jsonText = fmt.Sprintf("`%s`", col)
 		nonEmpty = fmt.Sprintf(" AND `%s` != '' AND isValidJSON(`%s`)", col, col)
 	}
 	sql := fmt.Sprintf(
 		"WITH sample AS ("+
-			"SELECT JSONExtractKeysAndValuesRaw(`%s`%s) AS kv FROM %s WHERE %s%s ORDER BY %s LIMIT %d"+
+			"SELECT JSONExtractKeysAndValuesRaw(%s%s) AS kv FROM %s WHERE %s%s ORDER BY %s LIMIT %d"+
 			") SELECT pair.1 AS key, groupUniqArray(JSONType(pair.2)) AS types FROM sample ARRAY JOIN kv AS pair GROUP BY key ORDER BY key LIMIT %d%s",
-		col, pathArgs,
+		jsonText, pathArgs,
 		fromDBTable(database, table), timeClause, nonEmpty,
 		rowOrder(src), jsonKeysSampleSize, jsonKeysReturnCap, settings,
 	)

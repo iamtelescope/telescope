@@ -43,6 +43,11 @@ This release requires database migrations to be run. See
 - The **Status** tab of a source warns when an integer time column holds
   milliseconds, microseconds or nanoseconds. Telescope reads such a column as
   seconds, so the queries of the source find no rows.
+- The values of a `JSON` column are shown. Before, the web interface and MCP gave
+  `{}`, the API and the CLI gave an unreadable text, and a path in the column,
+  such as `attributes.http.status`, was empty. The same is fixed for the types
+  `Variant` and `Dynamic`.
+- The editor suggests the keys of a `JSON` column.
 
 ### Docker
 

@@ -29,6 +29,9 @@ func scanRowDynamic(rows rowScanner, n int) ([]any, error) {
 	out := make([]any, n)
 	for i, h := range holders {
 		val := h.Elem().Interface()
+		if semiStructured(types[i].DatabaseTypeName()) {
+			val = plainValue(val)
+		}
 		out[i] = val
 	}
 	return out, nil
