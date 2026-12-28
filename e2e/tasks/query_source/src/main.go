@@ -223,6 +223,7 @@ func (querySource) Execute(ctx context.Context, in *querysourcepb.Input) (*query
 	checks += checkTwoDatabases(ctx, in, sess, fail)
 	checks += checkStatus(ctx, in, sess, dataPath, fail)
 	checks += checkTimeUnit(ctx, in, fail)
+	checks += checkJSONColumn(ctx, in, base, sess, fail)
 
 	grpcChecks, err := checkGRPC(ctx, in, uiRows, fail)
 	if err != nil {
