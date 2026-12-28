@@ -190,6 +190,14 @@ func (d *declared) createAll(manifest string) error {
 	if _, err := d.must("", "connection", "test", d.conn); err != nil {
 		return fmt.Errorf("the connection made by apply does not reach ClickHouse: %w", err)
 	}
+	res, out, err = d.apply(manifest, "diff")
+	if err != nil {
+		return err
+	}
+	if err := d.check("diff right after apply finds no difference: the defaults and the order of columns of the server are none",
+		res.code == 0 && out.all("unchanged", "Connection"), "exit %d %s %s%s", res.code, out.statuses(), res.stdout, res.stderr); err != nil {
+		return err
+	}
 	if d.readPassword == "" {
 		res, out, err = d.apply(manifest, "apply")
 		if err != nil {

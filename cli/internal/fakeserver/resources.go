@@ -66,12 +66,18 @@ func stored(c *telescopev1.Connection) *telescopev1.Connection {
 	if ch := out.GetClickhouse(); ch != nil {
 		ch.PasswordSet = ch.PasswordSet || ch.Password != ""
 		ch.Password = ""
+		if ch.Port == 0 {
+			ch.Port = 8123
+		}
 	}
 	out.Kind = telescopev1.ConnectionKind_CONNECTION_KIND_CLICKHOUSE
 	out.Etag, out.CreateTime, out.Permissions = "", nil, nil
 	raw, _ := proto.MarshalOptions{Deterministic: true}.Marshal(out)
 	out.Etag = fmt.Sprintf("etag-%x", sha256.Sum256(raw))[:17]
 	out.Permissions = []string{"read", "edit"}
+	if strings.HasPrefix(out.GetSlug(), "locked") {
+		out.Permissions = []string{"read"}
+	}
 	out.CreateTime = timestamppb.Now()
 	return out
 }

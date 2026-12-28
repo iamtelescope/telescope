@@ -239,8 +239,43 @@ func inspectTable(ctx context.Context, conn clickhouse.Conn, src datasources.Sou
 		item.Warn = true
 		item.Note = "Not in the sorting key and not in the partition key: each query reads the whole table."
 	}
+	if unit := timeUnit(largestTime(ctx, conn, src, database, table)); unit != "" {
+		item.Warn = true
+		item.Note = "The values look like " + unit + ", but an integer time column is read as seconds, so queries find no rows. Use a DateTime64 column."
+	}
 	block.Items = append(block.Items, item)
 	return block
+}
+
+func largestTime(ctx context.Context, conn clickhouse.Conn, src datasources.SourceContext, database, table string) float64 {
+	columns, err := parseSourceColumns(src.Columns)
+	if err != nil {
+		return 0
+	}
+	switch convertToBaseClickhouse(columns[src.TimeColumn].Type) {
+	case "uint64", "int64":
+	default:
+		return 0
+	}
+	column := "`" + quoteIdent(src.TimeColumn) + "`"
+	var largest float64
+	query := fmt.Sprintf("SELECT toFloat64(max(assumeNotNull(%s))) FROM (SELECT %s FROM %s LIMIT 1000)", column, column, fromDBTable(database, table))
+	if err := conn.QueryRow(ctx, query).Scan(&largest); err != nil {
+		return 0
+	}
+	return largest
+}
+
+func timeUnit(value float64) string {
+	switch {
+	case value < 1e11:
+		return ""
+	case value < 1e14:
+		return "milliseconds"
+	case value < 1e17:
+		return "microseconds"
+	}
+	return "nanoseconds"
 }
 
 func mentions(key, column string) bool {

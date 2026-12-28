@@ -5,7 +5,6 @@ import { Toaster, ToasterComponent, ToasterProvider } from '@gravity-ui/uikit'
 
 import '@fontsource-variable/open-sans/wght.css'
 import '@fontsource/chakra-petch/600.css'
-import '@gravity-ui/uikit/styles/fonts.css'
 import '@gravity-ui/uikit/styles/styles.css'
 import './index.css'
 import './explorer/highlight.css'

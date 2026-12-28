@@ -253,7 +253,9 @@ For ClickHouse:
 - **Table** (a source only) – the engine, the number of rows, the size, the
   sorting key and the partition key. The **Time column** row says if the time
   column of the source is in the sorting key. If it is in neither key, each
-  query reads the whole table, and the row has the mark **Slow**.
+  query reads the whole table, and the row has the mark **Warning**. The row has
+  the same mark when an integer time column holds milliseconds, microseconds or
+  nanoseconds: Telescope reads it as seconds, so queries find no rows.
 - **The last hour** – four charts by minute, each in a block of its own, from
   `system.query_log`: the number of queries and how many failed, the median
   and the 95th percentile of the duration, the bytes read, and the memory of the largest query. Only `SELECT`

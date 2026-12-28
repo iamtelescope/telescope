@@ -368,6 +368,57 @@ func (t *target) compare() (change, error) {
 	return c, nil
 }
 
+func (s *State) compareOnServer(ctx context.Context, cl *client.Client, t *target) (change, error) {
+	c, err := t.compare()
+	if err != nil || c.Create || c.empty() || !mayEdit(t.current) {
+		return c, err
+	}
+	md := mustMethod(t.spec.Update)
+	if md.Input().Fields().ByName("validate_only") == nil {
+		return c, nil
+	}
+	req := s.writeRequest(md, t, applyOpts{dryRun: true}, true)
+	ignoreManager(req)
+	next, err := rpc.Call(ctx, cl, md, req)
+	if err != nil {
+		return c, nil
+	}
+	have, err := t.specMap(t.current)
+	if err != nil {
+		return c, err
+	}
+	want, err := t.specMap(next)
+	if err != nil {
+		return c, err
+	}
+	reset := c.Reset
+	c.Lines, c.Reset = nil, nil
+	if reflect.DeepEqual(normalize(have), normalize(want)) {
+		return c, nil
+	}
+	c.Lines = lineDiff(yamlLines(have), yamlLines(want))
+	for _, p := range reset {
+		if !reflect.DeepEqual(normalize(valueIn(have, p)), normalize(valueIn(want, p))) {
+			c.Reset = append(c.Reset, p)
+		}
+	}
+	return c, nil
+}
+
+func mayEdit(m proto.Message) bool {
+	fd := m.ProtoReflect().Descriptor().Fields().ByName("permissions")
+	if fd == nil || !rpc.OutputOnly(fd) {
+		return true
+	}
+	list := m.ProtoReflect().Get(fd).List()
+	for i := range list.Len() {
+		if list.Get(i).String() == "edit" {
+			return true
+		}
+	}
+	return false
+}
+
 func normalize(v any) any {
 	raw, err := yaml.Marshal(v)
 	if err != nil {
@@ -400,18 +451,19 @@ func flatPaths(m map[string]any, prefix string) []string {
 }
 
 func hasPath(m map[string]any, path string) bool {
+	return valueIn(m, path) != nil
+}
+
+func valueIn(m map[string]any, path string) any {
 	cur := any(m)
 	for _, part := range strings.Split(path, ".") {
 		mm, ok := cur.(map[string]any)
 		if !ok {
-			return false
+			return nil
 		}
-		cur, ok = mm[part]
-		if !ok {
-			return false
-		}
+		cur = mm[part]
 	}
-	return true
+	return cur
 }
 
 func refText(spec map[string]any, path string) string {

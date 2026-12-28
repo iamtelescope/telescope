@@ -165,7 +165,10 @@ rules on purpose, update the page in the same change.
     server compares it. A write that changes an existing object needs a
     confirmation; a creation does not. The first failure stops the run, and
     the objects after it are `skipped`. `diff` reads no secret and exits `3`
-    when an object would be created or changed. `edit KIND/ADDRESS` writes
+    when an object would be created or changed. When the texts differ, it sends
+    the update with `validate_only` and compares the object the server answers
+    with; without `edit` on the object, or when the server refuses the update,
+    it shows the comparison of the texts. `edit KIND/ADDRESS` writes
     with the `etag` read before the editor opened, keeps the file on any
     failure, and refuses to run under an agent. Nothing is ever deleted.
 18. **Skills ship inside the binary.** `internal/skills/files` holds one

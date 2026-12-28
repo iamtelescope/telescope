@@ -58,12 +58,22 @@ it can start a privileged container that mounts the host's filesystem.
 Telescope only calls read methods today, but the access belongs to the whole
 Telescope process, so a compromise of the process is a compromise of every host
 it has a Docker connection to. Where that is too much, put a proxy in front of
-the daemon that allows only what Telescope uses - `GET` on the versioned
-container list and container logs endpoints, plus `HEAD` and `GET` on `/_ping`,
-which the Docker client calls first to settle the API version. The proxy must
-pass the daemon's `API-Version` response header through, since that is what
-the client reads the version from. Or point Telescope at a separate daemon.
+the daemon that allows only what Telescope uses, which is listed below. Or point
+Telescope at a separate daemon.
 :::
+
+A proxy in front of the daemon must allow these requests:
+
+| Request                        | What it is for                                     |
+| ------------------------------ | -------------------------------------------------- |
+| `HEAD /_ping`, `GET /_ping`    | The Docker client settles the API version with it  |
+| `GET /v*/containers/json`      | The list of containers                             |
+| `GET /v*/containers/{id}/logs` | The logs of a container, also in a live stream     |
+| `GET /v*/containers/{id}/json` | A live stream: how the container writes its output |
+| `GET /v*/version`              | The version of Docker in the **Status** tab        |
+
+The proxy must pass the `API-Version` response header of the daemon through: the
+client reads the version from it.
 
 - For remote connections, use TLS and client certificates
 - Use separate connections for different environments

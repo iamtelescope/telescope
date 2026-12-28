@@ -222,6 +222,7 @@ func (querySource) Execute(ctx context.Context, in *querysourcepb.Input) (*query
 	checks += checkReadBudget(ctx, in, sess, fail)
 	checks += checkTwoDatabases(ctx, in, sess, fail)
 	checks += checkStatus(ctx, in, sess, dataPath, fail)
+	checks += checkTimeUnit(ctx, in, fail)
 
 	grpcChecks, err := checkGRPC(ctx, in, uiRows, fail)
 	if err != nil {

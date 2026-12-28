@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 
 	"github.com/moby/moby/client"
 
@@ -78,7 +77,6 @@ func (f *fetcher) GetSchema(ctx context.Context, connData, body json.RawMessage)
 }
 
 var statusToInt = map[string]int{
-	"runnig":     0,
 	"running":    0,
 	"restarting": 1,
 	"removing":   2,
@@ -124,10 +122,14 @@ func listContainers(ctx context.Context, connData json.RawMessage) ([]containerE
 		})
 	}
 
-	sort.SliceStable(out, func(i, j int) bool {
-		return containerSortKey(out[i].Status) > containerSortKey(out[j].Status)
-	})
+	sortContainers(out)
 	return out, nil
+}
+
+func sortContainers(list []containerEntry) {
+	slices.SortStableFunc(list, func(a, b containerEntry) int {
+		return containerSortKey(a.Status) - containerSortKey(b.Status)
+	})
 }
 
 func shortContainerID(id string) string {

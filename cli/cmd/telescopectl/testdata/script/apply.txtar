@@ -28,6 +28,28 @@ stdout 'Not in the file, so back to the default: description'
 exitcode 3 telescopectl diff -f m/changed.yaml -o json
 stdout '"status": "update"'
 
+# A default that the server fills in is no difference, and it is not named next to a real one.
+exitcode 0 telescopectl apply -f m/short.yaml
+exitcode 0 telescopectl connection get short -o yaml
+stdout 'port: 8123'
+exitcode 0 telescopectl diff -f m/short.yaml
+! stdout .
+stderr 'No differences.'
+grep 'UpdateConnection req=.*"slug":"short".*"validate_only":true.*"ignore_manager":true' calls.log
+exitcode 3 telescopectl diff -f m/short2.yaml
+stdout '\+ name: Shorter'
+stdout '    port: "8123"'
+! stdout '[-+] +port'
+! stdout 'back to the default'
+exitcode 0 telescopectl connection get short -o yaml
+stdout 'name: Short$'
+
+# Without the right to edit, the server is not asked, and the file is compared as it is written.
+exitcode 0 telescopectl apply -f m/locked.yaml
+exitcode 3 telescopectl diff -f m/locked.yaml
+stdout 'Not in the file, so back to the default: clickhouse.port'
+! grep 'UpdateConnection req=.*"slug":"locked"' calls.log
+
 # Changing an existing object needs a confirmation; the update carries the etag and an explicit mask.
 exitcode 5 telescopectl apply -f m/changed.yaml
 exitcode 0 telescopectl apply -f m/changed.yaml --yes
@@ -137,6 +159,21 @@ spec:
     host: ch
     port: 9440
     user: default
+-- m/short.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: short}
+spec: {name: Short, clickhouse: {host: ch}}
+-- m/short2.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: short}
+spec: {name: Shorter, clickhouse: {host: ch}}
+-- m/locked.yaml --
+apiVersion: telescope/v1
+kind: Connection
+metadata: {slug: locked}
+spec: {name: Locked, clickhouse: {host: ch}}
 -- m/token.yaml --
 apiVersion: telescope/v1
 kind: Connection

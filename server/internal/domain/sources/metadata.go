@@ -167,6 +167,7 @@ func (svc *service) GetStatus(ctx context.Context, u model.Principal, slug strin
 		Kind:       row.Kind,
 		TimeColumn: row.TimeColumn,
 		Data:       row.Data,
+		Columns:    row.Columns,
 	}
 	status, err := datasources.CollectStatus(ctx, row.Kind, connData, datasources.InspectTarget{Source: &src})
 	if err != nil {

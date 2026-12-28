@@ -107,7 +107,11 @@ Configure which columns have special roles, and how the source is read:
 - **Time column** – Used for filtering logs by time range (required)
   - Should match your ClickHouse table's partition key for optimal performance
   - Eligible column types: `DateTime`, `DateTime64`, `timestamp`, `UInt64`, `Int64`
-  - An integer column (`UInt64`, `Int64`) must hold the number of seconds since 1970-01-01 UTC
+  - An integer column (`UInt64`, `Int64`) must hold the number of seconds since 1970-01-01 UTC.
+    With milliseconds, microseconds or nanoseconds the source is saved, but its
+    queries find no rows, and the **Status** tab of the source says so. Use a
+    `DateTime64` column for such a table, for example
+    `ts DateTime64(9) ALIAS fromUnixTimestamp64Nano(ts_ns)`
 - **Date column** – Additional date column if your schema separates date and
   time (optional). Eligible column types: `Date`, `Date32`
   - Telescope filters and sorts by the date first, then by the time

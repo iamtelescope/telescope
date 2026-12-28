@@ -41,6 +41,14 @@ test('the prerendered login page signs a user in', async ({ page }) => {
 
 test('the SPA boots and the explorer shows the seeded rows', async ({ page }) => {
     const errors = watchForErrors(page)
+    // Telescope runs in closed networks: a page must load nothing from outside.
+    const outside: string[] = []
+    page.on('request', (request) => {
+        const target = new URL(request.url())
+        if (target.protocol.startsWith('http') && target.origin !== new URL(url).origin) {
+            outside.push(request.url())
+        }
+    })
     await login(page)
 
     /*
@@ -80,5 +88,6 @@ test('the SPA boots and the explorer shows the seeded rows', async ({ page }) =>
     await expect(graph).toBeVisible()
     await expect(graph.locator('canvas').first()).toBeVisible({ timeout: 30_000 })
 
+    expect(outside, 'requests to other sites').toEqual([])
     assertNoErrors(errors)
 })
