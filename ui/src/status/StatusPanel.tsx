@@ -310,7 +310,7 @@ function BlockSection({ block }: { block: StatusBlock }) {
                                     {item.value}
                                     {item.warn && (
                                         <Label theme="warning" size="xs">
-                                            Slow
+                                            Warning
                                         </Label>
                                     )}
                                 </Flex>

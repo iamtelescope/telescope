@@ -163,7 +163,10 @@ spec:
   deletes nothing. A field missing from the file goes back to its default.
   Changing an existing object needs a confirmation.
 - `diff -f` shows what `apply` would do and exits `3` when something differs.
-  It reads no secret. A very large object is shown as its whole old text and
+  When you may edit the object, the server works out the result in a dry run, so
+  a default that it fills in or its order of columns is no difference. Without
+  that right the file is compared as it is written, and such a difference is
+  shown. It reads no secret. A very large object is shown as its whole old text and
   then its whole new text, not line by line.
 - `edit KIND/ADDRESS` opens an object in `$EDITOR`. If someone changed it
   while the editor was open, nothing is written and your file is kept.

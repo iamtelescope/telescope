@@ -98,7 +98,7 @@ func newDiff(s *State) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "diff -f FILE",
 		Short: "Show what apply would change; exit 3 when something differs",
-		Long:  "Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default.",
+		Long:  "Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default. When you may edit the object, the server works out the result in a dry run, so its defaults and its order of columns are no difference; otherwise the file is compared as it is written.",
 		Args:  cobra.NoArgs,
 	}
 	d.add(c)
@@ -122,7 +122,7 @@ func newDiff(s *State) *cobra.Command {
 			if err := s.fetch(cmd.Context(), cl, t); err != nil {
 				return output.Result{}, err
 			}
-			ch, err := t.compare()
+			ch, err := s.compareOnServer(cmd.Context(), cl, t)
 			if err != nil {
 				return output.Result{}, err
 			}

@@ -38,8 +38,24 @@ This release requires database migrations to be run. See
   pod that was deleted during a query is named as deleted. See
   [Which logs can be read](/howto/kubernetes#which-logs-can-be-read).
 
+### ClickHouse
+
+- The **Status** tab of a source warns when an integer time column holds
+  milliseconds, microseconds or nanoseconds. Telescope reads such a column as
+  seconds, so the queries of the source find no rows.
+
+### Docker
+
+- The list of containers has the running ones first, as the API and the CLI say.
+  Before, they were last.
+- The documentation lists every request that a proxy in front of the Docker
+  daemon must allow. A live stream needs `GET /containers/{id}/json`, which was
+  missing.
+
 ### Web interface
 
+- The web interface loads no font from Google any more. It loads nothing from
+  other sites.
 - A menu beside the name of a source in the explorer opens the source, its
   form, its access control and its status.
 - **Add defaults** in the severity rules of a source adds mappings for the
@@ -73,6 +89,8 @@ This release requires database migrations to be run. See
 - `unmanage` removes the label of the tool that manages an object:
   `telescopectl source unmanage SLUG`. Every kind of object with a label has it.
   `binding list -o wide` shows the label and the `uid` of a binding.
+- `diff` right after `apply` finds no difference. Before, it showed the defaults
+  that the server fills in and its order of columns as changes.
 
 ### MCP
 

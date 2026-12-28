@@ -54,6 +54,18 @@ func around(nums []int, i int) []int {
 	return nums[max(i-2, 0):min(i+2, len(nums))]
 }
 
+func runningFirst(states []string) bool {
+	other := false
+	for _, s := range states {
+		if s != "running" {
+			other = true
+		} else if other {
+			return false
+		}
+	}
+	return len(states) > 0 && states[0] == "running"
+}
+
 type tailDocker struct{}
 
 func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildockerpb.Output, error) {
@@ -88,6 +100,25 @@ func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildoc
 	}()
 
 	k := &checks{}
+	var states []string
+	for container, err := range c.Query.DockerContainersAll(ctx, &telescopev1.QueryDockerContainersRequest{Source: sourceSlug}) {
+		if err != nil {
+			return nil, fmt.Errorf("list containers: %w", err)
+		}
+		states = append(states, container.GetState())
+	}
+	if err := k.check("the running containers come first", runningFirst(states), "states %v", states); err != nil {
+		return nil, err
+	}
+	status, err := c.Sources.Status(ctx, &telescopev1.GetSourceStatusRequest{Slug: sourceSlug})
+	if err != nil {
+		return nil, fmt.Errorf("source status: %w", err)
+	}
+	for _, b := range status.GetBlocks() {
+		if err := k.check("the status block "+b.GetKey()+" is read through the proxy", b.GetError() == "", "%s", b.GetError()); err != nil {
+			return nil, err
+		}
+	}
 	name, marker := writer.GetContainerName(), writer.GetMarker()
 	req := &telescopev1.TailLogsRequest{
 		Source: sourceSlug, Start: "now-5s",

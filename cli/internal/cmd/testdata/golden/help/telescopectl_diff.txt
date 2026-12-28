@@ -1,4 +1,4 @@
-Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default.
+Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default. When you may edit the object, the server works out the result in a dry run, so its defaults and its order of columns are no difference; otherwise the file is compared as it is written.
 
 Usage:
   telescopectl diff -f FILE [flags]

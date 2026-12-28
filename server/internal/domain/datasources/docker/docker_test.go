@@ -3,7 +3,6 @@ package docker
 import (
 	"encoding/binary"
 	"errors"
-	"sort"
 	"testing"
 	"time"
 
@@ -88,12 +87,10 @@ func TestStatusSort(t *testing.T) {
 		{Name: "b-paused", Status: "paused"},
 		{Name: "c-unknown", Status: "frobnicating"},
 	}
-	sort.SliceStable(in, func(i, j int) bool {
-		return containerSortKey(in[i].Status) > containerSortKey(in[j].Status)
-	})
+	sortContainers(in)
 	got := []string{in[0].Name, in[1].Name, in[2].Name, in[3].Name}
 
-	assert.Equal(t, []string{"c-unknown", "z-exited", "b-paused", "a-running"}, got)
+	assert.Equal(t, []string{"a-running", "b-paused", "z-exited", "c-unknown"}, got)
 }
 
 func TestSchemaShape(t *testing.T) {
