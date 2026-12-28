@@ -108,7 +108,9 @@ This release requires database migrations to be run. See
   `telescopectl source unmanage SLUG`. Every kind of object with a label has it.
   `binding list -o wide` shows the label and the `uid` of a binding.
 - `diff` right after `apply` finds no difference. Before, it showed the defaults
-  that the server fills in and its order of columns as changes.
+  that the server fills in and its order of columns as changes. When the server
+  cannot work out the result, `diff` says why and compares the file as it is
+  written.
 
 ### MCP
 

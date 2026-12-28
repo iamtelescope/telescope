@@ -316,6 +316,7 @@ type change struct {
 	Lines   []string
 	Reset   []string
 	Secrets []string
+	Note    string
 }
 
 func (c change) empty() bool {
@@ -368,7 +369,7 @@ func (t *target) compare() (change, error) {
 	return c, nil
 }
 
-func (s *State) compareOnServer(ctx context.Context, cl *client.Client, t *target) (change, error) {
+func (s *State) compareOnServer(ctx context.Context, cl *client.Client, t *target, created map[string]bool) (change, error) {
 	c, err := t.compare()
 	if err != nil || c.Create || c.empty() || !mayEdit(t.current) {
 		return c, err
@@ -377,10 +378,20 @@ func (s *State) compareOnServer(ctx context.Context, cl *client.Client, t *targe
 	if md.Input().Fields().ByName("validate_only") == nil {
 		return c, nil
 	}
+	for _, ref := range t.refs {
+		if created[ref] {
+			c.Note = "compared as the file is written: " + ref + " does not exist yet, apply makes it first"
+			return c, nil
+		}
+	}
 	req := s.writeRequest(md, t, applyOpts{dryRun: true}, true)
 	ignoreManager(req)
 	next, err := rpc.Call(ctx, cl, md, req)
+	if ctx.Err() != nil {
+		return c, ctx.Err()
+	}
 	if err != nil {
+		c.Note = "compared as the file is written, so defaults of the server can be shown as differences; the dry run on the server failed: " + failureNote(errs.From(err))
 		return c, nil
 	}
 	have, err := t.specMap(t.current)

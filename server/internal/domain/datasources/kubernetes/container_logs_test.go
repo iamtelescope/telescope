@@ -244,6 +244,46 @@ func TestFollow_ReadsEachRunOnce(t *testing.T) {
 	assert.Len(t, sink.rows, 5)
 }
 
+func TestFollow_AsksOnceForALogThatIsGone(t *testing.T) {
+	for name, finished := range map[string]*time.Time{"with a finish time": at(2), "without a finish time": nil} {
+		t.Run(name, func(t *testing.T) {
+			h, l := logHelper(t, nil)
+			sink := &followRows{}
+			fl := &follow{
+				helper: h, sink: sink, in: datasources.FollowInput{Start: *at(0)},
+				cursors: map[string]datasources.StreamCursor{}, read: map[string]time.Time{},
+			}
+			gone := container("app", store.K8sContainerFinished, finished, nil)
+			key := streamKey(gone)
+			require.True(t, fl.wanted(key, gone))
+			require.NoError(t, fl.follow(t.Context(), key, gone))
+			assert.False(t, fl.wanted(key, gone), "the log of a finished container does not come back")
+			assert.Equal(t, []string{"app"}, l.requests)
+
+			l.mu.Lock()
+			l.answers = map[string]logAnswer{"app": {body: logText(5, "a")}}
+			l.mu.Unlock()
+			again := container("app", store.K8sContainerFinished, at(6), nil)
+			require.True(t, fl.wanted(key, again), "a later run is read")
+			require.NoError(t, fl.follow(t.Context(), key, again))
+			assert.Equal(t, []string{"05"}, sink.rows)
+		})
+	}
+}
+
+func TestFollow_AsksAgainForAContainerThatStarts(t *testing.T) {
+	h, _ := logHelper(t, nil)
+	fl := &follow{
+		helper: h, sink: &followRows{}, in: datasources.FollowInput{Start: *at(0)},
+		cursors: map[string]datasources.StreamCursor{}, read: map[string]time.Time{},
+	}
+	starting := container("app", "", nil, nil)
+	key := streamKey(starting)
+	require.NoError(t, fl.follow(t.Context(), key, starting))
+	assert.True(t, fl.wanted(key, starting))
+	assert.True(t, fl.wanted(key, container("app", store.K8sContainerFinished, nil, nil)))
+}
+
 func TestProjectPod_EveryKindOfContainerWithItsState(t *testing.T) {
 	ended := func(s int) *corev1.ContainerStateTerminated {
 		return &corev1.ContainerStateTerminated{FinishedAt: metav1.NewTime(*at(s))}

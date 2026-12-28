@@ -227,24 +227,29 @@ func inspectTable(ctx context.Context, conn clickhouse.Conn, src datasources.Sou
 	if src.TimeColumn == "" {
 		return block
 	}
-	item := datasources.StatusItem{Label: "Time column", Value: src.TimeColumn}
+	unit := timeUnit(largestTime(ctx, conn, src, database, table))
+	block.Items = append(block.Items, timeColumnItem(src.TimeColumn, engine, sortingKey, partitionKey, unit))
+	return block
+}
+
+func timeColumnItem(column, engine, sortingKey, partitionKey, unit string) datasources.StatusItem {
+	item := datasources.StatusItem{Label: "Time column", Value: column}
 	switch {
 	case sortingKey == "" && partitionKey == "":
 		item.Note = "The engine " + engine + " has no keys of its own; the tables behind it decide how much a query reads."
-	case mentions(sortingKey, src.TimeColumn):
+	case mentions(sortingKey, column):
 		item.Note = "In the sorting key: a query reads only the parts of the table in its time range."
-	case mentions(partitionKey, src.TimeColumn):
+	case mentions(partitionKey, column):
 		item.Note = "In the partition key, not in the sorting key: a query reads whole partitions of its time range."
 	default:
 		item.Warn = true
 		item.Note = "Not in the sorting key and not in the partition key: each query reads the whole table."
 	}
-	if unit := timeUnit(largestTime(ctx, conn, src, database, table)); unit != "" {
+	if unit != "" {
 		item.Warn = true
-		item.Note = "The values look like " + unit + ", but an integer time column is read as seconds, so queries find no rows. Use a DateTime64 column."
+		item.Note = "The values look like " + unit + ", but an integer time column is read as seconds, so queries find no rows. Use a DateTime64 column. " + item.Note
 	}
-	block.Items = append(block.Items, item)
-	return block
+	return item
 }
 
 func largestTime(ctx context.Context, conn clickhouse.Conn, src datasources.SourceContext, database, table string) float64 {

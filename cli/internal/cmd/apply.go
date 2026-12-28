@@ -98,7 +98,7 @@ func newDiff(s *State) *cobra.Command {
 	c := &cobra.Command{
 		Use:   "diff -f FILE",
 		Short: "Show what apply would change; exit 3 when something differs",
-		Long:  "Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default. When you may edit the object, the server works out the result in a dry run, so its defaults and its order of columns are no difference; otherwise the file is compared as it is written.",
+		Long:  "Reads no secret: a secret reference is shown with its name and destination and is compared by the server at apply. A field missing from the file goes back to its default. When you may edit the object, the server works out the result in a dry run, so its defaults and its order of columns are no difference; otherwise the file is compared as it is written. When the dry run fails, a warning says why.",
 		Args:  cobra.NoArgs,
 	}
 	d.add(c)
@@ -118,11 +118,12 @@ func newDiff(s *State) *cobra.Command {
 		}
 		out := applyOut{Items: []applyResult{}}
 		differs := false
+		created := map[string]bool{}
 		for _, t := range targets {
 			if err := s.fetch(cmd.Context(), cl, t); err != nil {
 				return output.Result{}, err
 			}
-			ch, err := s.compareOnServer(cmd.Context(), cl, t)
+			ch, err := s.compareOnServer(cmd.Context(), cl, t, created)
 			if err != nil {
 				return output.Result{}, err
 			}
@@ -130,6 +131,7 @@ func newDiff(s *State) *cobra.Command {
 			switch {
 			case ch.Create:
 				status = "create"
+				created[t.spec.Kind+" "+t.address] = true
 			case !ch.empty():
 				status = "update"
 			case len(ch.Secrets) > 0:
@@ -138,9 +140,12 @@ func newDiff(s *State) *cobra.Command {
 			if status == "create" || status == "update" {
 				differs = true
 			}
-			out.Items = append(out.Items, applyResult{Kind: t.spec.Kind, Address: t.address, Status: status, Diff: ch.Lines, Reset: ch.Reset, Secrets: ch.Secrets})
+			out.Items = append(out.Items, applyResult{Kind: t.spec.Kind, Address: t.address, Status: status, Note: ch.Note, Diff: ch.Lines, Reset: ch.Reset, Secrets: ch.Secrets})
 			if s.humanLines(cmd) {
 				s.printChange(s.Env.Out, t, ch)
+				if ch.Note != "" {
+					fmt.Fprintf(s.Env.Err, "Warning: %s: %s\n", output.Sanitize(t.label(), false), output.Sanitize(ch.Note, false))
+				}
 			}
 		}
 		if s.humanLines(cmd) {
