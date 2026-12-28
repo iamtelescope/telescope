@@ -137,7 +137,8 @@ func diagnoseQuery(text string, schema *flyql.ColumnSchema) []Diagnostic {
 	if res.Root == nil {
 		return nil
 	}
-	return append(fromFlyQL(FieldQuery, flyql.Diagnose(res.Root, schema, flytrans.DefaultRegistry())), diagnoseRegexps(res.Root)...)
+	diags := flyql.Diagnose(res.Root, schema, flytrans.DefaultRegistry(), flyql.DiagnoseOptions{SkipRegexCheck: true})
+	return append(fromFlyQL(FieldQuery, diags), diagnoseRegexps(res.Root)...)
 }
 
 func diagnoseRegexps(n *flyql.Node) []Diagnostic {

@@ -23,6 +23,7 @@ func init() {
 		chars{}, lines{}, firstline{}, lastline{}, oneline{},
 		lower{}, upper{}, length{}, slice{}, split{}, join{},
 		jsonT{}, str{}, typeT{}, fmtT{name: "fmt"}, fmtT{name: "format"},
+		flytrans.Int{}, flytrans.ToInt{}, flytrans.Float{}, flytrans.ToFloat{},
 	} {
 		registry[t.Name()] = t
 	}

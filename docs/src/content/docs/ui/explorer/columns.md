@@ -68,8 +68,10 @@ In the explorer, transformers are evaluated in the browser; through the [API](/a
 | `str`                            | Coerce a value to its JSON-string representation.                 |
 | `type`                           | The value's runtime type (`string`, `number`, `array`, …).        |
 | `fmt([lang])` / `format([lang])` | Pretty-print as JSON or SQL (auto-detected if `lang` is omitted). |
+| `int` / `toint`                  | Convert to an integer. A value that is not an integer is empty.   |
+| `float` / `tofloat`              | Convert to a number. A value that is not a number is empty.       |
 
-`lower`, `upper`, `len`, and `split` are also pushed down to SQL on ClickHouse and StarRocks sources, so they can appear in [query filters](/ui/explorer/query) too. The remaining transformers are display-only — using them in a query filter raises an error.
+`lower`, `upper`, `len`, `split`, `int`, and `float` are also pushed down to SQL on ClickHouse and StarRocks sources, so they can appear in [query filters](/ui/explorer/query) too. The remaining transformers are display-only — using them in a query filter raises an error.
 
 ## Renderers available in Telescope
 

@@ -38,9 +38,9 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 	defer func() { _ = exec(fmt.Sprintf("DROP TABLE IF EXISTS %s.%s", database, table)) }()
 	for _, q := range []string{
 		fmt.Sprintf("DROP TABLE IF EXISTS %s.%s", database, table),
-		fmt.Sprintf("CREATE TABLE %s.%s (Time DateTime64(3), Attrs JSON) ENGINE = MergeTree ORDER BY Time", database, table),
-		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"GET","status":500},"tags":["a","b"]}'`, database, table),
-		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"PUT","status":200},"user":"ann"}'`, database, table),
+		fmt.Sprintf("CREATE TABLE %s.%s (Time DateTime64(3), Attrs JSON, Labels Map(String, String)) ENGINE = MergeTree ORDER BY Time", database, table),
+		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"GET","status":500},"tags":["a","b"]}', map('status', '500', 'size', '90')`, database, table),
+		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"PUT","status":200},"user":"ann"}', map('status', 'n/a', 'size', '1000')`, database, table),
 	} {
 		if err := exec(q); err != nil {
 			fail("prepare the table with a JSON column: %v", err)
@@ -57,6 +57,7 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 	spec.Columns = []*telescopev1.Column{
 		{Name: "Time", Type: "DateTime64(3)"},
 		{Name: "Attrs", Type: "JSON"},
+		{Name: "Labels", Type: "Map(String, String)"},
 	}
 	created, err := c.Sources.Create(ctx, &telescopev1.CreateSourceRequest{Source: cp})
 	if err != nil {
@@ -117,6 +118,28 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 			if raw, _ := json.Marshal(values["Attrs"]); string(raw) != object {
 				fail("/data over a JSON column gives %s, want %s", raw, object)
 			}
+		}
+	}
+
+	// Numbers in the text of a Map: 90 is less than 100 only as a number, and
+	// "n/a" is no number and stops nothing.
+	for _, q := range []struct{ query, method string }{
+		{"Labels.status|int >= 500", "GET"},
+		{"Labels.size|int > 100", "PUT"},
+		{"Labels.size|float < 100.5", "GET"},
+		{"Labels.status|int = null", "PUT"},
+	} {
+		var env dataEnvelope
+		if !post("/data", map[string]any{"columns": "Labels.size|int as size", "query": q.query, "limit": 10, "context_columns": map[string]any{}}, &env) {
+			continue
+		}
+		if !env.Result || len(env.Data.Rows) != 1 {
+			fail("%q gives %d rows, want 1; errors %v", q.query, len(env.Data.Rows), env.Errors)
+			continue
+		}
+		raw, _ := json.Marshal(env.Data.Rows[0]["data"])
+		if !strings.Contains(string(raw), `"method":"`+q.method+`"`) {
+			fail("%q gives the row %s, want the one with %s", q.query, raw, q.method)
 		}
 	}
 

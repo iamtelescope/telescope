@@ -62,6 +62,10 @@
             "input_type": "string",
             "output_type": "string",
             "args": [{ "type": "string", "required": false }]
-        }
+        },
+        { "name": "int", "input_type": "any", "output_type": "int", "args": [] },
+        { "name": "toint", "input_type": "any", "output_type": "int", "args": [] },
+        { "name": "float", "input_type": "any", "output_type": "float", "args": [] },
+        { "name": "tofloat", "input_type": "any", "output_type": "float", "args": [] }
     ]
 }

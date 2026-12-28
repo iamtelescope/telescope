@@ -25,6 +25,22 @@ For SQL-backed sources, supported operators ultimately depend on what the dialec
 - **ClickHouse / StarRocks:** `like` compiles to native SQL `LIKE` (`%`, `_` wildcards). Regex compiles to `match()` / equivalent.
 - **Docker / Kubernetes:** evaluated by the server's own [RE2](https://github.com/google/re2) engine. Use regex for wildcard matching: `pod ~ "^api-.*"` instead of `pod like "api-*"`.
 
+## Numbers in text
+
+The values of a ClickHouse `Map(String, String)` column are text, and so are
+many values in JSON and in Kubernetes labels. Add `|int` or `|float` to compare
+them as numbers:
+
+```
+LogAttributes.status|int >= 500
+LogAttributes.duration|float > 1.5
+```
+
+A value that is not a number matches no comparison, and it does not stop the
+query. `LogAttributes.status|int = null` finds the rows where the value is missing
+or is not an integer. See
+[type casts](https://docs.flyql.dev/syntax/transformers/#type-casts).
+
 ## Editor features
 
 The query editor (powered by [`flyql-react`](https://docs.flyql.dev/editor/)) provides:
