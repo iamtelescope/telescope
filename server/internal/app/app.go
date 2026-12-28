@@ -147,8 +147,9 @@ func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	settingsSvc := settingsdomain.NewService(s, auditRec)
 	sourcesSvc := sources.NewService(s, secrets, limitsSvc, auditRec)
 	connectionsHandler := buildConnectionsHandler(connectionsSvc, servicesSvc)
-	sourcesHandler := buildSourcesHandler(sourcesSvc)
 	savedViewsSvc := buildSavedViewsService(cfg, s, auditRec)
+	querySvc := querydomain.NewService(sourcesSvc, savedViewsSvc)
+	sourcesHandler := buildSourcesHandler(sourcesSvc, querySvc)
 	savedViewsHandler := svhandler.NewHandler(savedViewsSvc)
 	servicesHandler := buildServicesHandler(servicesSvc)
 	githubHandler := buildGitHubHandler(cfg, s, auditRec, logger, authHandler.RenderProviderError)
@@ -158,7 +159,7 @@ func NewApplication(ctx context.Context, cfg config.Config, logger *slog.Logger)
 	mcpTools := tools.Deps{
 		Users: usersSvc, Sources: sourcesSvc, Connections: connectionsSvc, Services: servicesSvc, SavedViews: savedViewsSvc,
 		Guardrails: limitsSvc, Tokens: tokensSvc, RBAC: rbacSvc, Roles: rolesSvc, Accounts: serviceAccountsSvc,
-		Settings: settingsSvc, Audit: auditlog.NewService(s), Query: querydomain.NewService(sourcesSvc, savedViewsSvc), PublicURL: cfg.HTTP.PublicBaseURL,
+		Settings: settingsSvc, Audit: auditlog.NewService(s), Query: querySvc, PublicURL: cfg.HTTP.PublicBaseURL,
 		Version: version.Version, Commit: version.Commit,
 	}
 	if oauthSvc != nil {

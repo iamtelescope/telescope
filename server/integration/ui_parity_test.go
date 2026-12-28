@@ -147,6 +147,7 @@ var uiParity = map[string]uiRoute{
 	"POST /ui/v1/sources/:slug/autocomplete":                               {rpc: []string{"QueryService/QueryColumnValues"}},
 	"POST /ui/v1/sources/:slug/context-column-data":                        {rpc: []string{"QueryService/QueryKubernetesScope", "QueryService/QueryKubernetesStreams", "QueryService/QueryDockerContainers"}},
 	"POST /ui/v1/sources/:slug/data":                                       {rpc: []string{"QueryService/QueryLogs"}},
+	"POST /ui/v1/sources/:slug/data/next":                                  {rpc: []string{"QueryService/QueryLogs"}},
 	"POST /ui/v1/sources/:slug/data-and-graph":                             {rpc: []string{"QueryService/QueryLogs", "QueryService/QueryHistogram"}},
 	"POST /ui/v1/sources/:slug/facets":                                     {rpc: []string{"QueryService/QueryFacets"}},
 	"POST /ui/v1/sources/:slug/grant-role":                                 {rpc: []string{"AccessService/GrantRole"}},

@@ -52,6 +52,7 @@ e2e suite (`make test-e2e`; the `browser_smoke` task). Specs:
 | `connection-retarget.spec.ts` | a change of a connection's address asks for the secret again; who may move it with the stored one                         |
 | `raw-query-link.spec.ts`      | a link with raw SQL waits for Execute; a link without it runs on open                                                     |
 | `facets.spec.ts`              | the facets panel counts values, its `=` filters on one, the hidden panel stays hidden                                     |
+| `load-more.spec.ts`           | older rows go under the ones on screen, for the query that ran; the end, an error, a new Execute, many rows at one time   |
 | `status.spec.ts`              | the Status tab of a source and of its connection                                                                          |
 | `system-guardrails.spec.ts`   | the System tab of the guardrails: the API and MCP rates, system overrides, who may use MCP                                |
 | `shots.spec.ts`               | screenshots for the documentation and the website, both themes                                                            |

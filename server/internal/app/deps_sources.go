@@ -5,6 +5,6 @@ import (
 	srchandler "github.com/iamtelescope/telescope/internal/web/handlers/sources"
 )
 
-func buildSourcesHandler(svc sources.Service) *srchandler.Handler {
-	return srchandler.NewHandler(svc)
+func buildSourcesHandler(svc sources.Service, logs srchandler.LogReader) *srchandler.Handler {
+	return srchandler.NewHandler(svc, logs)
 }

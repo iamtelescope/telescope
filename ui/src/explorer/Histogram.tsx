@@ -9,6 +9,7 @@ import { TimeSeriesChart } from '@/components/chart/TimeSeriesChart'
 import { severityColor } from '@/pages/sources/severityColors'
 import styles from './Histogram.module.css'
 import { timeAxisLabels } from './histogramAxis'
+import { shownSpan } from './loadMore'
 
 type ChartType = 'column' | 'area' | 'line'
 
@@ -25,6 +26,8 @@ interface HistogramProps {
     graph: GraphResult
     /** The rows on screen, used to shade the span they cover. */
     rows: LogRow[]
+    /** The range has older rows than `rows`. */
+    hasMore: boolean
     timeZone: string
     /** Column the series are grouped by, or '' for a single ungrouped series. */
     groupByLabel: string
@@ -62,28 +65,31 @@ function columnRenderOptions(bucketCount: number, containerWidth: number) {
 /**
  * The span the visible rows cover, shaded on the chart.
  *
- * Only drawn when the result was truncated: then the rows are a recent slice of
- * a wider window, and the shading is what shows which part of the histogram is
- * actually on screen. An untruncated result covers everything, so there is
- * nothing to distinguish.
+ * Only drawn while the range has more rows to load: then the rows are a recent
+ * slice of it, and the shading, which grows with every load, is what shows which
+ * part of the histogram is actually on screen. With nothing left to load they
+ * cover everything, so there is nothing to distinguish.
  */
-function visibleRangePlotLines(rows: LogRow[], graph: GraphResult) {
-    if (rows.length <= 1 || rows.length >= graph.total) {
-        return []
-    }
-    return [
-        {
-            value: [rows[0].time.unixtime, rows[rows.length - 1].time.unixtime] as [number, number],
-            color: '--g-color-base-selection',
-        },
-    ]
+function visibleRangePlotLines(value: [number, number] | null) {
+    return value ? [{ value, color: '--g-color-base-selection' }] : []
 }
 
-export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect, uncounted, actions }: HistogramProps) {
+export function Histogram({
+    graph,
+    rows,
+    hasMore,
+    timeZone,
+    groupByLabel,
+    onRangeSelect,
+    uncounted,
+    actions,
+}: HistogramProps) {
     const [chartType, setChartType] = useState<ChartType>('column')
     const containerRef = useRef<HTMLDivElement>(null)
 
     const [chartWidth, setChartWidth] = useState(0)
+
+    const shown = useMemo(() => shownSpan(rows, hasMore), [rows, hasMore])
 
     useLayoutEffect(() => {
         const element = containerRef.current
@@ -144,14 +150,14 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect, 
             axes: {
                 x: {
                     plotLines: [
-                        ...visibleRangePlotLines(rows, graph),
+                        ...visibleRangePlotLines(shown),
                         ...(uncounted ?? []).map((value) => ({ value, color: '--g-color-base-generic-medium' })),
                     ],
                     values: timeAxisLabels(timeZone),
                 },
             },
         }
-    }, [graph, rows, chartType, chartWidth, renderTitle, uncounted, timeZone])
+    }, [graph, shown, chartType, chartWidth, renderTitle, uncounted, timeZone])
 
     return (
         <Flex direction="column" gap="spacing-2">
@@ -184,7 +190,12 @@ export function Histogram({ graph, rows, timeZone, groupByLabel, onRangeSelect, 
 
             {/* The chart waits one frame for the measurement above, rather
                 than initialising at zero width and immediately rebuilding. */}
-            <div ref={containerRef} className={styles.chart} data-qa="explorer-histogram">
+            <div
+                ref={containerRef}
+                className={styles.chart}
+                data-qa="explorer-histogram"
+                data-shown-span={shown?.join(' ')}
+            >
                 {chartWidth > 0 && (
                     <TimeSeriesChart
                         id="explorer-histogram"

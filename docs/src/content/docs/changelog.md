@@ -72,6 +72,9 @@ This release requires database migrations to be run. See
 
 ### Web interface
 
+- **Load more** under the table of the explorer adds the next, older rows of the
+  query that ran, without a new graph or new facets. See
+  [Load more](/ui/explorer#load-more).
 - The web interface loads no font from Google any more. It loads nothing from
   other sites.
 - A menu beside the name of a source in the explorer opens the source, its

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"time"
 	"unicode/utf8"
 )
@@ -40,6 +41,7 @@ type Page struct {
 	Next      *Position
 	Warnings  []Warning
 	StoppedAt time.Time
+	Read      ReadResult
 }
 
 type WholeWindowReader interface {
@@ -51,97 +53,168 @@ func readsWholeWindow(ds DataSource) bool {
 	return ok && w.ReadsWholeWindow()
 }
 
+type readFunc func(ctx context.Context, in ReadInput) (ReadResult, FieldErrors, error)
+
+type groupedRead struct {
+	res       ReadResult
+	next      *Position
+	truncated bool
+}
+
+func (g groupedRead) position(from time.Time) *Position {
+	if g.next == nil || !g.next.Before.After(from) {
+		return nil
+	}
+	return g.next
+}
+
+func (g groupedRead) warnings() []Warning {
+	var out []Warning
+	if g.res.Failures.Failed > 0 {
+		out = append(out, Warning{Code: WarningStreamsFailed, Message: g.res.Failures.Message()})
+	}
+	if g.truncated {
+		out = append(out, Warning{Code: WarningTimeGroupTruncated, Message: truncatedMessage})
+	}
+	return out
+}
+
+func readGroups(ctx context.Context, ds DataSource, in ReadInput, size int, first, group readFunc) (groupedRead, FieldErrors, error) {
+	whole := readsWholeWindow(ds)
+	firstIn := in
+	firstIn.Limit = size
+	if whole {
+		firstIn.Limit = size + MaxPageSize
+	}
+	res, fieldErrs, err := first(ctx, firstIn)
+	if err != nil || fieldErrs != nil {
+		return groupedRead{res: ReadResult{Windows: res.Windows}}, fieldErrs, err
+	}
+
+	out := groupedRead{res: res}
+	rows := res.Rows
+	full := len(rows) > size || (!whole && len(rows) == size) || (res.Cut && len(rows) > 0)
+	if !res.StoppedAt.IsZero() {
+		out.next = &Position{Before: res.StoppedAt}
+		return out, nil, nil
+	}
+	if !full {
+		return out, nil, nil
+	}
+
+	last := min(size, len(rows))
+	t := rows[last-1].Time
+	k := last - 1
+	for k > 0 && rows[k-1].Time.Equal(t) {
+		k--
+	}
+	var same []Row
+	room := MaxPageSize - k
+	if whole {
+		end := k
+		for end < len(rows) && rows[end].Time.Equal(t) {
+			end++
+		}
+		same = rows[k:end]
+	} else {
+		groupIn := in
+		groupIn.Range = TimeRange{From: t, To: t.Add(time.Nanosecond)}
+		groupIn.Limit = room + 1
+		g, fe, err := group(ctx, groupIn)
+		windows := slices.Concat(res.Windows, g.Windows)
+		if err != nil || fe != nil {
+			return groupedRead{res: ReadResult{Windows: windows}}, fe, err
+		}
+		out.res.Windows = windows
+		same = g.Rows
+		out.truncated = g.Cut
+		out.res.Failures = mergeFailures(res.Failures, g.Failures)
+	}
+	if len(same) > room {
+		same = same[:room]
+		out.truncated = true
+	}
+	out.res.Rows = append(append([]Row{}, rows[:k]...), same...)
+	out.next = &Position{Before: t}
+	return out, nil, nil
+}
+
+func ReadFirstPage(ctx context.Context, ds DataSource, src SourceContext, connData json.RawMessage, in ReadInput) (ReadResult, FieldErrors, error) {
+	read := func(ctx context.Context, in ReadInput) (ReadResult, FieldErrors, error) {
+		return ds.FetchData(ctx, src, connData, in)
+	}
+	return firstPage(ctx, ds, in, read, read)
+}
+
+func ReadWholeRows(ctx context.Context, ds DataSource, src SourceContext, connData json.RawMessage, in ReadInput, size int) (Page, FieldErrors, error) {
+	in.Limit, in.MaxBytes = size, MaxReadBytes
+	res, fe, err := ReadFirstPage(ctx, ds, src, connData, in)
+	if err != nil || len(fe) > 0 {
+		return Page{}, fe, err
+	}
+	return Page{Next: res.Next, Warnings: res.Warnings, StoppedAt: res.StoppedAt, Read: res}, nil, nil
+}
+
+func ReadFirstPageAndGraph(ctx context.Context, ds DataSource, src SourceContext, connData json.RawMessage, in ReadInput) (DataAndGraph, FieldErrors, error) {
+	var out DataAndGraph
+	first := func(ctx context.Context, in ReadInput) (ReadResult, FieldErrors, error) {
+		res, fe, err := ds.FetchDataAndGraph(ctx, src, connData, in)
+		out = res
+		return res.Read, fe, err
+	}
+	group := func(ctx context.Context, in ReadInput) (ReadResult, FieldErrors, error) {
+		return ds.FetchData(ctx, src, connData, in)
+	}
+	res, fe, err := firstPage(ctx, ds, in, first, group)
+	out.Read = res
+	return out, fe, err
+}
+
+func firstPage(ctx context.Context, ds DataSource, in ReadInput, first, group readFunc) (ReadResult, FieldErrors, error) {
+	read, fe, err := readGroups(ctx, ds, in, in.Limit, first, group)
+	if err != nil || len(fe) > 0 {
+		return read.res, fe, err
+	}
+	res := read.res
+	res.Next = read.position(in.Range.From)
+	res.Warnings = read.warnings()
+	return res, nil, nil
+}
+
 func ReadPage(ctx context.Context, ds DataSource, src SourceContext, connData json.RawMessage, in ReadInput, size int) (Page, FieldErrors, error) {
 	if len(in.Columns) > MaxColumnsBytes {
 		return Page{}, FieldErrors{"columns": fmt.Sprintf("must be at most %d bytes", MaxColumnsBytes)}, nil
 	}
-	whole := readsWholeWindow(ds)
-	first := in
-	first.Limit = size
-	first.MaxBytes = MaxPageReadBytes
-	if whole {
-		first.Limit = size + MaxPageSize
+	in.MaxBytes = MaxPageReadBytes
+	fetch := func(ctx context.Context, in ReadInput) (ReadResult, FieldErrors, error) {
+		return ds.FetchData(ctx, src, connData, in)
 	}
-	res, fieldErrs, err := ds.FetchData(ctx, src, connData, first)
+	read, fieldErrs, err := readGroups(ctx, ds, in, size, fetch, fetch)
 	if err != nil || fieldErrs != nil {
 		return Page{}, fieldErrs, err
 	}
 
-	var warnings []Warning
-	failures := res.Failures
-	rows := res.Rows
-	var next *Position
-	truncated := false
-
-	full := len(rows) > size || (!whole && len(rows) == size) || (res.Cut && len(rows) > 0)
-	if !res.StoppedAt.IsZero() {
-		next = &Position{Before: res.StoppedAt}
-	} else if full {
-		last := min(size, len(rows))
-		t := rows[last-1].Time
-		k := last - 1
-		for k > 0 && rows[k-1].Time.Equal(t) {
-			k--
-		}
-		var group []Row
-		room := MaxPageSize - k
-		if whole {
-			end := k
-			for end < len(rows) && rows[end].Time.Equal(t) {
-				end++
-			}
-			group = rows[k:end]
-		} else {
-			groupIn := in
-			groupIn.Range = TimeRange{From: t, To: t.Add(time.Nanosecond)}
-			groupIn.Limit = room + 1
-			groupIn.MaxBytes = MaxPageReadBytes
-			g, fe, err := ds.FetchData(ctx, src, connData, groupIn)
-			if err != nil || fe != nil {
-				return Page{}, fe, err
-			}
-			group = g.Rows
-			truncated = truncated || g.Cut
-			failures = mergeFailures(failures, g.Failures)
-		}
-		if len(group) > room {
-			group = group[:room]
-			truncated = true
-		}
-		rows = append(append([]Row{}, rows[:k]...), group...)
-		next = &Position{Before: t}
-	}
-
-	res.Rows = rows
-	proj, err := Project(res, in.Columns)
+	proj, err := Project(read.res, in.Columns)
 	if err != nil {
 		return Page{}, FieldErrors{"columns": err.Error()}, nil
 	}
 
-	budget := MaxPageBytes - ColumnsSize(proj.Columns) - 8 - ValidUTF8Len(failures.Message()) - 8 - len(truncatedMessage)
+	budget := MaxPageBytes - ColumnsSize(proj.Columns) - 8 - ValidUTF8Len(read.res.Failures.Message()) - 8 - len(truncatedMessage)
 	if budget <= 0 {
 		return Page{}, FieldErrors{"columns": "the columns take the whole page; choose fewer or shorter ones"}, nil
 	}
 	kept, cutNext, cutTruncated := cutByBytes(proj.Rows, budget)
 	if cutNext != nil {
-		next = cutNext
+		read.next = cutNext
 	}
-	proj.Rows = kept
-	truncated = truncated || cutTruncated
-	if next != nil && !next.Before.After(in.Range.From) {
-		next = nil
-	}
-
-	if failures.Failed > 0 {
-		warnings = append(warnings, Warning{Code: WarningStreamsFailed, Message: failures.Message()})
-	}
-	if truncated {
-		warnings = append(warnings, Warning{
-			Code:    WarningTimeGroupTruncated,
-			Message: truncatedMessage,
-		})
-	}
-	return Page{Columns: proj.Columns, Rows: proj.Rows, Next: next, Warnings: warnings, StoppedAt: res.StoppedAt}, nil, nil
+	read.truncated = read.truncated || cutTruncated
+	return Page{
+		Columns:   proj.Columns,
+		Rows:      kept,
+		Next:      read.position(in.Range.From),
+		Warnings:  read.warnings(),
+		StoppedAt: read.res.StoppedAt,
+	}, nil, nil
 }
 
 func mergeFailures(a, b StreamFailures) StreamFailures {

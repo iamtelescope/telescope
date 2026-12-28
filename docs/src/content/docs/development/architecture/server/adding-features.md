@@ -219,7 +219,10 @@ not the explorer's JSON. The adapter fills it and nothing else:
   many were tried, how many failed, the first error. Empty means complete.
 - `Matched` - how many rows matched before the limit, when the adapter knows it.
 - `StoppedAt` - the time ran out here: the rows before it were not searched. The
-  explorer says so, and the next page of the API goes on from it.
+  explorer says so, and the next page goes on from it.
+
+`Next` and `Warnings` are not for the adapter: the paging fills them, see
+[Pages](#pages).
 
 ClickHouse reads the rows in windows, from the newest: 5 minutes, then each
 three times the one before, until it has `Limit` rows or the range ends
@@ -308,9 +311,26 @@ A read of facets is the guardrail operation `facets`.
 
 ### Pages
 
-The API reads logs a page at a time through `sources.Service.ReadPage`, which
-runs `datasources.ReadPage` (`page.go`). An adapter needs nothing extra for it:
-paging is built on `FetchData` and the `[From, To)` window.
+Every read of logs is a page (`datasources/page.go`). An adapter needs nothing
+extra for it: paging is built on `FetchData` and the `[From, To)` window. The
+callers share one core, `readGroups`, so a page of the explorer and a page of
+the API end at the same row:
+
+- **The first page of the explorer** - `ReadFirstPage` for `/data` and
+  `ReadFirstPageAndGraph` for `/data-and-graph`. The limit is the one of the
+  query and the rows are not projected: the browser needs them whole.
+- **The next pages of the explorer** - `/data/next`, which is **Load more**. It goes
+  through `domain/query.ReadLogs` with `WholeRows`, and `ReadWholeRows` reads the
+  page as the first one is read, up to `MaxReadBytes`.
+- **A page of the API and of MCP** - `ReadPage`, through `ReadLogs`. It projects
+  the rows and cuts the page to `MaxPageBytes`, for a gRPC message.
+
+The token of the next page is `domain/query/page_token.go`, one for gRPC and
+`/ui/v1`. It holds the time range, the position and a fingerprint of the
+source, the query, the raw query, the columns, the context columns and the
+saved view. A caller sends the query again with the token. `DecodePageToken`
+refuses a token of another query (`ErrForeignPageToken`) before anything is
+read, so a token gives no rights: they are checked on the query as usual.
 
 - A page is newest first and never splits a timestamp: if the last row has time
   `t`, every row with time `t` is in this page.

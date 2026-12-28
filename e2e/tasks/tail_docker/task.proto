@@ -16,7 +16,8 @@ option go_package = "github.com/iamtelescope/telescope-e2e/tasks/tail_docker;tai
 // to the writer container gets its numbered lines in order, with no number
 // missing and no gap reported. It is cancelled, and a stream opened again
 // with the last resume_token goes on from the next number: none lost, none
-// twice.
+// twice. The explorer's own routes then read the same lines page by page, the
+// next page always older than the one before.
 message Input {
   telescope_container.Output telescope = 1;
   prepare_telescope.Output auth = 2;

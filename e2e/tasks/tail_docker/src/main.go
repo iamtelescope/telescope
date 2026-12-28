@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -130,6 +132,66 @@ func longLines(ctx context.Context, c *client.Client, k *checks, tty bool) error
 	return k.check("a line longer than 16 KB is one row in a query and in a stream of "+what, found >= 3, "the query found %d rows", found)
 }
 
+// loadMore reads the writer's lines the way the explorer does: a first page
+// with its graph, then the next, older ones. Docker sends the whole window on
+// every read, so the numbers show that each page starts where the last ended.
+func loadMore(ctx context.Context, base string, k *checks, container, marker string) error {
+	const size, pages = 5, 3
+	sess, err := tele.Login(ctx, base, "telescope", "telescope")
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	body := map[string]any{
+		"from": now.Add(-time.Minute).UnixMilli(), "to": now.UnixMilli(), "limit": size, "group_by": "",
+		"columns": "body", "query": "stream='stdout'", "context_columns": map[string]any{"container": []string{container}},
+	}
+	path := "/ui/v1/sources/" + sourceSlug + "/data-and-graph"
+	var nums []int
+	for page := range pages {
+		status, raw, err := sess.PostJSON(ctx, path, body)
+		if err != nil || status != 200 {
+			return fmt.Errorf("POST %s: HTTP %d, %v: %.300s", path, status, err, raw)
+		}
+		var env struct {
+			Result     bool     `json:"result"`
+			Errors     []string `json:"errors"`
+			Validation struct {
+				Result bool              `json:"result"`
+				Fields map[string]string `json:"fields"`
+			} `json:"validation"`
+			Data struct {
+				Rows []struct {
+					Data map[string]any `json:"data"`
+				} `json:"rows"`
+				NextPageToken string `json:"next_page_token"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(raw, &env); err != nil {
+			return fmt.Errorf("decode %s: %w", path, err)
+		}
+		if !env.Result || !env.Validation.Result {
+			return fmt.Errorf("POST %s: %v %v", path, env.Errors, env.Validation.Fields)
+		}
+		if len(env.Data.Rows) < size || env.Data.NextPageToken == "" {
+			return fmt.Errorf("page %d has %d rows and the token %q", page+1, len(env.Data.Rows), env.Data.NextPageToken)
+		}
+		for _, row := range env.Data.Rows {
+			n, ok := tele.TailRow{Values: row.Data}.Number("body", marker)
+			if !ok {
+				return fmt.Errorf("a line without its number: %v", row.Data["body"])
+			}
+			nums = append(nums, n)
+		}
+		path = "/ui/v1/sources/" + sourceSlug + "/data/next"
+		body["page_token"], body["page_size"] = env.Data.NextPageToken, size
+	}
+	oldestFirst := slices.Clone(nums)
+	slices.Reverse(oldestFirst)
+	return k.check("the explorer loads older lines page by page: none lost, none twice",
+		tele.Consecutive(oldestFirst) < 0, "newest first: %v", nums)
+}
+
 type tailDocker struct{}
 
 func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildockerpb.Output, error) {
@@ -240,6 +302,9 @@ func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildoc
 		if err := longLines(ctx, c, k, tty); err != nil {
 			return nil, err
 		}
+	}
+	if err := loadMore(ctx, fmt.Sprintf("http://%s:%d", tc.GetHost(), tc.GetPort()), k, name, marker); err != nil {
+		return nil, fmt.Errorf("load more: %w", err)
 	}
 	n := len(first) + len(second)
 	sdk.Logger().Info("docker tail checked", "checks", k.passed, "lines", n)

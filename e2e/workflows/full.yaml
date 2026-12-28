@@ -178,6 +178,9 @@ nodes:
       # facets reads the seeded source; it changes only the storage of its
       # own browser context.
       #
+      # load-more makes a ClickHouse table of its own beside the seeded one and a
+      # source on it, both with one run-unique name, and removes both after.
+      #
       # oauth-consent changes nothing: the answers of /ui/v1/oauth are
       # stubbed in the page, to show the states of the form.
       #
@@ -207,6 +210,7 @@ nodes:
           roles,
           connection-form,
           facets,
+          load-more,
           status,
           connection-retarget,
           connection-auth-mode,

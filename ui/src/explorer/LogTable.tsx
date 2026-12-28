@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { DateTime } from 'luxon'
 import { Tooltip } from '@gravity-ui/uikit'
 
@@ -98,7 +98,16 @@ interface LogTableProps {
     descriptions?: Record<string, string>
 }
 
-export function LogTable({ rows, columns, timeZone, onRowClick, descriptions = {} }: LogTableProps) {
+const NO_DESCRIPTIONS: Record<string, string> = {}
+
+/** Drawn again only for new rows or columns: with thousands of rows on screen a render is slow to type over. */
+export const LogTable = memo(function LogTable({
+    rows,
+    columns,
+    timeZone,
+    onRowClick,
+    descriptions = NO_DESCRIPTIONS,
+}: LogTableProps) {
     const format = useTimeFormat(rows, timeZone)
     // Only widen the time column when something actually has sub-second detail.
     const showMicroseconds = useMemo(() => rows.some((row) => Number(row.time.microseconds) !== 0), [rows])
@@ -186,4 +195,4 @@ export function LogTable({ rows, columns, timeZone, onRowClick, descriptions = {
             </table>
         </div>
     )
-}
+})

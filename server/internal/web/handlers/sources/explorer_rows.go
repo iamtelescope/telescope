@@ -3,17 +3,42 @@ package sources
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	sourcesdomain "github.com/iamtelescope/telescope/internal/domain/sources"
 )
 
 type explorerData struct {
-	Columns []sourcesdomain.ParsedColumn `json:"columns"`
-	Rows    []map[string]any             `json:"rows"`
-	Message *string                      `json:"message"`
-	Facets  *explorerFacets              `json:"facets,omitempty"`
+	Columns       []sourcesdomain.ParsedColumn `json:"columns"`
+	Rows          []map[string]any             `json:"rows"`
+	Message       *string                      `json:"message"`
+	Warnings      []explorerWarning            `json:"warnings"`
+	Stopped       string                       `json:"stopped"`
+	NextPageToken string                       `json:"next_page_token"`
+	Facets        *explorerFacets              `json:"facets,omitempty"`
 	explorerWindows
+}
+
+type explorerPage struct {
+	Columns       []sourcesdomain.ParsedColumn `json:"columns"`
+	Rows          []map[string]any             `json:"rows"`
+	Warnings      []explorerWarning            `json:"warnings"`
+	Stopped       string                       `json:"stopped"`
+	NextPageToken string                       `json:"next_page_token"`
+}
+
+type explorerWarning struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func explorerWarningsView(warnings []sourcesdomain.Warning) []explorerWarning {
+	out := make([]explorerWarning, len(warnings))
+	for i, w := range warnings {
+		out[i] = explorerWarning{Code: strings.ToLower(string(w.Code)), Message: w.Message}
+	}
+	return out
 }
 
 type explorerWindows struct {
@@ -140,7 +165,7 @@ func explorerView(r sourcesdomain.ReadResult) explorerData {
 			"data":     data,
 		}
 	}
-	out := explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r), explorerWindows: explorerWindowsView(r.Windows)}
+	out := explorerData{Columns: columns, Rows: rows, Message: explorerMessage(r), Warnings: explorerWarningsView(r.Warnings), Stopped: explorerStopped(r), explorerWindows: explorerWindowsView(r.Windows)}
 	if r.Facets != nil {
 		f := explorerFacetsView(*r.Facets)
 		out.Facets = &f
@@ -162,6 +187,16 @@ func timeBlock(t time.Time) map[string]any {
 		"datetime":     utc.Format("2006-01-02 15:04:05"),
 		"microseconds": fmt.Sprintf("%06d", utc.Nanosecond()/1000),
 	}
+}
+
+func explorerStopped(r sourcesdomain.ReadResult) string {
+	switch {
+	case r.Cut:
+		return fmt.Sprintf("the answer reached the size limit of %d MB", sourcesdomain.MaxReadBytes>>20)
+	case !r.StoppedAt.IsZero():
+		return "the time ran out"
+	}
+	return ""
 }
 
 func explorerMessage(r sourcesdomain.ReadResult) *string {

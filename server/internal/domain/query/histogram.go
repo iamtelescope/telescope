@@ -114,7 +114,7 @@ func (svc *service) ReadHistogram(ctx context.Context, u model.Principal, req Hi
 			Step:           step,
 			WholeWindow:    req.WholeWindow,
 			MaxGroups:      maxGroups,
-			ContextColumns: contextColumns(sp.contextColumns),
+			ContextColumns: sp.contextColumns,
 		},
 		InputErrs: inputErrs,
 	})

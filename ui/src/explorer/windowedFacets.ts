@@ -2,7 +2,6 @@ import {
     fetchFacets,
     type FacetColumnResult,
     type FacetsParams,
-    type FacetsResponse,
     type FacetsResult,
     type FacetValueResult,
     type LogRow,
@@ -12,7 +11,7 @@ import type { UIResponse } from '@/api/http'
 import type { GraphWindow } from './windowedGraph'
 
 /** Why a read of facets failed, or an empty text. */
-export function facetsFailure(response: UIResponse<FacetsResponse>): string {
+export function readFailure(response: UIResponse<unknown>): string {
     if (!response.result) {
         return response.errors.join('; ') || 'Request failed'
     }
@@ -188,7 +187,7 @@ export async function countFacetsOnServer(
     if (response.aborted || signal.aborted) {
         return null
     }
-    const failure = facetsFailure(response)
+    const failure = readFailure(response)
     const data = response.data
     const stopped = failure || data?.stopped || ''
     const sent = (data?.windows ?? []).map(

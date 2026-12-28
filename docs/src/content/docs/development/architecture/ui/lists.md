@@ -185,6 +185,10 @@ again, so it never observes and never fires. `LoadMoreRow` uses a callback ref.
 A drawer list (the saved-views drawer) uses the same hook with a sentinel
 element at the bottom of the list instead of a Select row.
 
+The log table of the explorer does not use `LoadMoreRow`. Each load there is a
+query that counts in the guardrails, so the reader asks for it with a button
+(`explorer/LoadMoreBar.tsx`).
+
 Used by: the source and connection breadcrumb switchers, the source wizard's
 connection picker (`access=use`, and on edit the source's `kind`), the
 access-control subject pickers, the "add user to group" and "add to group"
