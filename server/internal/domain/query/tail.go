@@ -31,6 +31,7 @@ const (
 type TailConfig struct {
 	MaxDuration  time.Duration
 	PollInterval time.Duration
+	Lookback     time.Duration
 	Heartbeat    time.Duration
 	Recheck      time.Duration
 }
@@ -359,14 +360,20 @@ func (svc *tailService) loop(ctx context.Context, cancel context.CancelFunc, req
 
 func (svc *tailService) poll(ctx context.Context, tail *sourcesdomain.Tail, em *emitter, start time.Time) (map[string]string, error) {
 	cursor := em.pollCursor(start)
+	sent := newSentRows(svc.cfg.Lookback, cursor)
+	lookBack := true
 	failures := 0
 	ticker := time.NewTicker(svc.cfg.PollInterval)
 	defer ticker.Stop()
 	first := true
 	for {
 		now := svc.now().UTC()
-		limit := min(max(cursor.Seen, 0), tailMaxSeen) + tailPollRows
-		res, fe, err := tail.Poll(ctx, datasources.TimeRange{From: cursor.Time, To: now.Add(time.Nanosecond)}, limit)
+		from := cursor.Time
+		if lookBack {
+			from = sent.floor
+		}
+		limit := min(sent.since(from), tailMaxSeen) + tailPollRows
+		res, fe, err := tail.Poll(ctx, datasources.TimeRange{From: from, To: now.Add(time.Nanosecond)}, limit)
 		switch {
 		case ctx.Err() != nil:
 			return nil, nil
@@ -385,24 +392,20 @@ func (svc *tailService) poll(ctx context.Context, tail *sourcesdomain.Tail, em *
 			failures = 0
 			first = false
 			full := len(res.Rows) > 0 && (len(res.Rows) >= limit || res.Cut)
-			filter := datasources.NewCursorFilter(cursor)
-			kept := res.Rows[:0]
-			for _, r := range res.Rows {
-				if filter.Keep(r.Time) {
-					kept = append(kept, r)
-				}
-			}
-			res.Rows = kept
+			res.Rows = sent.fresh(res.Rows)
+			stuck := full && len(res.Rows) == 0 && !from.Before(cursor.Time)
 			allDropped, err := em.rows(ctx, "", res)
 			if err != nil {
 				return nil, err
 			}
 			cursor = em.pollCursor(start)
-			if full && allDropped {
+			sent.trim(cursor.Time)
+			if stuck || full && allDropped {
 				em.gap(ctx, datasources.TailGap{Reason: datasources.GapBacklog, Message: "The source writes more than the stream may send; the stream jumped ahead to now.", From: cursor.Time, To: now})
 				cursor = em.setPollCursor(datasources.StreamCursor{Time: now})
-			}
-			if full && !allDropped {
+				sent = newSentRows(svc.cfg.Lookback, cursor)
+			} else if full {
+				lookBack = false
 				continue
 			}
 		}
@@ -410,6 +413,7 @@ func (svc *tailService) poll(ctx context.Context, tail *sourcesdomain.Tail, em *
 		case <-ctx.Done():
 			return nil, nil
 		case <-ticker.C:
+			lookBack = true
 		}
 	}
 }

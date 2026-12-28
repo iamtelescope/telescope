@@ -104,7 +104,8 @@ deactivated.
 `tail_clickhouse` and `tail_docker` follow sources live with
 `QueryService.TailLogs`. The ClickHouse one works on a table and a source of
 its own: rows written before and while the stream is open arrive oldest first,
-the FlyQL query keeps out another service, the columns come once, a quiet
+the FlyQL query keeps out another service, a row written late with an older time
+arrives once, the columns come once, a quiet
 stream sends heartbeats (the suite's config sets `tail.poll_interval` and
 `tail.heartbeat` to their floors), and a stream opened again with the last
 `resume_token` gets exactly the rows written in between; a raw query and a

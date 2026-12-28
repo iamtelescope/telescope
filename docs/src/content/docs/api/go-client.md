@@ -198,7 +198,8 @@ for item, err := range c.Query.TailAll(ctx, req) {
 
 When the server ends the stream with `UNAVAILABLE` - after
 `tail.max_duration`, or when it restarts - `TailAll` opens it again from the
-last `resume_token`, so no row comes twice. It waits 1 s before the first
+last `resume_token`, so no row comes twice. A row
+[written late](/api#rows-written-late) can come after newer ones. It waits 1 s before the first
 new try and twice as long before each next one, up to 30 s, and stops after
 5 tries in a row that got no message; `query.TailReconnects(n)` changes the
 count, and `0` turns it off. Any other error ends the loop. Stop the stream

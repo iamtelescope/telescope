@@ -760,6 +760,13 @@
           "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
           "default": "2s"
         },
+        "lookback": {
+          "description": "How far behind the newest row a stream on ClickHouse or StarRocks looks for rows that were written late, at most 1000 rows. From `0` to `1m`; `0` turns it off.",
+          "type": "string",
+          "format": "duration",
+          "pattern": "^(0|([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)$",
+          "default": "10s"
+        },
         "heartbeat": {
           "description": "How long a stream with no rows waits before it sends a heartbeat. From `1s` to `5m`.",
           "type": "string",

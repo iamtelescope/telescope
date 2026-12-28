@@ -374,6 +374,9 @@ config:
     max_duration: 1h
     # How often a stream on ClickHouse or StarRocks reads the new rows.
     poll_interval: 2s
+    # How far behind the newest row such a stream looks for rows that were
+    # written late, at most 1000 rows. 0s turns it off.
+    lookback: 10s
     # A stream with no rows sends a heartbeat after this time.
     heartbeat: 15s
     # How often a stream checks again the token, the rights of its caller and

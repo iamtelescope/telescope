@@ -132,7 +132,9 @@ telescopectl logs export app --since 24h --file rows.ndjson
   ```
 
 - `logs tail` follows a source as rows arrive. After a break it opens the
-  stream again from the last row it got; a known loss shows as a gap.
+  stream again from the last row it got; a known loss shows as a gap. On
+  ClickHouse and StarRocks a row
+  [written late](/api#rows-written-late) comes after newer ones.
 - `logs export` writes every page of a window as NDJSON or CSV, to stdout or to
   `--file`, a new file only you can read. The file appears only when the
   export is complete. `--format csv-spreadsheet` puts `'` before a cell that a

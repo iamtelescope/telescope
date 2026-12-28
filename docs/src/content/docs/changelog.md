@@ -49,6 +49,16 @@ This release requires database migrations to be run. See
   `Variant` and `Dynamic`.
 - The editor suggests the keys of a `JSON` column.
 
+### Live streams
+
+- A stream on a ClickHouse or StarRocks source sends rows that were written late.
+  Before, a row with a time before the last one sent was lost, with no notice.
+  The new option `tail.lookback` (default `10s`) says how late a row can be. Such
+  a row comes after newer ones. See
+  [Rows written late](/api#rows-written-late).
+- More than 11,000 rows with one timestamp no longer hold a stream: it goes on
+  from now and says so with a gap.
+
 ### Docker
 
 - The list of containers has the running ones first, as the API and the CLI say.

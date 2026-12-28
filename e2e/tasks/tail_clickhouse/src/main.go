@@ -163,6 +163,22 @@ func (tailClickHouse) Execute(ctx context.Context, in *tailclickhousepb.Input) (
 		return nil, err
 	}
 
+	// A row with a time before the last one sent, as a collector that writes
+	// its batch later than another one.
+	late := r.next
+	if err := r.write(1, -3*time.Second); err != nil {
+		return nil, fmt.Errorf("insert: %w", err)
+	}
+	overdue, err := t.Until(wait, func(rows []tele.TailRow) bool { return len(rows) >= 1 })
+	if err != nil {
+		return nil, fmt.Errorf("a row written late: %w", err)
+	}
+	nums, err = numbers(overdue)
+	if err := k.check("a row written late, with a time before the last one sent, arrives",
+		err == nil && slices.Equal(nums, span(late, late+1)) && overdue[0].Time.Before(live[len(live)-1].Time), "got %v (%v)", nums, err); err != nil {
+		return nil, err
+	}
+
 	// Nothing more is written: heartbeats, and no row again.
 	quiet, err := t.Quiet(5 * time.Second)
 	if err := k.check("a quiet stream sends heartbeats and no row twice",
@@ -185,6 +201,7 @@ func (tailClickHouse) Execute(ctx context.Context, in *tailclickhousepb.Input) (
 	t.Close()
 
 	// Written while no stream is open: the resumed stream must send exactly these.
+	first := r.next
 	if err := r.write(5, 0); err != nil {
 		return nil, fmt.Errorf("insert: %w", err)
 	}
@@ -200,7 +217,7 @@ func (tailClickHouse) Execute(ctx context.Context, in *tailclickhousepb.Input) (
 	after = append(after, more...)
 	nums, err = numbers(after)
 	if err := k.check("a stream opened again with the resume token sends the rows written in between: none lost, none twice",
-		err == nil && qerr == nil && slices.Equal(nums, span(7, 12)) && oldestFirst(after), "got %v (%v, %v)", nums, err, qerr); err != nil {
+		err == nil && qerr == nil && slices.Equal(nums, span(first, first+5)) && oldestFirst(after), "got %v (%v, %v)", nums, err, qerr); err != nil {
 		return nil, err
 	}
 	if err := k.check("the resumed stream has its own columns, once", t2.FirstHasCols && t2.ColumnMessages == 1,
@@ -230,7 +247,7 @@ func (tailClickHouse) Execute(ctx context.Context, in *tailclickhousepb.Input) (
 		return nil, err
 	}
 
-	streamed := len(before) + len(live) + len(after)
+	streamed := len(before) + len(live) + len(overdue) + len(after)
 	log.Info("clickhouse tail checked", "checks", k.passed, "rows", streamed)
 	return &tailclickhousepb.Output{ChecksPassed: int32(k.passed), RowsStreamed: int32(streamed)}, nil
 }
