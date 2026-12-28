@@ -141,6 +141,8 @@ Uses a Docker connection to stream logs from containers.
 
 :::note[Log message structure]
 Docker container logs arrive as plain text strings. Telescope normalizes them by wrapping each log line in a JSON structure with a `body` column containing the original log message. For example, the log string `[ERROR] Connection failed` becomes `{"body": "[ERROR] Connection failed"}`. This normalization allows [Severity Rules](/concepts/severity-rules) to extract severity from the message text using JSON paths or regex patterns.
+
+Docker cuts a line longer than 16 KB into pieces. Telescope puts them together again, so such a line is one row, up to 1 MiB. A longer line is shown as several rows with the same time.
 :::
 
 ### Kubernetes Source

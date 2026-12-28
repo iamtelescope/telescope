@@ -286,8 +286,16 @@ func readFrames(ctx context.Context, r io.Reader, tty bool, out chan<- frameLine
 		}
 	}
 	header := make([]byte, 8)
+	var joiner lineJoiner
 	for {
 		if _, err := io.ReadFull(br, header); err != nil {
+			if errors.Is(err, io.EOF) {
+				for _, l := range joiner.rest() {
+					if !send(l) {
+						return ctx.Err()
+					}
+				}
+			}
 			return err
 		}
 		size := binary.BigEndian.Uint32(header[4:8])
@@ -302,8 +310,8 @@ func readFrames(ctx context.Context, r io.Reader, tty bool, out chan<- frameLine
 		if header[0] == 2 {
 			name = "stderr"
 		}
-		for _, p := range splitNonEmptyLines(string(payload)) {
-			if !send(frameLine{stream: name, line: p}) {
+		for _, l := range joiner.add(name, string(payload)) {
+			if !send(l) {
 				return ctx.Err()
 			}
 		}

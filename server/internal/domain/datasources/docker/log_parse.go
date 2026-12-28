@@ -8,6 +8,11 @@ import (
 	"time"
 )
 
+const (
+	logPieceBytes = 16 * 1024
+	maxLineBytes  = 1 << 20
+)
+
 var ansiEscapeRE = regexp.MustCompile(`\x1B(?:[@-Z\\\-_]|\[[0-?]*[ -/]*[@-~])`)
 
 func stripANSI(s string) string {
@@ -34,9 +39,13 @@ func parseLogLine(line string) parsedLogLine {
 	if err != nil {
 		return parsedLogLine{}
 	}
+	message := line[sp+1:]
+	if len(message) > logPieceBytes {
+		message = strings.ReplaceAll(message, line[:sp+1], "")
+	}
 	return parsedLogLine{
 		Time:    t,
-		Message: stripANSI(line[sp+1:]),
+		Message: stripANSI(message),
 		OK:      true,
 	}
 }
@@ -44,6 +53,51 @@ func parseLogLine(line string) parsedLogLine {
 type frameLine struct {
 	stream string
 	line   string
+}
+
+type lineJoiner struct {
+	open map[string]string
+}
+
+func (j *lineJoiner) add(stream, payload string) []frameLine {
+	var out []frameLine
+	piece := len(payload) > logPieceBytes && !strings.HasSuffix(payload, "\n")
+	if open, ok := j.open[stream]; ok {
+		delete(j.open, stream)
+		if sameTimestamp(open, payload) && len(open)+len(payload) <= maxLineBytes {
+			payload = open + payload
+		} else {
+			out = append(out, frameLine{stream: stream, line: open})
+		}
+	}
+	lines := splitNonEmptyLines(payload)
+	if piece {
+		if j.open == nil {
+			j.open = map[string]string{}
+		}
+		j.open[stream] = lines[len(lines)-1]
+		lines = lines[:len(lines)-1]
+	}
+	for _, line := range lines {
+		out = append(out, frameLine{stream: stream, line: line})
+	}
+	return out
+}
+
+func (j *lineJoiner) rest() []frameLine {
+	var out []frameLine
+	for _, stream := range []string{"stdout", "stderr"} {
+		if open, ok := j.open[stream]; ok {
+			out = append(out, frameLine{stream: stream, line: open})
+		}
+	}
+	j.open = nil
+	return out
+}
+
+func sameTimestamp(a, b string) bool {
+	sp := strings.IndexByte(a, ' ')
+	return sp > 0 && strings.HasPrefix(b, a[:sp+1])
 }
 
 func iterLogFrames(raw []byte) []frameLine {
@@ -59,6 +113,7 @@ func iterLogFrames(raw []byte) []frameLine {
 		return out
 	}
 	out := []frameLine{}
+	var joiner lineJoiner
 	for len(raw) >= 8 {
 		streamByte := raw[0]
 		size := binary.BigEndian.Uint32(raw[4:8])
@@ -75,12 +130,10 @@ func iterLogFrames(raw []byte) []frameLine {
 		if streamByte == 2 {
 			streamName = "stderr"
 		}
-		for _, p := range splitNonEmptyLines(payload) {
-			out = append(out, frameLine{stream: streamName, line: p})
-		}
+		out = append(out, joiner.add(streamName, payload)...)
 		raw = raw[end:]
 	}
-	return out
+	return append(out, joiner.rest()...)
 }
 
 func iterLogLines(raw []byte) []string {
