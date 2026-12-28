@@ -14,6 +14,7 @@ import (
 	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
@@ -40,6 +41,7 @@ type follow struct {
 	running map[string]bool
 	cursors map[string]datasources.StreamCursor
 	refused map[string]bool
+	read    map[string]time.Time
 	wg      sync.WaitGroup
 }
 
@@ -86,6 +88,7 @@ func (k *kubernetesDS) Follow(ctx context.Context, src datasources.SourceContext
 		running: map[string]bool{},
 		cursors: map[string]datasources.StreamCursor{},
 		refused: map[string]bool{},
+		read:    map[string]time.Time{},
 	}
 	for key, c := range in.Cursors {
 		fl.cursors[key] = c
@@ -124,10 +127,10 @@ func (fl *follow) relist(ctx context.Context) error {
 	}
 	streams = narrowStreams(streams, fl.cond)
 	for _, s := range streams {
-		if s.Phase != "Running" {
+		key := streamKey(s)
+		if !fl.wanted(key, s) {
 			continue
 		}
-		key := streamKey(s)
 		fl.mu.Lock()
 		busy := fl.running[key]
 		count := len(fl.running)
@@ -163,11 +166,15 @@ func (fl *follow) relist(ctx context.Context) error {
 				delete(fl.running, key)
 				fl.mu.Unlock()
 			}()
-			if err := fl.stream(ctx, key, s); err != nil && ctx.Err() == nil {
+			if err := fl.follow(ctx, key, s); err != nil && ctx.Err() == nil {
+				message := fmt.Sprintf("The log of %s/%s/%s could not be read: %v. It is read again on the next try.", s.Namespace, s.Pod, s.Container, err)
+				if podDeleted(err, s.Pod) {
+					message = fmt.Sprintf("The log of %s/%s/%s could not be read: %v.", s.Namespace, s.Pod, s.Container, errPodDeleted(s.Namespace, s.Pod))
+				}
 				now := time.Now().UTC()
 				_ = fl.sink.Gap(ctx, datasources.TailGap{
 					Reason:  datasources.GapStreamFailed,
-					Message: fmt.Sprintf("The log of %s/%s/%s could not be read: %v. It is read again on the next try.", s.Namespace, s.Pod, s.Container, err),
+					Message: message,
 					Stream:  key,
 					From:    now,
 					To:      now,
@@ -176,6 +183,65 @@ func (fl *follow) relist(ctx context.Context) error {
 		}(s)
 	}
 	return nil
+}
+
+func (fl *follow) wanted(key string, s store.K8sPodContainer) bool {
+	switch s.State {
+	case store.K8sContainerRunning:
+		return true
+	case store.K8sContainerWaiting:
+		return false
+	case store.K8sContainerFinished:
+		return fl.unread(key, s.FinishedAt)
+	}
+	return s.Phase == "Running"
+}
+
+func (fl *follow) unread(key string, finished *time.Time) bool {
+	fl.mu.Lock()
+	defer fl.mu.Unlock()
+	last, done := fl.read[key]
+	if finished == nil {
+		return !done
+	}
+	if done && !finished.After(last) {
+		return false
+	}
+	from := fl.in.Start
+	if c, ok := fl.cursors[key]; ok {
+		from = c.Time
+	}
+	return !endedBefore(finished, from)
+}
+
+func (fl *follow) markRead(key string, finished *time.Time) {
+	var at time.Time
+	if finished != nil {
+		at = *finished
+	}
+	fl.mu.Lock()
+	fl.read[key] = at
+	fl.mu.Unlock()
+}
+
+func (fl *follow) follow(ctx context.Context, key string, s store.K8sPodContainer) error {
+	if s.PreviousFinishedAt != nil && fl.unread(key, s.PreviousFinishedAt) {
+		if err := fl.stream(ctx, key, s, true); err != nil && !noPreviousContainer(err) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		fl.markRead(key, s.PreviousFinishedAt)
+	}
+	err := fl.stream(ctx, key, s, false)
+	if apierrors.IsBadRequest(err) {
+		return nil
+	}
+	if err == nil && ctx.Err() == nil && s.State == store.K8sContainerFinished {
+		fl.markRead(key, s.FinishedAt)
+	}
+	return err
 }
 
 func (fl *follow) cursor(key string) datasources.StreamCursor {
@@ -200,7 +266,7 @@ type cursorRow struct {
 	cursor datasources.StreamCursor
 }
 
-func (fl *follow) stream(ctx context.Context, key string, s store.K8sPodContainer) error {
+func (fl *follow) stream(ctx context.Context, key string, s store.K8sPodContainer, previous bool) error {
 	cs, err := fl.helper.cfg.clientForContext(s.Context)
 	if err != nil {
 		return err
@@ -210,7 +276,8 @@ func (fl *follow) stream(ctx context.Context, key string, s store.K8sPodContaine
 	body, err := cs.CoreV1().Pods(s.Namespace).GetLogs(s.Pod, &corev1.PodLogOptions{
 		Container:  s.Container,
 		Timestamps: true,
-		Follow:     true,
+		Follow:     !previous,
+		Previous:   previous,
 		SinceTime:  &since,
 	}).Stream(ctx)
 	if err != nil {

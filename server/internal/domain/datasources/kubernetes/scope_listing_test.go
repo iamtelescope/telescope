@@ -23,9 +23,9 @@ func TestListScope_LevelsFilterAndPages(t *testing.T) {
 	require.NoError(t, s.ReplaceK8sContextNamespaces(ctx, id, "ctx-a", []string{"default", "payments"}))
 	require.NoError(t, s.UpsertK8sPods(ctx, id, "ctx-a", []store.K8sPod{
 		{Namespace: "payments", Name: "billing-1", Phase: "Running", Labels: json.RawMessage(`{"app":"billing"}`), Annotations: json.RawMessage(`{}`),
-			WorkloadKind: &deployment, WorkloadName: &name, Containers: []string{"app", "proxy"}, RowHash: []byte("b1")},
+			WorkloadKind: &deployment, WorkloadName: &name, Containers: namedContainers("app", "proxy"), RowHash: []byte("b1")},
 		{Namespace: "payments", Name: "billing-2", Phase: "Running", Labels: json.RawMessage(`{"app":"billing"}`), Annotations: json.RawMessage(`{}`),
-			WorkloadKind: &deployment, WorkloadName: &name, Containers: []string{"app", "proxy"}, RowHash: []byte("b2")},
+			WorkloadKind: &deployment, WorkloadName: &name, Containers: namedContainers("app", "proxy"), RowHash: []byte("b2")},
 	}))
 
 	connData, err := json.Marshal(map[string]any{"kubeconfig": cacheKubeconfig})

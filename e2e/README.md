@@ -115,7 +115,9 @@ socket) and follows the numbered lines of `docker_log_writer`: in order, none
 missing, and on from the next one after a resume. `starrocks.yaml` has the
 same in short (`tail_starrocks`); `kind.yaml` follows the producer pod
 (`kind_tail_logs`) and keeps a `TailAll` stream open across the rollout of
-`kind_rollout`.
+`kind_rollout`. `kind_pod_lifecycle` reads what `kubectl logs` still gives:
+init, sidecar and ephemeral containers, the run before a restart, and, live, a
+pod that ends at once.
 
 `login_limits` goes the other way and checks what the server *refuses*. It
 hammers `POST /login` for a throwaway account until the throttle answers `429`,

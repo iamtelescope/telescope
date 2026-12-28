@@ -135,7 +135,8 @@ func (s *Store) syncK8sContainers(ctx context.Context, sourceID int64, kctx stri
 		return mapErr(err)
 	}
 
-	var cns, cpods, cnames []string
+	var cns, cpods, cnames, cstates []string
+	var cfinished, cprevious []*time.Time
 	for _, p := range pods {
 		if _, ok := changedSet[store.K8sPodKey{Namespace: p.Namespace, Name: p.Name}]; !ok {
 			continue
@@ -143,18 +144,23 @@ func (s *Store) syncK8sContainers(ctx context.Context, sourceID int64, kctx stri
 		for _, c := range p.Containers {
 			cns = append(cns, p.Namespace)
 			cpods = append(cpods, p.Name)
-			cnames = append(cnames, c)
+			cnames = append(cnames, c.Name)
+			cstates = append(cstates, c.State)
+			cfinished = append(cfinished, c.FinishedAt)
+			cprevious = append(cprevious, c.PreviousFinishedAt)
 		}
 	}
 	if len(cnames) == 0 {
 		return nil
 	}
 	if _, err := s.q.Exec(ctx, `
-		INSERT INTO k8s_container (source_id, context, namespace, pod, name)
-		SELECT $1, $2, u.namespace, u.pod, u.name
-		FROM unnest($3::text[], $4::text[], $5::text[]) AS u(namespace, pod, name)
+		INSERT INTO k8s_container (source_id, context, namespace, pod, name,
+			state, finished_at, previous_finished_at)
+		SELECT $1, $2, u.namespace, u.pod, u.name, u.state, u.finished_at, u.previous_finished_at
+		FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::timestamptz[], $8::timestamptz[])
+			AS u(namespace, pod, name, state, finished_at, previous_finished_at)
 		ON CONFLICT DO NOTHING`,
-		sourceID, kctx, cns, cpods, cnames); err != nil {
+		sourceID, kctx, cns, cpods, cnames, cstates, cfinished, cprevious); err != nil {
 		return mapErr(err)
 	}
 	return nil
@@ -439,7 +445,8 @@ func (s *Store) MatchK8sPodContainers(ctx context.Context, p store.K8sMatchParam
 	query := `
 		SELECT p.context, p.namespace, p.name AS pod, c.name AS container,
 		       p.phase, p.node, p.labels, p.annotations,
-		       p.workload_kind, p.workload_name` +
+		       p.workload_kind, p.workload_name,
+		       c.state, c.finished_at, c.previous_finished_at` +
 		k8sMatchFrom + filter + `
 		ORDER BY p.context, p.namespace, p.name, c.name`
 	args := scopeArgs(p)

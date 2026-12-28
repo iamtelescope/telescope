@@ -81,9 +81,18 @@ nodes:
     input:
       telescope: install.telescope
 
+  - name: pod_lifecycle
+    task: ../tasks/kind_pod_lifecycle
+    description: init, sidecar and ephemeral containers, a restart, a short pod
+    input:
+      telescope: install.telescope
+    raw_input:
+      namespace: e2e-lifecycle
+      image: busybox:1.36
+
   - name: ops_check
     task: ../tasks/kind_ops_check
-    after: [query_logs, tail_logs]
+    after: [query_logs, tail_logs, pod_lifecycle]
     description: ops Service, metrics of the reads and the poller
     raw_input:
       local_port: 19911

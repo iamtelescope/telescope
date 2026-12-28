@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,12 +22,6 @@ var droppedAnnotations = map[string]struct{}{
 }
 
 func projectPod(pod *corev1.Pod) store.K8sPod {
-	containers := make([]string, 0, len(pod.Spec.Containers))
-	for _, c := range pod.Spec.Containers {
-		containers = append(containers, c.Name)
-	}
-	sort.Strings(containers)
-
 	labels, _ := json.Marshal(nonNilMap(pod.Labels))
 	annotations, _ := json.Marshal(filterAnnotations(pod.Annotations))
 
@@ -39,7 +34,7 @@ func projectPod(pod *corev1.Pod) store.K8sPod {
 		Node:         pod.Spec.NodeName,
 		Labels:       labels,
 		Annotations:  annotations,
-		Containers:   containers,
+		Containers:   projectContainers(pod),
 		WorkloadKind: kind,
 		WorkloadName: name,
 	}
@@ -49,6 +44,69 @@ func projectPod(pod *corev1.Pod) store.K8sPod {
 	}
 	out.RowHash = hashProjectedPod(out)
 	return out
+}
+
+func projectContainers(pod *corev1.Pod) []store.K8sContainer {
+	statuses := map[string]corev1.ContainerStatus{}
+	for _, list := range [][]corev1.ContainerStatus{
+		pod.Status.InitContainerStatuses,
+		pod.Status.ContainerStatuses,
+		pod.Status.EphemeralContainerStatuses,
+	} {
+		for _, s := range list {
+			statuses[s.Name] = s
+		}
+	}
+
+	out := make([]store.K8sContainer, 0, len(pod.Spec.InitContainers)+len(pod.Spec.Containers)+len(pod.Spec.EphemeralContainers))
+	add := func(name string) {
+		status, ok := statuses[name]
+		out = append(out, projectContainer(name, status, ok))
+	}
+	for _, c := range pod.Spec.InitContainers {
+		add(c.Name)
+	}
+	for _, c := range pod.Spec.Containers {
+		add(c.Name)
+	}
+	for _, c := range pod.Spec.EphemeralContainers {
+		add(c.Name)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func projectContainer(name string, status corev1.ContainerStatus, known bool) store.K8sContainer {
+	out := store.K8sContainer{Name: name}
+	if !known {
+		return out
+	}
+	last := status.LastTerminationState.Terminated
+	switch {
+	case status.State.Running != nil:
+		out.State = store.K8sContainerRunning
+	case status.State.Terminated != nil:
+		out.State = store.K8sContainerFinished
+		out.FinishedAt = finishTime(status.State.Terminated)
+	case last != nil:
+		out.State = store.K8sContainerFinished
+		out.FinishedAt = finishTime(last)
+		return out
+	default:
+		out.State = store.K8sContainerWaiting
+	}
+	if last != nil {
+		out.PreviousFinishedAt = finishTime(last)
+	}
+	return out
+}
+
+func finishTime(t *corev1.ContainerStateTerminated) *time.Time {
+	if t.FinishedAt.Unix() <= 0 {
+		return nil
+	}
+	at := t.FinishedAt.UTC()
+	return &at
 }
 
 func deriveWorkload(pod *corev1.Pod) (kind, name *string) {
@@ -91,19 +149,25 @@ func hashProjectedPod(p store.K8sPod) []byte {
 	h := sha256.New()
 	writeHashField(h, p.Phase)
 	writeHashField(h, p.Node)
-	if p.StartedAt != nil {
-		writeHashField(h, strconv.FormatInt(p.StartedAt.UnixNano(), 10))
-	} else {
-		writeHashField(h, "")
-	}
+	writeHashField(h, hashTime(p.StartedAt))
 	writeHashField(h, string(p.Labels))
 	writeHashField(h, string(p.Annotations))
 	writeHashField(h, derefOrEmpty(p.WorkloadKind))
 	writeHashField(h, derefOrEmpty(p.WorkloadName))
 	for _, c := range p.Containers {
-		writeHashField(h, c)
+		writeHashField(h, c.Name)
+		writeHashField(h, c.State)
+		writeHashField(h, hashTime(c.FinishedAt))
+		writeHashField(h, hashTime(c.PreviousFinishedAt))
 	}
 	return h.Sum(nil)
+}
+
+func hashTime(t *time.Time) string {
+	if t == nil {
+		return ""
+	}
+	return strconv.FormatInt(t.UnixNano(), 10)
 }
 
 func derefOrEmpty(s *string) string {

@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package kind_pod_lifecycle;
+
+import "kind_cluster/task.proto";
+import "kind_k8s_source/task.proto";
+import "prepare_telescope/task.proto";
+import "telescope_container/task.proto";
+
+option go_package = "github.com/iamtelescope/telescope-e2e/tasks/kind_pod_lifecycle;kindpodlifecyclepb";
+
+// kind_pod_lifecycle checks that Telescope reads every log that `kubectl logs`
+// still gives: init containers, native sidecars, ephemeral containers, the run
+// before a restart, and, live, a pod that ends at once. A deleted pod is gone.
+message Input {
+  telescope_container.Output telescope = 1;
+  prepare_telescope.Output auth = 2;
+  kind_cluster.Output cluster = 3;
+  kind_k8s_source.Output source = 4;
+  string namespace = 5;
+  string image = 6;
+}
+
+message Output {
+  int32 checks_passed = 1;
+}

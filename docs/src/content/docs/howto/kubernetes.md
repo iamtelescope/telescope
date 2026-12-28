@@ -160,6 +160,32 @@ concurrent requests, and give the pod or container a memory limit so the
 damage is a restart rather than a stalled host.
 :::
 
+### Which logs can be read
+
+Telescope reads what `kubectl logs` can read at that moment. Kubernetes keeps
+logs as files on the node of the pod, not in the cluster, and removes them on
+its own schedule.
+
+| Log                                                 | Read by Telescope                                                                        |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A running container                                 | Yes                                                                                      |
+| Init containers, sidecars and ephemeral containers  | Yes. Each is a stream of its own                                                         |
+| A finished container, for example of a Job          | Yes, while the pod object exists                                                         |
+| The run before the last restart (`kubectl logs -p`) | Yes, when it ended inside the time range. Its lines come before those of the current run |
+| Earlier runs                                        | No                                                                                       |
+| Files that the kubelet has already rotated          | No. By default a file rotates at 10 MiB, and only the newest one can be read             |
+| A deleted pod                                       | No. This includes a pod of a StatefulSet that was replaced under the same name           |
+
+A container that finished before the start of the time range is not read, so a
+completed init container costs no request. It still counts against
+[Max streams](/ui/source/kubernetes).
+
+When a pod is deleted while a query runs, the answer is marked as partial and
+names the pod.
+
+To keep the logs of deleted pods, collect them into a database such as
+ClickHouse and read them from there.
+
 ## Available columns
 
 See the [list of available columns](/ui/source/kubernetes#step-2-columns) in the Kubernetes source configuration guide.
