@@ -2,7 +2,9 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.29
+
+Version: **1.3.0**
 
 :::caution[Caution]
 
@@ -10,6 +12,13 @@ This release requires database migrations to be run. See
 [Database migrations](/howto/migrations) for instructions.
 
 :::
+
+### Security
+
+- A user who can read the logs of a source could stop the whole server with a
+  live stream, if a ClickHouse table had a `Map` column with `JSON` or a 128-bit
+  or 256-bit integer in it. Now such a column is read, and a failure ends the
+  stream only.
 
 ### Kubernetes
 
@@ -60,9 +69,9 @@ This release requires database migrations to be run. See
   `Variant` and `Dynamic`.
 - The editor suggests the keys of a `JSON` column.
 - A `Map` column with `JSON`, `Int128`, `Int256`, `UInt128` or `UInt256` in it is
-  read. Before, a query of such a source failed, and a live stream of it stopped
-  the whole server. A column that holds such a map inside another type, such as
-  `Array(Map(String, JSON))`, still cannot be read, and the error names it.
+  read. Before, a query of such a source failed. A column that holds such a map
+  inside another type, such as `Array(Map(String, JSON))`, still cannot be read,
+  and the error names it.
 
 ### Live streams
 
@@ -71,8 +80,6 @@ This release requires database migrations to be run. See
   The new option `tail.lookback` (default `10s`) says how late a row can be. Such
   a row comes after newer ones. See
   [Rows written late](/api#rows-written-late).
-- A failure inside Telescope while it reads for a stream ends that stream only,
-  not the server.
 - More than 11,000 rows with one timestamp no longer hold a stream: it goes on
   from now and says so with a gap.
 
