@@ -74,6 +74,10 @@ func (svc *service) target(ctx context.Context, row store.Source, conn store.Con
 	if err != nil {
 		return fetchTarget{}, err
 	}
+	data, err := decodeStoredData(row.Kind, row.Data)
+	if err != nil && !errors.Is(err, ErrUnsupportedKind) {
+		return fetchTarget{}, err
+	}
 	ds, err := datasources.Get(row.Kind)
 	if err != nil {
 		if errors.Is(err, datasources.ErrUnsupportedKind) {
@@ -100,6 +104,7 @@ func (svc *service) target(ctx context.Context, row store.Source, conn store.Con
 		Columns:         row.Columns,
 		ContextColumns:  row.ContextColumns,
 		Scope:           scopeFilters(scope),
+		RowFilter:       rowFilterOf(data),
 	}
 	if cols, err := decodeStoredStringList(row.DefaultChosenColumns); err == nil {
 		src.DefaultColumns = cols

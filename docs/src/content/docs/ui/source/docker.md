@@ -46,6 +46,9 @@ Configure source settings:
 - **Default chosen columns** – Select which columns are displayed by default in
   the explorer (time column is always included). The form starts with `stream`,
   `container_name`, `body`
+- **Row filter** – A FlyQL expression that every row must match, together with
+  the query (optional), for example `container_name = 'api'`. See
+  [Row filter](/concepts/source#row-filter)
 - **Severity extraction** and **Severity remapping** – Rules to extract and normalize severity from log messages
   - See [Severity rules concept](/concepts/severity-rules) for understanding how they work
   - See [Severity rules by example](/howto/severity-rules) for configuration examples

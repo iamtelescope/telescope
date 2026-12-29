@@ -165,6 +165,7 @@ export function ConnectionStep({
                       table: '',
                       settings: '',
                       orderBy: '',
+                      rowFilter: '',
                       graphWindowSeconds: DEFAULT_GRAPH_WINDOW_SECONDS,
                       graphParallelQueries: DEFAULT_GRAPH_PARALLEL_QUERIES,
                       namespaceLabelSelector: '',

@@ -25,6 +25,7 @@ Flags:
       --namespace-label-selector string   Namespace label selector [kubernetes]
       --pod-field-selector string         Pod field selector [kubernetes]
       --pod-label-selector string         Pod label selector [kubernetes]
+      --row-filter string                 Condition that every row must match: SQL for ClickHouse and StarRocks, FlyQL for Docker and Kubernetes [clickhouse, starrocks, docker, kubernetes]
       --settings string                   Query settings [clickhouse, starrocks]
       --severity-column string            Severity column [clickhouse, starrocks]
       --sort string                       ORDER BY of the log query [clickhouse, starrocks]

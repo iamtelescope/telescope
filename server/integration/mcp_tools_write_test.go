@@ -77,7 +77,7 @@ func TestMCPTools_AnAgentMakesAConnectionAndASourceAndRemovesThem(t *testing.T) 
 		"kind": "docker", "connection": conn, "name": "Stray", "config": map[string]any{"table": "t"},
 	})
 	assert.True(t, isError)
-	assert.Contains(t, stray, "A docker source has no settings")
+	assert.Contains(t, stray, "The setting table is not for a docker source. Its settings are: row_filter.")
 
 	renamed := mcpJSON[map[string]any](t, session, "update_source", map[string]any{"slug": src, "name": "Agent logs 2"})
 	assert.Equal(t, "Agent logs 2", renamed["name"])

@@ -53,7 +53,30 @@ func (r *run) readLogs(in *clipb.Input) error {
 	if err := x.counts(slug); err != nil {
 		return err
 	}
+	if err := x.rowFilter(slug); err != nil {
+		return err
+	}
 	return x.tail(slug)
+}
+
+func (x *logs) rowFilter(slug string) error {
+	total := func(filter string) (string, error) {
+		if _, err := x.must("", "source", "update", slug, "--row-filter", filter); err != nil {
+			return "", err
+		}
+		return x.must("", append([]string{"logs", "histogram", slug, "--since", "10m", "--jq", ".data.total"}, logQuery[:2]...)...)
+	}
+	got, err := total("Body LIKE '% 2'")
+	if err != nil {
+		return err
+	}
+	if err := x.check("source update --row-filter narrows what the source gives", got == "1", "got %q", got); err != nil {
+		return err
+	}
+	if got, err = total(""); err != nil {
+		return err
+	}
+	return x.check("an empty --row-filter removes it", got == "3", "got %q", got)
 }
 
 func (x *logs) write(n int, offset time.Duration) error {

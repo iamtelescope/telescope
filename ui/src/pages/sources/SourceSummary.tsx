@@ -217,6 +217,9 @@ export function SourceSummary({ draft, connectionName, connectionNode, extras, s
                                     {draft.orderBy ? <Text variant="code-1">{draft.orderBy}</Text> : 'Newest first'}
                                 </DefinitionList.Item>
                             )}
+                            <DefinitionList.Item name="Row filter">
+                                {draft.rowFilter ? <Text variant="code-1">{draft.rowFilter}</Text> : 'None'}
+                            </DefinitionList.Item>
                             <DefinitionList.Item name="Default chosen columns">
                                 {/* Highlighted rather than chipped: this is a
                                     FlyQL column expression, and it can carry

@@ -206,6 +206,7 @@ nodes:
           audit,
           raw-query-link,
           source-form,
+          row-filter,
           source-menu,
           roles,
           connection-form,

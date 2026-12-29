@@ -76,6 +76,22 @@ describe('generic source draft', () => {
     })
 })
 
+describe('row filter', () => {
+    it.each([
+        ['clickhouse', 'logs'],
+        ['clickhouse', 'generic'],
+        ['starrocks', 'logs'],
+        ['docker', 'logs'],
+        ['kubernetes', 'logs'],
+    ] as const)('survives an edit of a %s source of the type %s, and an empty one is not sent', (kind, type) => {
+        const filter = "a = 'x' or b = 'y'"
+        const draft = draftFromSource({ ...k8sSource({ row_filter: filter }), kind, type } as Source)
+        expect(draft.rowFilter).toBe(filter)
+        expect(toPayload({ ...draft, rowFilter: ` ${filter} ` }).data).toMatchObject({ row_filter: filter })
+        expect(toPayload({ ...draft, rowFilter: ' ' }).data).not.toHaveProperty('row_filter')
+    })
+})
+
 describe('graph window of a ClickHouse source', () => {
     const source = (data: Record<string, unknown>) =>
         ({ ...k8sSource(data), kind: 'clickhouse', type: 'logs' }) as Source

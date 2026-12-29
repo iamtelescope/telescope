@@ -72,6 +72,8 @@ export interface SourceDraft {
     settings: string
     /** The ORDER BY of the row queries; empty for the time column, newest first. */
     orderBy: string
+    /** Added to every read: SQL for a table, FlyQL for Docker and Kubernetes. */
+    rowFilter: string
     graphWindowSeconds: number
     /** Null while the field is empty; saved as the default. */
     graphParallelQueries: number | null
@@ -109,6 +111,7 @@ export function emptyDraft(): SourceDraft {
         table: '',
         settings: '',
         orderBy: '',
+        rowFilter: '',
         graphWindowSeconds: DEFAULT_GRAPH_WINDOW_SECONDS,
         graphParallelQueries: DEFAULT_GRAPH_PARALLEL_QUERIES,
         namespaceLabelSelector: '',
@@ -143,6 +146,7 @@ export function draftFromSource(source: Source): SourceDraft {
         table: str('table'),
         settings: str('settings'),
         orderBy: str('order_by'),
+        rowFilter: str('row_filter'),
         graphWindowSeconds: graphWindowSeconds(data),
         graphParallelQueries: graphParallelQueries(data),
         namespaceLabelSelector: str('namespace_label_selector'),
@@ -239,6 +243,10 @@ export function toPayload(draft: SourceDraft): SourcePayload {
         data.namespace = draft.namespace
         // Empty means "leave it to the server", which applies the default.
         data.max_streams = draft.maxStreams === '' ? 0 : Number(draft.maxStreams)
+    }
+
+    if (draft.rowFilter.trim()) {
+        data.row_filter = draft.rowFilter.trim()
     }
 
     const rules = draft.severityRules

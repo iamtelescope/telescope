@@ -24,6 +24,16 @@ func TestApplyPatch_Source(t *testing.T) {
 	assert.Equal(t, &ClickhouseData{Database: "logs", Table: "events_v2"}, out.Data)
 	assert.Equal(t, "prod", out.Connection, "an empty connection keeps the current one")
 
+	for _, kind := range SupportedKinds {
+		stored, sent := NewData(kind), NewData(kind)
+		*rowFilterField(stored), *rowFilterField(sent) = "a = 1", "a = 2"
+		out, errs := applyPatch(Input{Kind: kind, Data: stored}, Input{Data: sent}, patch.Of("data.row_filter"))
+		require.Empty(t, errs)
+		assert.Equal(t, "a = 2", rowFilterOf(out.Data), kind)
+		out, _ = applyPatch(Input{Kind: kind, Data: stored}, Input{Data: sent}, patch.Of("name"))
+		assert.Equal(t, "a = 1", rowFilterOf(out.Data), "%s: not named, not changed", kind)
+	}
+
 	_, errs = applyPatch(cur, Input{Kind: "docker"}, patch.Of("name"))
 	assert.Contains(t, errs, "kind")
 }

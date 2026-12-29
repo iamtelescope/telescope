@@ -108,6 +108,11 @@
         "usage": "Pod label selector [kubernetes]"
       },
       {
+        "name": "row-filter",
+        "type": "string",
+        "usage": "Condition that every row must match: SQL for ClickHouse and StarRocks, FlyQL for Docker and Kubernetes [clickhouse, starrocks, docker, kubernetes]"
+      },
+      {
         "name": "settings",
         "type": "string",
         "usage": "Query settings [clickhouse, starrocks]"
@@ -201,6 +206,9 @@
               "type": "string"
             },
             "order_by": {
+              "type": "string"
+            },
+            "row_filter": {
               "type": "string"
             },
             "scope": {
@@ -341,6 +349,9 @@
               },
               "type": "array"
             },
+            "row_filter": {
+              "type": "string"
+            },
             "severity_rules": {
               "description": "telescope.v1.SeverityRules",
               "properties": {
@@ -447,6 +458,9 @@
               "type": "string"
             },
             "pod_label_selector": {
+              "type": "string"
+            },
+            "row_filter": {
               "type": "string"
             },
             "severity_rules": {
@@ -591,6 +605,9 @@
               "type": "string"
             },
             "order_by": {
+              "type": "string"
+            },
+            "row_filter": {
               "type": "string"
             },
             "scope": {

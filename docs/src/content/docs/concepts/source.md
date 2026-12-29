@@ -207,6 +207,47 @@ region, when the table is split between servers by region. See
   still works. For any other difference, make a view in the database and use it
   as the generic source.
 
+## Row filter
+
+A **row filter** is a condition in the settings of a source. Telescope adds it
+to every read, so the source gives only the rows that match. Use it to make a
+source of one part of a table or of a connection: one service, one tenant, one
+environment.
+
+| Kind                  | Syntax                                                                  |
+| --------------------- | ----------------------------------------------------------------------- |
+| ClickHouse, StarRocks | A SQL condition, put into the `WHERE` as it is, in parentheses          |
+| Docker, Kubernetes    | A [FlyQL](/concepts/querying) expression over the columns of the source |
+
+- It applies to the rows, the graph, the facets, the live stream, autocomplete
+  and raw queries, in the explorer, the API and MCP. A generic source can have
+  one too: a scope then offers only the values of the matching rows.
+- For ClickHouse and StarRocks, Telescope tries the condition on the table when
+  you save it, and refuses one that the database does not accept. It is tried
+  again when the connection, the database or the table changes, not when another
+  setting does. The database must therefore answer at that moment.
+- Telescope checks that the condition works, not that it says what you mean.
+  Look at the rows after you set it.
+- For Docker and Kubernetes it filters log rows only. The lists of containers,
+  namespaces and pods still show every object that the source can see.
+
+The explorer does not show that a source has a row filter. These people can see
+the text:
+
+- who can `read` the source, in its settings;
+- who has `view_request_diagnostics`, in the SQL of a query.
+
+Only a person with `edit` can set, change or remove it. To set or change it on a
+ClickHouse or StarRocks source, `use` on the source is needed too: the condition
+runs in the database when it is saved.
+
+:::caution[A row filter is not a security boundary]
+A person with `raw_query` can, on purpose, write a condition that goes around
+the row filter, and a person with `edit` can remove it. To keep tenants apart,
+give the readers neither `raw_query` nor `edit`, or limit the database user of
+the connection to the rows it may read.
+:::
+
 ## Source as RBAC Entity
 
 Sources act as independent RBAC entities, allowing fine-grained access control:
@@ -226,7 +267,8 @@ after the time window and the FlyQL filter:
 `WHERE <window> AND (<filter>) AND (<raw>)`, so `a OR b` narrows the search as
 written. Telescope does not parse it: it is meant for people who are trusted
 with the data source. Someone who holds `raw_query` can, on purpose, write a
-condition that reaches past the window or the filter, or reads other tables
+condition that reaches past the window, the filter or the
+[row filter](#row-filter) of the source, or reads other tables
 through a subquery. The database user of the connection is what limits what
 they can read; the [guardrails](/concepts/guardrails) still apply.
 
@@ -256,7 +298,9 @@ it is:
 - a person with `raw_query` writes a SQL condition, and it can read other
   tables through a subquery;
 - a person who can edit the source sets the database, the table, the
-  **Order by** expression and the query settings.
+  **Order by** expression, the [row filter](#row-filter) and the query
+  settings. The row filter is SQL that runs in the database when the source is
+  saved, too.
 
 The database user of the connection is what limits all of them. Give it
 read-only access, and only to the tables that Telescope must read. Do not use

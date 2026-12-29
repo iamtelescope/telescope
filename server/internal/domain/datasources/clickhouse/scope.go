@@ -34,7 +34,7 @@ func windowClause(src datasources.SourceContext, window datasources.TimeRange) s
 	if scope := scopeClause(src.Scope); scope != "" {
 		clause = scope + " AND " + clause
 	}
-	return clause
+	return datasources.AndRowFilter(src.RowFilter, clause)
 }
 
 func distinctValuesQuery(src datasources.SourceContext, q datasources.DistinctQuery) (string, datasources.FieldErrors, error) {
@@ -64,6 +64,7 @@ func distinctValuesQuery(src datasources.SourceContext, q datasources.DistinctQu
 	if scope := scopeClause(q.Scope); scope != "" {
 		where = scope + " AND " + where
 	}
+	where = datasources.AndRowFilter(src.RowFilter, where)
 	search := ""
 	if q.Search != "" {
 		search = fmt.Sprintf("positionCaseInsensitiveUTF8(%s, '%s') > 0", value, escapeStringLit(q.Search))

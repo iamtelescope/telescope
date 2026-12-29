@@ -192,6 +192,56 @@ func loadMore(ctx context.Context, base string, k *checks, container, marker str
 		tele.Consecutive(oldestFirst) < 0, "newest first: %v", nums)
 }
 
+// rowFilter reads the writer through a source whose row filter keeps the even
+// lines: a query and a live stream give no other, whatever the query asks for.
+func rowFilter(ctx context.Context, c *client.Client, k *checks, container, marker string) error {
+	slug := sourceSlug + "-even"
+	if _, err := c.Sources.Create(ctx, &telescopev1.CreateSourceRequest{Source: &telescopev1.Source{
+		Slug: slug, Name: "Docker even lines", Connection: connectionSlug, ExecuteQueryOnOpen: proto.Bool(false),
+		Config: &telescopev1.Source_Docker{Docker: &telescopev1.DockerSource{RowFilter: "body ~ '[02468]$'"}},
+	}}); err != nil {
+		return fmt.Errorf("create source: %w", err)
+	}
+	defer func() {
+		_ = c.Sources.Delete(context.WithoutCancel(ctx), &telescopev1.DeleteSourceRequest{Slug: slug})
+	}()
+	spec := &telescopev1.LogQuery{
+		Query: "stream = 'stdout' or body ~ '[13579]$'", Columns: proto.String("container_name, body"),
+		ContextColumns: map[string]string{"container": container},
+	}
+	odd := func(nums []int) bool { return slices.ContainsFunc(nums, func(n int) bool { return n%2 != 0 }) }
+
+	var read []tele.TailRow
+	for row, err := range c.Query.LogsAll(ctx, &telescopev1.QueryLogsRequest{
+		Source: slug, Start: "now-1m", End: "now", Spec: &telescopev1.QueryLogsRequest_Query{Query: spec},
+	}) {
+		if err != nil {
+			return fmt.Errorf("query: %w", err)
+		}
+		name, _ := row.Get("container_name")
+		body, _ := row.Get("body")
+		read = append(read, tele.TailRow{Values: map[string]any{"container_name": name, "body": body}})
+	}
+	nums, err := lines(read, container, marker)
+	if err != nil {
+		return err
+	}
+	if err := k.check("a query gives only the rows of the row filter", len(nums) >= 3 && !odd(nums), "got %v", nums); err != nil {
+		return err
+	}
+
+	t := tele.OpenTail(ctx, c, &telescopev1.TailLogsRequest{Source: slug, Start: "now-5s", Spec: &telescopev1.TailLogsRequest_Query{Query: spec}})
+	defer t.Close()
+	rows, err := t.Until(wait, func(rows []tele.TailRow) bool { return len(rows) >= enough })
+	if err != nil {
+		return fmt.Errorf("the stream: %w (gaps %v)", err, t.Gaps)
+	}
+	if nums, err = lines(rows, container, marker); err != nil {
+		return err
+	}
+	return k.check("a live stream gives only the rows of the row filter", !odd(nums), "got %v", nums)
+}
+
 type tailDocker struct{}
 
 func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildockerpb.Output, error) {
@@ -305,6 +355,9 @@ func (tailDocker) Execute(ctx context.Context, in *taildockerpb.Input) (*taildoc
 	}
 	if err := loadMore(ctx, fmt.Sprintf("http://%s:%d", tc.GetHost(), tc.GetPort()), k, name, marker); err != nil {
 		return nil, fmt.Errorf("load more: %w", err)
+	}
+	if err := rowFilter(ctx, c, k, name, marker); err != nil {
+		return nil, fmt.Errorf("row filter: %w", err)
 	}
 	n := len(first) + len(second)
 	sdk.Logger().Info("docker tail checked", "checks", k.passed, "lines", n)

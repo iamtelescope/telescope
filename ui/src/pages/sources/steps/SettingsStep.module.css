@@ -4,3 +4,7 @@
     gap: var(--g-spacing-5);
     align-items: start;
 }
+
+.sql textarea {
+    font-family: var(--g-font-family-monospace);
+}

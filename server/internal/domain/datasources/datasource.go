@@ -66,6 +66,7 @@ type SourceContext struct {
 	ContextColumns  json.RawMessage
 	DefaultColumns  []string
 	Scope           []ScopeFilter
+	RowFilter       string
 }
 
 type ParsedColumn struct {

@@ -240,6 +240,9 @@ func (grpcAPI) Execute(ctx context.Context, in *grpcapipb.Input) (*grpcapipb.Out
 	if err := r.scope(sourceSlug); err != nil {
 		return nil, err
 	}
+	if err := r.rowFilter(sourceSlug); err != nil {
+		return nil, err
+	}
 	if err := r.browse(sourceSlug); err != nil {
 		return nil, err
 	}
@@ -1025,6 +1028,117 @@ func (r *run) scope(sourceSlug string) error {
 	}
 	_, err = r.refusedWith("a source that a scope uses is not deleted", codeFailedPrecondition, true, "SourceService/DeleteSource", map[string]any{"slug": generic})
 	return err
+}
+
+// rowFilter makes a source over the suite's own table that gives the rows of
+// one service only. The condition is an OR, and so is the raw query: each has
+// to stay in its own parentheses.
+func (r *run) rowFilter(sourceSlug string) error {
+	const service = "nginx"
+	const condition = "ServiceName = '" + service + "' OR ServiceName = 'no-such-service'"
+	var suite struct {
+		Connection string `json:"connection"`
+		Clickhouse struct {
+			Database string `json:"database"`
+			Table    string `json:"table"`
+		} `json:"clickhouse"`
+	}
+	if err := r.call("SourceService/GetSource", map[string]any{"slug": sourceSlug}, &suite); err != nil {
+		return err
+	}
+	slug := runID("e2e-grpc-row-filter-")
+	create := func(filter string) map[string]any {
+		return map[string]any{"source": map[string]any{
+			"slug": slug, "name": slug, "connection": suite.Connection, "clickhouse": map[string]any{
+				"database": suite.Clickhouse.Database, "table": suite.Clickhouse.Table,
+				"columns": []map[string]any{
+					{"name": "ServiceName", "type": "LowCardinality(String)", "facet": true},
+					{"name": "Timestamp", "type": "DateTime64(9)"},
+				},
+				"time_column": "Timestamp", "default_chosen_columns": []string{"ServiceName"}, "row_filter": filter,
+			},
+		}}
+	}
+	st, err := r.refusedWith("a row filter that ClickHouse does not accept is INVALID_ARGUMENT", codeInvalidArgument, true, "SourceService/CreateSource", create("NoSuchColumn = 1"))
+	if err != nil {
+		return err
+	}
+	if err := r.check("the refusal names row_filter and says what ClickHouse said",
+		st.names("source.clickhouse.row_filter") && strings.Contains(st.text(), "NoSuchColumn"), "got %s", st.text()); err != nil {
+		return err
+	}
+	var made struct {
+		Clickhouse struct {
+			RowFilter string `json:"rowFilter"`
+		} `json:"clickhouse"`
+	}
+	if err := r.call("SourceService/CreateSource", create(condition), &made); err != nil {
+		return err
+	}
+	defer func() {
+		if err := r.call("SourceService/DeleteSource", map[string]any{"slug": slug}, nil); err != nil {
+			sdk.Logger().Warn("source cleanup failed", "slug", slug, "err", err)
+		}
+	}()
+	if err := r.check("the row filter reads back", made.Clickhouse.RowFilter == condition, "got %+v", made); err != nil {
+		return err
+	}
+
+	count := func(source string, query map[string]any) (string, error) {
+		var h struct {
+			Total string `json:"total"`
+		}
+		err := r.call("QueryService/QueryHistogram", map[string]any{"source": source, "query": query, "start": "now-3650d", "wholeWindow": true}, &h)
+		return h.Total, err
+	}
+	want, err := count(sourceSlug, map[string]any{"query": "ServiceName = '" + service + "'"})
+	if err != nil {
+		return err
+	}
+	whole, err := count(sourceSlug, map[string]any{})
+	if err != nil {
+		return err
+	}
+	for what, query := range map[string]map[string]any{
+		"no query":               {},
+		"a query with an or":     {"query": "ServiceName = '" + service + "' or ServiceName != '" + service + "'"},
+		"a raw query with an OR": {"raw_query": "1 = 1 OR 2 = 2"},
+	} {
+		got, err := count(slug, query)
+		if err != nil {
+			return err
+		}
+		if err := r.check("the histogram counts only the rows of the row filter: "+what, got != "" && got == want && got != whole,
+			"got %s, want %s of %s", got, want, whole); err != nil {
+			return err
+		}
+		var page struct {
+			Rows []struct {
+				Values []any `json:"values"`
+			} `json:"rows"`
+		}
+		if err := r.call("QueryService/QueryLogs", map[string]any{"source": slug, "query": query, "start": "now-3650d", "pageSize": 200}, &page); err != nil {
+			return err
+		}
+		others := 0
+		for _, row := range page.Rows {
+			raw, _ := json.Marshal(row.Values)
+			if !strings.Contains(string(raw), `"`+service+`"`) {
+				others++
+			}
+		}
+		if err := r.check("the rows are only those of the row filter: "+what, len(page.Rows) > 0 && others == 0,
+			"%d of %d rows are of another service", others, len(page.Rows)); err != nil {
+			return err
+		}
+	}
+	var values struct {
+		Values []any `json:"values"`
+	}
+	if err := r.call("QueryService/QueryColumnValues", map[string]any{"source": slug, "column": "ServiceName", "start": "now-3650d"}, &values); err != nil {
+		return err
+	}
+	return r.check("the values of a column are only those of the row filter", len(values.Values) == 1, "got %v", values.Values)
 }
 
 func (r *run) browse(sourceSlug string) error {

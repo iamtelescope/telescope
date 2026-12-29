@@ -128,6 +128,9 @@ func (kindQueryLogs) Execute(ctx context.Context, in *kindquerylogspb.Input) (*k
 	if err := narrowing(ctx, c, r, src.GetSource(), prod.GetPod(), prod.GetLabelSelector(), prod.GetMarker()); err != nil {
 		return nil, err
 	}
+	if err := rowFilter(ctx, c, r, src.GetSource(), prod.GetLabelSelector(), prod.GetMarker()); err != nil {
+		return nil, err
+	}
 	if err := facets(ctx, c, r, src.GetSource(), prod.GetPod()); err != nil {
 		return nil, err
 	}
@@ -232,6 +235,46 @@ func narrowing(ctx context.Context, c *client.Client, r *checks, source, pod, se
 	_, err = readWith(ctx, c, oneStream, marker, "container='writer' or body~'x'", nil)
 	return r.check("a condition that a row can pass without it does not narrow the scope",
 		err != nil && strings.Contains(fmt.Sprint(err), "resolves to 2 streams"), "got %v", err)
+}
+
+// A row filter on the container: the source reads that container's stream
+// alone, which its limit of one stream shows, and no query brings another back.
+func rowFilter(ctx context.Context, c *client.Client, r *checks, source, selector, marker string) error {
+	const slug = "kind-row-filter"
+	if _, err := c.Sources.Create(ctx, &telescopev1.CreateSourceRequest{Source: &telescopev1.Source{
+		Slug: slug, Name: "kind row filter", Connection: connectionOf(ctx, c, source),
+		ExecuteQueryOnOpen: proto.Bool(false),
+		Config: &telescopev1.Source_Kubernetes{Kubernetes: &telescopev1.KubernetesSource{
+			PodLabelSelector: selector, MaxStreams: 1, RowFilter: "container = 'writer'",
+		}},
+	}}); err != nil {
+		return fmt.Errorf("create source: %w", err)
+	}
+	deadline := time.Now().Add(3 * time.Minute)
+	var rows []line
+	for {
+		var err error
+		if rows, err = readWith(ctx, c, slug, marker, "", nil); err == nil && len(rows) >= 3 {
+			break
+		}
+		if code := status.Code(err); code == codes.PermissionDenied || code == codes.NotFound || code == codes.Unauthenticated {
+			return fmt.Errorf("the query is refused, waiting will not help: %w", err)
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("the source with a row filter returned %d rows within 3m (last error: %v)", len(rows), err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+	other := slices.ContainsFunc(rows, func(l line) bool { return l.container != "writer" })
+	if err := r.check("a source gives only the rows of its row filter", !other, "got %+v", rows); err != nil {
+		return err
+	}
+	none, err := readWith(ctx, c, slug, marker, "container != 'writer'", nil)
+	return r.check("a query does not bring back what the row filter drops", err == nil && len(none) == 0, "got %d rows, error %v", len(none), err)
 }
 
 func connectionOf(ctx context.Context, c *client.Client, source string) string {

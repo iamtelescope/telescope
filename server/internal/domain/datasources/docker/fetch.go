@@ -12,7 +12,6 @@ import (
 
 	"github.com/moby/moby/client"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
@@ -115,16 +114,10 @@ func (f *fetcher) fetchRows(ctx context.Context, src datasources.SourceContext, 
 		return nil, nil, failures, fieldErrs, nil
 	}
 
-	var (
-		root             *flyql.Node
-		flyqlErrorLogged bool
-	)
-	if strings.TrimSpace(in.Query) != "" {
-		res, perr := flyql.Parse(in.Query)
-		if perr != nil {
-			return nil, nil, failures, datasources.FieldErrors{"query": perr.Error()}, nil
-		}
-		root = res.Root
+	flyqlErrorLogged := false
+	root, fieldErrs, err := datasources.RowCondition(src.RowFilter, in.Query)
+	if err != nil || fieldErrs != nil {
+		return nil, nil, failures, fieldErrs, err
 	}
 	evaluator := flymatcher.NewEvaluator()
 	severityRules := severity.Compile(src.SeverityRules)

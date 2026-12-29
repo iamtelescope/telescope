@@ -244,6 +244,14 @@ both branches; here they are in `clickhouse`:
   explorer [splits its graph](/ui/explorer#a-long-time-range). They do not
   change `QueryHistogram`.
 
+Every kind has `row_filter`, a condition that is added to every read of the
+source: `clickhouse.row_filter` and `starrocks.row_filter` are SQL,
+`docker.row_filter` and `kubernetes.row_filter` are FlyQL. A condition that does
+not work is refused with `INVALID_ARGUMENT` on that field; for SQL the server
+tries it on the table. See [Row filter](/concepts/source#row-filter).
+
+The `scope` of a table looks like this:
+
 ```json
 "scope": [
   {"column": "level", "list": {"values": ["info", "error"]}},

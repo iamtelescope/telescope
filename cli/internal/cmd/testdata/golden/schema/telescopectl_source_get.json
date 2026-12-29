@@ -72,6 +72,9 @@
             "order_by": {
               "type": "string"
             },
+            "row_filter": {
+              "type": "string"
+            },
             "scope": {
               "items": {
                 "description": "telescope.v1.ScopeField",
@@ -210,6 +213,9 @@
               },
               "type": "array"
             },
+            "row_filter": {
+              "type": "string"
+            },
             "severity_rules": {
               "description": "telescope.v1.SeverityRules",
               "properties": {
@@ -316,6 +322,9 @@
               "type": "string"
             },
             "pod_label_selector": {
+              "type": "string"
+            },
+            "row_filter": {
               "type": "string"
             },
             "severity_rules": {
@@ -460,6 +469,9 @@
               "type": "string"
             },
             "order_by": {
+              "type": "string"
+            },
+            "row_filter": {
               "type": "string"
             },
             "scope": {

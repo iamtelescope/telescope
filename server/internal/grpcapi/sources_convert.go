@@ -33,6 +33,7 @@ var sourceBranchPaths = map[string]string{
 	"default_chosen_columns": "default_chosen_columns",
 	"column_descriptions":    "column_descriptions",
 	"scope":                  "scope",
+	"row_filter":             "row_filter",
 }
 
 func sourceFieldPath(field, kind string) func(string) string {
@@ -306,6 +307,7 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 			GraphWindow:          graphWindowToProto(d.GraphWindowSeconds),
 			GraphParallelQueries: int32(d.GraphParallelQueries),
 			OrderBy:              d.OrderBy,
+			RowFilter:            d.RowFilter,
 		}}
 	case *sourcesdomain.StarrocksData:
 		out.Config = &telescopev1.Source_Starrocks{Starrocks: &telescopev1.StarRocksSource{
@@ -322,12 +324,14 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 			GraphWindow:          graphWindowToProto(d.GraphWindowSeconds),
 			GraphParallelQueries: int32(d.GraphParallelQueries),
 			OrderBy:              d.OrderBy,
+			RowFilter:            d.RowFilter,
 		}}
 	case *sourcesdomain.DockerData:
 		out.Config = &telescopev1.Source_Docker{Docker: &telescopev1.DockerSource{
 			DefaultChosenColumns: s.DefaultChosenColumns,
 			SeverityRules:        severityRulesToProto(s.SeverityRules),
 			ColumnDescriptions:   columnDescriptions(s.Columns),
+			RowFilter:            d.RowFilter,
 		}}
 	case *sourcesdomain.KubernetesData:
 		out.Config = &telescopev1.Source_Kubernetes{Kubernetes: &telescopev1.KubernetesSource{
@@ -340,6 +344,7 @@ func toProtoSource(s sourcesdomain.Source) *telescopev1.Source {
 			DefaultChosenColumns:   s.DefaultChosenColumns,
 			SeverityRules:          severityRulesToProto(s.SeverityRules),
 			ColumnDescriptions:     columnDescriptions(s.Columns),
+			RowFilter:              d.RowFilter,
 		}}
 	}
 	return out
@@ -419,6 +424,7 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 			GraphWindowSeconds:   int(d.GetGraphWindow().AsDuration() / time.Second),
 			GraphParallelQueries: int(d.GetGraphParallelQueries()),
 			OrderBy:              d.GetOrderBy(),
+			RowFilter:            d.GetRowFilter(),
 		}
 		in.Scope = scopeFromProto(d.GetScope())
 		in.Columns = columnsFromProto(d.GetColumns())
@@ -433,6 +439,7 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 			GraphWindowSeconds:   int(d.GetGraphWindow().AsDuration() / time.Second),
 			GraphParallelQueries: int(d.GetGraphParallelQueries()),
 			OrderBy:              d.GetOrderBy(),
+			RowFilter:            d.GetRowFilter(),
 		}
 		in.Scope = scopeFromProto(d.GetScope())
 		in.Columns = columnsFromProto(d.GetColumns())
@@ -442,7 +449,7 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 		in.DefaultChosenColumns = d.GetDefaultChosenColumns()
 	case *telescopev1.Source_Docker:
 		d := cfg.Docker
-		in.Data = &sourcesdomain.DockerData{}
+		in.Data = &sourcesdomain.DockerData{RowFilter: d.GetRowFilter()}
 		in.DefaultChosenColumns = d.GetDefaultChosenColumns()
 		in.SeverityRules = severityRulesFromProto(d.GetSeverityRules())
 		in.ColumnDescriptions = descriptionsFromProto(d.GetColumnDescriptions())
@@ -455,6 +462,7 @@ func fromProtoSource(s *telescopev1.Source, stored *sourcesdomain.Source) source
 			PodLabelSelector:       d.GetPodLabelSelector(),
 			PodFieldSelector:       d.GetPodFieldSelector(),
 			MaxStreams:             int(d.GetMaxStreams()),
+			RowFilter:              d.GetRowFilter(),
 		}
 		in.DefaultChosenColumns = d.GetDefaultChosenColumns()
 		in.SeverityRules = severityRulesFromProto(d.GetSeverityRules())

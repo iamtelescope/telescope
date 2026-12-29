@@ -215,6 +215,13 @@ message ClickHouseSource {
   // check this, and with another order the row limit, the pages and the
   // windows of a read return wrong rows.
   string order_by = 12 [(google.api.field_behavior) = OPTIONAL];
+  // A SQL condition that every row of the source must match, for example
+  // `tenant_id = 10`. It goes into the WHERE of every query as it is, in
+  // parentheses and joined with AND, next to `raw_query` too. The columns it
+  // uses do not have to be in `columns`. Saving the source checks it with a
+  // query to the table that reads no rows. It does not limit a caller with
+  // `raw_query`: Telescope does not parse that SQL.
+  string row_filter = 13 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // A column that chooses what part of a source is read.
@@ -298,6 +305,8 @@ message StarRocksSource {
   int32 graph_parallel_queries = 12 [(google.api.field_behavior) = OPTIONAL];
   // Same as in ClickHouseSource. Not set: the time column, newest first.
   string order_by = 13 [(google.api.field_behavior) = OPTIONAL];
+  // Same as in ClickHouseSource.
+  string row_filter = 14 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The containers of a Docker daemon. The columns are fixed: see
@@ -312,6 +321,10 @@ message DockerSource {
   // characters, trimmed. A column left out or empty gets the default
   // description of its kind. A response names every column.
   map<string, string> column_descriptions = 3 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL condition that every row of the source must match, for example
+  // `container_name = "api"`. It is applied together with the query of each
+  // read and of a live stream. It does not narrow the list of containers.
+  string row_filter = 4 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // The pods of Kubernetes clusters. The columns are fixed: see
@@ -338,6 +351,12 @@ message KubernetesSource {
   // characters, trimmed. A column left out or empty gets the default
   // description of its kind. A response names every column.
   map<string, string> column_descriptions = 9 [(google.api.field_behavior) = OPTIONAL];
+  // A FlyQL condition that every row of the source must match, for example
+  // `namespace = "team-a"`. It is applied together with the query of each
+  // read and of a live stream. It does not narrow the lists of contexts,
+  // namespaces, pods and containers, nor the names and values offered from
+  // their metadata.
+  string row_filter = 10 [(google.api.field_behavior) = OPTIONAL];
 }
 
 // Request for ListSources.
