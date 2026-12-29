@@ -38,9 +38,9 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 	defer func() { _ = exec(fmt.Sprintf("DROP TABLE IF EXISTS %s.%s", database, table)) }()
 	for _, q := range []string{
 		fmt.Sprintf("DROP TABLE IF EXISTS %s.%s", database, table),
-		fmt.Sprintf("CREATE TABLE %s.%s (Time DateTime64(3), Attrs JSON, Labels Map(String, String)) ENGINE = MergeTree ORDER BY Time", database, table),
-		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"GET","status":500},"tags":["a","b"]}', map('status', '500', 'size', '90')`, database, table),
-		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"PUT","status":200},"user":"ann"}', map('status', 'n/a', 'size', '1000')`, database, table),
+		fmt.Sprintf("CREATE TABLE %s.%s (Time DateTime64(3), Attrs JSON, Labels Map(String, String), Objects Map(String, JSON)) ENGINE = MergeTree ORDER BY Time", database, table),
+		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"GET","status":500},"tags":["a","b"]}', map('status', '500', 'size', '90'), map('a', '{"x":{"y":1}}'::JSON)`, database, table),
+		fmt.Sprintf(`INSERT INTO %s.%s SELECT now64(3), '{"http":{"method":"PUT","status":200},"user":"ann"}', map('status', 'n/a', 'size', '1000'), map()`, database, table),
 	} {
 		if err := exec(q); err != nil {
 			fail("prepare the table with a JSON column: %v", err)
@@ -58,6 +58,7 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 		{Name: "Time", Type: "DateTime64(3)"},
 		{Name: "Attrs", Type: "JSON"},
 		{Name: "Labels", Type: "Map(String, String)"},
+		{Name: "Objects", Type: "Map(String, JSON)"},
 	}
 	created, err := c.Sources.Create(ctx, &telescopev1.CreateSourceRequest{Source: cp})
 	if err != nil {
@@ -71,6 +72,7 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 
 	const filter = "Attrs.http.status >= 500"
 	const object = `{"http":{"method":"GET","status":500},"tags":["a","b"]}`
+	const objects = `{"a":{"x":{"y":1}}}`
 	now := time.Now()
 	from, to := now.Add(-time.Hour), now.Add(time.Hour)
 
@@ -78,7 +80,7 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 	for row, err := range c.Query.LogsAll(ctx, &telescopev1.QueryLogsRequest{
 		Source: slug, Start: from.Format(time.RFC3339Nano), End: to.Format(time.RFC3339Nano),
 		Spec: &telescopev1.QueryLogsRequest_Query{Query: &telescopev1.LogQuery{
-			Columns: proto.String("Attrs, Attrs.http.status as status"), Query: filter,
+			Columns: proto.String("Attrs, Attrs.http.status as status, Objects"), Query: filter,
 		}},
 	}) {
 		if err != nil {
@@ -91,10 +93,23 @@ func checkJSONColumn(ctx context.Context, in *querysourcepb.Input, base string, 
 		if raw, _ := json.Marshal(attrs); string(raw) != object || fmt.Sprint(status) != "500" {
 			fail("QueryLogs over a JSON column gives %s and the status %v, want %s and 500", raw, status, object)
 		}
+		inMap, _ := row.Get("Objects")
+		if raw, _ := json.Marshal(inMap); string(raw) != objects {
+			fail("QueryLogs over a Map(String, JSON) column gives %s, want %s", raw, objects)
+		}
 	}
 	if rows != 1 {
 		fail("QueryLogs %q gives %d rows, want 1", filter, rows)
 	}
+
+	stream := tele.OpenTail(ctx, c, &telescopev1.TailLogsRequest{
+		Source: slug, Start: "now-1h",
+		Spec: &telescopev1.TailLogsRequest_Query{Query: &telescopev1.LogQuery{Columns: proto.String("Objects")}},
+	})
+	if _, err := stream.Until(30*time.Second, func(rows []tele.TailRow) bool { return len(rows) >= 2 }); err != nil {
+		fail("a live stream over a Map(String, JSON) column: %v", err)
+	}
+	stream.Close()
 
 	post := func(path string, body map[string]any, out any) bool {
 		body["from"], body["to"] = from.UnixMilli(), to.UnixMilli()

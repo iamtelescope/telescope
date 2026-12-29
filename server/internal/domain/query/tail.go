@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -169,12 +171,19 @@ func (svc *tailService) Tail(ctx context.Context, u model.Principal, req TailReq
 	done := make(chan producerResult, 1)
 	go func() {
 		var r producerResult
+		defer func() {
+			if p := recover(); p != nil {
+				slog.Default().LogAttrs(ctx, slog.LevelError, "live stream panicked",
+					slog.String("source", req.Source), slog.Any("panic", p), slog.String("stack", string(debug.Stack())))
+				r = producerResult{err: errors.New("internal error")}
+			}
+			done <- r
+		}()
 		if tail.Follows() {
 			r.fe, r.err = tail.Follow(ctx, start, em.streamCursors(), grant.MaxTargets, em)
 		} else {
 			r.fe, r.err = svc.poll(ctx, tail, em, start)
 		}
-		done <- r
 	}()
 	return svc.loop(ctx, cancel, req, tail, grant, em, done, send)
 }

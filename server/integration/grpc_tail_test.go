@@ -27,7 +27,10 @@ import (
 	"github.com/iamtelescope/telescope/internal/testutil"
 )
 
-const tailFakeKind = "tailfake"
+const (
+	tailFakeKind  = "tailfake"
+	tailPanicBody = "panic"
+)
 
 type tailFake struct {
 	datasources.DataSource
@@ -56,6 +59,10 @@ func (f *tailFake) FetchData(_ context.Context, src datasources.SourceContext, _
 	var out []datasources.Row
 	for _, r := range f.rows[src.Slug] {
 		if in.Range.Contains(r.Time) {
+			if r.Values[2] == tailPanicBody {
+				f.mu.Unlock()
+				panic("the driver cannot read this row")
+			}
 			out = append(out, r)
 		}
 	}
@@ -492,4 +499,22 @@ func TestGRPCTailLogs_AClientThatStopsIsCanceledNotUnknown(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	assert.Equal(t, unknown, tailHandled(t, "Unknown"))
+}
+
+func TestGRPCTailLogs_APanicOfASourceEndsOnlyTheStream(t *testing.T) {
+	f := newTailFixture(t)
+	tailRows.addBody(f.src, time.Now().UTC().Add(-time.Minute), 1, tailPanicBody)
+	req := f.request()
+	req.Start = "now-1h"
+	r := openTail(t, f.adminCtx, f.query, req)
+	for r.next() {
+	}
+	require.Error(t, r.err)
+	assert.NotContains(t, r.err.Error(), "the driver cannot read this row")
+
+	req.Start = "now"
+	again := openTail(t, f.adminCtx, f.query, req)
+	tailRows.add(f.src, time.Now().UTC().Add(100*time.Millisecond), 2)
+	again.until(func() bool { return len(again.ns) == 1 })
+	assert.Equal(t, []uint64{2}, again.ns)
 }
