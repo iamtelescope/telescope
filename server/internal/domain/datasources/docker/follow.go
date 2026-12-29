@@ -47,13 +47,9 @@ func (f *fetcher) Follow(ctx context.Context, src datasources.SourceContext, con
 	if err != nil || fe != nil {
 		return fe, err
 	}
-	var root *flyql.Node
-	if strings.TrimSpace(in.Query) != "" {
-		res, perr := flyql.Parse(in.Query)
-		if perr != nil {
-			return datasources.FieldErrors{"query": perr.Error()}, nil
-		}
-		root = res.Root
+	root, fe, err := datasources.RowCondition(src.RowFilter, in.Query)
+	if err != nil || fe != nil {
+		return fe, err
 	}
 	addr, err := decodeAddress(connData)
 	if err != nil {

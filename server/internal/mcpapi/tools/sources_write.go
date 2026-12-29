@@ -32,15 +32,16 @@ type sourceConfigIn struct {
 	NamespaceFieldSelector *string `json:"namespace_field_selector,omitempty" jsonschema:"kubernetes: a field selector for namespaces"`
 	PodLabelSelector       *string `json:"pod_label_selector,omitempty" jsonschema:"kubernetes: a label selector for pods"`
 	PodFieldSelector       *string `json:"pod_field_selector,omitempty" jsonschema:"kubernetes: a field selector for pods"`
+	RowFilter              *string `json:"row_filter,omitempty" jsonschema:"a condition that every row of the source must match, added to each query. clickhouse and starrocks: a SQL condition, put into the WHERE as it is and checked against the table when the source is saved. docker and kubernetes: FlyQL. Empty for none"`
 	MaxStreams             *int    `json:"max_streams,omitempty" jsonschema:"kubernetes: how many log streams one query may open"`
 }
 
 var sourceConfigFieldsByKind = map[string][]string{
-	"clickhouse": {"database", "table", "settings", "order_by", "graph_window_seconds", "graph_parallel_queries"},
-	"starrocks":  {"catalog", "database", "table", "settings", "order_by", "graph_window_seconds", "graph_parallel_queries"},
-	"docker":     {},
+	"clickhouse": {"database", "table", "settings", "order_by", "row_filter", "graph_window_seconds", "graph_parallel_queries"},
+	"starrocks":  {"catalog", "database", "table", "settings", "order_by", "row_filter", "graph_window_seconds", "graph_parallel_queries"},
+	"docker":     {"row_filter"},
 	"kubernetes": {
-		"namespace", "namespace_label_selector", "namespace_field_selector", "pod_label_selector", "pod_field_selector", "max_streams",
+		"namespace", "namespace_label_selector", "namespace_field_selector", "pod_label_selector", "pod_field_selector", "max_streams", "row_filter",
 	},
 }
 
@@ -50,7 +51,7 @@ func (c sourceConfigIn) given() []string {
 		"namespace": c.Namespace != nil, "namespace_label_selector": c.NamespaceLabelSelector != nil,
 		"namespace_field_selector": c.NamespaceFieldSelector != nil, "pod_label_selector": c.PodLabelSelector != nil,
 		"pod_field_selector": c.PodFieldSelector != nil, "max_streams": c.MaxStreams != nil,
-		"order_by": c.OrderBy != nil, "graph_window_seconds": c.GraphWindowSeconds != nil, "graph_parallel_queries": c.GraphParallelQueries != nil,
+		"row_filter": c.RowFilter != nil, "order_by": c.OrderBy != nil, "graph_window_seconds": c.GraphWindowSeconds != nil, "graph_parallel_queries": c.GraphParallelQueries != nil,
 	}
 	var out []string
 	for name, on := range set {
@@ -70,9 +71,6 @@ func (c sourceConfigIn) data(kind string) (sourcesdomain.Data, []string, error) 
 	given := c.given()
 	for _, name := range given {
 		if !slices.Contains(allowed, name) {
-			if len(allowed) == 0 {
-				return nil, nil, mcpapi.Refuse("A %s source has no settings: leave config out.", kind)
-			}
 			return nil, nil, mcpapi.Refuse("The setting %s is not for a %s source. Its settings are: %s.", name, kind, strings.Join(allowed, ", "))
 		}
 	}
@@ -91,21 +89,21 @@ func (c sourceConfigIn) data(kind string) (sourcesdomain.Data, []string, error) 
 	switch kind {
 	case "clickhouse":
 		return &sourcesdomain.ClickhouseData{
-			Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy),
+			Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy), RowFilter: text(c.RowFilter),
 			GraphWindowSeconds: number(c.GraphWindowSeconds), GraphParallelQueries: number(c.GraphParallelQueries),
 		}, given, nil
 	case "starrocks":
 		return &sourcesdomain.StarrocksData{
-			Catalog: text(c.Catalog), Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy),
+			Catalog: text(c.Catalog), Database: text(c.Database), Table: text(c.Table), Settings: text(c.Settings), OrderBy: text(c.OrderBy), RowFilter: text(c.RowFilter),
 			GraphWindowSeconds: number(c.GraphWindowSeconds), GraphParallelQueries: number(c.GraphParallelQueries),
 		}, given, nil
 	case "docker":
-		return &sourcesdomain.DockerData{}, given, nil
+		return &sourcesdomain.DockerData{RowFilter: text(c.RowFilter)}, given, nil
 	}
 	out := &sourcesdomain.KubernetesData{
 		Namespace: text(c.Namespace), NamespaceLabelSelector: text(c.NamespaceLabelSelector),
 		NamespaceFieldSelector: text(c.NamespaceFieldSelector), PodLabelSelector: text(c.PodLabelSelector),
-		PodFieldSelector: text(c.PodFieldSelector), MaxStreams: number(c.MaxStreams),
+		PodFieldSelector: text(c.PodFieldSelector), MaxStreams: number(c.MaxStreams), RowFilter: text(c.RowFilter),
 	}
 	return out, given, nil
 }

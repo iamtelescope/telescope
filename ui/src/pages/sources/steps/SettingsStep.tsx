@@ -1,7 +1,8 @@
 import { useEffect, useMemo } from 'react'
-import { Alert, Flex, Select, Switch, Text, TextInput } from '@gravity-ui/uikit'
+import { Alert, Flex, Select, Switch, Text, TextArea, TextInput } from '@gravity-ui/uikit'
 
 import { ColumnListField } from '@/components/form/ColumnListField'
+import { FlyqlFilterField } from '@/components/form/FlyqlFilterField'
 import { FormField } from '@/components/form/FormField'
 import { isDateColumnType, isTimeColumnType } from '../columnTypes'
 import { severityFromRules } from '@/api/sources'
@@ -98,6 +99,45 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
         </Flex>
     )
 
+    // With the types, so that a key of a JSON column (`labels.app`) is known too.
+    const filterColumns = useMemo(
+        () =>
+            Object.fromEntries(draft.columns.map((c) => [c.name, { type: c.type, suggest: true, autocomplete: true }])),
+        [draft.columns],
+    )
+    const rowFilterField = (
+        <Flex direction="column" gap="spacing-1" qa="source-row-filter">
+            {fixedSchema ? (
+                <FlyqlFilterField
+                    label="Row filter"
+                    value={draft.rowFilter}
+                    onChange={(v) => onChange({ rowFilter: v })}
+                    columns={filterColumns}
+                    error={errors.row_filter}
+                />
+            ) : (
+                <FormField label="Row filter" error={errors.row_filter}>
+                    {(id) => (
+                        <TextArea
+                            id={id}
+                            className={styles.sql}
+                            value={draft.rowFilter}
+                            onUpdate={(v) => onChange({ rowFilter: v })}
+                            minRows={3}
+                            maxRows={12}
+                            validationState={errors.row_filter ? 'invalid' : undefined}
+                        />
+                    )}
+                </FormField>
+            )}
+            <Text variant="body-1" color="secondary">
+                {fixedSchema
+                    ? 'FlyQL. Every row must match it, together with the query.'
+                    : 'SQL condition. Added to the WHERE of every query as it is, raw queries included.'}
+            </Text>
+        </Flex>
+    )
+
     const executeToggle = (
         <Flex direction="column" gap="spacing-1">
             <Switch checked={draft.executeQueryOnOpen} onUpdate={(v) => onChange({ executeQueryOnOpen: v })}>
@@ -121,6 +161,8 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
                 {/* Outside the grid: it holds an expression that can run to
                     many column names, so it gets the form's full width. */}
                 {chosenField}
+
+                {rowFilterField}
 
                 {severityFromRules(draft.kind) && (
                     <Flex direction="column" gap="spacing-2">
@@ -213,6 +255,8 @@ export function SettingsStep({ draft, onChange, errors }: SettingsStepProps) {
             {/* Outside the grid: it holds an expression that can run to many
                 column names, so it gets the form's full width. */}
             {chosenField}
+
+            {rowFilterField}
 
             {executeToggle}
 

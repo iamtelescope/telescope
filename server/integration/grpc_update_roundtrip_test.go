@@ -152,6 +152,7 @@ func TestGRPCUpdates_AnEmptyMaskStoresEveryPopulatedField(t *testing.T) {
 	dock := &telescopev1.Source{Slug: dockSlug, Name: "Containers", Connection: dockerConn, ExecuteQueryOnOpen: boolp(true),
 		Config: &telescopev1.Source_Docker{Docker: &telescopev1.DockerSource{
 			DefaultChosenColumns: []string{"container_name", "body"},
+			RowFilter:            "container_name = 'api'",
 			ColumnDescriptions: map[string]string{
 				"time": "t", "severity": "s", "container_id": "id", "container_name": "name", "container_short_id": "short",
 				"body": "b", "status": "st", "stream": "out", "labels": "l",

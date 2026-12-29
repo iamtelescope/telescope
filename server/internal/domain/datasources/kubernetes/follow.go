@@ -54,13 +54,9 @@ func (k *kubernetesDS) Follow(ctx context.Context, src datasources.SourceContext
 	if err != nil || fe != nil {
 		return fe, err
 	}
-	var root *flyql.Node
-	if strings.TrimSpace(in.Query) != "" {
-		res, perr := flyql.Parse(in.Query)
-		if perr != nil {
-			return datasources.FieldErrors{"query": perr.Error()}, nil
-		}
-		root = res.Root
+	root, fe, err := datasources.RowCondition(src.RowFilter, in.Query)
+	if err != nil || fe != nil {
+		return fe, err
 	}
 	helper, err := k.buildHelper(src.ID, connData, src.Data, in.ContextColumns)
 	if err != nil {

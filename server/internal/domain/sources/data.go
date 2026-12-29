@@ -16,6 +16,7 @@ type ClickhouseData struct {
 	Table                string `json:"table"`
 	Settings             string `json:"settings,omitempty"`
 	OrderBy              string `json:"order_by,omitempty"`
+	RowFilter            string `json:"row_filter,omitempty"`
 	GraphWindowSeconds   int    `json:"graph_window_seconds,omitempty"`
 	GraphParallelQueries int    `json:"graph_parallel_queries,omitempty"`
 }
@@ -26,11 +27,14 @@ type StarrocksData struct {
 	Table                string `json:"table"`
 	Settings             string `json:"settings,omitempty"`
 	OrderBy              string `json:"order_by,omitempty"`
+	RowFilter            string `json:"row_filter,omitempty"`
 	GraphWindowSeconds   int    `json:"graph_window_seconds,omitempty"`
 	GraphParallelQueries int    `json:"graph_parallel_queries,omitempty"`
 }
 
-type DockerData struct{}
+type DockerData struct {
+	RowFilter string `json:"row_filter,omitempty"`
+}
 
 type KubernetesData struct {
 	NamespaceLabelSelector string `json:"namespace_label_selector"`
@@ -39,6 +43,7 @@ type KubernetesData struct {
 	PodFieldSelector       string `json:"pod_field_selector"`
 	Namespace              string `json:"namespace"`
 	MaxStreams             int    `json:"max_streams"`
+	RowFilter              string `json:"row_filter,omitempty"`
 }
 
 func (*ClickhouseData) dataKind() string { return "clickhouse" }

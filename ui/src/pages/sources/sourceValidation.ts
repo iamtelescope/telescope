@@ -37,6 +37,7 @@ const STEP_FOR_FIELD: Record<string, StepId> = {
     severity_rules: 'settings',
     scope: 'settings',
     order_by: 'settings',
+    row_filter: 'settings',
     default_chosen_columns: 'settings',
     execute_query_on_open: 'settings',
     slug: 'naming',

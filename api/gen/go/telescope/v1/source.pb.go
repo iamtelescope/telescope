@@ -947,7 +947,14 @@ type ClickHouseSource struct {
 	// It must give the rows from the newest to the oldest. Telescope does not
 	// check this, and with another order the row limit, the pages and the
 	// windows of a read return wrong rows.
-	OrderBy       string `protobuf:"bytes,12,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	OrderBy string `protobuf:"bytes,12,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	// A SQL condition that every row of the source must match, for example
+	// `tenant_id = 10`. It goes into the WHERE of every query as it is, in
+	// parentheses and joined with AND, next to `raw_query` too. The columns it
+	// uses do not have to be in `columns`. Saving the source checks it with a
+	// query to the table that reads no rows. It does not limit a caller with
+	// `raw_query`: Telescope does not parse that SQL.
+	RowFilter     string `protobuf:"bytes,13,opt,name=row_filter,json=rowFilter,proto3" json:"row_filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1062,6 +1069,13 @@ func (x *ClickHouseSource) GetGraphParallelQueries() int32 {
 func (x *ClickHouseSource) GetOrderBy() string {
 	if x != nil {
 		return x.OrderBy
+	}
+	return ""
+}
+
+func (x *ClickHouseSource) GetRowFilter() string {
+	if x != nil {
+		return x.RowFilter
 	}
 	return ""
 }
@@ -1352,7 +1366,9 @@ type StarRocksSource struct {
 	// Same as in ClickHouseSource.
 	GraphParallelQueries int32 `protobuf:"varint,12,opt,name=graph_parallel_queries,json=graphParallelQueries,proto3" json:"graph_parallel_queries,omitempty"`
 	// Same as in ClickHouseSource. Not set: the time column, newest first.
-	OrderBy       string `protobuf:"bytes,13,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	OrderBy string `protobuf:"bytes,13,opt,name=order_by,json=orderBy,proto3" json:"order_by,omitempty"`
+	// Same as in ClickHouseSource.
+	RowFilter     string `protobuf:"bytes,14,opt,name=row_filter,json=rowFilter,proto3" json:"row_filter,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1478,6 +1494,13 @@ func (x *StarRocksSource) GetOrderBy() string {
 	return ""
 }
 
+func (x *StarRocksSource) GetRowFilter() string {
+	if x != nil {
+		return x.RowFilter
+	}
+	return ""
+}
+
 // The containers of a Docker daemon. The columns are fixed: see
 // `Source.columns`; the time column is `time`.
 type DockerSource struct {
@@ -1491,8 +1514,12 @@ type DockerSource struct {
 	// characters, trimmed. A column left out or empty gets the default
 	// description of its kind. A response names every column.
 	ColumnDescriptions map[string]string `protobuf:"bytes,3,rep,name=column_descriptions,json=columnDescriptions,proto3" json:"column_descriptions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// A FlyQL condition that every row of the source must match, for example
+	// `container_name = "api"`. It is applied together with the query of each
+	// read and of a live stream. It does not narrow the list of containers.
+	RowFilter     string `protobuf:"bytes,4,opt,name=row_filter,json=rowFilter,proto3" json:"row_filter,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DockerSource) Reset() {
@@ -1546,6 +1573,13 @@ func (x *DockerSource) GetColumnDescriptions() map[string]string {
 	return nil
 }
 
+func (x *DockerSource) GetRowFilter() string {
+	if x != nil {
+		return x.RowFilter
+	}
+	return ""
+}
+
 // The pods of Kubernetes clusters. The columns are fixed: see
 // `Source.columns`; the time column is `time`.
 type KubernetesSource struct {
@@ -1571,8 +1605,14 @@ type KubernetesSource struct {
 	// characters, trimmed. A column left out or empty gets the default
 	// description of its kind. A response names every column.
 	ColumnDescriptions map[string]string `protobuf:"bytes,9,rep,name=column_descriptions,json=columnDescriptions,proto3" json:"column_descriptions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// A FlyQL condition that every row of the source must match, for example
+	// `namespace = "team-a"`. It is applied together with the query of each
+	// read and of a live stream. It does not narrow the lists of contexts,
+	// namespaces, pods and containers, nor the names and values offered from
+	// their metadata.
+	RowFilter     string `protobuf:"bytes,10,opt,name=row_filter,json=rowFilter,proto3" json:"row_filter,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *KubernetesSource) Reset() {
@@ -1666,6 +1706,13 @@ func (x *KubernetesSource) GetColumnDescriptions() map[string]string {
 		return x.ColumnDescriptions
 	}
 	return nil
+}
+
+func (x *KubernetesSource) GetRowFilter() string {
+	if x != nil {
+		return x.RowFilter
+	}
+	return ""
 }
 
 // Request for ListSources.
@@ -2417,7 +2464,7 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x11SeverityRemapRule\x12\x1e\n" +
 	"\apattern\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\apattern\x12\x1a\n" +
 	"\x05value\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05value\x12/\n" +
-	"\x10case_insensitive\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\x0fcaseInsensitive\"\xb8\x04\n" +
+	"\x10case_insensitive\x18\x03 \x01(\bB\x04\xe2A\x01\x01R\x0fcaseInsensitive\"\xdd\x04\n" +
 	"\x10ClickHouseSource\x12 \n" +
 	"\bdatabase\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\bdatabase\x12\x1a\n" +
 	"\x05table\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x05table\x12 \n" +
@@ -2433,7 +2480,9 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\fgraph_window\x18\n" +
 	" \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x01R\vgraphWindow\x12:\n" +
 	"\x16graph_parallel_queries\x18\v \x01(\x05B\x04\xe2A\x01\x01R\x14graphParallelQueries\x12\x1f\n" +
-	"\border_by\x18\f \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\x9d\x02\n" +
+	"\border_by\x18\f \x01(\tB\x04\xe2A\x01\x01R\aorderBy\x12#\n" +
+	"\n" +
+	"row_filter\x18\r \x01(\tB\x04\xe2A\x01\x01R\trowFilter\"\x9d\x02\n" +
 	"\n" +
 	"ScopeField\x12\x1c\n" +
 	"\x06column\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\x06column\x12 \n" +
@@ -2451,7 +2500,7 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"\x06column\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\x06column\x12\x1c\n" +
 	"\x06filter\x18\x03 \x01(\tB\x04\xe2A\x01\x01R\x06filter\x12C\n" +
 	"\vletter_case\x18\x04 \x01(\x0e2\x1c.telescope.v1.ScopeValueCaseB\x04\xe2A\x01\x01R\n" +
-	"letterCase\"\xd7\x04\n" +
+	"letterCase\"\xfc\x04\n" +
 	"\x0fStarRocksSource\x12\x1e\n" +
 	"\acatalog\x18\x01 \x01(\tB\x04\xe2A\x01\x02R\acatalog\x12 \n" +
 	"\bdatabase\x18\x02 \x01(\tB\x04\xe2A\x01\x02R\bdatabase\x12\x1a\n" +
@@ -2468,14 +2517,18 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	" \x03(\v2\x18.telescope.v1.ScopeFieldB\x04\xe2A\x01\x01R\x05scope\x12B\n" +
 	"\fgraph_window\x18\v \x01(\v2\x19.google.protobuf.DurationB\x04\xe2A\x01\x01R\vgraphWindow\x12:\n" +
 	"\x16graph_parallel_queries\x18\f \x01(\x05B\x04\xe2A\x01\x01R\x14graphParallelQueries\x12\x1f\n" +
-	"\border_by\x18\r \x01(\tB\x04\xe2A\x01\x01R\aorderBy\"\xc6\x02\n" +
+	"\border_by\x18\r \x01(\tB\x04\xe2A\x01\x01R\aorderBy\x12#\n" +
+	"\n" +
+	"row_filter\x18\x0e \x01(\tB\x04\xe2A\x01\x01R\trowFilter\"\xeb\x02\n" +
 	"\fDockerSource\x12:\n" +
 	"\x16default_chosen_columns\x18\x01 \x03(\tB\x04\xe2A\x01\x01R\x14defaultChosenColumns\x12H\n" +
 	"\x0eseverity_rules\x18\x02 \x01(\v2\x1b.telescope.v1.SeverityRulesB\x04\xe2A\x01\x01R\rseverityRules\x12i\n" +
-	"\x13column_descriptions\x18\x03 \x03(\v22.telescope.v1.DockerSource.ColumnDescriptionsEntryB\x04\xe2A\x01\x01R\x12columnDescriptions\x1aE\n" +
+	"\x13column_descriptions\x18\x03 \x03(\v22.telescope.v1.DockerSource.ColumnDescriptionsEntryB\x04\xe2A\x01\x01R\x12columnDescriptions\x12#\n" +
+	"\n" +
+	"row_filter\x18\x04 \x01(\tB\x04\xe2A\x01\x01R\trowFilter\x1aE\n" +
 	"\x17ColumnDescriptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x81\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa6\x05\n" +
 	"\x10KubernetesSource\x12\"\n" +
 	"\tnamespace\x18\x01 \x01(\tB\x04\xe2A\x01\x01R\tnamespace\x12>\n" +
 	"\x18namespace_label_selector\x18\x02 \x01(\tB\x04\xe2A\x01\x01R\x16namespaceLabelSelector\x12>\n" +
@@ -2486,7 +2539,10 @@ const file_telescope_v1_source_proto_rawDesc = "" +
 	"maxStreams\x12:\n" +
 	"\x16default_chosen_columns\x18\a \x03(\tB\x04\xe2A\x01\x01R\x14defaultChosenColumns\x12H\n" +
 	"\x0eseverity_rules\x18\b \x01(\v2\x1b.telescope.v1.SeverityRulesB\x04\xe2A\x01\x01R\rseverityRules\x12m\n" +
-	"\x13column_descriptions\x18\t \x03(\v26.telescope.v1.KubernetesSource.ColumnDescriptionsEntryB\x04\xe2A\x01\x01R\x12columnDescriptions\x1aE\n" +
+	"\x13column_descriptions\x18\t \x03(\v26.telescope.v1.KubernetesSource.ColumnDescriptionsEntryB\x04\xe2A\x01\x01R\x12columnDescriptions\x12#\n" +
+	"\n" +
+	"row_filter\x18\n" +
+	" \x01(\tB\x04\xe2A\x01\x01R\trowFilter\x1aE\n" +
 	"\x17ColumnDescriptionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe2\x01\n" +

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	flyql "github.com/iamtelescope/flyql/golang/v2"
 	flymatcher "github.com/iamtelescope/flyql/golang/v2/matcher"
 
 	"github.com/iamtelescope/telescope/internal/domain/datasources"
@@ -98,13 +97,9 @@ func (k *kubernetesDS) collectRows(ctx context.Context, src datasources.SourceCo
 		return nil, nil, none, colErrs, colErr
 	}
 
-	var queryRoot *flyql.Node
-	if strings.TrimSpace(in.Query) != "" {
-		res, perr := flyql.Parse(in.Query)
-		if perr != nil {
-			return nil, nil, none, datasources.FieldErrors{"query": perr.Error()}, nil
-		}
-		queryRoot = res.Root
+	queryRoot, fieldErrs, err := datasources.RowCondition(src.RowFilter, in.Query)
+	if err != nil || fieldErrs != nil {
+		return nil, nil, none, fieldErrs, err
 	}
 
 	helper, err := k.buildHelper(src.ID, connData, src.Data, in.ContextColumns)

@@ -487,7 +487,8 @@ func (r *run) checkReadBudget() int {
 
 // 6. The rows are looked for from the newest back, in windows that grow: the
 // rows lie just under an hour before the end of the range, so the first
-// windows are empty. Each window comes back with the SQL that read it.
+// windows are empty. The one that fills the page ends the search, and one more
+// read completes the rows of its last time. Each comes back with its SQL.
 func (r *run) checkWindows() int {
 	slug := r.in.GetSource().GetSlug()
 	env, _, err := r.uiRows(slug, map[string]any{"limit": 5})
@@ -498,13 +499,13 @@ func (r *run) checkWindows() int {
 	if len(env.Data.Rows) != 5 {
 		r.fail("windowed read returned %d rows, want 5", len(env.Data.Rows))
 	}
-	if n := len(env.Data.Windows); n < 2 {
+	if n := len(env.Data.Windows); n < 3 {
 		r.fail("the read was done in %d window(s), want several", n)
 	}
 	for i, w := range env.Data.Windows {
-		last := i == len(env.Data.Windows)-1
-		if w.Failed || (w.Rows > 0) != last {
-			r.fail("window %d: failed=%t with %d rows; only the last one has rows", i+1, w.Failed, w.Rows)
+		found := i >= len(env.Data.Windows)-2
+		if w.Failed || (w.Rows > 0) != found {
+			r.fail("window %d: failed=%t with %d rows; only the last two have rows", i+1, w.Failed, w.Rows)
 		}
 		if len(w.Queries) != 1 || !strings.Contains(w.Queries[0].SQL, "SELECT") {
 			r.fail("window %d came without its SQL: %+v", i+1, w.Queries)
@@ -601,6 +602,48 @@ func (r *run) checkScope() int {
 	return 1
 }
 
+// 8. A row filter: a condition of the source that every read gets, in its own
+// parentheses, and that StarRocks itself checks when the source is saved.
+func (r *run) checkRowFilter() int {
+	src := r.in.GetSource()
+	logs, err := r.c.Sources.Get(r.ctx, &telescopev1.GetSourceRequest{Slug: src.GetSlug()})
+	if err != nil {
+		r.fail("GetSource %s: %v", src.GetSlug(), err)
+		return 0
+	}
+	cp := proto.Clone(logs).(*telescopev1.Source)
+	cp.Slug, cp.Name = src.GetSlug()+"-row-filter", logs.GetName()+" (row filter)"
+	cp.GetStarrocks().RowFilter = "no_such_column = 1"
+	if _, err := r.c.Sources.Create(r.ctx, &telescopev1.CreateSourceRequest{Source: cp}); !errors.Is(err, client.ErrInvalidArgument) {
+		r.fail("a row filter that StarRocks does not accept: want INVALID_ARGUMENT, got %v", err)
+	}
+	cp.GetStarrocks().RowFilter = "level = 'ERROR' OR level = 'NO SUCH LEVEL'"
+	if _, err := r.c.Sources.Create(r.ctx, &telescopev1.CreateSourceRequest{Source: cp}); err != nil {
+		r.fail("CreateSource %s: %v", cp.GetSlug(), err)
+		return 0
+	}
+	defer func() {
+		_ = r.c.Sources.Delete(context.WithoutCancel(r.ctx), &telescopev1.DeleteSourceRequest{Slug: cp.GetSlug()})
+	}()
+	for _, raw := range []string{"", "1 = 1 OR 2 = 2"} {
+		res, err := r.c.Query.Logs(r.ctx, &telescopev1.QueryLogsRequest{
+			Source: cp.GetSlug(), Start: r.start, End: r.end, PageSize: 1000,
+			Spec: &telescopev1.QueryLogsRequest_Query{Query: &telescopev1.LogQuery{Columns: proto.String(columns), RawQuery: raw}},
+		})
+		if err != nil || len(res.GetRows()) != int(src.GetErrorCount()) {
+			r.fail("the row filter with the raw query %q returned %d rows (%v), want %d", raw, len(res.GetRows()), err, src.GetErrorCount())
+		}
+	}
+	hist, err := r.c.Query.Histogram(r.ctx, &telescopev1.QueryHistogramRequest{
+		Source: cp.GetSlug(), Start: r.start, End: r.end,
+		Spec: &telescopev1.QueryHistogramRequest_Query{Query: &telescopev1.HistogramQuery{}},
+	})
+	if err != nil || hist.GetTotal() != int64(src.GetErrorCount()) {
+		r.fail("the histogram of the row filter counts %d (%v), want %d", hist.GetTotal(), err, src.GetErrorCount())
+	}
+	return 1
+}
+
 type queryStarRocks struct{}
 
 func (queryStarRocks) Execute(ctx context.Context, in *querystarrockspb.Input) (*querystarrockspb.Output, error) {
@@ -647,6 +690,7 @@ func (queryStarRocks) Execute(ctx context.Context, in *querystarrockspb.Input) (
 	}
 	checks += r.checkWindows()
 	checks += r.checkScope()
+	checks += r.checkRowFilter()
 	checks += r.checkTimeout()
 	checks += r.checkClientGone()
 	checks += r.checkReadBudget()

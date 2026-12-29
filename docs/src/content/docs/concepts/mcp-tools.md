@@ -154,8 +154,8 @@ schema. The token count is an estimate (four bytes for one token).
 - `get_version` (reads): Server version. Needs nothing. Context: 115 bytes, ~28 tokens.
 - `list_sources` (reads): List sources. Needs `read` or `use` on a source. Context: 1282 bytes, ~320 tokens.
 - `get_source` (reads): Get a source. Needs `read` on a source. Context: 533 bytes, ~133 tokens.
-- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7461 bytes, ~1865 tokens.
-- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6658 bytes, ~1664 tokens.
+- `create_source` (changes): Create a source. Needs the global permission `global_create_source`. Context: 7763 bytes, ~1940 tokens.
+- `update_source` (changes): Change a source. Needs `edit` on a source. Context: 6960 bytes, ~1740 tokens.
 - `delete_source` (deletes): Delete a source. Needs `delete` on a source. Context: 431 bytes, ~107 tokens.
 - `list_saved_views` (reads): List saved views. Needs `read` or `use` on a source. Context: 892 bytes, ~223 tokens.
 - `get_saved_view` (reads): Get a saved view. Needs `read` or `use` on a source. Context: 396 bytes, ~99 tokens.
@@ -233,6 +233,6 @@ schema. The token count is an estimate (four bytes for one token).
 - `list_facets` (reads): List the top values of columns. Needs `use` on a source; the argument raw_query needs `raw_query`. Context: 2711 bytes, ~677 tokens.
 - `revoke_current_token` (deletes): Revoke this connection. Needs nothing. Context: 344 bytes, ~86 tokens.
 
-All 82 tools together: 84631 bytes, ~21157 tokens.
+All 82 tools together: 85235 bytes, ~21308 tokens.
 
 <!-- end of generated mcp tools -->

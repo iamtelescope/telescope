@@ -2,6 +2,16 @@
 title: Changelog
 ---
 
+## Unreleased
+
+### Sources
+
+- A source has the setting **Row filter**: a condition that is added to every
+  read, so the source gives only the rows that match. It is SQL for ClickHouse
+  and StarRocks, checked on the table when you save it, and FlyQL for Docker and
+  Kubernetes. It is in the API, MCP and `telescopectl` (`--row-filter`) too. See
+  [Row filter](/concepts/source#row-filter).
+
 ## 2026.12.29
 
 Version: **1.3.0**

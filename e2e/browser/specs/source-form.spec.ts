@@ -224,6 +224,28 @@ test('the default severity mappings fill only what is missing, and are saved', a
     assertNoErrors(errors)
 })
 
+test('a row filter that the database does not accept is refused on its field', async ({ page }) => {
+    const errors = watchForErrors(page)
+    await login(page)
+    await page.goto(`${url}/sources/${source}/edit`)
+    await expect(page.getByTestId('source-table')).toBeVisible()
+    await page.getByTestId('source-wizard-next').click()
+    await page.getByTestId('source-wizard-next').click()
+
+    const field = page.getByTestId('source-row-filter')
+    await field.locator('textarea').fill('NoSuchColumn = 1')
+    await page.getByTestId('source-wizard-next').click()
+    await page.getByTestId('source-wizard-next').click()
+    await expect(page.getByText('NoSuchColumn = 1'), 'the review shows it').toBeVisible()
+    await page.getByTestId('source-wizard-submit').click()
+
+    await expect(field, 'the step that owns the field, with what ClickHouse said').toContainText(/NoSuchColumn/)
+    await expect(field.locator('textarea')).toHaveValue('NoSuchColumn = 1')
+    await expect(page).toHaveURL(/\/edit$/)
+
+    assertNoErrors(errors)
+})
+
 test('a refused save says why, also for a field that the form does not show', async ({ page }) => {
     const errors = watchForErrors(page)
     await login(page)

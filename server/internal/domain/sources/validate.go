@@ -300,6 +300,8 @@ func ValidateCreate(kind string, in Input) (*ValidatedInput, FieldErrors) {
 
 	if dataErr := validateData(kind, in.Data); dataErr != "" {
 		errs["data"] = dataErr
+	} else if msg := validateRowFilter(kind, in.Data, cleanColumns); msg != "" {
+		errs["row_filter"] = msg
 	}
 
 	if len(errs) > 0 {

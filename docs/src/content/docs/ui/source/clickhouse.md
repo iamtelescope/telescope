@@ -126,6 +126,10 @@ Configure which columns have special roles, and how the source is read:
 - **Severity column** – Used for colored log bars and default graph grouping (optional)
   - Configure this if your logs have a dedicated severity/level column
 - **Default chosen columns** – Columns shown by default in the results table (required)
+- **Row filter** – A SQL condition that is added to the `WHERE` of every query as
+  it is (optional), for example `tenant = 'shop'`. The source then gives only the
+  rows that match. Telescope tries it on the table when you save the source. See
+  [Row filter](/concepts/source#row-filter)
 - **Execute query on open** – Controls whether the query runs when the explorer opens, or the user must press **Execute**
   - A link or a saved view that carries a raw SQL clause never runs on open:
     the clause is shown in the editor and waits for **Execute**, because the

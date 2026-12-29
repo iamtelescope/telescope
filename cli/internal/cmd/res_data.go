@@ -123,6 +123,7 @@ func sourceSettings(p string) []field {
 		{Flag: "graph-window", Path: k + "graph_window", Kinds: sqlKinds, Usage: "Window of one graph query"},
 		{Flag: "graph-parallel-queries", Path: k + "graph_parallel_queries", Kinds: sqlKinds, Usage: "Graph queries run at once"},
 		{Flag: "sort", Path: k + "order_by", Kinds: sqlKinds, Usage: "ORDER BY of the log query"},
+		{Flag: "row-filter", Path: k + "row_filter", Kinds: allKinds, Usage: "Condition that every row must match: SQL for ClickHouse and StarRocks, FlyQL for Docker and Kubernetes"},
 		{Flag: "namespace", Path: k + "namespace", Kinds: k8sKind, Usage: "Namespace"},
 		{Flag: "namespace-label-selector", Path: k + "namespace_label_selector", Kinds: k8sKind, Usage: "Namespace label selector"},
 		{Flag: "namespace-field-selector", Path: k + "namespace_field_selector", Kinds: k8sKind, Usage: "Namespace field selector"},

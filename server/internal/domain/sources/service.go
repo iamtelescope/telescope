@@ -88,6 +88,7 @@ type Store interface {
 	GetSourceBySlug(ctx context.Context, slug string) (store.Source, error)
 	GetConnection(ctx context.Context, id int64) (store.Connection, error)
 	GetConnectionBySlug(ctx context.Context, slug string) (store.Connection, error)
+	GetGuardrails(ctx context.Context, owner store.GuardrailsOwner) (store.Guardrails, error)
 	CountRunningQueries(ctx context.Context, connectionID int64, sourceID *int64) (int, error)
 	GetMaxConcurrentQueries(ctx context.Context, connectionID int64, sourceID *int64) (*int, error)
 	CreateSource(ctx context.Context, in store.CreateSourceParams) (store.Source, error)
@@ -365,6 +366,9 @@ func (svc *service) Create(ctx context.Context, u model.Principal, in Input) (So
 	} else if len(fieldErrs) > 0 {
 		return Source{}, fieldErrs, nil
 	}
+	if fieldErrs, err = svc.checkRowFilter(ctx, *validated, connectionID, 0); err != nil || len(fieldErrs) > 0 {
+		return Source{}, fieldErrs, err
+	}
 
 	var out Source
 	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
@@ -452,7 +456,10 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 	var fieldErrs FieldErrors
 	var warnings []string
 	var out Source
-	err = audit.InTx(ctx, svc.store, func(tx store.Store) error {
+	var checked, unchecked rowFilterTarget
+	var pending ValidatedInput
+	save := func(tx store.Store) error {
+		unchecked = rowFilterTarget{}
 		existing, err := tx.GetSourceForUpdate(ctx, row.ID)
 		if err != nil {
 			return err
@@ -500,6 +507,25 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		if warnings, err = savedViewWarnings(ctx, tx, existing.ID, validated.Scope, current.Scope); err != nil {
 			return err
 		}
+		stored := rowFilterTarget{}
+		if existing.ConnectionID != nil {
+			stored = rowFilterTargetOf(current.Data, *existing.ConnectionID)
+		}
+		next := rowFilterTargetOf(validated.Data, connectionID)
+		if next.filter != "" && next.filter != rowFilterOf(current.Data) {
+			perms, err := rbac.SourcePermissionsFor(ctx, tx, u, existing.ID)
+			if err != nil {
+				return err
+			}
+			if !contains(perms, rbac.PermSourceUse) {
+				fieldErrs = FieldErrors{"row_filter": rowFilterNeedsUseMessage}
+				return nil
+			}
+		}
+		if next != (rowFilterTarget{}) && next != stored && next != checked {
+			unchecked, pending = next, *validated
+			return nil
+		}
 		params, err := updateParams(existing.ID, *validated, connectionID)
 		if err != nil {
 			return err
@@ -533,7 +559,17 @@ func (svc *service) Update(ctx context.Context, u model.Principal, slug string, 
 		}
 		out, err = load(ctx, tx, u, slug)
 		return err
-	})
+	}
+	for {
+		err = audit.InTx(ctx, svc.store, save)
+		if err != nil || len(fieldErrs) > 0 || unchecked == (rowFilterTarget{}) {
+			break
+		}
+		if fieldErrs, err = svc.checkRowFilter(ctx, pending, unchecked.connectionID, row.ID); err != nil || len(fieldErrs) > 0 {
+			break
+		}
+		checked = unchecked
+	}
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return Source{}, nil, ErrNotFound

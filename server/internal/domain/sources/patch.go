@@ -102,6 +102,7 @@ func patchData(cur, in Data, m patch.Mask) Data {
 		patch.Set(m, "data.table", &out.Table, src.Table)
 		patch.Set(m, "data.settings", &out.Settings, src.Settings)
 		patch.Set(m, "data.order_by", &out.OrderBy, src.OrderBy)
+		patch.Set(m, "data.row_filter", &out.RowFilter, src.RowFilter)
 		patch.Set(m, "data.graph_window_seconds", &out.GraphWindowSeconds, src.GraphWindowSeconds)
 		patch.Set(m, "data.graph_parallel_queries", &out.GraphParallelQueries, src.GraphParallelQueries)
 		return &out
@@ -116,8 +117,17 @@ func patchData(cur, in Data, m patch.Mask) Data {
 		patch.Set(m, "data.table", &out.Table, src.Table)
 		patch.Set(m, "data.settings", &out.Settings, src.Settings)
 		patch.Set(m, "data.order_by", &out.OrderBy, src.OrderBy)
+		patch.Set(m, "data.row_filter", &out.RowFilter, src.RowFilter)
 		patch.Set(m, "data.graph_window_seconds", &out.GraphWindowSeconds, src.GraphWindowSeconds)
 		patch.Set(m, "data.graph_parallel_queries", &out.GraphParallelQueries, src.GraphParallelQueries)
+		return &out
+	case *DockerData:
+		src, ok := in.(*DockerData)
+		if !ok {
+			return cur
+		}
+		out := *c
+		patch.Set(m, "data.row_filter", &out.RowFilter, src.RowFilter)
 		return &out
 	case *KubernetesData:
 		src, ok := in.(*KubernetesData)
@@ -131,6 +141,7 @@ func patchData(cur, in Data, m patch.Mask) Data {
 		patch.Set(m, "data.pod_label_selector", &out.PodLabelSelector, src.PodLabelSelector)
 		patch.Set(m, "data.pod_field_selector", &out.PodFieldSelector, src.PodFieldSelector)
 		patch.Set(m, "data.max_streams", &out.MaxStreams, src.MaxStreams)
+		patch.Set(m, "data.row_filter", &out.RowFilter, src.RowFilter)
 		return &out
 	}
 	return cur
