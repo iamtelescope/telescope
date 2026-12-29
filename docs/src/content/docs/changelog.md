@@ -2,7 +2,17 @@
 title: Changelog
 ---
 
-## Unreleased
+## 2026.12.29
+
+Version: **1.4.0**
+
+:::caution[Before you go back to an older version]
+
+Version 1.3.0 and older do not know the row filter: a source that has one gives
+all its rows there, and a save of the source removes the filter. If row filters
+keep readers apart, take away the access to those sources first.
+
+:::
 
 ### Sources
 
