@@ -5,7 +5,8 @@ description: 'Manage Telescope with Terraform or OpenTofu: connections, sources,
 
 The Terraform provider `iamtelescope/telescope` keeps the configuration of a
 Telescope server in code. It works with Terraform and OpenTofu `1.11` or
-newer, and with Telescope `1.2.0` or newer. It talks to the server over the
+newer, and with Telescope `1.4.0` or newer. With an older Telescope, from
+`1.2.0`, use version `1.0.1` of the provider. It talks to the server over the
 [gRPC API](/api), like [`telescopectl`](/cli).
 
 The full reference of every resource and data source is in the
@@ -14,7 +15,7 @@ The full reference of every resource and data source is in the
 ## What it manages
 
 - **Connections and sources** of every kind: ClickHouse, StarRocks, Docker
-  and Kubernetes.
+  and Kubernetes, with the [row filter](/concepts/source#row-filter) of a source.
 - **Access:** custom roles, groups and their members, role bindings on the
   global level, a connection, a source or a service account.
 - **Accounts:** users, service accounts and their tokens, your own tokens, and
@@ -46,8 +47,7 @@ terraform {
 }
 ```
 
-OpenTofu takes the same block, but looks in its own registry, where the
-provider is still [waiting for approval](https://github.com/opentofu/registry/pull/7492).
+OpenTofu takes the same block and finds the provider in its own registry.
 
 ## The first token
 
