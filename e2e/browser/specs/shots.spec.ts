@@ -432,7 +432,10 @@ const rawQuery =
 const websiteRowLimit = 50
 
 /** The explorer as the website shows it: filled, filtered, graph up. */
-async function openExplorerForWebsite(page: Page, options: { rawQuery?: string; showGraph?: boolean } = {}) {
+async function openExplorerForWebsite(
+    page: Page,
+    options: { rawQuery?: string; showGraph?: boolean; limit?: number } = {},
+) {
     await login(page)
 
     const showGraph = options.showGraph ?? true
@@ -441,7 +444,7 @@ async function openExplorerForWebsite(page: Page, options: { rawQuery?: string; 
         query: websiteQuery,
         from: fromMs,
         to: toMs,
-        limit: String(websiteRowLimit),
+        limit: String(options.limit ?? websiteRowLimit),
         show_graph: String(showGraph),
     })
     if (options.rawQuery) {
@@ -528,6 +531,29 @@ for (const theme of themes) {
             await waitForGraph(page)
             await page.mouse.move(0, 0)
             await shootViewport(page, 'facets_selected', theme)
+        })
+
+        /*
+         * The table with the button under it: ten rows, so that both are in one
+         * window.
+         */
+        test(`website load more (${theme})`, async ({ page }) => {
+            await useTheme(page, theme)
+            await page.setViewportSize({ width: 1280, height: 990 })
+            await page.addInitScript(() => {
+                window.localStorage.setItem('sidebarCollapsed', 'true')
+            })
+            await openExplorerForWebsite(page, { limit: rowLimit })
+            await expect(page.getByTestId('explorer-facets-of-rows')).toHaveCount(0, { timeout: 30_000 })
+            await expect(page.getByTestId('explorer-facets-progress')).toHaveCount(0, { timeout: 30_000 })
+            await expect(page.getByTestId('explorer-load-more')).toBeInViewport({ ratio: 1 })
+            await page.mouse.move(0, 0)
+            await shootSpan(
+                page,
+                [page.getByTestId('explorer-table'), page.getByTestId('explorer-load-more')],
+                'load_more',
+                theme,
+            )
         })
 
         /*
